@@ -11,7 +11,7 @@ The per-dataset viewer windows (tkinter + matplotlib).
 - :class:`SpatialScanWindow` (``spem_4d`` / ``spem_1d``): the real-space map
   and the spectrum at the cursor, with region integration both ways.
 - :class:`FrameWindow`: a frozen image popped out of any of them.
-- Curves (EDC, MDC, spin EDC) open in :class:`ui.curves.CurveWindow`.
+- Curves (EDC, MDC) open in :class:`ui.curves.CurveWindow`.
 
 Every viewer has a menu bar: **Functions** (what this window can do, by
 section), **Slice** (save the slice on screen to the list, pop it out) and
@@ -60,10 +60,8 @@ class ViewerWindow(tk.Toplevel):
         self._sections = []
         self.slice_menu.add_command(label="Save slice to the main list...",
                                     command=self.save_slice_to_list)
-        self.slice_menu.add_command(label="Open slice in a new window",
+        self.slice_menu.add_command(label="Freeze slice in a new window",
                                     command=self.pop_out_slice)
-        self.slice_menu.add_command(label="Slice as a figure...",
-                                    command=self.slice_to_figure)
         self.export_menu.add_command(label="Export image (PNG/PDF/SVG)...",
                                      command=lambda: self.export("image"))
         self.export_menu.add_command(label="Export data (text matrix / npz)...",
@@ -207,25 +205,14 @@ class ViewerWindow(tk.Toplevel):
                                                        (" · " + label) if label else ""),
                              array, xaxis, yaxis, xlabel, ylabel,
                              self.colormap, self.flip)
+        source = entry[6] if len(entry) > 6 else None
+        if source is not None:
+            # the same colour scale as the panel it came from, so two
+            # positions side by side can be compared
+            for name in ("vmin_var", "vmax_var", "gamma_var"):
+                getattr(window.panel, name).set(getattr(source, name).get())
+            window.panel.redraw()
         return window
-
-    def slice_to_figure(self):
-        entry = self._choose_panel("Figure")
-        if entry is None:
-            return None
-        from ui.figure import FigureWindow, Panel
-        suffix, array, xaxis, yaxis, xlabel, ylabel = entry[:6]
-        panel_widget = entry[6] if len(entry) > 6 else None
-        levels = gamma = None
-        if panel_widget is not None and panel_widget.values is not None:
-            levels = panel_widget.levels(panel_widget.values)
-            gamma = panel_widget.gamma()
-        panel = Panel.image(array, xaxis, yaxis, xlabel, ylabel,
-                            title=("%s %s" % (suffix, self.slice_label())).strip(),
-                            cmap=self.colormap, flip=self.flip, levels=levels,
-                            gamma=gamma)
-        return FigureWindow(self, [panel], "Figure — %s" % self.filename,
-                            app=self.app)
 
     def export(self, what):
         entry = self._choose_panel("Export")
@@ -364,22 +351,13 @@ class CutWindow(ViewerWindow):
                  flip=False, master=None):
         ViewerWindow.__init__(self, app, data, filename, colormap, flip, master)
         scan = data.scan
-        from ui.analysis import (cut_k_conversion_blocked, momentum_cut_reason)
-        self.add_function("Fermi level...", self.open_fermi_fit, section="Analysis")
-        reason = momentum_cut_reason(data)
-        self.add_function("MDC / EDC fit...", self.open_mdc_edc_fit,
-                          enabled=not reason, reason=reason)
-        self.add_function("Stack plot (EDC / MDC)...", self.open_stack,
-                          section="Analysis")
-        self.add_function("FS correction...", self.open_fs_correction,
-                          section="Data operations")
+        from ui.analysis import cut_k_conversion_blocked
+        self.add_function("Fermi edge fit...", self.open_fermi_fit, section="Analysis")
+        self.add_function("Straighten bands (FS correction)...", self.open_fs_correction,
+                          section="Transform")
         blocked = cut_k_conversion_blocked(data)
-        self.add_function("Cut k conversion...", self.open_cut_k_conversion,
+        self.add_function("Convert to momentum (k)...", self.open_cut_k_conversion,
                           enabled=not blocked, reason=blocked or "")
-        self.add_function("Cut arithmetic (this cut = A)...", self.open_cut_arithmetic)
-        self.add_function("De-grid...", self.open_degrid)
-        self.add_function("Process (smooth, derivative, curvature...)...",
-                          self.open_process)
         self.build_colormap_row()
 
         title = ("%s vs %s" % (scan.labels.get("y", "E"), scan.labels.get("x", "k"))
@@ -424,60 +402,6 @@ class CutWindow(ViewerWindow):
         from ui.analysis import CutKConversionDialog
         return self.adopt(CutKConversionDialog(self))
 
-    def open_mdc_edc_fit(self):
-        from ui.fit import FitPanel
-        return self.adopt(FitPanel(self.app, self.data, self.filename, master=self,
-                                   colormap=self.colormap, flip=self.flip))
-
-    def open_stack(self):
-        from ui.process import StackWindow
-        scan = self.data.scan
-        return self.adopt(StackWindow(self, np.asarray(self.data.cut_frame, dtype=float),
-                                      (scan.x, scan.y),
-                                      (scan.labels.get("x", "x"), scan.labels.get("y", "y")),
-                                      self.filename))
-
-    def open_cut_arithmetic(self):
-        from ui.cutops import CutArithmeticDialog
-        if self.app is None:
-            T.info(self, "Cut arithmetic", "No dataset list to choose B from.")
-            return None
-        entries = [(label, key) for label, key in self.app.entries()
-                   if self.app.kind_of(key) == "cut" and key != getattr(self, "list_key", None)]
-        if not entries:
-            T.info(self, "Cut arithmetic", "There is no other cut in the list.")
-            return None
-        index = T.choose(self, "Cut arithmetic: choose B",
-                         "A is “%s”. Choose the other cut (B):" % self.filename,
-                         [label for label, _ in entries])
-        if index is None:
-            return None
-        label, key = entries[index]
-        try:
-            other = self.app.load(key)
-        except Exception as exc:                           # noqa: BLE001
-            T.warning(self, "Cut arithmetic", "Could not read it:\n%s" % exc)
-            return None
-        try:
-            dialog = CutArithmeticDialog(self.app, (self.filename, self.data),
-                                         (label, other), master=self,
-                                         colormap=self.colormap, flip=self.flip,
-                                         region_source=lambda: self.panel.box)
-        except ValueError as exc:
-            T.info(self, "Cut arithmetic", str(exc))
-            return None
-        return self.adopt(dialog)
-
-    def open_degrid(self):
-        from ui.degrid import open_degrid_for
-        return open_degrid_for(self, self.data)
-
-    def open_process(self):
-        from ui.process import ProcessDialog
-        return self.adopt(ProcessDialog(self.app, [(self.filename, self.data)],
-                                        master=self, colormap=self.colormap,
-                                        flip=self.flip))
-
 
 # --------------------------------------------------------------------------
 # A cube: the contour, and its two cuts
@@ -508,19 +432,12 @@ class ContourWindow(ViewerWindow):
         kind = data.kind
 
         self.add_function("Arbitrary cut...", self.open_arbitrary_cut,
-                          section="Data operations")
+                          section="Transform")
         if kind not in MOMENTUM_KINDS and kind != "kz_map":
-            self.add_function("Map k conversion...", self.open_k_conversion)
+            self.add_function("Convert to momentum (k)...", self.open_k_conversion)
         if kind == "kz_map":
-            self.add_function("kz map processing...", self.open_kz_processing)
-            self.add_function("kz -> momentum...", self.open_kz_conversion)
-        if kind in ("map", "kz_map"):
-            self.add_function("De-grid map...", self.open_degrid)
-        self.add_function("Process the cube (3-D)...", self.open_volume_process)
-        self.add_function("3D view...", self.open_volume_view, section="Visualization")
-        if kind == "k_map":
-            self.add_function("Brillouin zone...", self.open_brillouin_zone)
-        self.add_function("Slice series figure...", self.open_slice_figure)
+            self.add_function("Align Fermi levels (kz map)...", self.open_kz_processing)
+            self.add_function("Convert to momentum (kz, k\u2225)...", self.open_kz_conversion)
 
         self.build_colormap_row((("Deflector cut", lambda: self.open_cut("deflector")),
                                  ("Slit cut", lambda: self.open_cut("slit"))))
@@ -640,7 +557,7 @@ class ContourWindow(ViewerWindow):
         from ui.analysis import KConversionDialog
         if not self.first_axis_is_an_angle():
             role = self.data.scan.info.get("axis0.role", "not an angle")
-            T.info(self, "k conversion",
+            T.info(self, "Convert to momentum",
                    "This map's first axis was loaded as “%s”, not an "
                    "emission angle, so converting it to momentum would not mean "
                    "anything.\n\nIf that is wrong, re-open the file from the "
@@ -659,29 +576,6 @@ class ContourWindow(ViewerWindow):
     def open_kz_conversion(self):
         from ui.kzconv import KzConversionDialog
         return self.adopt(KzConversionDialog(self))
-
-    def open_degrid(self):
-        from ui.degrid import open_degrid_for
-        return open_degrid_for(self, self.data)
-
-    def open_brillouin_zone(self):
-        from ui.analysis import BrillouinZoneDialog
-        return self.adopt(BrillouinZoneDialog(self))
-
-    def open_volume_process(self):
-        from ui.volume import VolumeProcessDialog
-        return self.adopt(VolumeProcessDialog(self.app, [(self.filename, self.data)],
-                                              master=self, colormap=self.colormap,
-                                              flip=self.flip))
-
-    def open_volume_view(self):
-        from ui.volume import open_volume_view
-        return open_volume_view(self, self.app, self.data, self.filename,
-                                self.colormap, self.flip)
-
-    def open_slice_figure(self):
-        from ui.figure import open_slice_series
-        return open_slice_series(self)
 
 
 class MapCutWindow(ViewerWindow):
@@ -707,13 +601,13 @@ class MapCutWindow(ViewerWindow):
         self.title("%s  [%s]" % (contour.filename, title))
         self.geometry("900x800")
         if which == "slit":
-            self.add_function("FS correction (whole map)...", self.open_fs_correction,
-                              section="Data operations")
-            if contour.data.kind in ("map", "kz_map"):
-                self.add_function("De-grid map...", contour.open_degrid)
+            if contour.data.kind == "map":
+                self.add_function("Fermi edge fit (whole map)...", self.open_fermi_fit,
+                                  section="Analysis")
+            self.add_function("Straighten bands (FS correction, whole map)...",
+                              self.open_fs_correction, section="Transform")
         self.add_function("Show the map (constant-E contour)", contour.show_map,
-                          section="Visualization")
-        self.add_function("Stack plot (EDC / MDC)...", self.open_stack)
+                          section="View")
         self.build_colormap_row()
         self.control = T.SliceControl(self.body, "At / integrate over: %s" % sum_label,
                                       on_change=self._slider_moved, color=colour_s)
@@ -793,13 +687,6 @@ class MapCutWindow(ViewerWindow):
         suffix = "Deflector_vs_E" if self.which == "deflector" else "Slit_vs_E"
         return [(suffix, self.panel.values, self.panel.x, self.panel.y,
                  self.x_label, self.contour.energy_label, self.panel)]
-
-    def open_stack(self):
-        from ui.process import StackWindow
-        return self.adopt(StackWindow(self, self.panel.values,
-                                      (self.panel.x, self.panel.y),
-                                      (self.x_label, self.contour.energy_label),
-                                      "%s %s" % (self.filename, self.slice_label())))
 
     # FS correction: the whole cube, fitted on this slit cut
     def fs_angle_axis(self):

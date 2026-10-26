@@ -7,9 +7,7 @@ The analysis dialogs a viewer opens from its Functions menu:
 * :class:`CutKConversionDialog` -- one cut from angle to momentum;
 * :class:`ArbitraryCutDialog` -- a cut along a path through a contour;
 * :class:`FSCorrectionDialog` -- straighten a curved feature (Fermi edge);
-* :class:`FermiFitDialog` -- fit E_F, offset / divide it out, per channel;
-* :class:`DataOperationsDialog` -- truncate / self-normalise / compress;
-* :class:`BrillouinZoneDialog` -- overlay a (moire) Brillouin zone.
+* :class:`FermiFitDialog` -- fit E_F, offset / divide it out, per channel.
 
 In the PyQt5 version several of these read their input off the mouse
 (points clicked on a contour, a box dragged on a cut). Here every such input
@@ -22,34 +20,15 @@ import tkinter as tk
 from tkinter import ttk
 
 from loader.nxs_file import CUBE_KINDS, energy_slot
-from tools.dataops import (truncate, self_normalize, compress, ARRAY_AXES,
-                           CONSTRUCTOR_AXES)
+from tools.dataops import ARRAY_AXES, CONSTRUCTOR_AXES
 from ui import tkbase as T
 from ui.tkbase import Field
 from ui.data import MemoryData, KMapData, unit_of, full_array
-
-MOMENTUM_MARKS = ("Å⁻¹", "A^-1", "1/Å", "Å-1", "AA^-1")
 
 
 # --------------------------------------------------------------------------
 # Reasons, from the metadata
 # --------------------------------------------------------------------------
-def momentum_cut_reason(data):
-    """Empty if this dataset can be fitted by the MDC/EDC fit, else why."""
-    if getattr(data, "kind", "") != "cut":
-        return "The fit panel works on a 2-D cut. Take a slice of a map first."
-    labels = getattr(getattr(data, "scan", None), "labels", {}) or {}
-    x_label = str(labels.get("x", ""))
-    info = getattr(getattr(data, "scan", None), "info", {}) or {}
-    converted = any(str(key).startswith("kcut.") for key in info)
-    if converted or any(mark in x_label for mark in MOMENTUM_MARKS):
-        return ""
-    return ("This cut's first axis is “%s”, which is not a momentum. "
-            "Fit only k-converted cuts (v_F in eV·Å, m* ...): use "
-            "“Cut k conversion” first, or slice a converted k-map."
-            % (x_label or "unnamed"))
-
-
 def cut_deflector_angle(data, default=0.0):
     info = dict(getattr(data.scan, "info", {}) or {})
     for key in ("DeflectorAngle_deg", "kcut.deflector_deg"):
@@ -59,6 +38,22 @@ def cut_deflector_angle(data, default=0.0):
             except (TypeError, ValueError, IndexError):
                 pass
     return float(default)
+
+
+def subtracted_fermi_level(data):
+    """The kinetic energy that "Offset energy axis" moved to zero, or 0.
+
+    A dataset shifted to E - E_F no longer has kinetic energies on its
+    axis, which is what a k conversion needs; the shift is recorded, so the
+    conversion can add it back by default instead of failing on negative
+    energies.
+    """
+    info = getattr(getattr(data, "scan", None), "info", {}) or {}
+    try:
+        value = float(np.asarray(info.get("fitEF.ef_subtracted", 0.0)).reshape(-1)[0])
+    except (TypeError, ValueError, IndexError):
+        return 0.0
+    return value if np.isfinite(value) else 0.0
 
 
 def cut_k_conversion_blocked(data):
@@ -221,7 +216,7 @@ class PointsBox(ttk.Frame):
 
 
 # --------------------------------------------------------------------------
-# Map k conversion
+# Map k conversion (Convert to momentum, map)
 # --------------------------------------------------------------------------
 class KConversionDialog(ToolDialog):
     """Angle map -> (kx, ky, E). The origin (theta, phi offsets) starts at
@@ -229,29 +224,34 @@ class KConversionDialog(ToolDialog):
 
     def __init__(self, contour):
         ToolDialog.__init__(
-            self, contour, "Map k conversion",
-            "Theta / phi offsets are the angles of the point that becomes "
-            "k = (0, 0) (initially the contour's cursor; move the cursor and "
-            "press 'Read cursor', or type them). The sample rotation can be "
-            "typed, or computed from two points along a direction that "
-            "should end up vertical.")
+            self, contour, "Convert to momentum (k)",
+            "The Γ deflector / slit angles are the angles of the point that "
+            "becomes k = (0, 0) (initially the contour's cursor; move the "
+            "cursor and press 'Read cursor', or type them). The sample "
+            "rotation can be typed, or computed from two points along a "
+            "direction that should end up vertical.")
         self.contour = contour
         n_e = len(contour.E)
         step = abs(float(contour.E[1] - contour.E[0])) * 1000 if n_e > 1 else 10.0
         theta, phi = contour.readout_position()
+        self.shifted = subtracted_fermi_level(contour.data)
         self.form = T.Form(self.content, [
             Field("name", "Name", "str", contour.unique("%s [k]" % contour.filename), width=36),
-            Field("theta", "Theta offset (deg)", "float", theta,
+            Field("theta", "Γ deflector angle (deg)", "float", theta,
                   help="Deflector angle of the k-space origin."),
-            Field("phi", "Phi offset (deg)", "float", phi,
+            Field("phi", "Γ slit angle (deg)", "float", phi,
                   help="Slit angle of the k-space origin."),
             Field("azimuth", "Sample rotation (deg)", "float", 0.0),
-            Field("eoff", "Energy offset (eV)", "float", 0.0,
-                  help="Added to the kinetic energy before converting."),
-            Field("mode", "Output grid", "choice", "by element number",
-                  ["by element number", "by resolution"]),
-            Field("nkx", "kx points", "int", 100),
-            Field("nky", "ky points", "int", 100),
+            Field("eoff", "Energy offset (eV)", "float", self.shifted,
+                  help="Added to the energy axis before converting, so that "
+                       "it is a kinetic energy (an axis shifted to E - E_F "
+                       "gets its E_F back here)."),
+            Field("mode", "Output grid", "choice", "by number of points",
+                  ["by number of points", "by resolution"]),
+            # the measured numbers of angles: nothing of the slit's
+            # resolution is thrown away by default
+            Field("nkx", "kx points", "int", max(len(contour.defl), 2)),
+            Field("nky", "ky points", "int", max(len(contour.slit), 2)),
             Field("ne", "E points", "int", n_e),
             Field("dkx", "kx step (Å⁻¹)", "float", 0.01),
             Field("dky", "ky step (Å⁻¹)", "float", 0.01),
@@ -268,6 +268,11 @@ class KConversionDialog(ToolDialog):
         ttk.Button(side, text="Compute rotation", command=self.compute_rotation).pack(fill="x")
         self.button("Read cursor", self.read_cursor)
         self.button("Convert", self.convert)
+        if self.shifted:
+            ttk.Label(self.content, wraplength=540, justify="left", text=(
+                "The energy axis is E − E_F; E_F = %.4f eV is added back as the "
+                "energy offset so the conversion uses kinetic energies, and the "
+                "result stays on E − E_F." % self.shifted)).pack(fill="x")
         self.update_note()
 
     def read_cursor(self):
@@ -326,7 +331,7 @@ class KConversionDialog(ToolDialog):
                         energy_offset_eV=v["eoff"])
 
     def grid_counts(self, v):
-        if v["mode"] == "by element number":
+        if v["mode"] == "by number of points":
             return int(v["nkx"]), int(v["nky"]), int(v["ne"])
         kx_lo, kx_hi, ky_lo, ky_hi = self._extent(v)
         span = abs(float(self.contour.E[-1] - self.contour.E[0])) * 1000.0
@@ -373,6 +378,11 @@ class KConversionDialog(ToolDialog):
 
         def done(result):
             kx, ky, energy, kcube = result
+            if self.shifted:
+                # the offset was added only to give k its kinetic energies;
+                # the result stays on the E - E_F axis the map was on
+                energy = (np.asarray(energy, dtype=float)
+                          - float(settings.get("energy_offset_eV", 0.0)))
             info = {k: v for k, v in c.data.scan.info.items() if not k.startswith("kconv.")}
             kdata = KMapData(kx, ky, energy, kcube, source_label=name,
                              parameters=settings,
@@ -386,8 +396,8 @@ class KConversionDialog(ToolDialog):
             c.panel.clear_overlays("krot")
             self.close()
 
-        T.run_job(self, "k conversion", work, on_done=done,
-                  on_error=lambda exc: T.warning(self, "k conversion",
+        T.run_job(self, "Convert to momentum", work, on_done=done,
+                  on_error=lambda exc: T.warning(self, "Convert to momentum",
                                                  "Conversion failed:\n%s" % exc))
 
 
@@ -400,7 +410,7 @@ class CutKConversionDialog(ToolDialog):
 
     def __init__(self, window):
         ToolDialog.__init__(
-            self, window, "Cut k conversion",
+            self, window, "Convert to momentum (k), cut",
             "A cut is a line in (kx, ky) that generally misses Γ, so the "
             "conversion needs Γ's angles: inherit them from a converted "
             "map ('From a converted map...'), or type them.")
@@ -408,21 +418,24 @@ class CutKConversionDialog(ToolDialog):
         self.slit = np.asarray(scan.x, dtype=float)
         self.energy = np.asarray(scan.y, dtype=float)
         recorded = cut_deflector_angle(window.data, default=float("nan"))
+        self.shifted = subtracted_fermi_level(window.data)
         n_e = self.energy.size
         step = abs(float(self.energy[1] - self.energy[0])) * 1000 if n_e > 1 else 10.0
         self.form = T.Form(self.content, [
             Field("name", "Name", "str", window.unique("%s [k]" % window.filename), width=36),
             Field("gdefl", "Γ deflector angle (deg)", "float", 0.0,
-                  help="The Map conversion's theta offset."),
+                  help="The map conversion's Γ deflector angle."),
             Field("gslit", "Γ slit angle (deg)", "float", 0.0,
-                  help="The Map conversion's phi offset."),
+                  help="The map conversion's Γ slit angle."),
             Field("azimuth", "Sample rotation (deg)", "float", 0.0),
             Field("defl", "This cut's deflector angle (deg)", "float",
                   0.0 if not np.isfinite(recorded) else recorded,
                   help="Read from the file when it records it."),
-            Field("eoff", "Energy offset (eV)", "float", 0.0),
-            Field("mode", "Output grid", "choice", "by element number",
-                  ["by element number", "by resolution"]),
+            Field("eoff", "Energy offset (eV)", "float", self.shifted,
+                  help="Added to the energy axis before converting, so that "
+                       "it is a kinetic energy."),
+            Field("mode", "Output grid", "choice", "by number of points",
+                  ["by number of points", "by resolution"]),
             Field("nk", "k points", "int", max(self.slit.size, 2)),
             Field("ne", "E points", "int", n_e),
             Field("dk", "k step (Å⁻¹)", "float", 0.01),
@@ -431,10 +444,12 @@ class CutKConversionDialog(ToolDialog):
             Field("trim", "Trim to the k range every energy covers", "bool", False),
         ], on_change=self.update_note)
         self.form.pack(fill="x")
-        self.source_note = ttk.Label(self.content, text=(
-            "Deflector angle read from the file." if np.isfinite(recorded)
-            else "This file records no deflector angle — type it."),
-            wraplength=540)
+        note = ("Deflector angle read from the file." if np.isfinite(recorded)
+                else "This file records no deflector angle — type it.")
+        if self.shifted:
+            note += (" The energy axis is E − E_F; E_F = %.4f eV is added back "
+                     "so the conversion uses kinetic energies." % self.shifted)
+        self.source_note = ttk.Label(self.content, text=note, wraplength=540)
         self.source_note.pack(fill="x")
         self.button("From a converted map...", self.from_converted_map)
         self.button("Convert", self.convert)
@@ -447,7 +462,7 @@ class CutKConversionDialog(ToolDialog):
 
     def grid_counts(self, v):
         from tools.cutk import cut_extent
-        if v["mode"] == "by element number":
+        if v["mode"] == "by number of points":
             return int(v["nk"]), int(v["ne"])
         lo, hi = cut_extent(self.slit, self.energy, radial=v["radial"],
                             trim=v["trim"], **self.geometry_(v))
@@ -546,6 +561,10 @@ class CutKConversionDialog(ToolDialog):
         except Exception as exc:                                # noqa: BLE001
             T.warning(self, "Cut k conversion", "Conversion failed:\n%s" % exc)
             return None
+        if self.shifted:
+            # the offset was added only to give k its kinetic energies; the
+            # result stays on the E - E_F axis the cut was on
+            energy = np.asarray(energy, dtype=float) - float(settings["energy_offset_eV"])
         parameters = dict(settings)
         parameters.update({key: report[key] for key in
                            ("k_perp", "k_perp_min", "k_perp_max", "bow",
@@ -691,7 +710,7 @@ class FSCorrectionDialog(ToolDialog):
 
     def __init__(self, window):
         ToolDialog.__init__(
-            self, window, "Fermi-surface correction",
+            self, window, "Straighten bands (FS correction)",
             "Points along the feature that should be flat (a Fermi edge): "
             "type them (angle energy per line), click them on the image "
             "('Pick by clicking'), or fit a gold reference channel by channel "
@@ -877,7 +896,7 @@ class FermiFitDialog(ToolDialog):
         self.params = PARAMETERS
         angles, energy, frame, a_label, e_label = reference_frame(window.data)
         ToolDialog.__init__(
-            self, window, "Fermi level fitting",
+            self, window, "Fermi edge fit",
             "The EDC is the data summed over the angle range; the fit runs "
             "over the energy window. Type them, or set a box on the image "
             "and press 'From the box'. Temperature is held by default (on one "
@@ -1098,7 +1117,7 @@ class FermiFitDialog(ToolDialog):
                           color="#ff00aa", ms=2, lw=1)
         panel.redraw()
         self.say("%d of %d channels fitted; E_F varies by %.3g meV across the "
-                 "detector (drawn over the image) -- use FS correction to flatten it."
+                 "detector (drawn over the image) -- use Straighten bands (FS correction) to flatten it."
                  % (int(ok.sum()), angles.size,
                     float(np.nanmax(ef[ok]) - np.nanmin(ef[ok])) * 1000))
         return result
@@ -1160,416 +1179,3 @@ def divide_fermi_cutoff(window, fit, cutoff_kt, info=None):
     window.emit(result)
     window.say("Fermi cut-off divided out above %g kT -- added to the list" % cutoff_kt)
     return result
-
-
-# --------------------------------------------------------------------------
-# Data operations on the selected datasets
-# --------------------------------------------------------------------------
-class DataOperationsDialog(tk.Toplevel):
-    """Truncate, self-normalise or compress one or more datasets of the same
-    format; each result is listed with the MATLAB suffix (``_tk``,
-    ``_s_nor``, ``_comb``)."""
-
-    def __init__(self, app, datasets, master=None):
-        tk.Toplevel.__init__(self, master or app.root)
-        self.app = app
-        self.datasets = list(datasets)
-        self.title("Data operations")
-        kind = self.datasets[0][1].kind
-        self.kind = kind
-        self.axis_names = ARRAY_AXES.get(kind, ())
-        scan = self.datasets[0][1].scan
-        self.axes = [np.asarray(getattr(scan, n), dtype=float) for n in self.axis_names]
-        self.axis_labels = [scan.labels.get(n, n) for n in self.axis_names]
-        shape = " x ".join(str(a.size) for a in self.axes)
-        ttk.Label(self, text="%d dataset(s) of kind %s, %s points: %s" % (
-            len(self.datasets), kind, shape,
-            ", ".join(n for n, _ in self.datasets[:4])), wraplength=560).pack(
-            fill="x", padx=8, pady=6)
-        self.tabs = ttk.Notebook(self)
-        self.tabs.pack(fill="both", expand=True, padx=8)
-        captions = ["%s [%.4g .. %.4g, %d pts]" % (lab, a.min(), a.max(), a.size)
-                    for lab, a in zip(self.axis_labels, self.axes)]
-        page = ttk.Frame(self.tabs)
-        fields = []
-        for i, cap in enumerate(captions):
-            fields.append(Field("lo%d" % i, cap + " from", "optfloat", None))
-            fields.append(Field("hi%d" % i, "to", "optfloat", None))
-        fields.append(Field("by", "Bounds are", "choice", "value", ["value", "index (1-based)"]))
-        self.trunc = T.Form(page, fields, columns=1)
-        self.trunc.pack(fill="x")
-        self.tabs.add(page, text="Truncate")
-        page = ttk.Frame(self.tabs)
-        fields = [Field("along%d" % i, "along " + lab.split(" (")[0], "bool", False)
-                  for i, lab in enumerate(self.axis_labels)]
-        fields += [Field("w0", "Window from (empty = all)", "optfloat", None),
-                   Field("w1", "Window to", "optfloat", None),
-                   Field("by", "Window is", "choice", "value", ["value", "index"]),
-                   Field("peak", "Normalise to the peak instead of the sum", "bool", False)]
-        self.norm = T.Form(page, fields)
-        self.norm.pack(fill="x")
-        self.tabs.add(page, text="Self-normalise")
-        page = ttk.Frame(self.tabs)
-        self.comp = T.Form(page, [Field("f%d" % i, cap, "int", 1)
-                                  for i, cap in enumerate(captions)])
-        self.comp.pack(fill="x")
-        self.tabs.add(page, text="Compress (sum blocks)")
-        self.note = ttk.Label(self, text="", wraplength=560)
-        self.note.pack(fill="x", padx=8)
-        bar = ttk.Frame(self)
-        bar.pack(fill="x", padx=8, pady=6)
-        ttk.Button(bar, text="Close", command=self.destroy).pack(side="right", padx=3)
-        ttk.Button(bar, text="Apply", command=self.apply).pack(side="right", padx=3)
-
-    def _settings(self):
-        tab = self.tabs.index(self.tabs.select())
-        n = len(self.axes)
-        if tab == 0:
-            v = self.trunc.values()
-            bounds = [(v["lo%d" % i], v["hi%d" % i]) for i in range(n)]
-            if all(lo is None and hi is None for lo, hi in bounds):
-                raise ValueError("Set at least one bound to truncate.")
-            by_index = v["by"].startswith("index")
-            return ("_tk", "trunc", {"bounds": [list(b) for b in bounds],
-                                     "by": "index" if by_index else "value"},
-                    lambda values, axes: truncate(values, axes, bounds, by_index=by_index))
-        if tab == 1:
-            v = self.norm.values()
-            dims = [i for i in range(n) if v["along%d" % i]]
-            if not dims:
-                raise ValueError("Tick the axis (or two axes) to normalise along.")
-            if len(dims) > 2:
-                raise ValueError("Normalise along one axis (lines) or two (planes).")
-            window = (v["w0"], v["w1"])
-            by_index = v["by"] == "index"
-            return ("_s_nor", "snorm",
-                    {"along": [self.axis_names[d] for d in dims], "window": list(window),
-                     "by": v["by"], "to_peak": v["peak"]},
-                    lambda values, axes: (self_normalize(values, axes, dims, window=window,
-                                                         by_index=by_index,
-                                                         to_peak=v["peak"]), axes))
-        v = self.comp.values()
-        factors = [max(1, int(v["f%d" % i])) for i in range(n)]
-        if all(f == 1 for f in factors):
-            raise ValueError("Set a factor above 1 on at least one axis.")
-        return ("_comb", "compress", {"factors": factors},
-                lambda values, axes: compress(values, axes, factors))
-
-    def apply(self):
-        try:
-            suffix, prefix, settings, operation = self._settings()
-        except (ValueError, T.FormError) as exc:
-            T.warning(self, "Data operations", str(exc))
-            return None
-        created = []
-        for name, data in self.datasets:
-            try:
-                values = full_array(data)
-                axes = [np.asarray(getattr(data.scan, n), dtype=float) for n in self.axis_names]
-                new_values, new_axes = T.with_wait_cursor(self, operation, values, axes)
-            except Exception as exc:                            # noqa: BLE001
-                T.warning(self, "Data operations", "%s: %s" % (name, exc))
-                return None
-            by_name = dict(zip(self.axis_names, new_axes))
-            order = CONSTRUCTOR_AXES.get(data.kind, self.axis_names)
-            created.append(MemoryData(
-                data.kind, tuple(by_name[n] for n in order), new_values,
-                dict(data.scan.labels), source_label="%s%s" % (name, suffix),
-                parameters=settings, prefix=prefix, source_path=getattr(data, "path", ""),
-                source_info=dict(data.scan.info), source_motors=dict(data.scan.fourd_info)))
-        for data in created:
-            self.app.add_dataset(data)
-        self.note.configure(text="Created %d dataset(s) ending in “%s”." % (
-            len(created), suffix))
-        return created
-
-
-# --------------------------------------------------------------------------
-# Brillouin zone overlay
-# --------------------------------------------------------------------------
-class BrillouinZoneDialog(ToolDialog):
-    """Overlay a Brillouin zone -- of a 3-D crystal cut by a plane, of a 2-D
-    layer, or two layers' moire zone -- on a k-space contour."""
-
-    PREFIX = "bz."
-
-    def __init__(self, contour):
-        ToolDialog.__init__(
-            self, contour, "Brillouin zone",
-            "3D: space group first (it fixes which cell parameters are free), "
-            "then the cut plane (hkl normal against the conventional "
-            "reciprocal cell, offset in Å⁻¹ from Γ). 2D: "
-            "the layer lattice; tick moire for two layers. Nothing is drawn "
-            "until Plot.")
-        self.contour = contour
-        info = contour.data.scan.info
-
-        def saved(key, default):
-            return info.get(self.PREFIX + key, default)
-        self.form = T.Form(self.content, [
-            Field("mode", "Mode", "choice", "3D crystal" if saved("mode", "3d") == "3d"
-                  else "2D layer", ["3D crystal", "2D layer"]),
-            Field("zone", "Zone", "choice", saved("zone", "conventional"),
-                  ["conventional", "irreducible"]),
-            Field("sg", "Space group no. (3D)", "int", int(saved("space_group", 1))),
-            Field("a", "a (Å)", "float", float(saved("a", 3.0))),
-            Field("b", "b (Å)", "float", float(saved("b", 3.0))),
-            Field("c", "c (Å)", "float", float(saved("c", 3.0))),
-            Field("alpha", "alpha (deg)", "float", float(saved("alpha", 90.0))),
-            Field("beta", "beta (deg)", "float", float(saved("beta", 90.0))),
-            Field("gamma", "gamma (deg)", "float", float(saved("gamma", 90.0))),
-            Field("hkl", "Plane normal h k l (3D)", "floats",
-                  [float(saved("h", 0)), float(saved("k", 0)), float(saved("l", 1))]),
-            Field("offset", "Offset along normal (Å⁻¹)", "float",
-                  float(saved("offset", 0.0))),
-            Field("a2", "Layer a (Å) (2D)", "float", float(saved("a2", 3.0))),
-            Field("b2", "Layer b (Å) (2D)", "float", float(saved("b2", 3.0))),
-            Field("gamma2", "Layer gamma (deg) (2D)", "float", float(saved("gamma2", 120.0))),
-            Field("azimuth", "Azimuth (deg)", "float", float(saved("azimuth_deg", 0.0)),
-                  help="Rotates the drawn zone (counter-clockwise) about k = 0."),
-            Field("tile", "Repeat across the field of view", "bool",
-                  bool(int(saved("tile", 1)))),
-            Field("moire", "Moire of two layers (2D only)", "bool",
-                  bool(int(saved("moire", 0)))),
-            Field("same", "Bottom layer = same lattice, twisted", "bool",
-                  bool(int(saved("moire_same", 1)))),
-            Field("a2b", "Bottom a (Å)", "float", float(saved("a2b", 3.0))),
-            Field("b2b", "Bottom b (Å)", "float", float(saved("b2b", 3.0))),
-            Field("gamma2b", "Bottom gamma (deg)", "float", float(saved("gamma2b", 120.0))),
-            Field("twist", "Twist (deg)", "float", float(saved("twist_deg", 0.0))),
-        ], on_change=self.refresh_info, columns=2)
-        self.form.pack(fill="x")
-        self.info_label = ttk.Label(self.content, text="", wraplength=560, justify="left")
-        self.info_label.pack(fill="x", pady=4)
-        self.button("Apply space-group constraints", self.apply_constraints)
-        self.button("3D preview...", self.preview)
-        self.button("Clear overlay", self.clear)
-        self.button("Plot", self.plot)
-        self.refresh_info()
-
-    def v(self):
-        return self.form.values()
-
-    def apply_constraints(self):
-        from tools.lattice import free_parameters
-        v = self.v()
-        c = free_parameters(int(v["sg"]))
-        for target, source in c.mirrors.items():
-            self.form.set(target, v[source])
-        for name, value in c.fixed_angles.items():
-            self.form.set(name, float(value))
-        self.refresh_info()
-
-    def refresh_info(self):
-        from tools.spacegroups import spacegroup_info
-        from tools.lattice import free_parameters
-        try:
-            v = self.v()
-            if v["mode"] == "3D crystal":
-                number = int(v["sg"])
-                sg = spacegroup_info(number)
-                text = ("%s (#%d) — %s, Bravais %s, point group %s\n%s\n%s"
-                        % (sg.symbol, sg.number, sg.crystal_system, sg.bravais_symbol,
-                           sg.point_group, free_parameters(number).note,
-                           self.cut_description()))
-            else:
-                text = "2D layer lattice" + (" + moire" if v["moire"] else "")
-        except Exception as exc:                                # noqa: BLE001
-            text = str(exc)
-        self.info_label.configure(text=text)
-
-    def lattice_params(self):
-        from tools.lattice import LatticeParams
-        v = self.v()
-        return LatticeParams(v["a"], v["b"], v["c"], v["alpha"], v["beta"], v["gamma"],
-                             space_group=int(v["sg"]))
-
-    def zone_3d(self):
-        from tools.lattice import (primitive_vectors, conventional_vectors,
-                                   reciprocal_vectors, point_group_operations)
-        from tools.bz3d import wigner_seitz_cell, irreducible_wedge
-        params = self.lattice_params()
-        b = reciprocal_vectors(primitive_vectors(params))
-        b_conv = reciprocal_vectors(conventional_vectors(params))
-        zone = wigner_seitz_cell(b)
-        if self.v()["zone"] == "irreducible":
-            zone = irreducible_wedge(zone, point_group_operations(params))
-        return zone, b, b_conv
-
-    def cut_geometry(self):
-        from tools.bz3d import plane_cut
-        v = self.v()
-        if len(v["hkl"]) != 3:
-            raise ValueError("the plane normal needs three numbers h k l")
-        zone, b, b_conv = self.zone_3d()
-        h, k, l = v["hkl"]
-        normal = h * b_conv[0] + k * b_conv[1] + l * b_conv[2]
-        length = float(np.linalg.norm(normal))
-        if length < 1e-9:
-            raise ValueError("the cut plane normal (h, k, l) cannot be (0, 0, 0)")
-        normal = normal / length
-        point = normal * float(v["offset"])
-        u, vv = plane_cut(zone.faces, normal, point)
-        return zone, b, b_conv, normal, point, u, vv
-
-    def cut_description(self):
-        try:
-            _zone, _b, _bc, _n, _p, u, _v = self.cut_geometry()
-        except Exception as exc:                                # noqa: BLE001
-            return str(exc)
-        return ("the plane misses the zone" if u is None
-                else "the cut is a %d-sided polygon" % (len(u) - 1))
-
-    @staticmethod
-    def rotate(x, y, deg):
-        r = np.radians(deg)
-        c, s = np.cos(r), np.sin(r)
-        x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
-        return x * c - y * s, x * s + y * c
-
-    def view_window(self):
-        kx, ky = self.contour.defl, self.contour.slit
-        half = max(float(np.hypot(np.max(np.abs(kx)), np.max(np.abs(ky)))), 1e-6)
-        return (-half, half), (-half, half)
-
-    def zone_2d(self, a, b_len, gamma_deg, twist=0.0):
-        from tools.bz2d import (reciprocal_vectors_2d, wigner_seitz_cell_2d, tile_2d,
-                                lattice_point_group_2d, irreducible_cell_2d)
-        v = self.v()
-        a1 = np.array([a, 0.0])
-        a2 = np.array([b_len * np.cos(np.radians(gamma_deg)),
-                       b_len * np.sin(np.radians(gamma_deg))])
-        if twist:
-            r = np.radians(twist)
-            rot = np.array([[np.cos(r), -np.sin(r)], [np.sin(r), np.cos(r)]])
-            a1, a2 = rot.dot(a1), rot.dot(a2)
-        g1, g2 = reciprocal_vectors_2d(a1, a2)
-        polygon = wigner_seitz_cell_2d(g1, g2)
-        return polygon, g1, g2, v
-
-    def drawn(self, polygon, g1, g2):
-        from tools.bz2d import tile_2d, lattice_point_group_2d, irreducible_cell_2d
-        v = self.v()
-        if v["zone"] == "irreducible":
-            polygon = irreducible_cell_2d(polygon, lattice_point_group_2d(g1, g2))
-        if v["tile"]:
-            xr, yr = self.view_window()
-            tiles = tile_2d(polygon, g1, g2, xr, yr)
-        else:
-            tiles = [polygon]
-        return [self.rotate(t[:, 0], t[:, 1], v["azimuth"]) for t in tiles]
-
-    def draw_layers(self, layers):
-        panel = self.contour.panel
-        panel.clear_overlays("bz")
-        for polygons, color in layers:
-            for x, y in polygons:
-                x = np.append(x, x[0])
-                y = np.append(y, y[0])
-                panel.add_overlay("bz", "plot", x, y, "-", color=color, lw=1.2)
-        panel.redraw()
-
-    def plot(self):
-        try:
-            v = self.v()
-            if v["mode"] == "3D crystal":
-                message = self._plot_3d(v)
-            elif v["moire"]:
-                message = self._plot_moire(v)
-            else:
-                polygon, g1, g2, _ = self.zone_2d(v["a2"], v["b2"], v["gamma2"])
-                polys = self.drawn(polygon, g1, g2)
-                self.draw_layers([(polys, "#39c2ff")])
-                message = "%s zone: %d polygon(s) drawn." % (v["zone"], len(polys))
-        except Exception as exc:                                # noqa: BLE001
-            self.clear()
-            self.say("Could not plot: %s" % exc)
-            return None
-        self.say(message)
-        self.save_settings(v)
-        return message
-
-    def _plot_3d(self, v):
-        from tools.bz3d import tile_and_cut
-        zone, b, _bc, normal, point, u, vv = self.cut_geometry()
-        if v["tile"]:
-            ur, vr = self.view_window()
-            cuts = tile_and_cut(zone, b, normal, point, ur, vr)
-        else:
-            cuts = [] if u is None else [(u, vv)]
-        if not cuts:
-            raise ValueError("the cut plane does not meet the zone -- reduce the "
-                             "offset, or check the (h k l) normal")
-        polys = [self.rotate(cu, cv, v["azimuth"]) for cu, cv in cuts]
-        self.draw_layers([(polys, "#39c2ff")])
-        return "%s zone: %d polygon(s) drawn on the contour." % (v["zone"], len(polys))
-
-    def _plot_moire(self, v):
-        from tools.bz2d import reciprocal_vectors_2d, wigner_seitz_cell_2d
-        from tools.moire import moire_bz
-        top, g1t, g2t, _ = self.zone_2d(v["a2"], v["b2"], v["gamma2"])
-        if v["same"]:
-            ab, bb, gb = v["a2"], v["b2"], v["gamma2"]
-        else:
-            ab, bb, gb = v["a2b"], v["b2b"], v["gamma2b"]
-        bot, g1b, g2b, _ = self.zone_2d(ab, bb, gb, twist=v["twist"])
-        gm1, gm2, moire_polygon = moire_bz(g1t, g2t, g1b, g2b)
-        am1, _am2 = reciprocal_vectors_2d(gm1, gm2)
-        layers = [(self.drawn(top, g1t, g2t), "#39c2ff"),
-                  (self.drawn(bot, g1b, g2b), "#ff9c39"),
-                  (self.drawn(moire_polygon, gm1, gm2), "#ff3ce0")]
-        self.draw_layers(layers)
-        return ("moire real-space period ≈ %.4g Å (top blue, bottom "
-                "orange, moire magenta)" % float(np.linalg.norm(am1)))
-
-    def clear(self):
-        self.contour.panel.clear_overlays("bz")
-        self.contour.panel.redraw()
-
-    def save_settings(self, v):
-        info = self.contour.data.scan.info
-        h, k, l = (list(v["hkl"]) + [0, 0, 1])[:3]
-        values = {"mode": "3d" if v["mode"] == "3D crystal" else "2d",
-                  "zone": v["zone"], "space_group": int(v["sg"]), "a": v["a"],
-                  "b": v["b"], "c": v["c"], "alpha": v["alpha"], "beta": v["beta"],
-                  "gamma": v["gamma"], "h": h, "k": k, "l": l, "offset": v["offset"],
-                  "a2": v["a2"], "b2": v["b2"], "gamma2": v["gamma2"],
-                  "azimuth_deg": v["azimuth"], "tile": int(v["tile"]),
-                  "moire": int(v["moire"]), "moire_same": int(v["same"]),
-                  "a2b": v["a2b"], "b2b": v["b2b"], "gamma2b": v["gamma2b"],
-                  "twist_deg": v["twist"]}
-        for key, value in values.items():
-            info[self.PREFIX + key] = value
-
-    def preview(self):
-        """The zone and the cut plane in 3-D (matplotlib's own 3-D axes:
-        drag to turn)."""
-        try:
-            zone, _b, _bc, normal, point, u, vv = self.cut_geometry()
-        except Exception as exc:                                # noqa: BLE001
-            T.warning(self, "3D preview", str(exc))
-            return None
-        from mpl_toolkits.mplot3d import Axes3D                  # noqa: F401
-        from mpl_toolkits.mplot3d.art3d import Poly3DCollection
-        from tools.bz3d import plane_basis
-        win = tk.Toplevel(self)
-        win.title("Brillouin zone and cut plane")
-        plot = T.PlotFrame(win, figsize=(6, 6))
-        plot.pack(fill="both", expand=True)
-        ax = plot.figure.add_subplot(111, projection="3d")
-        for face in zone.faces:
-            f = np.asarray(face)
-            ax.plot(np.append(f[:, 0], f[0, 0]), np.append(f[:, 1], f[0, 1]),
-                    np.append(f[:, 2], f[0, 2]), color="#39c2ff", lw=0.8)
-        if u is not None:
-            e1, e2 = plane_basis(normal)[:2]
-            pts = [point + a * e1 + b * e2 for a, b in zip(u, vv)]
-            ax.add_collection3d(Poly3DCollection([pts], alpha=0.35, facecolor="#ff9c39"))
-        extent = float(np.max(np.abs(zone.vertices)))
-        for setter in (ax.set_xlim, ax.set_ylim, ax.set_zlim):
-            setter(-extent, extent)
-        ax.set_xlabel("kx")
-        ax.set_ylabel("ky")
-        ax.set_zlabel("kz")
-        plot.draw()
-        return win

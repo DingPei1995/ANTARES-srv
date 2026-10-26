@@ -655,10 +655,10 @@ def KMapData(kx, ky, energy, cube, *, source_label, parameters,
 def curve_dataset(kind, x, values, names, *, x_label, value_label, name,
                   step, parameters=None, source_info=None, source_path="",
                   prefix="curve", source=""):
-    """A curve table (EDC / MDC / spin EDC) as a :class:`MemoryData`, with
+    """A curve table (EDC / MDC) as a :class:`MemoryData`, with
     its channels named and the operation that made it recorded."""
     from tools import curves as C
-    from tools import process as P
+    from tools import steps as P
     values = np.asarray(values, dtype=float)
     if values.ndim == 1:
         values = values[:, None]

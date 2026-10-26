@@ -17,8 +17,8 @@ import tkinter as tk
 from tkinter import ttk
 
 from tools import cleavage, kzconv
-from tools.lattice import LatticeParams, validate_lattice_parameters
-from tools.process import Step, record_step
+from tools.lattice import LatticeParams, free_parameters, validate_lattice_parameters
+from tools.steps import Step, record_step
 from ui import tkbase as T
 from ui.tkbase import Field
 from ui.data import MemoryData
@@ -30,7 +30,7 @@ class KzConversionDialog(tk.Toplevel):
     def __init__(self, contour):
         tk.Toplevel.__init__(self, contour)
         self.contour = contour
-        self.title("kz map -> momentum")
+        self.title("Convert to momentum (kz, k\u2225)")
         self.geometry("1250x880")
         hv, angle, energy, _cube = contour.data.angle_cube
         self.hv = np.asarray(hv, dtype=float)
@@ -54,12 +54,16 @@ class KzConversionDialog(tk.Toplevel):
             Field("preview", "Preview at energy (eV)", "float", e_default),
             Field("sg", "Space group (zone lines)", "int", 194),
             Field("a", "Lattice a (Å)", "float", 3.2),
-            Field("c", "Lattice c (Å)", "float", 6.0),
+            Field("b", "Lattice b (Å), if free", "float", 3.2,
+                  help="Used only when the space group leaves b free "
+                       "(orthorhombic and lower); otherwise b = a."),
+            Field("c", "Lattice c (Å)", "float", 6.0,
+                  help="Ignored for a cubic group (c = a)."),
             Field("normal", "Surface normal / period", "choice", "", [""]),
             Field("zones", "Draw the zone boundaries", "bool", True),
         ], on_change=self.refresh)
         self.form.pack(fill="x")
-        for key in ("sg", "a", "c"):
+        for key in ("sg", "a", "b", "c"):
             self.form.widgets[key].bind("<Return>", lambda e: self.lattice_changed(), add="+")
         ttk.Button(left, text="Update lattice", command=self.lattice_changed).pack(fill="x", pady=2)
         per = ttk.LabelFrame(left, text="Measure a k_z period")
@@ -115,7 +119,7 @@ class KzConversionDialog(tk.Toplevel):
         if spread > FLATNESS_WARNING_EV:
             self.banner.configure(text=(
                 "The Fermi edge still bends by %.3f eV across the analyser angle. "
-                "Straighten it first (slit cut -> FS correction), or that bend becomes a "
+                "Straighten it first (slit cut -> Straighten bands), or that bend becomes a "
                 "bend in k_z that looks like dispersion. Converting anyway is allowed." % spread))
         else:
             self.banner.configure(text="The Fermi edge is flat across the analyser angle to "
@@ -128,8 +132,20 @@ class KzConversionDialog(tk.Toplevel):
                     angle_offset=v["offset"], theta_position=v["theta"])
 
     def lattice(self):
+        """The cell, with what the space group fixes taken from it: b = a
+        (and c = a) where symmetry says so, and its angles -- gamma = 120
+        for a hexagonal or trigonal group. An angle the group leaves free
+        (monoclinic beta, triclinic) is taken as 90."""
         v = self.form.values()
-        return LatticeParams(a=v["a"], b=v["a"], c=v["c"], space_group=int(v["sg"]))
+        sg = int(v["sg"])
+        rules = free_parameters(sg)
+        lengths = {"a": v["a"], "b": v["b"], "c": v["c"]}
+        for length, same_as in rules.mirrors.items():
+            lengths[length] = lengths[same_as]
+        angles = {"alpha": 90.0, "beta": 90.0, "gamma": 90.0}
+        angles.update(rules.fixed_angles)
+        return LatticeParams(a=lengths["a"], b=lengths["b"], c=lengths["c"],
+                             space_group=sg, **angles)
 
     def lattice_changed(self):
         self.complaints = []
@@ -300,7 +316,7 @@ class KzConversionDialog(tk.Toplevel):
             v = self.form.values()
             settings = self.settings()
         except T.FormError as exc:
-            T.warning(self, "kz -> momentum", str(exc))
+            T.warning(self, "Convert to momentum (kz)", str(exc))
             return
         cube = self.contour.full_cube()
         hv, angle, energy = self.hv, self.angle, self.energy
@@ -321,7 +337,8 @@ class KzConversionDialog(tk.Toplevel):
         parameters = dict(settings)
         parameters.update({"n_kz": int(v["n_kz"]), "n_kpar": int(v["n_kpar"]),
                            "space_group": int(v["sg"]), "lattice_a": float(v["a"]),
-                           "lattice_c": float(v["c"]),
+                           "lattice_b": float(self.lattice().b),
+                           "lattice_c": float(self.lattice().c),
                            "surface_period_invA": float(self.surface_period())})
         info = record_step(dict(scan.info), Step("kz_to_k", parameters, source=self.contour.filename))
         info["kz.inner_potential_eV"] = float(settings["inner_potential"])

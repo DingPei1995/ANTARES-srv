@@ -1,80 +1,68 @@
-# ARPES viewer (srv12 version: Python 3.6, tkinter + matplotlib)
+# ANTARES srv12 viewer
 
-A program for ARPES data: browse the measurements in a folder, open them in
-their own windows, convert to momentum, cut, fit, process, and lay the
-results out as a figure. It reads **SOLEIL ANTARES** (NeXus/HDF5 `.nxs`),
-**SOLEIL CASSIOPEE** (Scienta SES text, single spectra and whole folders),
-**CASSIOPEE spin (MBS `.krx` / `.txt`)**, and its own saved format.
-
-This is the version for the lab server (`com-antares@srv12`), which has
-**Python 3.6.13, numpy 1.15.4, scipy 1.5.4, matplotlib 3.3.4** and no
-PyQt5, pyqtgraph or h5py. Everything runs on what is installed there:
+A quick-look viewer for **SOLEIL ANTARES** nano-ARPES data, for the
+beamline server (`com-antares@srv12`). It is the
+[ARPES viewer](https://github.com/DingPei1995/ARPES-data-browser) cut down
+to what helps decide things during an experiment: look at a **map**, a
+**cut**, a **kz (photon-energy) scan** or a **real-space (SPEM) scan**,
+find E_F, and **convert to momentum**. Everything for publication-grade
+processing, analysis and figures is left to the full viewer.
 
 ```
 python ARPES_viewer.py
 ```
 
-Needs: Python 3.6+, numpy, scipy, matplotlib, and **tkinter** (part of
-Python; check with `python -c "import tkinter"`) and an X display (log in
-with `ssh -X` / `ssh -Y`, or use VNC / NoMachine).
+The server has **Python 3.6.13, numpy 1.15.4, scipy 1.5.4, matplotlib
+3.3.4** and no PyQt5, pyqtgraph or h5py, so this version runs on exactly
+that: tkinter + matplotlib windows, and a bundled pure-Python HDF5 reader
+(`compat/pyfive`) instead of h5py. It also needs an X display (`ssh -X` /
+`ssh -Y`, VNC or NoMachine); check tkinter with `python -c "import tkinter"`.
 
-> 中文简要说明：本版本为实验室服务器（Python 3.6.13，无 PyQt5/pyqtgraph/h5py）
-> 改写。界面改为 tkinter + matplotlib；HDF5 读取改用自带的纯 Python 读取器
-> （`compat/pyfive`），不需要 h5py；程序自己的保存格式改为 `.npz`（旧版保存的
-> `.nxs` 仍可读取）。原来需要鼠标拖动获取的参数（光标、选区框、点、范围、3D
-> 视角等）全部改为可手动输入的数值；图上点击只是帮你填入这些数值。
+Current version: see `version.py` (shown in the title bar and at the foot
+of the main window). The history is in [CHANGELOG.md](CHANGELOG.md).
+
+> **中文简要说明**
 >
-> 本次更新：(1) Loader 窗口内置文件浏览器，直接列出文件夹里的文件（不再依赖
-> 服务器上只显示文件夹的 Tk 文件对话框），可多选、按名称过滤；(2) SPEM 读取
-> 提速：HDF5 对象头只解析一次、解压后的数据块进入有上限的缓存、点击光标只重画
-> 光标线；(3) 主窗口底部显示本程序和服务器的内存占用，**Free memory** 释放缓存，
-> **Memory...** 面板可查看服务器上占内存最多的进程、把计算结果移出内存、关闭窗口，
-> 并设置低内存警告与自动释放。
+> 本程序是 ARPES viewer 的精简版，专门用于 ANTARES 实验现场（srv12 服务器：
+> Python 3.6.13、numpy 1.15、scipy 1.5、matplotlib 3.3，无 PyQt5 / pyqtgraph /
+> h5py）。界面为 tkinter + matplotlib，HDF5 用自带的纯 Python 读取器读取。
 >
-> 再次更新（界面流畅度与内存）：(1) Map（以及 cut、程序自己保存的 .nxs 数据等，
-> **SPEM 4D 除外**）在打开窗口时一次性读入内存（带进度条，可取消），之后拖动能量
-> 滑块、移动光标只是切 numpy 数组，不再反复读文件解压；在主列表里单击一行仍只读
-> 结构信息，不读数据。(2) 画图提速：轴不均匀（如偏转角读回值有微小抖动）时以前用
-> pcolormesh 逐格上色，非常慢，现在映射到均匀像素网格后用 imshow；图像、光标和
-> EDC/MDC 作为动画对象覆盖在缓存的坐标轴背景上（blit），换切片、点光标、换
-> colormap 都不再重画整张图（导出图片和工具栏保存仍包含全部内容）。(3) 关闭数据
-> 窗口即释放其占用的内存（数据数组、副本、图像，并做 gc 与 malloc_trim）。
-> (4) 本版本**不再自动保存**计算结果（服务器磁盘空间不足）：计算结果只在内存中，
-> 需要保留的请用 **Save...** 保存；关闭程序时仍会提示未保存的结果。
+> **保留的功能（协助快速判断实验）：**
+> - 读取 ANTARES `.nxs`：Map、Cut、SPEM（空间扫描）、以及**光子能量扫描
+>   (PhD) 自动合并为一个 kz map**（每个 `Phd_NNNN` 一帧，按 hv 排序，
+>   以各自的 hv 换算到 E − E_F，W = 4.5 eV）；也能打开本程序保存的 `.npz`。
+> - Map 查看器（等能面 + 两个正交切面，共用光标）、Cut 查看器、kz map
+>   查看器、SPEM 查看器（空间图 + 光标处谱图，区域积分两个方向）。
+> - Map 转 k（默认 kx/ky 点数等于实测角度点数；Γ 偏转角 / Γ 狭缝角）、
+>   Cut 转 k（可从已转换的 map 继承 Γ）、已减去 E_F 的数据转 k 时自动把
+>   E_F 加回去。
+> - Fermi 边拟合（并可平移能量轴到 E − E_F）、能带拉直 (FS correction)、
+>   任意路径切面。
+> - kz map：对齐各光子能量的 Fermi 能级、转换到 (k_z, k∥)（V0 扫描、
+>   布里渊区边界、k_z 周期匹配晶面）。
+> - EDC/MDC 存到列表并查看、导出图像/数据、保存 `.npz`、内存监视与释放。
 >
-> ANTARES 空间扫描坐标轴：(1) 能识别文件里真实的执行器名称（Tango 属性，如
-> `i12-m-cx1/ex/sample-mt_sz/position`、`i12-m-cx1/ex/pi/x`），轴标题直接写
-> "ST (mm)"、"SZ (mm)"、"PIX (µm)"、"PIY (µm)"（以前 piezo 扫描被误标为 mm），
-> 光标读数写成 `SZ=40.1, ST=-0.35`；(2) 打开时按光束线习惯的方向显示：粗扫描
-> ST 横向、从大到小，SZ 纵向、向下增大（文件里 SZ 在前，所以自动交换 X/Y）；
-> 精扫描 PIX 横向、从大到小，PIY 向下减小。这只是初始状态，窗口顶部的
-> **Swap X/Y** 和 **Reverse ...** 可随时更改，交换时每个轴保留自己的方向；
-> (3) 所有坐标轴的刻度不再加偏移量或比例因子，直接按标题中的单位显示。
-> 另外：超过可用内存一半（最多 4 GB）的 map 不整体读入，仍从文件切片；kz 转换
-> 预览只读一个能量面；colormap 未改变时不再重复设置。
+> **去掉的功能：** curvature / 二阶导等处理、3D 查看、slice / figure
+> 作图、EDC/MDC 堆叠图、MDC/EDC 拟合与色散、cut 运算、de-grid、布里渊区
+> 叠加、spin 分析、CASSIOPEE / MAESTRO 读取等。需要这些请用完整版
+> ARPES viewer。
+>
+> 计算结果只保存在内存中（服务器磁盘不足，不自动保存），需要保留的请用
+> **Save...** 保存；关闭程序时会提示。
 
 ---
 
-## What changed from the PyQt5 version
+## What is in, and what is not
 
-| PyQt5 version | this version |
+| kept (quick decisions) | left out (use the full ARPES viewer) |
 |---|---|
-| PyQt5 + pyqtgraph windows | tkinter windows, plots drawn by matplotlib (with its zoom / pan / save toolbar) |
-| h5py | `compat/pyfive` -- a bundled pure-Python HDF5 **reader** (gzip / shuffle / fletcher32; chunked data is read chunk by chunk as it is sliced) |
-| saved datasets: `.nxs` written with h5py | saved datasets: **`.npz`** (numpy's compressed archive + a JSON description). `.nxs` files saved by the old version are still read. |
-| drag the readout cursor | click the image (toolbar zoom/pan off) **or type x / y** and press Enter |
-| drag a selection box | type **x0 x1 y0 y1** under the image, or zoom to the region and press *From zoom* |
-| click points on a contour (arbitrary cut, FS correction, rotation, BZ direction, kz period, peak seeds) | points are **typed** (one `x y` per line); *Pick by clicking* only fills those lines in |
-| draggable Range in the curve viewer | typed `lo hi` (or *From zoom*) |
-| dragging the kz-map edge box on the slit cut | typed angle / energy range (or *From the slit cut's box*) |
-| turning the 3-D view with the mouse | typed azimuth / elevation |
-| picking cut B by clicking it in the main list | chosen from a list |
-| Qt figure composer (text notes, arrows, scale bars, insets, second axes) | a matplotlib figure page: grid, shared colour scale, colour bar, equal aspect, outer labels only, panel letters, per-panel title / ranges / levels / colormap, export PDF / PNG / SVG / EPS / TIFF |
-| Qt per-panel export dialog (image at chosen pixel size, axes-only EPS) | **Export** menu: the panel as PNG / PDF / SVG / EPS / TIFF (300 dpi), the data as a text matrix / CSV / npz |
-
-The analysis itself (`tools/`) and the file readers (`loader/`) are the same
-code as before, only made Python-3.6 compatible, so every number comes out
-the same.
+| ANTARES `.nxs`: maps, cuts, spatial scans, **photon-energy (PhD) scans as one kz map**; this program's own `.npz` | CASSIOPEE, CASSIOPEE spin, ALS MAESTRO readers |
+| Map viewer (constant-E contour + deflector / slit cuts, one shared cursor), cut viewer, kz map viewer, SPEM viewer | 3-D view, multi-slice figures, the figure composer |
+| **Convert to momentum (k)** for maps and cuts | Smooth / derivative / curvature, background, symmetrise (2-D and 3-D) |
+| **Fermi edge fit** (offset the energy axis to E − E_F, divide the cut-off out, fit per channel) | MDC / EDC fit, dispersion, self-energy |
+| **Straighten bands (FS correction)**, **Arbitrary cut** | Stack plot (stacked EDC / MDC), cut arithmetic, combine datasets |
+| kz map: **Align Fermi levels**, **Convert to momentum (kz, k∥)** with V0 scan and zone lines | Remove detector grid, Brillouin-zone / moiré overlay, spin analysis, core-level check |
+| EDC / MDC to the list and a plain curve viewer; export image / data; Save `.npz`; memory bar | Crop / bin / normalise dialog, curve operations and fits |
 
 ---
 
@@ -83,288 +71,211 @@ the same.
 **Load data...** opens the Loader window:
 
 - **Browse** -- the folder's files, listed by the program itself (the Tk
-  file dialog on the server showed the folders but not the files in them).
-  Type or paste a folder and press Enter, or use *Up* / *Home* /
-  double-click a folder. *Show* switches between the recognised data files
-  (by extension, any letter case) and all files; *Name filter* narrows the
-  list (plain text or `*` / `?` wildcards). Double-click a file, or select
-  several (Shift / Ctrl + click) and press *Add selected*, or *Add every data
-  file in this folder*. The system dialog is still there
-  (*System dialog...*) as a fallback.
-- **Files to load** -- what will be added; *Remove selected* / *Clear*.
-- **Reader** -- detection is automatic and says what it found; override it
-  when a file from an unfamiliar layout is misread. Files this program saved
-  are always recognised.
+  file dialog on the server shows folders but not their files). Type or
+  paste a folder and press Enter, or use *Up* / *Home* / double-click a
+  folder. *Show* switches between recognised data files and all files;
+  *Name filter* narrows the list (`*` / `?` wildcards). Double-click a
+  file, or select several and press *Add selected*, or *Add every data file
+  in this folder*. *System dialog...* is the fallback.
+- **Reader** -- detected automatically; files this program saved are always
+  recognised.
 - **Datasets found** -- what is inside, before anything is read. A `.nxs`
   file often holds several measurements; each gets its own row.
-- **Axis order** -- reorder the array's dimensions, once, at the door.
-- **First axis of a map is** -- angle (default), photon energy,
-  temperature, gate voltage ... Only an angle axis is offered a k conversion.
+- **Axis order** and **First axis of a map is** (angle by default; photon
+  energy, temperature, ... -- only an angle axis is offered a k conversion).
 
-**Quick add files...** skips the options (same browser, in a small window).
+**Quick add files...** skips the options.
 
-What is inside the chosen files is worked out on a worker thread, so the
-Loader never freezes on a long list, and each file is only looked at once.
+### Photon-energy (PhD) scans
 
-A numbered CASSIOPEE folder (`<name>_1_ROI1_.txt`, `<name>_2_ROI1_.txt`, ...)
-is listed once, as the assembled cube: a `map` when the polar angle was
-stepped, a `kz_map` when the monochromator was.
+An ANTARES photon-energy scan is one top-level entry per photon energy
+(`Phd_0002`, `Phd_0003`, ...), each a single MBS frame with its own scales
+and `hv`. The list shows such a file as **one `kz map` row, entry `Phd_*`**:
+the frames are sorted by `hv`, each kinetic-energy axis is referred to E_F
+by its own photon energy (`E − E_F = E_kin − hv + W`, W = 4.5 eV, recorded
+as `work_function_eV` for the k_z conversion), and the frames are resampled
+onto their common window only when the windows differ. A small jitter in
+the monochromator's read-back is straightened when the scan is plainly an
+even one. A single frame can still be opened alone, by its own entry name,
+as a cut.
 
 ## The main window
 
-One row per *dataset*. Click a row for its axes (the *Data information*
-table), **double-click** (or *Open*) to open it. **Information...** shows all
-the metadata (with a filter and CSV export).
-
-Right-click a row (or a selection) for: Open, Open slit cut / deflector cut
-(of a map, without its contour), Show information, Rename, Plot as a figure,
-Stack plot, MDC / EDC fit, 3D view, Cut arithmetic on the two, Save, Remove,
-Session log. An entry that does not fit the selection is greyed, with the
-reason beside it. The buttons under the list: Open, Information, **Process**
-(2-D for cuts, 3-D for cubes), **Data operations** (truncate / self-normalise
-/ compress several datasets of the same format), Figure, Save, Remove.
-
-The default colormap (with *apply to open windows*) is set in the top row;
-each viewer also has its own.
-
-## Data kinds
+One row per dataset. Click a row for its axes (*Data information*),
+**double-click** (or *Open*) to open it, **Information...** for all the
+metadata (filter, CSV export). Right-click for: Open, Open slit cut / Open
+deflector cut (of a map, without its contour), Show information, Rename,
+Save, Remove, Session log. The buttons: Open, Information, Save, Remove.
+The default colormap (with *apply to open windows*) is in the top row.
 
 | kind | shape | what it is |
 |---|---|---|
 | `cut` | (angle, E) | one spectrum |
-| `map` | (angle, angle/k, E) | a deflector or polar-angle scan |
+| `map` | (deflector, slit, E) | a deflector scan |
 | `k_map` | (kx, ky, E) | a map converted to momentum |
-| `kz_map` | (hv, angle/k, E) | a photon-energy scan |
+| `kz_map` | (hv, slit, E) | a photon-energy scan |
 | `kz_map_k` | (k_z, k_par, E) | that scan converted to momentum |
 | `spem_1d` / `spem_4d` | (x, k, E) / (x, y, k, E) | real-space scans |
-| `edc` / `mdc` / `spin_edc` | (axis, channel) | curves (with optional `σ <name>` channels) |
+| `edc` / `mdc` | (axis, channel) | curves taken off a viewer |
 
-## The viewer windows
+## The viewers
 
-Every viewer has a menu bar -- **Functions** (the tools, by section),
-**Slice** (save the slice on screen to the list, open it in a new window, as
-a figure) and **Export** -- and a row with its colormap. Every image panel
-has, under it:
+Every viewer has a menu bar -- **Functions** (its tools), **Slice** (save
+the slice on screen to the list, *Freeze slice in a new window*) and
+**Export** (the panel as an image, or its data) -- and its own colormap.
+Under every image:
 
-- **Levels min / max** (empty = automatic), **gamma**, the display
-  interpolation, a display-only smoothing, grid, **1:1** (equal scale);
-- the **Cursor** (x, y typed, or click the image) with **EDC ±** and
-  **MDC ±** integration half-widths, and **EDC → list** / **MDC → list**;
-- the **Box** `x0 x1 y0 y1` (typed or *From zoom*), used by the tools that
-  need a region.
+- **Levels min / max** (empty = automatic; a typed window stays while the
+  slice moves, and a frozen slice takes it along), **gamma**, display
+  interpolation and smoothing, grid, **1:1**;
+- the **Cursor** (typed, or click the image) with **EDC ±** / **MDC ±**
+  half-widths, **EDC → list** / **MDC → list**;
+- the **Box** `x0 x1 y0 y1` (typed or *From zoom*), for the tools that need
+  a region.
 
-The toolbar above each plot is matplotlib's: *home*, *back / forward*,
-*pan*, *zoom*, *save*. While zoom or pan is on, clicks belong to it, not to
-the cursor.
+The toolbar above each plot is matplotlib's (home, back / forward, pan,
+zoom, save); while zoom or pan is on, clicks belong to it.
 
-- **A cut** opens as the E-vs-k spectrum with its EDC and MDC.
-- **A cube** opens on its constant-energy contour, with an energy slider
-  (Pos / Ind / ± / mean-sum). **Deflector cut** and **Slit cut** open the
-  orthogonal cuts. The three share one point in the cube -- deflector red,
-  slit green, energy blue -- so moving the cursor or slider in any of them
-  re-slices the others.
-- **A spatial scan** opens the real-space map and the spectrum at the
-  cursor; *Integrate map box → spectrum* and *Integrate spectrum box → map*
-  sum over a box on either.
-- **A curve** opens in the curve viewer.
+- **Map / kz map / k-map**: the constant-energy contour with an energy
+  slider (Pos / Ind / ± / mean-sum); **Deflector cut** and **Slit cut** open
+  the orthogonal cuts. The three share one point of the cube, so moving the
+  cursor or a slider in any of them re-slices the others.
+- **Cut**: the E-vs-k spectrum with EDC and MDC.
+- **Spatial scan (SPEM)**: the real-space map and the spectrum at the
+  cursor; *Integrate map box → spectrum* and *Integrate spectrum box → map*.
+  ANTARES stages are named on the axes ("ST (mm)", "SZ (mm)", "PIX (µm)",
+  "PIY (µm)") and the map opens the way the beamline draws it (coarse: ST
+  across, large to small, SZ downwards; fine: PIX across, large to small,
+  PIY decreasing downwards); **Swap X/Y** and **Reverse ...** change that.
 
-## Analysis (Functions menus)
+## Functions
 
-| viewer | functions |
+| viewer | Functions menu |
 |---|---|
-| map / kz map / k-map | Arbitrary cut, Map k conversion, kz map processing, kz → momentum, De-grid map, Process the cube (3-D), 3D view, Brillouin zone (k-maps), Slice series figure |
-| cut | Fermi level, MDC / EDC fit (k-converted cuts), Stack plot, FS correction, Cut k conversion, Cut arithmetic, De-grid, Process |
-| slit cut of a map | FS correction (applied to the whole map), De-grid map, Stack plot, Show the map |
-| curve | Curve fit, Spin analysis (spin EDCs), Crop / Bin / Normalise / Subtract a background / Shift the axis / Add counting errors, As a figure, Export as text |
+| map | Transform: Arbitrary cut, Convert to momentum (k) |
+| kz map | Transform: Arbitrary cut, Align Fermi levels (kz map), Convert to momentum (kz, k∥) |
+| k-map, kz map (k) | Transform: Arbitrary cut |
+| slit cut of a map | Analysis: Fermi edge fit (whole map); Transform: Straighten bands (FS correction, whole map); View: Show the map |
+| cut | Analysis: Fermi edge fit; Transform: Straighten bands (FS correction), Convert to momentum (k) |
 
-- **Map k conversion** -- theta / phi offsets (initially the contour's
-  cursor; *Read cursor* copies it again), sample rotation (typed, or from
-  two points), energy offset, output grid by number of points or by step.
-- **Cut k conversion** -- Γ's angles inherited from a converted map in the
-  list or typed; the cut's deflector angle from the file.
-- **Fermi level** -- EDC summed over an angle range, fitted over an energy
-  window (typed, or *From the box*); temperature held by default; then
-  *Offset energy axis* (E − E_F), *Divide the Fermi cut-off out*, or fit E_F
-  channel by channel.
-- **FS correction** -- points along the feature that should be flat
-  (typed, clicked, or measured on a gold reference channel by channel),
-  a polynomial through them, every column shifted.
-- **MDC / EDC fit** -- bands with seeds (`position centre FWHM [height]`
-  per line, or click the line plot), *Try this line*, *Fit the series*,
-  then **Dispersion** (v_F, m*, with the window scan) and **Self-energy**
-  (Re / Im Σ with the Kramers-Kronig check).
-- **kz map processing** -- per-spectrum Fermi level from a typed box,
-  alignment, crop, normalisation; E_F vs hv plotted.
-- **kz → momentum** -- V0 (with *Scan V0*), zone boundaries, the two-point
-  k_z period with matching lattice planes.
-- **Cut arithmetic** -- LD, CD, reference division, A − B, A / B,
-  (A − B)/(A + B), A + B; scaling B to A; Poisson uncertainty.
-- **De-grid** -- the detector grid removed from a map (the map is its own
-  reference) or a cut (with a `[grid]` from a map, or a notch filter).
-- **Brillouin zone** -- 3-D crystal (space group, cell, cut plane) or 2-D
-  layer, conventional or irreducible, tiled, moiré of two layers, a 3-D
-  preview of the cut plane.
-- **Process** -- smooth, derivatives, curvature, backgrounds,
-  symmetrisation (2-D); the same plane by plane, or rotational symmetrisation
-  (3-D); before / after preview.
-- **3D view** -- orthogonal slices, notched cube, maximum-intensity / sum /
-  alpha-composite projections, isosurface.
+- **Convert to momentum (k)**, map -- the **Γ deflector / Γ slit angles**
+  (the point that becomes k = 0; initially the contour's cursor, *Read
+  cursor* copies it again), sample rotation (typed, or from two points along
+  a direction that should end up vertical), energy offset, and the output
+  grid **by number of points** (starting at the measured numbers of
+  deflector and slit angles, so no resolution is thrown away) or by step.
+- **Convert to momentum (k)**, cut -- Γ's angles inherited from a converted
+  map in the list (*From a converted map...*) or typed; the cut's deflector
+  angle from the file. A cut or map already shifted to **E − E_F** gets its
+  E_F back as the energy offset automatically (the conversion needs kinetic
+  energies) and the result stays on E − E_F; an axis that is not a kinetic
+  energy is refused with a reason.
+- **Fermi edge fit** -- the EDC summed over an angle range, fitted over an
+  energy window (typed or *From the box*), temperature held by default; then
+  *Offset energy axis* (E − E_F), *Divide the Fermi cut-off out*, or *Fit
+  E_F channel by channel* (drawn on the image).
+- **Straighten bands (FS correction)** -- points along a feature that
+  should be flat (typed, clicked, or a Fermi edge measured channel by
+  channel), a polynomial, every column shifted.
+- **Arbitrary cut** -- a path of up to six points across the contour.
+- **Align Fermi levels (kz map)** -- the Fermi edge of every spectrum fitted
+  in one box (by detector index), each shifted to put its edge at zero, and
+  cropped to the range all still cover.
+- **Convert to momentum (kz, k∥)** -- inner potential V0 (with *Scan V0*,
+  which finds where the k_z period equals the lattice's), work function,
+  zone lines from the space group and cell (the angles the space group
+  fixes are applied: γ = 120° for hexagonal / trigonal, c = a for cubic),
+  and *Measure a k_z period* (two points one zone apart → the matching
+  lattice planes).
 
-## Saving computed data (auto-save is off)
+Conversions and fits over many spectra run on a worker thread with a
+progress window and a working Cancel. Everything computed is added to the
+list (and can be opened, saved or converted further).
 
-This version does **not** auto-save: the server is short of disk space, so
-computed datasets live in memory only (`AUTOSAVE` in `ARPES_viewer.py`
-turns the old behaviour back on). Closing the program with unsaved computed
-data asks first. Session folders left by earlier versions under
-`~/.arpes_viewer/sessions/` are still offered back at startup and deleted
-after three days; `operations.log` there still records saves and
-discards.
+## Saving (no auto-save)
 
-**Save...** writes the selected datasets to one `.npz` file, which this
-program opens again (all rows come back, with their metadata).
+Computed datasets live in memory only -- the server is short of disk space
+(`AUTOSAVE` in `ARPES_viewer.py` turns auto-saving back on). Closing the
+program or clearing the list with unsaved results asks first. **Save...**
+writes the selected datasets to one `.npz` file that this program opens
+again, metadata included.
 
 ## Memory
 
 The line at the bottom of the main window shows this program's memory and
-how full the **server's** memory is (all users, all programs; green / orange
-/ red), updated every few seconds.
-
-- **Free memory** gives back what the program keeps only for speed: the
-  HDF5 reader's caches (decompressed chunks, small datasets read whole) and
-  the file behind the row last clicked; then Python's garbage collector and
-  `malloc_trim`, so the freed memory really goes back to the server.
-- **Memory...** opens the panel: the program's memory now / at its peak /
-  in swap and what its caches hold; the computed datasets held in memory
-  (**Move selected out of memory** -- only for those with a copy on disk,
-  i.e. recovered from an earlier session; one that is only in memory is
-  freed by removing it from the list); the open viewer windows (**Close
-  selected windows**); the largest processes on the server; and the
-  settings, kept for next time:
-  - warn when the server has less than *N* % free (default 10 %), and then
-    free the program's caches by itself;
-  - warn when this program uses more than *N* GB (0 = never);
-  - the ceiling of the HDF5 chunk cache (default 256 MB).
-
-**Free everything possible** does both: the caches, and every computed
-dataset with a copy on disk that is not open in a window.
-
-Closing a viewer window gives its memory back by itself: the dataset read
-into memory for it (unless another window still shows it), any copy it
-made, and its images, followed by garbage collection and `malloc_trim`.
-
-## Maps and cuts are read into memory
-
-Everything except a 4-D spatial scan (SPEM) is read whole when its window
-opens (with a progress window and Cancel), and the file is let go; moving
-the energy slider or the cursor then slices a numpy array instead of
-reading and inflating HDF5 chunks again. Clicking a row in the list still
-reads only its structure. The image panels draw the image, the cursor and
-the EDC / MDC over a kept render of the axes (blitting), map unevenly spaced
-axes onto an even pixel grid instead of using `pcolormesh`, and re-render
-the whole figure only when the axes change.
-
-## ANTARES spatial axes
-
-ANTARES records the Tango attribute of each scanned stage
-(`i12-m-cx1/ex/sample-mt_sz/position`, `.../sample-mt_st/position`,
-`i12-m-cx1/ex/pi/x`, `.../pi/y`). The loader reads the stage off the end of
-the name (`_antares_stage`) and titles the axes "ST (mm)", "SZ (mm)",
-"PIX (µm)", "PIY (µm)" (anything else stays "X" / "Y" with its unit); the
-pixel readout says `SZ=40.1, ST=-0.35`. The data keep the file's order; the
-metadata (`Spatial.swap_xy`, `Spatial.invert_x`, `Spatial.invert_y`) makes
-the viewer open the way the beamline draws a scan: coarse scans with ST
-across, large to small, and SZ down the side increasing downwards (they
-record SZ first, so X/Y are swapped); fine scans with PIX across, large to
-small, and PIY decreasing downwards. **Swap X/Y** and the **Reverse** boxes
-at the top of the window change that; each axis keeps its direction when
-swapped. No axis in the program adds an offset or a scale factor to its
-tick labels: they are in the unit the title names.
-
-A map larger than half the server's available memory (at most 4 GB) is not
-read whole; it is sliced from its file as before.
-
-## Speed of SPEM (spatial) scans
-
-A spatial scan stays in its file and is read as you move around it. Three
-things make that fast with the bundled pure-Python HDF5 reader:
-
-- each HDF5 object header is parsed once per file (reading the metadata of
-  a scan used to re-parse every group on every lookup);
-- decompressed chunks are kept in a shared cache with a hard ceiling (the
-  setting above), so the spectrum of a nearby pixel costs nothing; region
-  sums and the overview stream the cube in bands that follow the file's
-  chunking, so each chunk is inflated once;
-- a click on the spatial map only redraws the cursor lines (the map itself
-  is not re-rendered), and a new spectrum of the same size replaces the
-  pixels of the image instead of rebuilding the plot.
-
-The row last clicked in the main list is kept open, so double-clicking it
-does not read the file a second time.
-
-## Long operations
-
-Conversions, fits over many lines, de-gridding and multi-file loading run
-on a worker thread with a progress window and a working Cancel.
-
-## Adding a beamline
-
-Copy `loader/soleil.py` (HDF5) or `loader/cassiopee.py` (text), implement
-`can_open`, `list_entries` and `load` (returning an `NxsScan` with the axis
-slots its `kind` names in `loader/nxs_file.AXIS_SLOTS`), and add the module to
-`_install_default_loaders()` in `loader/registry.py`.
+how full the server is. **Free memory** returns the reader's caches and
+garbage; **Memory...** shows the largest processes on the server, the
+datasets and windows held, and the low-memory warnings. Maps and cuts are
+read into memory when their window opens (with a progress window), so the
+sliders slice an array instead of the file; a 4-D spatial scan, or a map
+larger than half the available memory, stays in its file. Closing a window
+gives its memory back.
 
 ## Layout of the code
 
 ```
-ARPES_viewer.py   the launcher: the dataset list, the session folder
-loader/           reading data in, and keeping it          (no GUI)
-tools/            the algorithms                           (no GUI)
+ARPES_viewer.py   the launcher: the dataset list
+version.py        the version shown in the window
+loader/           reading data in            (no GUI)
+tools/            the algorithms             (no GUI)
 ui/               the windows (tkinter + matplotlib)
-compat/           what Python 3.6 / the server lacks: the dataclasses
-                  backport, the pure-Python HDF5 reader (pyfive, patched;
-                  its chunk cache is compat/pyfive/chunkcache.py),
-                  numpy helpers
+compat/           what the server lacks: the dataclasses backport, the
+                  pure-Python HDF5 reader (pyfive, patched), numpy helpers
+test/             the tests
 ```
 
 | File | Role |
 |---|---|
-| `loader/nxs_file.py` | The SOLEIL parser, `NxsScan`, the axis-slot table, lazy arrays, the `.npz` save format. |
-| `loader/registry.py` | Which reader opens a file; load-time axis order and axis role. |
-| `loader/soleil.py`, `cassiopee.py`, `cassiopee_spin.py`, `native.py` | The readers. |
-| `loader/session.py` | Autosave folder, memory budget, operations log. |
-| `tools/memory.py` | Memory of the program and of the server (from `/proc`), the largest processes, freeing (`gc`, `malloc_trim`, the reader's caches). |
-| `tools/*.py` | k conversion (`kspace`, `cutk`, `kzconv`), Fermi edge (`fermi`), peaks and dispersion (`peaks`, `dispersion`), processing (`process`, `volume`), `curves`, `spin`, `degrid`, `cutops`, `kzmap`, Brillouin zones (`lattice`, `spacegroups`, `bz2d`, `bz3d`, `moire`, `cleavage`), `dataops`, `colormaps`, `system`. |
-| `ui/tkbase.py` | Forms, the worker thread + progress window, the image panel, the slice slider, colormaps. |
-| `ui/filebrowser.py` | The folder browser of the Loader and of *Quick add files...*. |
-| `ui/memory.py` | The memory line of the main window and the Memory panel. |
-| `ui/tktext.py` | Draws non-Latin-1 labels (Å⁻¹, σ, Γ, →) as ASCII on Tk installations without Unicode fonts (set `ARPES_UNICODE=1` to turn off). |
-| `ui/data.py` | The dataset objects the viewers use (`NxsData`, `MemoryData`). |
-| `ui/viewers.py` | Cut, contour + cuts, spatial scan, pop-out windows. |
-| `ui/analysis.py` | k conversion, arbitrary cut, FS correction, Fermi level, data operations, Brillouin zone. |
-| `ui/curves.py`, `fit.py`, `process.py`, `volume.py`, `figure.py`, `cutops.py`, `degrid.py`, `kzmap.py`, `kzconv.py`, `loader_dialog.py`, `list_actions.py` | The other windows. |
+| `loader/nxs_file.py` | The ANTARES parser (maps, cuts, spatial scans, PhD scans), `NxsScan`, lazy arrays, the `.npz` format. |
+| `loader/soleil.py`, `native.py`, `registry.py` | The two readers, and which one opens a file. |
+| `tools/kspace.py`, `cutk.py`, `kzconv.py` | Angle → momentum for a map, a cut, a kz map. |
+| `tools/fermi.py`, `kzmap.py`, `analysis.py` | Fermi edge, kz alignment, arbitrary cut and FS correction. |
+| `tools/lattice.py`, `spacegroups.py`, `cleavage.py` | The cell and its planes, for the kz conversion's zone lines and period matching. |
+| `tools/memory.py`, `steps.py`, `curves.py`, `dataops.py`, `colormaps.py`, `system.py` | Memory, provenance, curve tables, axis helpers, colormaps. |
+| `ui/tkbase.py` | Forms, the worker thread, the image panel, the slice slider. |
+| `ui/viewers.py` | Cut, contour + cuts, spatial scan, frozen slices. |
+| `ui/analysis.py`, `kzmap.py`, `kzconv.py`, `curves.py` | The tool windows and the curve viewer. |
+| `ui/loader_dialog.py`, `filebrowser.py`, `memory.py`, `tktext.py`, `data.py`, `list_actions.py` | Loading, memory, Tk text fallback, dataset objects, the list's menu rules. |
+
+## Keeping up with the full ARPES viewer
+
+This version follows the full viewer's loaders and conversions; its windows
+are its own (tkinter). When the full viewer changes something this version
+keeps (the ANTARES reader, a conversion, a default), port it here by hand
+in Python 3.6 / numpy 1.15 terms -- no `from __future__ import
+annotations`, no walrus, `compat.dataclasses` instead of `dataclasses`,
+`compat.numpy_compat` for numpy features newer than 1.15 -- and bump
+`version.py` (`BASED_ON` names the full viewer's version).
+
+## Tests
+
+```
+pip install pytest h5py        # on a development machine, not on srv12
+xvfb-run -a python -m pytest test
+```
+
+`h5py` is used only to write the synthetic test files; the program reads
+them through `compat/pyfive`. `test/test_gui.py` opens every kind of window
+and runs every tool on synthetic ANTARES files (a map, a cut, a PhD scan, a
+spatial scan) and needs a display (`xvfb-run`); `test/test_compat.py` checks
+the source for anything Python 3.6 or the server does not have.
 
 ## Assumptions worth knowing about
 
-**Axis order in SOLEIL `.nxs` files.** MATLAB reports HDF5 dimensions in
-reverse order compared to Python, so `load_soleil_nxs.m`'s `permute` cannot
-be copied index for index. `loader.nxs_file.align_and_transpose` matches each
-array axis to a physical axis **by length** against the calibration arrays;
-it warns if two axes have the same length. To check a new file:
+**Axis order in `.nxs` files** is matched to the calibration arrays by
+length (`loader.nxs_file.align_and_transpose`), with a warning if two axes
+have the same length. To look at a new file:
 
 ```python
 from loader.nxs_file import inspect_nxs
 inspect_nxs("your_file.nxs")
 ```
 
-**HDF5 files the bundled reader cannot open.** Files written in the HDF5
-1.10+ format with new-style chunk indexes (`libver="latest"`), or compressed
-with filters other than gzip (LZF, LZ4, bitshuffle, Blosc), give a clear
-error. ANTARES DataRecorder files and h5py files with default settings are
-readable.
+**HDF5 files the bundled reader cannot open**: files written with
+`libver="latest"` chunk indexes, or compressed with filters other than
+gzip / shuffle / fletcher32, give a clear error. ANTARES DataRecorder files
+are readable.
 
-**k conversion.** For a `map`, the analyser's slit axis and the deflector
-angle are converted with the free-electron formula
-`k = 0.5123 sqrt(E_kin) sin(angle)`; see `tools/kspace.py`.
-
-**CASSIOPEE energy axes** are straightened to the line through them (the
-text files print a fixed number of significant figures).
+**PhD scans** assume a work function of 4.5 eV when referring kinetic
+energies to E_F (the files do not record one); a wrong value is a rigid
+shift that *Align Fermi levels* or the Fermi edge fit corrects.

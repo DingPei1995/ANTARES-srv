@@ -1,7 +1,7 @@
 """
 ui/kzmap.py
 ===========
-kz map processing: fit the Fermi edge of every spectrum of a photon-energy
+Align Fermi levels (kz map): fit the Fermi edge of every spectrum of a photon-energy
 scan, shift each to put its own edge at zero, crop to the range they all
 cover, and (optionally) normalise each by its total intensity
 (:func:`tools.kzmap.process_kz_map`).
@@ -16,7 +16,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from tools import kzmap
-from tools.process import Step, record_step
+from tools.steps import Step, record_step
 from ui import tkbase as T
 from ui.tkbase import Field
 from ui.data import MemoryData
@@ -30,7 +30,7 @@ class KzMapProcessDialog(tk.Toplevel):
         tk.Toplevel.__init__(self, contour)
         self.contour = contour
         self.result = None
-        self.title("kz map processing")
+        self.title("Align Fermi levels (kz map)")
         self.geometry("620x720")
         hv, angles, energy, _cube = contour.data.angle_cube
         self.hv = np.asarray(hv, dtype=float)
@@ -101,7 +101,7 @@ class KzMapProcessDialog(tk.Toplevel):
     def from_cut_box(self):
         panel = self.cut_panel()
         if panel is None or panel.box is None:
-            T.info(self, "kz map processing", "Set a box on the slit cut first.")
+            T.info(self, "Align Fermi levels", "Set a box on the slit cut first.")
             return
         x0, x1, y0, y1 = panel.box
         for key, value in (("a0", x0), ("a1", x1), ("e0", y0), ("e1", y1)):
@@ -136,10 +136,10 @@ class KzMapProcessDialog(tk.Toplevel):
             region = self.index_region()
             v = self.form.values()
         except T.FormError as exc:
-            T.warning(self, "kz map processing", str(exc))
+            T.warning(self, "Align Fermi levels", str(exc))
             return None
         if region[1][1] - region[1][0] + 1 < 8:
-            T.warning(self, "kz map processing", "The energy window needs at least 8 points.")
+            T.warning(self, "Align Fermi levels", "The energy window needs at least 8 points.")
             return None
         cube = self.contour.full_cube()
         energy = self.energy
@@ -152,7 +152,7 @@ class KzMapProcessDialog(tk.Toplevel):
             return kzmap.process_kz_map(cube, energy, region, temperature=v["temperature"],
                                         fixed=fixed, normalise=v["normalise"], progress=tick)
 
-        T.run_job(self, "kz map processing", work,
+        T.run_job(self, "Aligning the Fermi levels", work,
                   on_done=lambda result: self.finish(result, region, v),
                   on_error=lambda exc: self._say(str(exc)))
         return True

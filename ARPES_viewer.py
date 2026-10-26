@@ -2,8 +2,11 @@
 """
 ARPES_viewer.py
 ===============
-Launcher for the ARPES viewer (tkinter + matplotlib version, for Python 3.6
-with numpy / scipy / matplotlib only -- no PyQt5, pyqtgraph or h5py).
+Launcher for the ANTARES srv12 viewer: the ARPES viewer cut down to what
+helps decide things quickly during a beamtime at ANTARES (SOLEIL) -- look at
+a map, a cut, a kz (photon-energy) scan or a real-space (SPEM) scan, and
+convert to momentum. tkinter + matplotlib, for Python 3.6 with numpy /
+scipy / matplotlib only -- no PyQt5, pyqtgraph or h5py.
 
     python ARPES_viewer.py
 
@@ -14,9 +17,9 @@ dataset is, and a **double-click** opens it in its own viewer window:
 - a real-space scan opens the spatial map with the spectrum at the cursor;
 - a cut opens the E-vs-k spectrum with EDC / MDC;
 - a map opens on its constant-energy contour, with buttons for its two cuts;
-- a curve (EDC, MDC, spin EDC) opens in the curve viewer.
+- a curve (EDC, MDC) opens in the curve viewer.
 
-Everything a viewer computes (a k-map, a cut, a processed dataset...) is
+Everything a viewer computes (a k-map, a cut, an aligned kz map...) is
 added to this list. It is kept in memory only -- this version does not
 auto-save (the server is short of disk space) -- so use Save... for what
 should outlive the program. Right-click a row for what acts on datasets.
@@ -35,13 +38,14 @@ import numpy as np                                                    # noqa: E4
 import tkinter as tk                                                  # noqa: E402
 from tkinter import ttk, filedialog                                   # noqa: E402
 
+import version                                                        # noqa: E402
 from ui import tkbase as T                                            # noqa: E402
 from tools import system                                              # noqa: E402
-from tools.dataops import axis_summary, same_format, ARRAY_AXES       # noqa: E402
-from loader.nxs_file import CUBE_KINDS, CURVE_KINDS, KIND_LABELS, save_dataset  # noqa: E402
+from tools.dataops import axis_summary                                # noqa: E402
+from loader.nxs_file import KIND_LABELS, save_dataset                 # noqa: E402
 from loader import registry as nxs_loaders                            # noqa: E402
 from loader import session as nxs_session                             # noqa: E402
-from ui.data import NxsData, MemoryData                               # noqa: E402
+from ui.data import NxsData                                           # noqa: E402
 from ui import viewers                                                # noqa: E402
 from ui.list_actions import availability, kind_of as label_kind       # noqa: E402
 from ui import memory as memory_ui                                    # noqa: E402
@@ -69,7 +73,6 @@ DATA_INFO_AXES = {
     "spem_1d": (("x", "spatial"), ("y", "angle"), ("z", "energy")),
     "edc": (("x", "energy"), ("y", "channel")),
     "mdc": (("x", "angle/k"), ("y", "channel")),
-    "spin_edc": (("x", "energy"), ("y", "channel")),
 }
 
 
@@ -108,7 +111,7 @@ class App:
     # ------------------------------------------------------------------
     def build(self):
         root = self.root
-        root.title("ARPES viewer")
+        root.title(version.title())
         root.geometry("880x720")
         root.protocol("WM_DELETE_WINDOW", self.on_close)
 
@@ -163,9 +166,6 @@ class App:
         buttons.pack(fill="x", padx=6)
         for text, command in (("Open", self.open_selected),
                               ("Information...", self.show_information),
-                              ("Process...", self.open_processing),
-                              ("Data operations...", self.open_data_operations),
-                              ("Figure...", self.plot_selected_as_figure),
                               ("Save...", self.save_selected),
                               ("Remove", self.remove_selected)):
             ttk.Button(buttons, text=text, command=command).pack(side="left", padx=2, pady=2)
@@ -182,6 +182,8 @@ class App:
 
         self.status = ttk.Label(root, text="", anchor="w", relief="sunken")
         self.status.pack(side="bottom", fill="x")
+        ttk.Label(root, text=version.footer(), anchor="w", foreground="#555").pack(
+            side="bottom", fill="x", padx=6)
         self.memory_bar = memory_ui.MemoryBar(root, self)
         self.memory_bar.pack(side="bottom", fill="x", padx=4, pady=(0, 2))
 
@@ -527,12 +529,6 @@ class App:
             ("info", "Show information", self.show_information),
             ("rename", "Rename...", self.rename_selected),
             None,
-            ("figure", "Plot as a figure...", self.plot_selected_as_figure),
-            ("stack", "Stack plot (EDC / MDC)...", self.open_stack_plot),
-            ("fit", "MDC / EDC fit...", self.open_curve_fit),
-            ("view3d", "3D view...", self.open_volume_view),
-            ("arithmetic", "Cut arithmetic on the two...", self.open_cut_arithmetic),
-            None,
             ("save", "Save dataset(s)...", self.save_selected),
             None,
             ("remove", "Remove from list", self.remove_selected),
@@ -643,120 +639,6 @@ class App:
             self.memory_bar.update_now(reschedule=False)
         except Exception:                                   # noqa: BLE001
             pass
-
-    # ------------------------------------------------------------------
-    # Operations on the selection
-    # ------------------------------------------------------------------
-    def _load_selected(self, title, kinds=None):
-        keys = self.selected_keys()
-        if not keys:
-            T.info(self.root, title, "Select the dataset(s) first.")
-            return []
-        out, problems = [], []
-        for key in keys:
-            try:
-                data = self.load(key)
-            except Exception as exc:                        # noqa: BLE001
-                problems.append("%s: could not be read (%s)" % (self.label_for(key), exc))
-                continue
-            if kinds is not None and data.kind not in kinds:
-                problems.append("%s: %s is not usable here" % (self.label_for(key), data.kind))
-                continue
-            out.append((self.label_for(key), data))
-        if problems:
-            T.warning(self.root, title, "\n".join(problems))
-        return out
-
-    def open_processing(self):
-        datasets = self._load_selected("Process", ("cut",) + CUBE_KINDS)
-        if not datasets:
-            return None
-        kinds = {d.kind for _, d in datasets}
-        if len(kinds) > 1 and not kinds <= set(CUBE_KINDS):
-            T.warning(self.root, "Process", "Cuts and maps need different panels; "
-                      "select one kind at a time.")
-            return None
-        if kinds == {"cut"}:
-            from ui.process import ProcessDialog
-            return ProcessDialog(self, datasets, colormap=self.colormap, flip=self.flip)
-        from ui.volume import VolumeProcessDialog
-        return VolumeProcessDialog(self, datasets, colormap=self.colormap, flip=self.flip)
-
-    def open_data_operations(self):
-        from ui.analysis import DataOperationsDialog
-        datasets = self._load_selected("Data operations",
-                                       tuple(k for k in ARRAY_AXES if k not in CURVE_KINDS))
-        if not datasets:
-            return None
-        shapes = [(d.kind, tuple(np.asarray(getattr(d.scan, a)).size
-                                 for a in ARRAY_AXES[d.kind])) for _, d in datasets]
-        if not same_format(shapes):
-            T.warning(self.root, "Data operations",
-                      "The selected datasets are not the same format:\n" + "\n".join(
-                          "  %s: %s %s" % (n, k, " x ".join(map(str, s)))
-                          for (n, _), (k, s) in zip(datasets, shapes)))
-            return None
-        return DataOperationsDialog(self, datasets)
-
-    def plot_selected_as_figure(self):
-        from ui.figure import FigureWindow, panel_from_dataset
-        datasets = self._load_selected("Figure")
-        panels, problems = [], []
-        for name, data in datasets:
-            try:
-                panels.append(panel_from_dataset(data, name, self.colormap, self.flip))
-            except Exception as exc:                        # noqa: BLE001
-                problems.append("%s: %s" % (name, exc))
-        if problems:
-            T.warning(self.root, "Figure", "\n".join(problems))
-        if not panels:
-            return None
-        return FigureWindow(self.root, panels, "Figure", app=self)
-
-    def open_stack_plot(self):
-        from ui.process import StackWindow
-        datasets = self._load_selected("Stack plot", ("cut",))
-        if not datasets:
-            return None
-        name, data = datasets[0]
-        s = data.scan
-        return StackWindow(self.root, np.asarray(s.value, dtype=float), (s.x, s.y),
-                           (s.labels.get("x", "x"), s.labels.get("y", "y")), name, app=self)
-
-    def open_curve_fit(self):
-        from ui.fit import FitPanel
-        from ui.analysis import momentum_cut_reason
-        datasets = self._load_selected("MDC / EDC fit", ("cut",))
-        if not datasets:
-            return None
-        name, data = datasets[0]
-        reason = momentum_cut_reason(data)
-        if reason:
-            T.info(self.root, "MDC / EDC fit", reason)
-            return None
-        return FitPanel(self, data, name, colormap=self.colormap, flip=self.flip)
-
-    def open_volume_view(self):
-        from ui.volume import open_volume_view
-        datasets = self._load_selected("3D view", CUBE_KINDS)
-        if not datasets:
-            return None
-        name, data = datasets[0]
-        return open_volume_view(self.root, self, data, name, self.colormap, self.flip)
-
-    def open_cut_arithmetic(self):
-        from ui.cutops import CutArithmeticDialog
-        datasets = self._load_selected("Cut arithmetic", ("cut",))
-        if len(datasets) != 2:
-            if datasets:
-                T.info(self.root, "Cut arithmetic", "Select exactly two cuts.")
-            return None
-        try:
-            return CutArithmeticDialog(self, datasets[0], datasets[1],
-                                       colormap=self.colormap, flip=self.flip)
-        except ValueError as exc:
-            T.info(self.root, "Cut arithmetic", str(exc))
-            return None
 
     # ------------------------------------------------------------------
     # Rename, remove, save
