@@ -63,18 +63,22 @@ Data "kinds" produced
                    material for a (kx, ky, E) visualization. See
                    :func:`deflector_angle_to_kx` to convert the raw deflector
                    angle axis to a momentum axis.
+- ``"kz_map"``   : a photon-energy (PhD) scan, (hv, angle, E), assembled
+                   from one single-frame entry per photon energy (case 6,
+                   see :func:`_parse_phd`).
 - ``"unsupported"``: case 1 (``Scan2D_MBS_vs_PIX_PIY``), left unimplemented
                    in the .m file too ("not finish for 2019 version").
 """
-from __future__ import annotations
 
 import os
+import re
+import threading
 from contextlib import contextmanager
 import warnings
-from dataclasses import dataclass, field
+from compat.dataclasses import dataclass, field
 from typing import Optional
 
-import h5py
+from compat import h5 as h5py
 import numpy as np
 
 # --------------------------------------------------------------------------
@@ -128,7 +132,7 @@ GROUP_NAME_TO_CASE = {
 }
 
 
-def _classify_entry(f: h5py.File, g: str) -> Optional[int]:
+def _classify_entry(f, g):
     """Determine which parsing case (2, 3 or 4) the entry at group path
     ``g`` actually contains, by checking which datasets exist inside it --
     robust to arbitrary/reused entry names. Returns None if nothing
@@ -169,6 +173,12 @@ def _classify_entry(f: h5py.File, g: str) -> Optional[int]:
         if has_case3:
             return 3
 
+    # Case 6: one frame of a photon-energy (PhD) scan -- a group beside
+    # ANTARES/User holding a single MBS image and its scales. See
+    # _parse_phd for how a file of these becomes one kz map.
+    if _phd_group(f, g) is not None:
+        return 6
+
     return GROUP_NAME_TO_CASE.get(g)
 
 
@@ -184,21 +194,21 @@ def _decode(x):
     return x
 
 
-def _read(f: h5py.File, path: str):
+def _read(f, path):
     """h5read-equivalent: read a dataset, decoding strings, tolerant of a
     trailing '/' (the .m file appends one after every path)."""
     path = path.rstrip("/")
     return _decode(f[path][()])
 
 
-def _read_opt(f: h5py.File, path: str, default=None):
+def _read_opt(f, path, default=None):
     path = path.rstrip("/")
     if path not in f:
         return default
     return _decode(f[path][()])
 
 
-def matlab_colon(start: float, step: float, stop: float) -> np.ndarray:
+def matlab_colon(start, step, stop):
     """Reproduce MATLAB's ``start:step:stop`` (inclusive of ``stop`` up to
     floating point tolerance). Defensively coerces its arguments to plain
     Python floats first -- see :func:`scalar0` for why that isn't always a
@@ -213,7 +223,7 @@ def matlab_colon(start: float, step: float, stop: float) -> np.ndarray:
     return start + step * np.arange(n)
 
 
-def scalar0(arr, name: str = "value") -> float:
+def scalar0(arr, name="value"):
     """Extract a single representative scalar from a calibration dataset,
     the way MATLAB's ``arr(1)`` linear indexing does regardless of the
     array's actual shape.
@@ -246,7 +256,7 @@ def scalar0(arr, name: str = "value") -> float:
     return float(v0)
 
 
-def squeeze_to_1d(arr, name: str = "array") -> np.ndarray:
+def squeeze_to_1d(arr, name="array"):
     """Collapse a nominally-1D scan-axis array (e.g. an actuator readback)
     to a true 1D array, tolerating harmless extra singleton dimensions
     (shape (N,1), (1,N), ...) that show up on some real files. Warns
@@ -284,7 +294,7 @@ INFO_FIELDS_HIDDEN = {
 INFO_PREFIXES_HIDDEN = ("User.", "TC1.", "TC2.", "ScanCfg.")
 
 
-def _hide_noisy_info(info: dict) -> dict:
+def _hide_noisy_info(info):
     return {k: v for k, v in info.items()
             if k not in INFO_FIELDS_HIDDEN and not k.startswith(INFO_PREFIXES_HIDDEN)}
 
@@ -298,7 +308,7 @@ ANGLE_UNIT = "\u00b0"
 ENERGY_UNIT = "eV"
 
 
-def spatial_unit_for(actuator_names) -> str:
+def spatial_unit_for(actuator_names):
     """Unit for the real-space scan axes, inferred from the actuator names
     recorded in ``scan_config/trajectory/actuator_*_1/name``.
 
@@ -307,13 +317,15 @@ def spatial_unit_for(actuator_names) -> str:
     identify a piezo axis. Detection is name-based because the files carry
     no unit attribute on these datasets.
     """
+    if any(_antares_stage(n) in ("pix", "piy") for n in actuator_names):
+        return "\u00b5m"
     joined = " ".join(str(n).lower() for n in actuator_names if n is not None)
-    if any(tag in joined for tag in ("pix", "piy", "pi_x", "pi_y", "ex-pi")):
+    if any(tag in joined for tag in ("pix", "piy", "pi_x", "pi_y", "ex-pi", "/pi/")):
         return "\u00b5m"
     return "mm"
 # --------------------------------------------------------------------------
-def resolve_axis_order(shape, axis_lengths: "dict[str, int]", order: "list[str]",
-                       what: str = "array") -> "tuple[int, ...]":
+def resolve_axis_order(shape, axis_lengths, order,
+                       what="array"):
     """Work out which raw axis is which named axis, by matching lengths.
 
     Split out of :func:`align_and_transpose` so the same reasoning can be
@@ -366,45 +378,51 @@ class _HandleRegistry:
 
     def __init__(self):
         self._open = {}          # abspath -> [h5py.File, refcount]
+        # Files are looked into from worker threads too (the loader
+        # window, multi-file loading), so the counting is locked.
+        self._lock = threading.RLock()
 
-    def acquire(self, path: str) -> h5py.File:
+    def acquire(self, path):
         key = os.path.abspath(path)
-        entry = self._open.get(key)
-        if entry is not None and entry[0].id.valid:
-            entry[1] += 1
-            return entry[0]
-        handle = h5py.File(path, "r")
-        self._open[key] = [handle, 1]
-        return handle
+        with self._lock:
+            entry = self._open.get(key)
+            if entry is not None and entry[0].id.valid:
+                entry[1] += 1
+                return entry[0]
+            handle = h5py.File(path, "r")
+            self._open[key] = [handle, 1]
+            return handle
 
-    def release(self, path: str, handle=None) -> None:
+    def release(self, path, handle=None):
         """Give back one claim on ``path``. ``handle`` is the File the claim
         was made on: if the registry has since had to replace it (it was
         found invalid), a release for the old one must not count against
         the new one's users -- that would close a file they are reading."""
         key = os.path.abspath(path)
-        entry = self._open.get(key)
-        if entry is None:
-            return
-        if handle is not None and entry[0] is not handle:
-            return
-        entry[1] -= 1
-        if entry[1] <= 0:
+        with self._lock:
+            entry = self._open.get(key)
+            if entry is None:
+                return
+            if handle is not None and entry[0] is not handle:
+                return
+            entry[1] -= 1
+            if entry[1] > 0:
+                return
             self._open.pop(key, None)
-            try:
-                entry[0].close()
-            except Exception:
-                pass
+        try:
+            entry[0].close()
+        except Exception:
+            pass
 
-    def open_count(self) -> int:
+    def open_count(self):
         """Number of files currently held open (used by the tests)."""
         return len(self._open)
 
-    def is_open(self, path: str) -> bool:
+    def is_open(self, path):
         return os.path.abspath(path) in self._open
 
     @contextmanager
-    def borrow(self, path: str):
+    def borrow(self, path):
         """``with HANDLES.borrow(path) as f:`` -- read a file *through* the
         registry for the length of a block.
 
@@ -425,6 +443,53 @@ class _HandleRegistry:
 HANDLES = _HandleRegistry()
 
 
+def read_whole(dataset, progress=None):
+    """Every point of an HDF5 dataset, as a numpy array.
+
+    With ``progress(done, total)`` the read goes in bands along the first
+    axis, each a whole number of chunks thick, so every chunk is inflated
+    exactly once and the caller can show (and cancel) the progress. The
+    reader's own whole copy of a small dataset (see the patched
+    ``Dataset.__getitem__``) is dropped afterwards: the caller keeps the
+    array, and a second copy in the reader would only double the memory.
+    """
+    shape = tuple(dataset.shape)
+    if not shape or progress is None or shape[0] < 2:
+        data = np.asarray(dataset[()])
+    else:
+        n = shape[0]
+        step = n
+        try:
+            chunks = dataset.chunks
+            if chunks:
+                step = max(1, int(chunks[0]))
+        except Exception:                                   # noqa: BLE001
+            pass
+        if step < n:
+            # about 50 bands at most: enough for a smooth progress bar
+            step *= max(1, (n // step) // 50)
+        else:
+            step = max(1, n // 20)
+        data = None
+        for start in range(0, n, step):
+            stop = min(n, start + step)
+            band = np.asarray(dataset[start:stop])
+            if data is None:
+                data = np.empty(shape, dtype=band.dtype)
+            data[start:stop] = band
+            progress(stop, n)
+    if isinstance(data, np.memmap):
+        # an uncompressed dataset comes back mapped onto the file: copy it,
+        # so that it really is in memory and the file can be let go
+        data = np.array(data)
+    if getattr(dataset, "_cache", None) is not None:
+        try:
+            dataset._cache = None
+        except Exception:                                   # noqa: BLE001
+            pass
+    return data
+
+
 class LazyCube:
     """A 4D cube that stays on disk, presented in (y, x, k, E) order.
 
@@ -441,7 +506,7 @@ class LazyCube:
     finished with (``NxsData`` does this).
     """
 
-    def __init__(self, dataset, perm: "tuple[int, ...]"):
+    def __init__(self, dataset, perm):
         self._dset = dataset
         self._perm = perm
         self.shape = tuple(dataset.shape[ax] for ax in perm)
@@ -482,18 +547,31 @@ class LazyCube:
         return np.transpose(data, [surviving_src.index(ax) for ax in wanted_src])
 
     @property
-    def size(self) -> int:
+    def size(self):
         return int(np.prod(self.shape)) if self.shape else 1
 
     @property
-    def nbytes(self) -> int:
+    def nbytes(self):
         return self.size * self.dtype.itemsize
 
-    def materialise(self) -> np.ndarray:
-        """Read the whole cube into memory, in this object's axis order.
-        Only for callers that genuinely need every point; everything in the
-        GUI avoids this."""
-        return self[(slice(None),) * self.ndim]
+    @property
+    def row_block(self):
+        """How many rows (first axis) one chunk of the file spans, so that a
+        routine streaming the cube row by row can read whole chunk bands at
+        a time instead of inflating the same chunks once per row. 1 for an
+        unchunked dataset."""
+        try:
+            chunks = self._dset.chunks
+            if chunks:
+                return max(1, int(chunks[self._perm[0]]))
+        except Exception:                                   # noqa: BLE001
+            pass
+        return 1
+
+    def materialise(self, progress=None):
+        """Read the whole cube into memory, in this object's axis order
+        (``progress(done, total)`` as in :func:`read_whole`)."""
+        return np.transpose(read_whole(self._dset, progress), self._perm)
 
     def __array__(self, dtype=None):
         """So ``np.asarray(cube)`` works -- see :class:`LazyArray`."""
@@ -535,8 +613,8 @@ class LazyArray:
     def __getitem__(self, key):
         return self._dset[key]
 
-    def materialise(self) -> np.ndarray:
-        return self._dset[()]
+    def materialise(self, progress=None):
+        return read_whole(self._dset, progress)
 
     def __array__(self, dtype=None):
         data = self.materialise()
@@ -546,46 +624,7 @@ class LazyArray:
         return f"LazyArray(shape={self.shape}, dtype={self.dtype})"
 
 
-#: How much of a lazy array is read per block when it is brought into
-#: memory: large enough that HDF5 decompresses whole chunks in few calls,
-#: small enough that progress moves and Cancel answers promptly.
-_READ_BLOCK_BYTES = 32 * 1024 ** 2
-
-
-def read_lazy(lazy, progress=None):
-    """Read a :class:`LazyCube` or :class:`LazyArray` whole, in blocks along
-    the dataset's own first axis, and return the numpy array in the lazy
-    object's axis order.
-
-    Reading the dataset front to back is the cheapest order HDF5 has: every
-    compressed chunk is inflated exactly once. Slicing a lazy cube along its
-    energy axis instead inflates every chunk of the file for one plane --
-    which is what each step of a map's energy slider used to cost.
-
-    ``progress(done, total)`` is called after each block; it may raise to
-    abandon the read.
-    """
-    dset = lazy._dset
-    shape = tuple(dset.shape)
-    out = np.empty(shape, dtype=dset.dtype)
-    if not shape or out.size == 0:
-        return np.asarray(dset[()]) if not shape else (
-            np.transpose(out, lazy._perm) if isinstance(lazy, LazyCube) else out)
-    row_bytes = max(1, out.nbytes // shape[0])
-    step = max(1, _READ_BLOCK_BYTES // row_bytes)
-    for start in range(0, shape[0], step):
-        stop = min(shape[0], start + step)
-        dset.read_direct(out, np.s_[start:stop], np.s_[start:stop])
-        if progress is not None:
-            progress(stop, shape[0])
-    if isinstance(lazy, LazyCube):
-        # A view, not a copy: the transposed array indexes exactly like the
-        # LazyCube did, and a gigabyte cube is not held twice.
-        return np.transpose(out, lazy._perm)
-    return out
-
-
-def align_and_transpose(arr: np.ndarray, axis_lengths: "dict[str, int]", order: "list[str]") -> np.ndarray:
+def align_and_transpose(arr, axis_lengths, order):
     """Reorder ``arr``'s axes to match ``order`` by matching each named
     axis's expected length (``axis_lengths[name]``) against ``arr.shape``.
 
@@ -604,7 +643,7 @@ def align_and_transpose(arr: np.ndarray, axis_lengths: "dict[str, int]", order: 
 # delivered in k by the MBS acquisition software, matching the .m file's own
 # "SPEM_kmin/kmax" naming for that axis).
 # --------------------------------------------------------------------------
-def deflector_angle_to_k(angle_deg: np.ndarray, kinetic_energy_eV) -> np.ndarray:
+def deflector_angle_to_k(angle_deg, kinetic_energy_eV):
     """Standard free-electron final-state small-angle ARPES conversion::
 
         k_parallel [A^-1] = 0.5123 * sqrt(KE[eV]) * sin(angle[rad])
@@ -711,14 +750,14 @@ KIND_LABELS = {
 }
 
 
-def axis_slots(kind: str, order: str = "array") -> tuple:
+def axis_slots(kind, order="array"):
     """The axis slot names for ``kind``; ``()`` for one with no plain
     axes-and-array form (``unsupported``). ``order`` is "array" or
     "constructor" -- see :data:`AXIS_SLOTS`."""
     return AXIS_SLOTS.get(kind, {}).get(order, ())
 
 
-def energy_slot(kind: str):
+def energy_slot(kind):
     """Which axis of ``kind`` is the energy, or ``None`` if it has none.
 
     Derived rather than tabulated. Energy is the last axis a dataset is
@@ -737,36 +776,36 @@ def energy_slot(kind: str):
 
 @dataclass
 class NxsScan:
-    kind: str                       # 'spem_4d' | 'spem_1d' | 'cut' | 'map' | 'unsupported'
-    filename_prefix: str = ""
-    info: dict = field(default_factory=dict)
-    fourd_info: dict = field(default_factory=dict)
+    kind: 'str'                       # 'spem_4d' | 'spem_1d' | 'cut' | 'map' | 'unsupported'
+    filename_prefix: 'str' = ""
+    info: 'dict' = field(default_factory=dict)
+    fourd_info: 'dict' = field(default_factory=dict)
 
     # axes (only the ones relevant to `kind` are populated)
-    x: Optional[np.ndarray] = None   # spatial x, or deflector angle (Map), or k/angle (Cut)
-    y: Optional[np.ndarray] = None   # spatial y, or analyzer k axis (Map), or Energy (Cut)
-    k: Optional[np.ndarray] = None   # analyzer momentum axis (spem_4d, map)
-    z: Optional[np.ndarray] = None   # Energy axis
-    kx: Optional[np.ndarray] = None  # converted deflector-angle -> k (map only, see .to_kspace())
+    x: 'Optional[np.ndarray]' = None   # spatial x, or deflector angle (Map), or k/angle (Cut)
+    y: 'Optional[np.ndarray]' = None   # spatial y, or analyzer k axis (Map), or Energy (Cut)
+    k: 'Optional[np.ndarray]' = None   # analyzer momentum axis (spem_4d, map)
+    z: 'Optional[np.ndarray]' = None   # Energy axis
+    kx: 'Optional[np.ndarray]' = None  # converted deflector-angle -> k (map only, see .to_kspace())
 
-    value: Optional[np.ndarray] = None     # main 2D/3D array for this `kind`
+    value: 'Optional[np.ndarray]' = None     # main 2D/3D array for this `kind`
     #: spem_4d only: the (y, x, k, E) cube. A :class:`LazyCube` reading from
     #: the still-open file, not a numpy array -- index it as usual.
-    value4d: object = None
+    value4d: 'object' = None
     #: spem_4d only: {name: (dataset, perm)} for the reduced preview cubes,
     #: left unread; see NxsData.spatial_overview.
-    previews: dict = field(default_factory=dict)
+    previews: 'dict' = field(default_factory=dict)
     #: open file handle when the scan reads lazily; released by close().
-    _h5file: object = None
+    _h5file: 'object' = None
     #: the path that handle belongs to, for releasing it in the registry.
-    _h5path: object = None
+    _h5path: 'object' = None
 
-    def axis_slots(self, order: str = "array") -> tuple:
+    def axis_slots(self, order="array"):
         """The names of the axis attributes this scan's dimensions live in
         (see :data:`AXIS_SLOTS`)."""
         return axis_slots(self.kind, order)
 
-    def axes(self, order: str = "array") -> list:
+    def axes(self, order="array"):
         """This scan's axis vectors, in the array's order.
 
         Asking the scan rather than looking the kind up in a table is what
@@ -782,58 +821,6 @@ class NxsScan:
         if self.kind == "spem_4d" and self.value4d is not None:
             return self.value4d
         return self.value
-
-    def lazy_arrays(self) -> "list[tuple[str, object]]":
-        """``(attribute, lazy array)`` for every array of this scan still
-        reading from its file; each array appears once even when two
-        attributes share it."""
-        seen, found = set(), []
-        for attr in ("value", "value4d"):
-            arr = getattr(self, attr, None)
-            if isinstance(arr, (LazyCube, LazyArray)) and id(arr) not in seen:
-                seen.add(id(arr))
-                found.append((attr, arr))
-        return found
-
-    def lazy_nbytes(self) -> int:
-        """Bytes still on disk behind lazy arrays (0 once fully in memory)."""
-        return sum(int(arr.nbytes) for _attr, arr in self.lazy_arrays())
-
-    def load_into_memory(self, progress=None) -> bool:
-        """Read every lazy array into memory and let go of the file.
-
-        A viewer slices the same data over and over -- every slider step,
-        every cursor move -- and from the file each of those slices pays
-        for a disk (often network) read and for decompressing every HDF5
-        chunk it touches. Read once, they are plain numpy indexing.
-
-        ``progress(done, total)`` counts bytes; it may raise (a Cancel) to
-        abandon the read, in which case the scan is left lazy and intact.
-        Returns True if anything was read.
-        """
-        lazy = self.lazy_arrays()
-        if not lazy:
-            return False
-        total = sum(int(arr.nbytes) for _attr, arr in lazy)
-        loaded, done = {}, 0
-        for _attr, arr in lazy:
-            size = int(arr.nbytes)
-
-            def report(rows_done, rows_total, base=done, size=size):
-                if progress is not None:
-                    progress(base + size * rows_done // max(1, rows_total), total)
-
-            loaded[id(arr)] = read_lazy(arr, report)
-            done += size
-        for attr in ("value", "value4d"):
-            arr = getattr(self, attr, None)
-            if id(arr) in loaded:
-                setattr(self, attr, loaded[id(arr)])
-        # The previews are unread datasets in the file about to be released;
-        # the overview now comes from the cube itself, which is in memory.
-        self.previews = {}
-        self.close()
-        return True
 
     def close(self):
         """Release this scan's claim on the file. Safe to call more than
@@ -855,7 +842,7 @@ class NxsScan:
     #: Display labels (including units) for each axis this scan populates,
     #: keyed 'x', 'y', 'k', 'z'. Filled by the parsers; the GUI uses these
     #: verbatim for its axis titles so units live in one place.
-    labels: dict = field(default_factory=dict)
+    labels: 'dict' = field(default_factory=dict)
 
 
 # --------------------------------------------------------------------------
@@ -875,7 +862,7 @@ def _scalarize(value):
     return value
 
 
-def _read_group_fields(f: h5py.File, group_path: str, prefix: str, out: dict,
+def _read_group_fields(f, group_path, prefix, out,
                         skip=("controller_record",)):
     """Copy every scalar/string dataset directly under ``group_path`` into
     ``out`` as ``prefix.<field>``. Used instead of a hand-maintained field
@@ -906,7 +893,7 @@ def _read_group_fields(f: h5py.File, group_path: str, prefix: str, out: dict,
             out[f"{prefix}.{key}"] = f"<unreadable: {exc}>"
 
 
-def _read_common_info(f: h5py.File, g: str) -> dict:
+def _read_common_info(f, g):
     """Read the experiment metadata worth showing in the GUI's info table.
 
     Field selection follows what actually exists in these files (verified
@@ -977,53 +964,99 @@ def _read_common_info(f: h5py.File, g: str) -> dict:
     return _hide_noisy_info(info)
 
 
-#: Which of the two real-space stages is the horizontal ("X") axis, by the
-#: actuator name the file records. The beamline uses two pairs -- the coarse
-#: sample stages ST/SZ and the piezo stage PIX/PIY -- and in both the first
-#: named one is the horizontal axis. Anything else is taken in the order the
-#: file lists it, so data from another set-up is labelled X/Y too rather than
-#: carrying a stage name only this beamline would recognise.
-SPATIAL_HORIZONTAL = ("st", "pix", "pi_x")
-SPATIAL_VERTICAL = ("sz", "piy", "pi_y")
+#: The ANTARES real-space stages, by the short name :func:`_antares_stage`
+#: reads off the actuator name the file records: the coarse sample stages
+#: ST / SZ (mm) and the piezo stage PIX / PIY (um). ST and PIX are the
+#: horizontal ones on the beamline's own pictures, SZ and PIY the vertical.
+SPATIAL_HORIZONTAL = ("st", "pix")
+SPATIAL_VERTICAL = ("sz", "piy")
+ANTARES_STAGE_UNITS = {"st": "mm", "sz": "mm", "pix": "µm", "piy": "µm"}
+
+#: How the beamline draws each stage: True = the axis runs against
+#: matplotlib's default. Across: ST and PIX decrease left to right. Down the
+#: side: SZ increases top to bottom (reversed), PIY decreases top to bottom
+#: (matplotlib's default). Recorded per axis as ``Spatial.invert_x`` /
+#: ``Spatial.invert_y``, for ANTARES stage names only.
+ANTARES_REVERSED = {"st": True, "sz": True, "pix": True, "piy": False}
 
 
-def _spatial_labels(f: h5py.File, g: str) -> "tuple[str, str, dict]":
-    """Axis titles for the two real-space scan axes, plus what they were
-    called in the file.
+def _antares_stage(name):
+    """``"st"``, ``"sz"``, ``"pix"``, ``"piy"`` for an ANTARES stage, else
+    None.
 
-    The titles are always **X** and **Y** with the unit
-    (see :func:`spatial_unit_for`), not the stage's own name: "ST"/"SZ" and
-    "PIX"/"PIY" mean the same two directions, and a third set-up's names
-    would mean them again. The names themselves are returned separately and
-    end up in the metadata table, so nothing is lost.
+    The files record the Tango attribute, not a bare stage name:
+    ``i12-m-cx1/ex/sample-mt_sz/position``, ``.../sample-mt_st/position``,
+    ``i12-m-cx1/ex/pi/x``, ``.../pi/y``. The name is split at ``/ _ - .``,
+    a trailing ``position`` dropped, and the stage read off the end (a
+    piezo axis is ``pi`` followed by ``x`` / ``y``)."""
+    if name is None:
+        return None
+    text = _decode(name)
+    if isinstance(text, np.ndarray):
+        text = text.reshape(-1)[0] if text.size else ""
+    parts = [p for p in re.split(r"[/_\-.\s]+", str(text).strip().lower()) if p]
+    while parts and parts[-1] in ("position", "pos", "value"):
+        parts.pop()
+    if not parts:
+        return None
+    last = parts[-1]
+    if last in ("st", "sz", "pix", "piy"):
+        return last
+    if last in ("x", "y") and len(parts) > 1 and parts[-2] in ("pi", "piezo"):
+        return "pi" + last
+    return None
 
-    The first actuator the file lists is taken as the horizontal axis, which
-    is the convention on this beamline (ST and PIX are the horizontal ones,
-    and they are listed first). A file that lists them the other way round
-    is flagged rather than silently transposed -- which of the two array
-    axes is which is decided by length matching, not by this label, so
-    quietly relabelling would move the label away from the data.
+
+def _spatial_labels(f, g):
+    """Axis titles for the two real-space scan axes (in the order the file
+    scans them, which is the order of ``scan.x`` / ``scan.y``), plus what
+    the file called them and how the viewer should first show them.
+
+    An ANTARES stage is titled by its name -- "ST (mm)", "SZ (mm)",
+    "PIX (µm)", "PIY (µm)" -- and anything else "X" / "Y" with the
+    unit (:func:`spatial_unit_for`). For ANTARES stages the metadata also
+    carries ``Spatial.invert_x`` / ``Spatial.invert_y`` (see
+    :data:`ANTARES_REVERSED`), and ``Spatial.swap_xy`` when the file scans
+    the vertical stage first (coarse scans record SZ first): the data keep
+    the file's order, and the viewer opens with the horizontal stage across.
+    All of it is only the starting state of the view.
     """
     traj = f"{g}/scan_config/trajectory"
     names = []
     if traj in f and isinstance(f[traj], h5py.Group):
         for actuator in sorted(f[traj].keys()):
             names.append(_read_opt(f, f"{traj}/{actuator}/name"))
-    unit = spatial_unit_for(names)
-    first = _decode(names[0]).strip() if len(names) > 0 and names[0] is not None else ""
-    second = _decode(names[1]).strip() if len(names) > 1 and names[1] is not None else ""
 
+    def text(i):
+        if len(names) <= i or names[i] is None:
+            return ""
+        value = _decode(names[i])
+        if isinstance(value, np.ndarray):
+            value = value.reshape(-1)[0] if value.size else ""
+        return str(value).strip()
+
+    first, second = text(0), text(1)
     detail = {"Spatial.X_actuator": first or "(unnamed)",
               "Spatial.Y_actuator": second or "(unnamed)"}
-    if first.lower() in SPATIAL_VERTICAL or second.lower() in SPATIAL_HORIZONTAL:
-        message = (f"the file lists {first!r} before {second!r}, the opposite of this "
-                   f"beamline's usual order; X is still the first scanned axis")
-        warnings.warn(f"{g}: {message}")
-        detail["Spatial.axis_order"] = message
-    return f"X ({unit})", f"Y ({unit})", detail
+    stages = [_antares_stage(first), _antares_stage(second)]
+    fallback_unit = spatial_unit_for(names)
+    labels = []
+    for stage, generic in zip(stages, ("X", "Y")):
+        if stage is not None:
+            labels.append("%s (%s)" % (stage.upper(), ANTARES_STAGE_UNITS[stage]))
+        else:
+            labels.append("%s (%s)" % (generic, fallback_unit))
+    if stages[0] is not None:
+        detail["Spatial.invert_x"] = bool(ANTARES_REVERSED[stages[0]])
+    if stages[1] is not None:
+        detail["Spatial.invert_y"] = bool(ANTARES_REVERSED[stages[1]])
+    if stages[0] in SPATIAL_VERTICAL and (stages[1] is None
+                                          or stages[1] in SPATIAL_HORIZONTAL):
+        detail["Spatial.swap_xy"] = True
+    return labels[0], labels[1], detail
 
 
-def _motor_minus_offset(f: h5py.File, g: str, motor: str):
+def _motor_minus_offset(f, g, motor):
     pos = _read_opt(f, f"{g}/ANTARES/{motor}/position")
     off = _read_opt(f, f"{g}/ANTARES/{motor}/offset")
     if pos is None:
@@ -1053,7 +1086,7 @@ _MOTOR_GROUPS = [
 ]
 
 
-def _read_fourd_info(f: h5py.File, g: str) -> dict:
+def _read_fourd_info(f, g):
     """Motor positions (offset-corrected, as in the .m file). Also reads the
     fine piezo stage, whose real path (``i12-m-cx1-ex-pi/{x,y,z}``) the .m
     file guessed wrong and left commented out -- it stores x/y/z directly
@@ -1071,7 +1104,7 @@ def _read_fourd_info(f: h5py.File, g: str) -> dict:
     return out
 
 
-def _find_actuator_group(f: h5py.File, trajectory_path: str) -> str:
+def _find_actuator_group(f, trajectory_path):
     """Robust replacement for the .m file's fragile positional lookup
     (``hinfo.Groups.Groups(3).Groups.Groups.Name``): find an
     ``actuator_*_1`` subgroup under ``trajectory_path`` by name instead of
@@ -1091,7 +1124,7 @@ def _find_actuator_group(f: h5py.File, trajectory_path: str) -> str:
 # --------------------------------------------------------------------------
 # Case 2: real-space (SPEM) scan
 # --------------------------------------------------------------------------
-def _parse_case2(f: h5py.File, g: str, is_zpalign: bool) -> NxsScan:
+def _parse_case2(f, g, is_zpalign):
     ds = f[f"{g}/scan_data/data_12"]
     if ds.ndim == 4:
         # NOT ds[()]: see LazyCube -- reading the whole cube here is what
@@ -1196,7 +1229,7 @@ def _parse_case2(f: h5py.File, g: str, is_zpalign: bool) -> NxsScan:
     return scan
 
 
-def _best_effort_transpose_3d(arr: np.ndarray, axis_lengths: dict) -> np.ndarray:
+def _best_effort_transpose_3d(arr, axis_lengths):
     """The .m file's ``data.value`` 3D preview cube isn't spelled out
     axis-by-axis; try the 3 most-likely orders against the known axis
     lengths and fall back to the raw array (with a warning) if none match
@@ -1221,7 +1254,7 @@ def _best_effort_transpose_3d(arr: np.ndarray, axis_lengths: dict) -> np.ndarray
 # --------------------------------------------------------------------------
 # Case 3 / 4: deflector-angle scan (k-space "Cut" or "Map")
 # --------------------------------------------------------------------------
-def _parse_case34(f: h5py.File, g: str, e_idx: tuple, x_idx: tuple, v_idx: str) -> NxsScan:
+def _parse_case34(f, g, e_idx, x_idx, v_idx):
     """``e_idx``/``x_idx`` are the ('data_NN','data_NN','data_NN') triplets
     for (escale) and (xscale) that differ between case 3 (01-03 / 04-06) and
     case 4 (04-06 / 07-09); ``v_idx`` is the value dataset name (data_09 /
@@ -1298,9 +1331,273 @@ def _parse_case34(f: h5py.File, g: str, e_idx: tuple, x_idx: tuple, v_idx: str) 
 
 
 # --------------------------------------------------------------------------
+# Photon-energy dependent scans (PhD)
+# --------------------------------------------------------------------------
+#: An ANTARES photon-energy scan is not one entry with a scanned axis, the
+#: way a deflector map is. It is one top-level entry *per photon energy* --
+#: ``Phd_0002``, ``Phd_0003``, ... -- each holding a single MBS frame in a
+#: group of its own (``MBS_0_0``, ``MBS_0_1``, ...) beside the usual
+#: ``ANTARES`` and ``User`` trees, with the frame's own scales and the
+#: photon energy it was taken at::
+#:
+#:     /Phd_0002/MBS_0_0/Image32_1       (angle, energy) int32
+#:     /Phd_0002/MBS_0_0/Escale_Min_1, Escale_Mult_1, Escale_Max_1
+#:     /Phd_0002/MBS_0_0/Xscale_Min_1, Xscale_Mult_1, Xscale_Max_1
+#:     /Phd_0002/MBS_0_0/hv, Theta, Phi, PI-X, PI-Y, PI-Z
+#:
+#: The first entry of a real file (``Phd_0001``) holds only the beamline
+#: state and no frame, so "is this a PhD entry" is decided by the frame
+#: being there, not by the name. The browser lists the frames of a file as
+#: one ``kz_map`` under the entry name :data:`PHD_WILDCARD` appended to their
+#: shared prefix (``"Phd_*"``); each frame can still be opened on its own,
+#: by its own name, as a cut.
+PHD_IMAGE = "Image32_1"
+PHD_WILDCARD = "*"
+
+#: What the analyser work function is taken to be when a PhD scan's energy
+#: axis is kinetic and has to be referred to the Fermi level. The files do
+#: not record one. It is written into the scan's info as
+#: ``work_function_eV``, which the k_z conversion reads back, so the two
+#: steps cannot disagree; a wrong value is a rigid energy shift, which the
+#: Fermi-edge tools correct.
+PHD_WORK_FUNCTION_EV = 4.5
+
+
+def _phd_group(f, g):
+    """The group under entry ``g`` holding a single MBS frame, or None."""
+    try:
+        entry = f[g]
+    except KeyError:
+        return None
+    if not isinstance(entry, h5py.Group):
+        return None
+    for name in entry.keys():
+        if name in ("ANTARES", "User", "scan_data", "scan_config"):
+            continue
+        sub = entry.get(name)
+        if (isinstance(sub, h5py.Group) and PHD_IMAGE in sub
+                and "Escale_Min_1" in sub and "Xscale_Min_1" in sub):
+            return "%s/%s" % (g, name)
+    return None
+
+
+def _phd_prefix(names):
+    """``["Phd_0002", "Phd_0003"]`` -> ``"Phd_"``: the shared name with its
+    running number taken off."""
+    stems = {re.sub(r"\d+$", "", name) for name in names}
+    return stems.pop() if len(stems) == 1 else "PhD_"
+
+
+def phd_entries(f):
+    """The top-level entries of ``f`` that are one frame of a PhD scan, in
+    file order."""
+    return [name for name in f.keys()
+            if _classify_entry(f, "/" + name) == 6]
+
+
+def _phd_hv(f, g, mbs):
+    """The photon energy one PhD frame was taken at: the frame's own record
+    of it, else the monochromator's."""
+    for path in ("%s/hv" % mbs, "%s/ANTARES/i12-m-c04-op-mono1/energy" % g):
+        if path in f:
+            try:
+                return scalar0(f[path][()], path)
+            except (ValueError, TypeError):
+                continue
+    return float("nan")
+
+
+def _phd_frame_axes(f, mbs):
+    """``(dataset, perm, angle, energy)`` for one frame: the energy and
+    slit axes from its scales, and which raw axis of the image is which.
+
+    The scales are ``min:mult:max``, and that range can come out one point
+    longer or shorter than the image by rounding, so the image's own
+    lengths decide the axis length and the scales only say which is which
+    and where they start.
+    """
+    def scale(prefix):
+        lo = scalar0(f["%s/%s_Min_1" % (mbs, prefix)][()], prefix + "_Min_1")
+        step = scalar0(f["%s/%s_Mult_1" % (mbs, prefix)][()], prefix + "_Mult_1")
+        hi = scalar0(f["%s/%s_Max_1" % (mbs, prefix)][()], prefix + "_Max_1")
+        return lo, step, len(matlab_colon(lo, step, hi))
+
+    dataset = f["%s/%s" % (mbs, PHD_IMAGE)]
+    if dataset.ndim != 2:
+        raise ValueError("%s/%s: expected a 2-D frame, got shape %s"
+                         % (mbs, PHD_IMAGE, dataset.shape))
+    e0, de, ne = scale("Escale")
+    x0, dx, nx = scale("Xscale")
+    shape = dataset.shape
+    as_stored = abs(shape[0] - nx) + abs(shape[1] - ne)
+    swapped = abs(shape[0] - ne) + abs(shape[1] - nx)
+    perm = (0, 1) if as_stored <= swapped else (1, 0)
+    n_angle, n_energy = shape[perm[0]], shape[perm[1]]
+    angle = x0 + dx * np.arange(n_angle)
+    energy = e0 + de * np.arange(n_energy)
+    return dataset, perm, angle, energy
+
+
+def _resample_energy(frame, source, target):
+    """Linear resampling of ``frame`` (angle, energy) from the evenly
+    stepped ``source`` energy axis onto ``target``, which lies inside it."""
+    step = source[1] - source[0] if source.size > 1 else 1.0
+    position = (target - source[0]) / step
+    position = np.clip(position, 0, source.size - 1)
+    low = np.minimum(np.floor(position).astype(int), source.size - 2)
+    low = np.maximum(low, 0)
+    weight = (position - low).astype(frame.dtype)
+    high = np.minimum(low + 1, source.size - 1)
+    return frame[:, low] * (1 - weight) + frame[:, high] * weight
+
+
+def _parse_phd(f, names, progress=None):
+    """Assemble the PhD frames ``names`` into one (hv, angle, energy) cube.
+
+    Each frame is measured at its own photon energy, so the same kinetic
+    energy is a different state in each, and a cube has only one energy
+    axis. When the frames' axes are kinetic (they lie near hv, not near
+    zero) each is referred to the Fermi level by its own photon energy,
+    ``E - E_F = E_kin - hv + W``, with ``W`` = :data:`PHD_WORK_FUNCTION_EV`;
+    an axis that is already a binding energy is used as it is. If the
+    referred windows coincide the frames are stacked untouched; otherwise
+    they are resampled, linearly and along energy only, onto the range all
+    of them cover.
+    """
+    frames = []
+    for position, name in enumerate(names):
+        g = "/" + name
+        if progress is not None:
+            progress(position, len(names), name)
+        mbs = _phd_group(f, g)
+        dataset, perm, angle, energy = _phd_frame_axes(f, mbs)
+        frame = np.transpose(np.asarray(dataset[()], dtype=np.float32), perm)
+        frames.append({
+            "entry": name, "frame": frame, "angle": angle, "energy": energy,
+            "hv": _phd_hv(f, g, mbs),
+            "theta": _read_opt(f, "%s/Theta" % mbs),
+            "phi": _read_opt(f, "%s/Phi" % mbs),
+        })
+
+    shapes = {item["frame"].shape for item in frames}
+    if len({shape[0] for shape in shapes}) != 1:
+        raise ValueError(
+            "the frames of this photon-energy scan do not all have the same "
+            "number of angles (%s); they cannot be one cube" % sorted(shapes))
+    frames.sort(key=lambda item: item["hv"])
+    hv = np.asarray([item["hv"] for item in frames], dtype=float)
+    angle = frames[0]["angle"]
+
+    notes = {}
+    kinetic = bool(np.all(np.isfinite(hv))) and all(
+        np.median(item["energy"]) > 0.5 * item["hv"] for item in frames)
+    if kinetic:
+        referred = [item["energy"] - item["hv"] + PHD_WORK_FUNCTION_EV
+                    for item in frames]
+        energy_label = "E - E_F (%s)" % ENERGY_UNIT
+        notes["work_function_eV"] = PHD_WORK_FUNCTION_EV
+        notes["antares.energy_reference"] = (
+            "each frame referred by its own hv: E_kin - hv + %g eV "
+            "(assumed work function)" % PHD_WORK_FUNCTION_EV)
+    else:
+        referred = [item["energy"] for item in frames]
+        energy_label = "Energy (%s)" % ENERGY_UNIT
+        notes["antares.energy_reference"] = "as recorded"
+
+    first = referred[0]
+    step = abs(first[1] - first[0]) if first.size > 1 else 1.0
+    same = all(axis.size == first.size
+               and np.max(np.abs(axis - first)) < 0.01 * step
+               for axis in referred)
+    if same:
+        energy = first
+        cube = np.stack([item["frame"] for item in frames], axis=0)
+    else:
+        low = max(float(axis.min()) for axis in referred)
+        high = min(float(axis.max()) for axis in referred)
+        if high <= low:
+            raise ValueError(
+                "the energy windows of this photon-energy scan's frames do "
+                "not overlap once referred to the Fermi level, so there is "
+                "no energy range common to all of them")
+        energy = low + step * np.arange(int(np.floor((high - low) / step
+                                                     + 1e-9)) + 1)
+        cube = np.empty((len(frames), angle.size, energy.size),
+                        dtype=np.float32)
+        for index, (item, axis) in enumerate(zip(frames, referred)):
+            if axis[0] > axis[-1]:
+                axis, frame = axis[::-1], item["frame"][:, ::-1]
+            else:
+                frame = item["frame"]
+            cube[index] = _resample_energy(frame, axis, energy)
+        notes["antares.energy_resampled"] = (
+            "frames resampled onto their common range, %.4g to %.4g eV"
+            % (energy[0], energy[-1]))
+
+    varies = bool(np.all(np.isfinite(hv))) and np.ptp(hv) > 1e-6
+    scan = NxsScan(kind="kz_map" if varies else "map",
+                   filename_prefix="PhD_")
+    if varies:
+        stepped = hv
+        if hv.size > 2:
+            # The monochromator reads back where it stopped, not the even
+            # step that was asked for; straighten it when it is plainly a
+            # jittered even scan, since the viewers place rows evenly anyway.
+            index = np.arange(hv.size, dtype=float)
+            slope, intercept = np.polyfit(index, hv, 1)
+            straight = index * slope + intercept
+            if np.max(np.abs(straight - hv)) < 0.25 * abs(slope):
+                stepped = straight
+        scan.x = stepped
+        scan.labels = {"x": "Photon energy (%s)" % ENERGY_UNIT}
+        scan.info["axis0.role"] = "photon_energy"
+    else:
+        scan.x = np.arange(1, len(frames) + 1, dtype=float)
+        scan.labels = {"x": "Index (cut)"}
+        scan.info["axis0.role"] = "other"
+    scan.k, scan.z = angle, np.asarray(energy, dtype=float)
+    scan.value = cube
+    scan.labels.update({"k": "Angle along slit (%s)" % ANGLE_UNIT,
+                        "z": energy_label})
+
+    scan.info.update(_read_common_info(f, "/" + frames[0]["entry"]))
+    scan.info.update(notes)
+    scan.info["antares.phd_members"] = len(frames)
+    scan.info["antares.phd_entries"] = [item["entry"] for item in frames]
+    scan.info["antares.axis0_measured"] = hv
+    if varies:
+        scan.info["PhotonEnergy"] = "%g to %g" % (hv.min(), hv.max())
+        scan.info["antares.photon_energy_range_eV"] = \
+            "%g to %g" % (hv.min(), hv.max())
+    for key in ("theta", "phi"):
+        values = [item[key] for item in frames]
+        if all(value is not None for value in values):
+            values = np.asarray([_scalarize(np.asarray(value))
+                                 for value in values], dtype=float)
+            scan.info["antares.%s_deg" % key] = (
+                float(values[0]) if np.ptp(values) < 1e-6 else values)
+    if progress is not None:
+        progress(len(names), len(names), "")
+    return scan
+
+
+def _parse_phd_frame(f, g):
+    """One PhD frame on its own, as a cut."""
+    mbs = _phd_group(f, g)
+    dataset, perm, angle, energy = _phd_frame_axes(f, mbs)
+    scan = NxsScan(kind="cut", filename_prefix="Cut_")
+    scan.x, scan.y = angle, energy
+    scan.value = np.transpose(np.asarray(dataset[()], dtype=np.float32), perm)
+    scan.labels = {"x": "Angle along slit (%s)" % ANGLE_UNIT,
+                   "y": "Energy (%s)" % ENERGY_UNIT}
+    _read_group_fields(f, mbs, "MBS", scan.info)
+    return scan
+
+
+# --------------------------------------------------------------------------
 # Public API
 # --------------------------------------------------------------------------
-def _entry_kind(f: h5py.File, g: str) -> Optional[str]:
+def _entry_kind(f, g):
     """Label one entry: "SPEM", "Cut", "Map", or None if unrecognised.
 
     Reads only the entry's structure and the *shape* of the deflector
@@ -1317,6 +1614,8 @@ def _entry_kind(f: h5py.File, g: str) -> Optional[str]:
         return KIND_LABELS.get(str(kind), str(kind) or None)
     if case == 2:
         return "SPEM"
+    if case == 6:
+        return "Cut"
     if case in (3, 4):
         # Cut vs Map is decided by how many deflector positions were
         # scanned; the shape alone answers that, no data needed.
@@ -1328,7 +1627,7 @@ def _entry_kind(f: h5py.File, g: str) -> Optional[str]:
     return None
 
 
-def _first_string(f: h5py.File, path: str) -> Optional[str]:
+def _first_string(f, path):
     """A short string dataset's value, or None if absent/unreadable."""
     try:
         if path not in f:
@@ -1341,7 +1640,7 @@ def _first_string(f: h5py.File, path: str) -> Optional[str]:
         return None
 
 
-def _parse_native(f: h5py.File, g: str) -> NxsScan:
+def _parse_native(f, g):
     """Read back an entry written by :func:`save_dataset`.
 
     Deliberately simple and self-describing: the axes, the cube, the axis
@@ -1402,96 +1701,197 @@ def _parse_native(f: h5py.File, g: str) -> NxsScan:
     return scan
 
 
-def save_dataset(path: str, datasets: "list[dict]", progress=None) -> None:
-    """Write datasets to a ``.nxs`` file this program can open again.
+#: The program's own saved format, from this version on: one ``.npz`` file
+#: (numpy's zip of arrays, compressed) holding every entry's arrays, plus a
+#: JSON document describing them. It replaced an HDF5 layout written with
+#: h5py, which the lab server does not have; ``.nxs`` files written by the
+#: earlier version are still *read* (see :func:`_parse_native`).
+NPZ_FORMAT = "arpes_viewer_npz"
+NPZ_META = "__meta__"
+NATIVE_EXTENSIONS = (".npz",)
+
+
+def _json_safe(value):
+    """A metadata value as something JSON can hold, without losing what the
+    information table shows."""
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    if isinstance(value, (float, np.floating)):
+        value = float(value)
+        return value if np.isfinite(value) else str(value)
+    if isinstance(value, (bytes, np.bytes_)):
+        return value.decode("utf-8", "replace")
+    if isinstance(value, str):
+        return value
+    if isinstance(value, np.ndarray) and value.size <= 4096:
+        return [_json_safe(v) for v in value.reshape(-1).tolist()]
+    if isinstance(value, (list, tuple)) and len(value) <= 4096:
+        return [_json_safe(v) for v in value]
+    return str(value)
+
+
+def is_native_npz(path):
+    """True for a file written by :func:`save_dataset`."""
+    if not str(path).lower().endswith(NATIVE_EXTENSIONS):
+        return False
+    try:
+        return _read_npz_meta(path).get("format") == NPZ_FORMAT
+    except Exception:
+        return False
+
+
+def _read_npz_meta(path):
+    import json
+    with np.load(path, allow_pickle=False) as archive:
+        return json.loads(str(archive[NPZ_META][()]))
+
+
+class NpzArray:
+    """One array of a saved ``.npz`` file, read the first time it is
+    indexed and then kept. Shape and dtype come from the stored header, so a
+    listed dataset costs nothing until it is looked at."""
+
+    def __init__(self, path, key):
+        import zipfile
+        self._path, self._key = path, key
+        self._data = None
+        with zipfile.ZipFile(path) as archive:
+            with archive.open(key + ".npy") as fh:
+                version = np.lib.format.read_magic(fh)
+                if version == (1, 0):
+                    shape, _order, dtype = np.lib.format.read_array_header_1_0(fh)
+                else:
+                    shape, _order, dtype = np.lib.format.read_array_header_2_0(fh)
+        self.shape = tuple(shape)
+        self.dtype = np.dtype(dtype)
+        self.ndim = len(self.shape)
+        self.size = int(np.prod(self.shape)) if self.shape else 1
+        self.nbytes = self.size * self.dtype.itemsize
+
+    def materialise(self):
+        if self._data is None:
+            with np.load(self._path, allow_pickle=False) as archive:
+                self._data = archive[self._key]
+        return self._data
+
+    def __len__(self):
+        return self.shape[0] if self.shape else 0
+
+    def __getitem__(self, key):
+        return self.materialise()[key]
+
+    def __array__(self, dtype=None):
+        data = self.materialise()
+        return data if dtype is None else data.astype(dtype)
+
+    def __repr__(self):
+        return "NpzArray(shape=%s, dtype=%s)" % (self.shape, self.dtype)
+
+
+def _npz_entries(path):
+    meta = _read_npz_meta(path)
+    if meta.get("format") != NPZ_FORMAT:
+        raise ValueError("%s is not a file saved by this program" % path)
+    return meta.get("entries", [])
+
+
+def _parse_native_npz(path, entry=None):
+    entries = _npz_entries(path)
+    if not entries:
+        raise ValueError("%s holds no datasets" % path)
+    chosen = entries[0]
+    if entry is not None:
+        wanted = str(entry).lstrip("/")
+        for item in entries:
+            if item["entry"] == wanted or item.get("name") == wanted:
+                chosen = item
+                break
+        else:
+            raise KeyError("Entry %r not found in %s; available: %s" % (
+                entry, path, [e["entry"] for e in entries]))
+    key = chosen["entry"]
+    kind = str(chosen["kind"])
+    scan = NxsScan(kind=kind, filename_prefix="")
+    scan.value = NpzArray(path, key + ".value")
+    with np.load(path, allow_pickle=False) as archive:
+        axes = [np.asarray(archive["%s.axis_%s" % (key, name)], dtype=float)
+                for name in ("x", "y", "z", "w")[:int(chosen["n_axes"])]]
+    for slot, values in zip(axis_slots(kind, "constructor"), axes):
+        setattr(scan, slot, values)
+    if kind == "spem_4d":
+        scan.value4d = scan.value
+    scan.labels = {str(k): str(v) for k, v in (chosen.get("labels") or {}).items()}
+    scan.info.update(chosen.get("info") or {})
+    scan.fourd_info.update(chosen.get("motors") or {})
+    scan.info["_group"] = "/" + key
+    scan.info["_case"] = 5
+    if len(entries) > 1:
+        scan.info["_other_entries"] = [e["entry"] for e in entries if e is not chosen]
+    return scan
+
+
+def _list_native_npz(path):
+    out = []
+    try:
+        for item in _npz_entries(path):
+            out.append({"entry": item["entry"],
+                        "kind": KIND_LABELS.get(item["kind"], item["kind"]),
+                        "title": None, "start_time": None,
+                        "name": item.get("name")})
+    except Exception:
+        return []
+    return out
+
+
+def save_dataset(path, datasets, progress=None):
+    """Write datasets to an ``.npz`` file this program can open again.
 
     ``datasets`` is a list of ``{"name", "kind", "axes", "labels", "value",
-    "info", "motors"}`` dicts, one per entry; ``axes`` is ``(x, y)`` for a
-    cut and ``(x, y, z)`` otherwise, up to four for a spatial scan. Several
-    datasets go into one file as several top-level entries, exactly like a
-    beamline file holding several measurements -- so saving a selection and
-    reopening it gives the same rows back.
+    "info", "motors"}`` dicts, one per entry; ``axes`` is in the kind's
+    *constructor* order (see :data:`AXIS_SLOTS`). Several datasets go into
+    one file as several entries, so saving a selection and reopening it gives
+    the same rows back.
 
-    The entries are marked with :data:`NATIVE_ATTR`, which is what
-    :func:`_classify_entry` keys on, so the name of the entry is free to be
-    whatever the user called the dataset, and a file written here is
-    recognised on sight without anyone having to say which beamline it came
-    from.
-
-    ``progress`` is an optional ``callable(done, total, label)`` for a
-    caller showing a progress bar; it is called once per dataset. Raising
-    from it (which is how a Cancel button reports itself) aborts the write.
-
-    The array is stored in **its own dtype**. Earlier versions wrote
-    whatever the caller had promoted to float64, which doubled the file for
-    data that arrived as float32 or as integer counts, and lost nothing by
-    doing so.
-
-    Returns the entry names it actually used, in the order given. They are
-    not always the names asked for -- HDF5 group names cannot contain "/",
-    and two datasets may be called the same thing -- and the caller needs
-    the real ones to be able to point a list row at what was just written.
+    ``progress`` is an optional ``callable(done, total, label)``; raising
+    from it aborts the write. The array keeps its own dtype. A path without
+    the ``.npz`` extension gets it. Returns the entry names used.
     """
-    used = set()
+    import json
+    if not str(path).lower().endswith(NATIVE_EXTENSIONS):
+        path = str(path) + ".npz"
+    arrays = {}
+    entries = []
     written = []
     total = len(datasets)
-    if HANDLES.is_open(path):
-        # Overwriting a file a viewer is reading from would pull the data out
-        # from under it (and Windows refuses the write anyway, less clearly).
-        raise OSError(
-            f"{os.path.basename(path)} is open in a viewer (or listed and "
-            f"being read); close what uses it, or save under another name")
-    with h5py.File(path, "w") as f:
-        for index, item in enumerate(datasets):
-            if progress is not None:
-                progress(index, total, str(item.get("name", "")))
-            # HDF5 group names cannot contain '/', and two datasets may well
-            # have been given the same name by the user.
-            base = str(item["name"]).replace("/", "_").strip() or "dataset"
-            name, n = base, 2
-            while name in used:
-                name, n = f"{base}_{n}", n + 1
-            used.add(name)
-            written.append(name)
-
-            grp = f.create_group(name)
-            grp.attrs[NATIVE_ATTR] = str(item["kind"])
-            grp.attrs[NATIVE_FORMAT_ATTR] = NATIVE_FORMAT_VERSION
-            grp.attrs["nxsloader_name"] = str(item["name"])
-
-            axes = item["axes"]
-            # axis_w is the fourth, for a spatial scan; the first three keep
-            # their version-1 names so version-1 files stay readable.
-            for axis_name, values in zip(("axis_x", "axis_y", "axis_z", "axis_w"),
-                                         axes):
-                grp.create_dataset(axis_name, data=np.asarray(values, dtype=float))
-            value = np.asarray(item["value"])
-            # A 0-d or tiny array cannot be chunked, and compressing it would
-            # cost more in filter overhead than it saves.
-            options = dict(NATIVE_COMPRESSION) if value.size > 1024 else {}
-            grp.create_dataset("value", data=value, **options)
-
-            for axis, label in (item.get("labels") or {}).items():
-                if label:
-                    grp.create_dataset(f"label_{axis}", data=np.bytes_(str(label).encode()))
-
-            info = grp.create_group("info")
-            for key, val in (item.get("info") or {}).items():
-                try:
-                    info.attrs[str(key)] = val if isinstance(
-                        val, (int, float, np.integer, np.floating)) else str(val)
-                except (TypeError, ValueError):
-                    info.attrs[str(key)] = str(val)
-            motors = grp.create_group("motors")
-            for key, val in (item.get("motors") or {}).items():
-                try:
-                    motors.attrs[str(key)] = float(val)
-                except (TypeError, ValueError):
-                    motors.attrs[str(key)] = str(val)
+    for index, item in enumerate(datasets):
+        if progress is not None:
+            progress(index, total, str(item.get("name", "")))
+        key = "e%d" % index
+        axes = list(item["axes"])
+        for axis_name, values in zip(("x", "y", "z", "w"), axes):
+            arrays["%s.axis_%s" % (key, axis_name)] = np.asarray(values, dtype=float)
+        arrays[key + ".value"] = np.asarray(item["value"])
+        entries.append({
+            "entry": key,
+            "name": str(item["name"]),
+            "kind": str(item["kind"]),
+            "n_axes": len(axes),
+            "labels": {str(k): str(v) for k, v in (item.get("labels") or {}).items() if v},
+            "info": {str(k): _json_safe(v) for k, v in (item.get("info") or {}).items()},
+            "motors": {str(k): _json_safe(v) for k, v in (item.get("motors") or {}).items()},
+        })
+        written.append(key)
+    meta = {"format": NPZ_FORMAT, "version": 1, "entries": entries}
+    arrays[NPZ_META] = np.array(json.dumps(meta))
+    tmp = path + ".part.npz"
+    np.savez_compressed(tmp, **arrays)
+    os.replace(tmp, path)
     return written
 
 
-def list_datasets(path: str) -> "list[dict]":
+def list_datasets(path):
     """Every independently-openable dataset in a ``.nxs`` file.
 
     A single file routinely holds several measurements -- up to six Cuts or
@@ -1511,11 +1911,20 @@ def list_datasets(path: str) -> "list[dict]":
     file yields an empty list rather than raising -- a browser listing must
     not fail because of one bad file.
     """
+    if is_native_npz(path):
+        return _list_native_npz(path)
     out = []
     try:
         with HANDLES.borrow(path) as f:
+            phd = phd_entries(f)
             for name in f.keys():
                 g = "/" + name
+                if len(phd) > 1 and name in phd:
+                    # The frames of a photon-energy scan are one
+                    # measurement: listed once, where the first one is.
+                    if name == phd[0]:
+                        out.append(_phd_listing(f, phd))
+                    continue
                 try:
                     kind = _entry_kind(f, g)
                 except Exception:
@@ -1533,7 +1942,22 @@ def list_datasets(path: str) -> "list[dict]":
     return out
 
 
-def probe_kind(path: str) -> str:
+def _phd_listing(f, names):
+    """The one browser row for the PhD frames ``names``: a ``kz map``
+    when the photon energy was stepped, a plain map of cuts when it was
+    not. Reads only the scalar ``hv`` of each frame."""
+    hv = [_phd_hv(f, "/" + name, _phd_group(f, "/" + name)) for name in names]
+    varies = all(np.isfinite(hv)) and np.ptp(hv) > 1e-6
+    g = "/" + names[0]
+    return {
+        "entry": _phd_prefix(names) + PHD_WILDCARD,
+        "kind": KIND_LABELS["kz_map"] if varies else KIND_LABELS["map"],
+        "title": _first_string(f, "%s/title" % g),
+        "start_time": _first_string(f, "%s/start_time" % g),
+    }
+
+
+def probe_kind(path):
     """The kind of a file's *default* entry (see :func:`_pick_entry`), for
     callers that want one label per file. A browser listing wants
     :func:`list_datasets` instead, which enumerates every entry."""
@@ -1547,7 +1971,7 @@ def probe_kind(path: str) -> str:
         return "unknown"
 
 
-def list_entries(path: str) -> "list[tuple[str, Optional[int]]]":
+def list_entries(path):
     """List every top-level NeXus entry in ``path`` as ``(group_name, case)``
     pairs (``case`` is ``None`` if the entry's content doesn't match any
     known structure). Real SOLEIL files can contain *more than one*
@@ -1560,7 +1984,7 @@ def list_entries(path: str) -> "list[tuple[str, Optional[int]]]":
         return [("/" + k, _classify_entry(f, "/" + k)) for k in f.keys()]
 
 
-def _pick_entry(f: h5py.File, path: str, top_level: "list[str]") -> str:
+def _pick_entry(f, path, top_level):
     """Choose which top-level entry to parse when a file has more than one.
     Prefers a recognized entry with the highest numeric suffix (SOLEIL's
     ``..._0001``, ``..._0002``, ... naming), on the assumption that a lower
@@ -1579,7 +2003,7 @@ def _pick_entry(f: h5py.File, path: str, top_level: "list[str]") -> str:
     if len(recognized) == 1:
         return recognized[0][0]
 
-    def _suffix(name: str) -> int:
+    def _suffix(name):
         m = re.search(r"(\d+)$", name)
         return int(m.group(1)) if m else -1
 
@@ -1596,7 +2020,7 @@ def _pick_entry(f: h5py.File, path: str, top_level: "list[str]") -> str:
     return chosen
 
 
-def load_soleil_nxs(path: str, entry: Optional[str] = None) -> NxsScan:
+def load_soleil_nxs(path, entry=None, progress=None):
     """Load a SOLEIL ANTARES nano-ARPES ``*.nxs`` file. Returns an
     :class:`NxsScan`. Raises for unsupported/unrecognized files rather than
     silently returning garbage (unlike the .m file, which would error out
@@ -1606,6 +2030,13 @@ def load_soleil_nxs(path: str, entry: Optional[str] = None) -> NxsScan:
     than one (see :func:`list_entries`). By default the entry is picked
     automatically among the entries whose *content* is recognized (see
     :func:`_pick_entry`); pass this explicitly to override that guess.
+    A photon-energy (PhD) scan is read whole, as a ``kz_map``, when
+    ``entry`` is its wildcard name (``"Phd_*"``, as :func:`list_datasets`
+    lists it) or when ``entry`` is None and the file holds one; naming one
+    of its frames reads that frame alone, as a cut.
+
+    ``progress`` is ``callable(done, total, label)`` or None; only the PhD
+    assembly, which reads one frame per photon energy, reports through it.
     """
     # Any of the HDF5 extensions, not just .nxs. The check is here to catch
     # a file of the wrong *type* being pointed at -- a text spectrum, a
@@ -1614,6 +2045,8 @@ def load_soleil_nxs(path: str, entry: Optional[str] = None) -> NxsScan:
     # h5py, and a dataset saved as .h5 or handed over as .hdf5 is readable
     # by exactly the same code; refusing it on its name alone meant a file
     # this program itself wrote could not be reopened.
+    if str(path).lower().endswith(NATIVE_EXTENSIONS):
+        return _parse_native_npz(path, entry)
     if not path.lower().endswith((".nxs", ".h5", ".hdf5", ".hdf", ".nx5")):
         raise ValueError(
             f"Not an HDF5/NeXus file (.nxs, .h5, .hdf5): {path}")
@@ -1627,6 +2060,27 @@ def load_soleil_nxs(path: str, entry: Optional[str] = None) -> NxsScan:
     keep_open = False
     try:
         top_level = list(f.keys())
+        phd = phd_entries(f)
+        if entry is not None and entry.endswith(PHD_WILDCARD):
+            stem = entry.lstrip("/")[:-len(PHD_WILDCARD)]
+            members = [name for name in phd if name.startswith(stem)]
+            if not members:
+                raise KeyError(
+                    "No photon-energy scan frames matching '%s' in %s; "
+                    "available: %s" % (entry, path, top_level))
+        elif entry is None and len(phd) > 1:
+            members = phd
+        else:
+            members = None
+        if members is not None:
+            scan = _parse_phd(f, members, progress=progress)
+            scan.info["_group"] = "/" + _phd_prefix(members) + PHD_WILDCARD
+            scan.info["_case"] = 6
+            others = [t for t in top_level if t not in members]
+            if others:
+                scan.info["_other_entries"] = others
+            return scan
+
         if entry is not None:
             g = entry if entry.startswith("/") else "/" + entry
             if g.lstrip("/") not in f:
@@ -1654,6 +2108,8 @@ def load_soleil_nxs(path: str, entry: Optional[str] = None) -> NxsScan:
             scan = _parse_native(f, g)
         elif case == 4:
             scan = _parse_case34(f, g, ("data_04", "data_05", "data_06"), ("data_07", "data_08", "data_09"), "data_11")
+        elif case == 6:
+            scan = _parse_phd_frame(f, g)
         else:
             raise AssertionError(f"unreachable case {case}")
 
@@ -1685,7 +2141,7 @@ def load_soleil_nxs(path: str, entry: Optional[str] = None) -> NxsScan:
             HANDLES.release(path, f)
 
 
-def to_kspace_cube(scan: NxsScan, kinetic_energy_eV=None, work_function_eV: float = 4.5):
+def to_kspace_cube(scan, kinetic_energy_eV=None, work_function_eV=4.5):
     """For a ``kind == "map"`` scan, convert the raw deflector-angle axis
     (``scan.x``, in degrees) into momentum ``kx`` using
     :func:`deflector_angle_to_k`, returning ``(kx, ky, E, cube)`` where
@@ -1727,7 +2183,7 @@ def to_kspace_cube(scan: NxsScan, kinetic_energy_eV=None, work_function_eV: floa
 # --------------------------------------------------------------------------
 # Diagnostics
 # --------------------------------------------------------------------------
-def inspect_nxs(path: str, max_depth: int = 6) -> None:
+def inspect_nxs(path, max_depth=6):
     """Print the HDF5 tree (groups/datasets/shapes) and the detected case,
     for validating the axis-alignment assumptions above against a real
     file. Read-only, side-effect-free besides printing."""

@@ -33,7 +33,6 @@ axes       the vectors for that kind's dimensions, in the array's own
            verbatim, so this is where units live.
 ``info``   free-form metadata, shown in the information panel.
 """
-from __future__ import annotations
 
 
 from loader.nxs_file import list_datasets, load_soleil_nxs, _classify_entry
@@ -44,11 +43,12 @@ from loader.registry import Loader, register
 class SoleilAntaresLoader(Loader):
     name = "SOLEIL ANTARES"
     description = ("Nano-ARPES .nxs files from the ANTARES beamline at "
-                   "SOLEIL: spatial scans, deflector maps and single cuts.")
+                   "SOLEIL: spatial scans, deflector maps, single cuts and "
+                   "photon-energy (PhD) scans.")
     patterns = ("*.nxs",)
     priority = 10
 
-    def can_open(self, path: str) -> bool:
+    def can_open(self, path):
         """Recognised by *structure*, not by filename.
 
         ``_classify_entry`` looks at what an entry actually contains -- which
@@ -68,11 +68,11 @@ class SoleilAntaresLoader(Loader):
             return False
         return False
 
-    def list_entries(self, path: str) -> list:
+    def list_entries(self, path):
         return list_datasets(path)
 
-    def load(self, path: str, entry: str = None):
-        return load_soleil_nxs(path, entry=entry)
+    def load(self, path, entry=None, progress=None):
+        return load_soleil_nxs(path, entry=entry, progress=progress)
 
 
 register(SoleilAntaresLoader())
