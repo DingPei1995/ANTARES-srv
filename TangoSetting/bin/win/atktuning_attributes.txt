@@ -1,0 +1,4 @@
+# Title of First Panel
+tango/tangotest/1/long_scalar
+# Title of Second Panel
+tango/tangotest/1/double_scalar
