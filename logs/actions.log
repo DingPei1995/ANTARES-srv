@@ -1,0 +1,132 @@
+2026-11-11 20:26:27,478 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-11 20:26:27,482 REFUSED (read-only) write i12-m-c01/vi/jba.1/__lock_self_check__ = 0
+2026-11-11 20:27:53,600 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-11 20:28:14,554 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-11 20:28:19,500 START backend=tango host=127.0.0.1:1 read_only=True allow_unlock=False
+2026-11-11 20:30:30,463 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-11 20:30:30,466 REFUSED (read-only) write ans-c12/ei/m-hu256.1_energy/__lock_self_check__ = 0
+2026-11-11 20:30:31,314 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-11 21:32:31,245 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-11 20:49:00,989 START backend=simulation host=simulation read_only=True allow_unlock=True
+2026-11-11 20:49:01,043 READ_ONLY set to False
+2026-11-11 20:49:01,044 PRESET start prevac/leed_1 (Go to LEED 1): X->0, Y->0, R1->88, Z->263
+2026-11-11 20:49:01,045 SENT write i12-m-cx1/prep/prevac_mt_x/position = 0.0
+2026-11-11 20:49:01,046 OK write i12-m-cx1/prep/prevac_mt_x/position = 0.0
+2026-11-11 20:49:01,348 SENT write i12-m-cx1/prep/prevac_mt_y/position = 0.0
+2026-11-11 20:49:01,354 OK write i12-m-cx1/prep/prevac_mt_y/position = 0.0
+2026-11-11 20:49:01,658 SENT write i12-m-cx1/prep/prevac_mt_r1/position = 88.0
+2026-11-11 20:49:01,664 OK write i12-m-cx1/prep/prevac_mt_r1/position = 88.0
+2026-11-11 20:49:01,982 SENT write i12-m-cx1/prep/prevac_mt_z/position = 263.0
+2026-11-11 20:49:01,988 OK write i12-m-cx1/prep/prevac_mt_z/position = 263.0
+2026-11-11 20:49:02,291 PRESET done prevac/leed_1
+2026-11-11 20:49:02,453 REFUSED (interlock) write ans-c12/ei/m-hu60.1_energy/x = 1 | Undulator in use: nothing selected yet. Select HU60 or HU256 before acting on ans-c12/ei/m-hu60.1_energy.
+2026-11-11 20:49:02,456 REFUSED (interlock) write ans-c12/ei/m-hu256.2/x = 1 | Undulator in use: nothing selected yet. Select HU60 or HU256 before acting on ans-c12/ei/m-hu256.2.
+2026-11-11 20:49:02,472 EXCLUSIVE undulator set to HU60
+2026-11-11 20:49:02,475 SENT write ans-c12/ei/m-hu60.1_energy/x = 1
+2026-11-11 20:49:02,476 OK write ans-c12/ei/m-hu60.1_energy/x = 1
+2026-11-11 20:49:02,479 REFUSED (interlock) write ans-c12/ei/m-hu256.2/x = 1 | Undulator in use is HU60: ans-c12/ei/m-hu256.2 belongs to HU256 and is locked.
+2026-11-11 20:49:02,489 EXCLUSIVE undulator set to None
+2026-11-11 20:52:27,982 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-11 20:54:40,768 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-11 20:54:40,968 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-11 20:55:39,842 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-11 20:55:39,845 REFUSED (read-only) write ans-c12/ei/m-hu256.1_energy/__lock_self_check__ = 0
+2026-11-11 21:59:25,443 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-11 22:13:11,067 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-11 23:21:45,946 EXCLUSIVE undulator set to HU256
+2026-11-11 23:23:43,362 EXCLUSIVE undulator set to HU60
+2026-11-12 01:33:37,783 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 01:34:01,852 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 01:37:12,775 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 01:40:47,143 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 01:40:47,172 REFUSED (read-only) write ans-c12/ei/m-hu256.1_energy/__lock_self_check__ = 0
+2026-11-12 01:40:47,441 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 02:58:32,458 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 02:59:28,663 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 02:59:55,138 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 03:01:00,866 EXCLUSIVE undulator set to HU256
+2026-11-12 03:01:19,259 EXCLUSIVE undulator set to HU60
+2026-11-12 03:02:01,652 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 03:11:51,628 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 03:13:05,478 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 03:14:10,111 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 03:19:12,622 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 10:49:00,532 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 10:55:25,980 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 10:56:38,893 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 11:10:32,348 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 11:11:17,881 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 10:30:54,217 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 11:42:28,129 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 12:02:10,112 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 13:34:39,992 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 13:35:08,490 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 13:36:27,881 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 13:36:52,749 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 13:44:31,994 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 13:57:26,872 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 14:06:48,193 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 14:28:03,981 START backend=tango host=tangodb:20001,tangodb:20002 read_only=True allow_unlock=False
+2026-11-12 14:28:04,080 REFUSED (read-only) write ans-c12/ei/m-hu256.1_energy/__lock_self_check__ = 0
+2026-11-12 14:30:27,050 START backend=tango host=tangodb:20001,tangodb:20002 read_only=True allow_unlock=False
+2026-11-12 13:35:09,382 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 13:35:09,416 REFUSED (read-only) write ans-c12/ei/m-hu256.1_energy/__lock_self_check__ = 0
+2026-11-12 14:51:39,834 START backend=tango host=tangodb:20001,tangodb:20002 read_only=True allow_unlock=False
+2026-11-12 14:51:39,882 REFUSED (read-only) write ans-c12/ei/m-hu256.1_energy/__lock_self_check__ = 0
+2026-11-12 14:53:57,430 START backend=tango host=tangodb:20001,tangodb:20002 read_only=True allow_unlock=False
+2026-11-12 14:54:55,478 ATKPANEL opened for i12-m-c00/ex/beamlineenergy, READ-ONLY (-ro)
+2026-11-12 14:55:37,901 JIVE started, READ-ONLY (-r)
+2026-11-12 14:55:41,408 ASTOR started, READ-ONLY (-db_ro)
+2026-11-12 14:56:03,308 START backend=tango host=tangodb:20001,tangodb:20002 read_only=True allow_unlock=False
+2026-11-12 15:04:51,590 START backend=tango host=tangodb:20001,tangodb:20002 read_only=True allow_unlock=False
+2026-11-12 15:04:51,618 REFUSED (read-only) write ans-c12/ei/m-hu256.1_energy/__lock_self_check__ = 0
+2026-11-12 15:04:59,583 START backend=tango host=tangodb:20001,tangodb:20002 read_only=True allow_unlock=False
+2026-11-12 15:01:56,686 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 15:02:05,966 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 15:53:44,150 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 15:56:50,406 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 15:58:03,676 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 15:00:14,122 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 15:00:14,151 REFUSED (read-only) write i12-m-c00/ex/beamlineenergy/__lock_self_check__ = 0
+2026-11-12 15:00:27,729 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 15:00:27,758 REFUSED (read-only) write i12-m-c00/ex/beamlineenergy/__lock_self_check__ = 0
+2026-11-12 15:00:28,070 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 15:00:28,093 REFUSED (read-only) write i12-m-cx1/prep/prevac-statecomposer/__lock_self_check__ = 0
+2026-11-12 16:14:05,114 START backend=tango host=tangodb:20001,tangodb:20002 read_only=True allow_unlock=False
+2026-11-12 16:14:05,143 REFUSED (read-only) write i12-m-c00/ex/beamlineenergy/__lock_self_check__ = 0
+2026-11-12 16:14:18,197 START backend=tango host=tangodb:20001,tangodb:20002 read_only=True allow_unlock=False
+2026-11-12 16:14:22,567 START backend=tango host=tangodb:20001,tangodb:20002 read_only=True allow_unlock=False
+2026-11-12 16:06:52,939 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 15:24:32,043 START backend=simulation host=simulation read_only=False allow_unlock=True
+2026-11-12 15:24:32,143 SENT write i12-m-cx1/ex/sample-mt_sz/position = 2.0
+2026-11-12 15:24:32,145 OK write i12-m-cx1/ex/sample-mt_sz/position = 2.0
+2026-11-12 15:24:32,746 SENT write i12-m-cx1/ex/sample-mt_st/position = -1.0
+2026-11-12 15:24:32,749 OK write i12-m-cx1/ex/sample-mt_st/position = -1.0
+2026-11-12 16:29:23,209 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 16:32:32,234 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 16:36:25,622 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 15:55:51,139 START backend=simulation host=simulation read_only=False allow_unlock=True
+2026-11-12 16:00:43,079 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 16:00:43,106 REFUSED (read-only) write i12-m-c00/ex/beamlineenergy/__lock_self_check__ = 0
+2026-11-12 16:01:07,213 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 16:01:07,270 REFUSED (read-only) write i12-m-cx1/prep/prevac-statecomposer/__lock_self_check__ = 0
+2026-11-12 17:04:05,462 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 16:11:25,837 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 16:11:38,837 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 17:13:02,757 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 17:13:14,221 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 17:14:31,580 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 16:25:24,340 START backend=simulation host=simulation read_only=False allow_unlock=True
+2026-11-12 17:28:00,796 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 17:30:18,968 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 17:38:43,063 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 17:51:41,576 START backend=tango host=tangodb:20001,tangodb:20002 read_only=True allow_unlock=False
+2026-11-12 17:56:10,431 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 16:53:20,262 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 20:50:15,259 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 21:41:22,584 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 21:41:45,989 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 21:45:13,933 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 21:49:24,621 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 21:49:55,868 START backend=simulation host=simulation read_only=True allow_unlock=False
+2026-11-12 22:38:17,755 START backend=simulation host=simulation read_only=True allow_unlock=False
