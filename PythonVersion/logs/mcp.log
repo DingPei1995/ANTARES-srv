@@ -1,8 +1,0 @@
-2026-11-11 20:27:53,579 INFO antares: ---- start (pid 13) ----
-2026-11-11 20:27:53,623 INFO antares.mcp: MCP server ready: backend=simulation read_only=True
-2026-11-11 20:54:40,745 INFO antares: ---- start (pid 13) ----
-2026-11-11 20:54:40,805 INFO antares.mcp: MCP server ready: backend=simulation read_only=True
-2026-11-12 01:40:47,422 INFO antares: ---- start (pid 25) ----
-2026-11-12 01:40:47,482 INFO antares.mcp: MCP server ready: backend=simulation read_only=True
-2026-11-12 10:30:54,179 INFO antares: ---- start (pid 10) ----
-2026-11-12 10:30:54,264 INFO antares.mcp: MCP server ready: backend=simulation read_only=True
