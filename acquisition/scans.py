@@ -1,0 +1,565 @@
+# -*- coding: utf-8 -*-
+"""
+The scans of the Data acquisition program:
+
+    map_cut             Map/Cut Scan        (COOX screen view_Multi_Arpes_DeflX, sequence Multi_Arpes_DeflX)
+    photon_energy       Photon Energy Scan  (COOX screen view_PhD, sequence PhD)
+    spem                SPEM                (COOX screen view_microscope, sequence SPEM)
+    focus               Focus Scan          (COOX screen view_Align_ZP_OSA)
+    beamline_alignment  Beamline Alignment  (COOX screen view_Beamline_Homing_Alig2: M1A scan on two diodes)
+    set_beam            photon energy / polarisation step, only for the custom scan list (queue)
+
+The PARAMETERS are those of the COOX screens. The ORDER OF OPERATIONS follows
+the description of the sequences, written as step scans in Python: Python
+moves, then asks the analyser to acquire, point by point. The Passerelle
+sequences themselves hand each line to the SOLEIL ScanServer with a Salsa
+configuration; that part is NOT reproduced here, and the .moml files were not
+available to compare. Check each scan with a dry run and a short test.
+
+Every analyser parameter is in the group "Analyser Setting" (energy regions +
+detector window + deflector). They reach the analyser only through
+acquisition/analyser.py (today the MBS Tango device; later its LabVIEW program).
+
+Each scan gives: schema() for the forms and the API, clean() to validate
+parameters, count() the number of points, run() the scan itself.
+"""
+from .analyser import MODES, region_mode
+from .engine import ScanError, check_axis_value
+
+ANALYSER = "Analyser Setting"
+MODE_CHOICES = ["Fixed", "Swept"]
+# "options": the drop-down is filled by the interface from the analyser (LMList, PEList).
+# "modes": the cell can only be filled in these acquisition modes (grey otherwise).
+REGION_COLUMNS = [
+    {"key": "enabled", "label": "On", "type": "bool", "default": True},
+    {"key": "mode", "label": "Mode", "type": "option", "choices": MODE_CHOICES, "default": "Fixed"},
+    {"key": "lens_mode", "label": "Lens mode", "type": "option", "options": "lens_mode", "default": "L4Ang0d8"},
+    {"key": "pass_energy", "label": "Pass energy", "type": "option", "options": "pass_energy", "default": "PE050"},
+    {"key": "low_energy", "label": "Low E (eV)", "type": "number", "default": 0.0, "modes": ["swept"]},
+    {"key": "high_energy", "label": "High E (eV)", "type": "number", "default": 1.0, "modes": ["swept"]},
+    {"key": "energy_step", "label": "Step E (eV)", "type": "number", "default": 0.05, "modes": ["swept"]},
+    {"key": "fix_energy", "label": "Centre E (eV)", "type": "number", "default": 0.0, "modes": ["fixed"]},
+    {"key": "step_time_ms", "label": "Step time (ms)", "type": "number", "default": 100.0},
+    {"key": "n_scans", "label": "Nb scans", "type": "int", "default": 1},
+]
+POSITION_CHOICES = ["All"] + [str(i) for i in range(1, 21)]
+POSITION_COLUMN = {"key": "position", "label": "Sample position", "type": "option", "choices": POSITION_CHOICES,
+                   "default": "All"}
+DEFLX_FIXED = {"key": "deflx", "label": "DeflX (fixed during the scan; empty = leave as it is)", "type": "number",
+               "default": None, "group": ANALYSER}
+FIXED_MODE_FIELDS = [
+    {"key": "lens_mode", "label": "Lens mode", "type": "option", "options": "lens_mode", "default": "L4Ang0d8",
+     "group": ANALYSER},
+    {"key": "pass_energy", "label": "Pass energy", "type": "option", "options": "pass_energy", "default": "PE050",
+     "group": ANALYSER},
+    {"key": "fix_energy", "label": "Centre energy (eV)", "type": "number", "default": 95.0, "group": ANALYSER},
+    {"key": "n_scans", "label": "Nb scans", "type": "int", "default": 1, "group": ANALYSER},
+    DEFLX_FIXED,
+]
+# No output name in the forms: the name of the NeXus file is fixed by the data storage (root file name,
+# i.e. the sample, followed by the start time of the measurement); see the page "Data storage".
+
+
+def frange(start, stop, step):
+    """Inclusive range; a zero step or start == stop gives one point."""
+    start, stop = float(start), float(stop)
+    step = abs(float(step or 0))
+    if step == 0 or start == stop:
+        return [start]
+    n = int(abs(stop - start) / step + 1e-9) + 1
+    sign = 1.0 if stop > start else -1.0
+    return [start + sign * i * step for i in range(n)]
+
+
+def _convert(field, value):
+    kind = field["type"]
+    if value is None or value == "":
+        return None if kind in ("number", "int") else (False if kind == "bool" else "")
+    try:
+        if kind == "number":
+            return float(value)
+        if kind == "int":
+            return int(float(value))
+        if kind == "bool":
+            return value if isinstance(value, bool) else str(value).strip().lower() in ("1", "true", "yes", "on")
+        return str(value)
+    except (TypeError, ValueError):
+        raise ScanError("'%s' is not a valid value for %s" % (value, field["label"]))
+
+
+def cut_of(result):
+    """The 2D part of an analyser result, to put into a point record (the engine moves it to a file)."""
+    return {k: result[k] for k in ("image", "energies", "angles") if result.get(k) is not None}
+
+
+class Scan(object):
+    id, title, description, source = "", "", "", ""
+    fields, tables = [], []
+    uses_analyser = True
+    queue_only = False                  # True: no tab of its own, only a step of the custom scan list
+    save_result = True                  # False: a test run, no result file
+    in_queue = False                    # True: can be added to the custom scan list
+    view = "curve"                      # what the Data viewer draws on the left: curve | map | raster | cut
+
+
+    def schema(self, config):
+        return {"id": self.id, "title": self.title, "description": self.description, "coox_screen": self.source,
+                "fields": self._fields(config), "tables": self.tables, "uses_analyser": self.uses_analyser,
+                "queue_only": self.queue_only, "in_queue": self.in_queue}
+
+    def _fields(self, config):
+        return self.fields
+
+    def clean(self, params, config):
+        """Fill defaults, convert types, check. Returns a new dict."""
+        out = {}
+        for field in self._fields(config):
+            value = _convert(field, params.get(field["key"], field.get("default")))
+            if field["type"] == "choice" and value not in field["choices"]:
+                raise ScanError("%s must be one of: %s" % (field["label"], ", ".join(field["choices"])))
+            out[field["key"]] = value
+        for table in self.tables:
+            rows = params.get(table["key"])
+            if rows is None:
+                rows = table.get("default_rows", [])
+            if len(rows) > table.get("max_rows", 100):
+                raise ScanError("%s: at most %d rows" % (table["label"], table["max_rows"]))
+            rows = [dict(row, mode="Swept" if row["swept"] in (True, "true", "True", 1) else "Fixed")
+                    if "swept" in row and "mode" not in row else row for row in rows]   # parameters saved before
+            out[table["key"]] = [{c["key"]: _convert(c, row.get(c["key"], c.get("default"))) for c in table["columns"]}
+                                 for row in rows]
+        self.check(out, config)
+        return out
+
+    def check(self, params, config):
+        pass
+
+    def count(self, params):
+        raise NotImplementedError
+
+    def run(self, ctx, params):
+        raise NotImplementedError
+
+    @staticmethod
+    def detector(params):
+        """The detector window and the slices are set directly on the analyser (row "Detector" of the
+        scan windows): a scan leaves them as they are, unless its parameters name them (API)."""
+        return {k: params.get(k) for k in ("first_x", "last_x", "first_y", "last_y", "slices")}
+
+    @staticmethod
+    def check_regions(regions):
+        for i, r in enumerate(regions, 1):
+            if not r["enabled"]:
+                continue
+            if str(r.get("mode") or "").strip().lower() not in MODES:
+                raise ScanError("Region %d: the mode must be Fixed or Swept" % i)
+            mode = region_mode(r)
+            if mode == "swept" and (r["low_energy"] is None or r["high_energy"] is None or not r["energy_step"]):
+                raise ScanError("Region %d is swept: low, high and step energy are needed" % i)
+            if mode != "swept" and r["fix_energy"] is None:
+                raise ScanError("Region %d is in %s mode: the centre energy is needed" % (i, mode))
+            if not r.get("step_time_ms") or r["step_time_ms"] < 1 or not r.get("n_scans") or r["n_scans"] < 1:
+                raise ScanError("Region %d: the step time (ms) and the number of scans must be at least 1" % i)
+
+
+# --------------------------------------------------------------------------
+class MapCutScan(Scan):
+    id, title, source, in_queue = "map_cut", "Map/Cut Scan", "view_Multi_Arpes_DeflX", True
+    view = "map"
+    description = ("For every enabled sample position and every enabled energy region: step the analyser "
+                   "deflector DeflX and record one spectrum per DeflX value. DeflX from = to gives a single cut; "
+                   "a range gives a map.")
+    fields = []
+    tables = [
+        {"key": "regions", "label": "Energy regions. 'Sample position' = the row number of the table 'Sample "
+                                     "positions' where this region is measured (All = at every enabled position). "
+                                     "DeflX from = to: one cut; a range: a map.", "max_rows": 4, "group": ANALYSER,
+         "columns": REGION_COLUMNS[:1] + [POSITION_COLUMN] + REGION_COLUMNS[1:] + [
+             {"key": "deflx_from", "label": "DeflX from", "type": "number", "default": -1.0},
+             {"key": "deflx_to", "label": "DeflX to", "type": "number", "default": 1.0},
+             {"key": "deflx_step", "label": "DeflX step", "type": "number", "default": 0.5}],
+         "default_rows": [{"enabled": True, "fix_energy": 95.0}]},
+        {"key": "positions", "label": "Sample positions (empty cell = do not move that axis). The row number on "
+                                       "the left is the one used in the column 'Sample position' of the energy "
+                                       "regions.", "max_rows": 20,
+         "group": "Sample positions", "monitor": True,
+         "columns": [{"key": "enabled", "label": "On", "type": "bool", "default": True},
+                     {"key": "S-N", "label": "S-N", "type": "number", "default": None},
+                     {"key": "S-Z", "label": "S-Z", "type": "number", "default": None},
+                     {"key": "S-T", "label": "S-T", "type": "number", "default": None},
+                     {"key": "PI X", "label": "PI X", "type": "number", "default": None},
+                     {"key": "PI Y", "label": "PI Y", "type": "number", "default": None}],
+         "default_rows": [{"enabled": True}]},
+    ]
+    AXES = ("S-N", "S-Z", "S-T", "PI X", "PI Y")
+
+    def check(self, params, config):
+        self.check_regions(params["regions"])
+        positions = params["positions"]
+        for i, position in enumerate(positions, 1):
+            for axis in self.AXES:
+                if position["enabled"]:
+                    check_axis_value(config, axis, position.get(axis), "Sample position %d" % i)
+        for i, r in enumerate(params["regions"], 1):
+            where = str(r.get("position") or "All").strip()
+            if not r["enabled"] or where.lower() == "all":
+                continue
+            if not where.isdigit() or not 1 <= int(where) <= len(positions):
+                raise ScanError("Region %d: sample position '%s' is not a row of the table 'Sample positions' "
+                                "(%d row(s))" % (i, where, len(positions)))
+            if not positions[int(where) - 1]["enabled"]:
+                raise ScanError("Region %d is measured at sample position %s, but that position is switched off"
+                                % (i, where))
+
+    def _plan(self, params):
+        """[(row number of the position, position, [(row number of the region, region), ...]), ...]"""
+        plan = []
+        for p_index, position in enumerate(params["positions"], 1):
+            if not position["enabled"]:
+                continue
+            regions = [(r_index, r) for r_index, r in enumerate(params["regions"], 1) if r["enabled"]
+                       and str(r.get("position") or "All").strip().lower() in ("all", str(p_index))]
+            if regions:                                  # a position without any region is not visited
+                plan.append((p_index, position, regions))
+        return plan
+
+    def count(self, params):
+        return sum(len(frange(r["deflx_from"], r["deflx_to"], r["deflx_step"]))
+                   for _, _, regions in self._plan(params) for _, r in regions)
+
+    def run(self, ctx, params):
+        plan = self._plan(params)
+        total, done = self.count(params), 0
+        ctx.start_recording(self.id)
+        for p_index, position, regions in plan:
+            ctx.say("sample position %d: region(s) %s" % (p_index, ", ".join(str(i) for i, _ in regions)))
+            for axis in self.AXES:
+                ctx.move(axis, position.get(axis))
+            for r_index, region in regions:            # order of Multi_ARPES_DeflX.moml
+                ctx.record("NewFile")
+                ctx.configure(region, self.detector(params))
+                ctx.start_region(r_index)
+                for value in frange(region["deflx_from"], region["deflx_to"], region["deflx_step"]):
+                    ctx.set_deflector_x(value)
+                    result = ctx.acquire(dwell_s=(region["step_time_ms"] or 0) / 1000.0)
+                    done += 1
+                    ctx.point(dict({"position": p_index, "region": r_index, "x": value, "x_label": "DeflX (deg)",
+                                    "total": result["total"], "spectrum": result["spectrum"],
+                                    "axis": result["axis"]}, **cut_of(result)), done, total)
+        ctx.end_recording()
+
+
+# --------------------------------------------------------------------------
+class PhotonEnergyScan(Scan):
+    id, title, source, in_queue = "photon_energy", "Photon Energy Scan", "view_PhD", True
+    view = "map"
+    description = ("Step the beamline photon energy from the initial to the final value; at every energy acquire "
+                   "each enabled region. The energy is set through the beamline energy device of the Undulator panel "
+                   "(it moves the monochromator and the undulator together).")
+    fields = [
+        {"key": "hv_start", "label": "hv initial (eV)", "type": "number", "default": 100.0,
+         "group": "Energy scan range", "from_monitor": "photon_energy"},
+        {"key": "hv_end", "label": "hv final (eV)", "type": "number", "default": 110.0, "group": "Energy scan range"},
+        {"key": "hv_step", "label": "hv step (eV)", "type": "number", "default": 1.0, "group": "Energy scan range"},
+        DEFLX_FIXED,
+    ]
+    tables = [{"key": "regions", "label": "Energy regions", "max_rows": 4, "columns": REGION_COLUMNS,
+               "group": ANALYSER, "default_rows": [{"enabled": True, "fix_energy": 95.0}]}]
+
+    def check(self, params, config):
+        self.check_regions(params["regions"])
+        if params["hv_start"] is None or params["hv_end"] is None:
+            raise ScanError("The initial and final photon energies are needed")
+
+    def count(self, params):
+        return len(frange(params["hv_start"], params["hv_end"], params["hv_step"])) * \
+            len([r for r in params["regions"] if r["enabled"]])
+
+    def run(self, ctx, params):
+        regions = [r for r in params["regions"] if r["enabled"]]
+        total, done = self.count(params), 0
+        ctx.start_recording(self.id)
+        if params["deflx"] is not None:
+            ctx.set_deflector_x(params["deflx"])
+        configured = None
+        for hv in frange(params["hv_start"], params["hv_end"], params["hv_step"]):
+            ctx.set_photon_energy(hv)
+            for r_index, region in enumerate(regions, 1):
+                ctx.record("NewFile")
+                if configured != r_index:               # with one region the analyser is set once
+                    ctx.configure(region, self.detector(params))
+                    configured = r_index
+                ctx.start_region(r_index)
+                result = ctx.acquire(dwell_s=(region["step_time_ms"] or 0) / 1000.0)
+                done += 1
+                ctx.point(dict({"region": r_index, "x": hv, "x_label": "Photon energy (eV)", "total": result["total"],
+                                "spectrum": result["spectrum"], "axis": result["axis"]}, **cut_of(result)),
+                          done, total)
+        ctx.end_recording()
+
+
+# --------------------------------------------------------------------------
+class RasterScan(Scan):
+    """2D raster with the analyser in fixed mode: X is the SLOW axis (outer loop), Y the FAST axis."""
+    tables = []
+    view = "raster"
+
+    def _axes(self, params, config):
+        raise NotImplementedError
+
+    def before(self, ctx, params):
+        """Moves made once, before the first point."""
+
+    def _range_fields(self):
+        return [
+            {"key": "x_from", "label": "X (slow) from", "type": "number", "default": -1.0, "group": "Scan limits"},
+            {"key": "x_to", "label": "X (slow) to", "type": "number", "default": 1.0, "group": "Scan limits"},
+            {"key": "x_step", "label": "X step size", "type": "number", "default": 0.2, "group": "Scan limits"},
+            {"key": "y_from", "label": "Y (fast) from", "type": "number", "default": -1.0, "group": "Scan limits"},
+            {"key": "y_to", "label": "Y (fast) to", "type": "number", "default": 1.0, "group": "Scan limits"},
+            {"key": "y_step", "label": "Y step size", "type": "number", "default": 0.2, "group": "Scan limits"},
+            {"key": "dwell_s", "label": "Integration time (s)", "type": "number", "default": 0.1,
+             "group": "Scan limits"},
+        ]
+
+    def check(self, params, config):
+        x_axis, y_axis = self._axes(params, config)
+        if x_axis == y_axis:
+            raise ScanError("The X and Y axes must be different")
+        for axis in (x_axis, y_axis):
+            if axis not in config["motors"]["axes"]:
+                raise ScanError("Axis '%s' is not defined in config/acquisition.json" % axis)
+        for key in ("x_from", "x_to", "y_from", "y_to"):
+            if params[key] is None:
+                raise ScanError("The scan limits are needed")
+        for axis, keys in ((x_axis, ("x_from", "x_to")), (y_axis, ("y_from", "y_to"))):
+            for key in keys:                            # motor limits: refused before anything moves
+                check_axis_value(config, axis, params[key], "X" if key[0] == "x" else "Y")
+        params["_x_axis"], params["_y_axis"] = x_axis, y_axis
+
+    def count(self, params):
+        return len(frange(params["x_from"], params["x_to"], params["x_step"])) * \
+            len(frange(params["y_from"], params["y_to"], params["y_step"]))
+
+    def run(self, ctx, params):
+        x_axis, y_axis = params["_x_axis"], params["_y_axis"]
+        xs = frange(params["x_from"], params["x_to"], params["x_step"])
+        ys = frange(params["y_from"], params["y_to"], params["y_step"])
+        total, done = len(xs) * len(ys), 0
+        ctx.say("X (slow) = %s, Y (fast) = %s" % (x_axis, y_axis))
+        self.before(ctx, params)
+        ctx.start_recording(self.id)
+        ctx.record("NewFile")
+        ctx.configure({"mode": "Fixed", "fix_energy": params["fix_energy"], "lens_mode": params["lens_mode"],
+                       "pass_energy": params["pass_energy"], "n_scans": params["n_scans"],
+                       "step_time_ms": (params["dwell_s"] or 0) * 1000.0}, self.detector(params))
+        if params.get("deflx") is not None:
+            ctx.set_deflector_x(params["deflx"])
+        ctx.start_region(1)
+        for ix, x in enumerate(xs):                     # slow axis
+            ctx.move(x_axis, x)
+            for iy, y in enumerate(ys):                 # fast axis
+                ctx.move(y_axis, y)
+                result = ctx.acquire(dwell_s=params["dwell_s"], x=x, y=y)
+                done += 1
+                ctx.point(dict({"ix": ix, "iy": iy, "x": x, "y": y, "nx": len(xs), "ny": len(ys),
+                                "total": result["total"], "x_label": x_axis, "y_label": y_axis}, **cut_of(result)),
+                          done, total)
+        ctx.end_recording()
+
+
+class SpemScan(RasterScan):
+    id, title, source, in_queue = "spem", "SPEM", "view_microscope", True
+    description = ("Image: raster two axes and record the analyser counts in fixed mode at every point. "
+                   "Rough image: sample stage, X (slow) = S-T, Y (fast) = S-Z; the piezo stage is first sent "
+                   "to PI X = PI Y = 150. Fine image: piezo stage, X (slow) = PI X, Y (fast) = PI Y. "
+                   "The axes are fixed; a range outside the motor limits is refused.")
+    MODES = {"rough": {"x": "S-T", "y": "S-Z", "x_step": 0.5, "y_step": 0.5, "before": {"PI X": 150, "PI Y": 150}},
+             "fine": {"x": "PI X", "y": "PI Y", "x_step": 10, "y_step": 10}}
+
+    @classmethod
+    def modes(cls, config):
+        return config.get("spem") or cls.MODES
+
+    @staticmethod
+    def _range(config, axis):
+        spec = config["motors"]["axes"].get(axis, {})
+        limits = spec.get("limits") or [None, None]
+        return min(limits) if limits[0] is not None else None, max(limits) if limits[0] is not None else None, \
+            spec.get("unit", "")
+
+    def _fields(self, config):
+        modes = self.modes(config)
+        sets, texts = {}, []
+        for mode, spec in modes.items():
+            (x0, x1, xu), (y0, y1, yu) = self._range(config, spec["x"]), self._range(config, spec["y"])
+            sets[mode] = {"x_from": x0, "x_to": x1, "x_step": spec.get("x_step"),
+                          "y_from": y0, "y_to": y1, "y_step": spec.get("y_step")}
+            texts.append("%s: X (slow) = %s, %s .. %s %s; Y (fast) = %s, %s .. %s %s" % (
+                mode, spec["x"], x0, x1, xu, spec["y"], y0, y1, yu))
+        first = "rough" if "rough" in modes else list(modes)[0]
+        fields = [{"key": "mode", "label": "Image", "type": "choice", "choices": list(modes), "default": first,
+                   "group": "Scan limits", "sets": sets, "help": "   |   ".join(texts)}]
+        for field in self._range_fields():
+            if field["key"] in sets[first] and sets[first][field["key"]] is not None:
+                field = dict(field, default=sets[first][field["key"]])
+            fields.append(field)
+        return fields + FIXED_MODE_FIELDS
+
+    def _axes(self, params, config):
+        spec = self.modes(config)[params["mode"]]
+        params["_before"] = dict(spec.get("before") or {})
+        return spec["x"], spec["y"]
+
+    def before(self, ctx, params):
+        for axis, value in (params.get("_before") or {}).items():   # rough image: piezo stage to its centre
+            ctx.move(axis, value)
+
+
+class FocusScan(RasterScan):
+    id, title, source, in_queue = "focus", "Focus Scan", "view_Align_ZP_OSA", True
+    description = ("Find the focus: step the focusing optic along the beam (X, slow) and, at each step, scan the "
+                   "sample across the beam (Y, fast). Zone plate: X = ZP S. Capillary: X = CAP S (CAP-MT-TS).")
+    OPTICS = {"ZP": "ZP S", "Capillary": "CAP S"}
+
+    def _fields(self, config):
+        optics = config.get("focus_optics") or self.OPTICS
+        y_axes = list(config.get("focus_y_axes") or ["S-Z", "PI X", "PI Y"])
+        ranges = self._range_fields()
+        limits = config.get("motors", {}).get("axes", {}).get(y_axes[0], {}).get("limits")
+        if limits:                                      # default Y range: 1 unit around the middle of the axis
+            middle = (float(min(limits)) + float(max(limits))) / 2.0
+            ranges = [dict(f, default={"y_from": middle - 0.5, "y_to": middle + 0.5}[f["key"]])
+                      if f["key"] in ("y_from", "y_to") else f for f in ranges]
+        return [
+            {"key": "optic", "label": "Focusing optic", "type": "choice", "choices": list(optics), "default": "ZP",
+             "group": "Scan limits",
+             "help": "   |   ".join("%s: X (slow) = %s" % (k, v) for k, v in optics.items())},
+            {"key": "y_axis", "label": "Y axis (fast)", "type": "choice", "choices": y_axes, "default": y_axes[0],
+             "group": "Scan limits"},
+        ] + ranges + FIXED_MODE_FIELDS
+
+    def _axes(self, params, config):
+        optics = config.get("focus_optics") or self.OPTICS
+        return optics[params["optic"]], params["y_axis"]
+
+
+# --------------------------------------------------------------------------
+class BeamlineAlignment(Scan):
+    """M1 - monochromator alignment: scan the first mirror M1A and record the two photodiodes.
+    Tango only: the analyser is not used."""
+    id, title, source = "beamline_alignment", "Beamline Alignment", "view_Beamline_Homing_Alig2"
+    uses_analyser = False
+    description = ("M1A goes to the start position; then, at each M1A position up to the end position, the two "
+                   "photodiodes (C05 and CX0) are read after the integration time. Both currents are drawn against "
+                   "the M1A position. Reports the position of the maximum; nothing is moved to it.")
+    fields = [
+        {"key": "m1a_from", "label": "M1A from", "type": "number", "default": None, "group": "M1A scan",
+         "from_monitor": "M1A"},
+        {"key": "m1a_to", "label": "M1A to", "type": "number", "default": None, "group": "M1A scan"},
+        {"key": "n_steps", "label": "Nb steps", "type": "int", "default": 20, "group": "M1A scan"},
+        {"key": "integration_s", "label": "Integration time (s)", "type": "number", "default": 1.0, "group": "M1A scan"},
+        {"key": "use_cx0_diode", "label": "Result from the diode at CX0 (normal use); off = diode at C05",
+         "type": "bool", "default": True, "group": "M1A scan"},
+    ]
+    tables = []
+
+    def check(self, params, config):
+        if params["m1a_from"] is None or params["m1a_to"] is None:
+            raise ScanError("The M1A start and end positions are needed")
+        if not params["n_steps"] or params["n_steps"] < 1:
+            raise ScanError("The number of steps must be at least 1")
+
+    def count(self, params):
+        return int(params["n_steps"]) + 1
+
+    def run(self, ctx, params):
+        n = int(params["n_steps"])
+        start, end = params["m1a_from"], params["m1a_to"]
+        diodes = {k: v for k, v in ctx.config["diodes"].items() if isinstance(v, dict)}
+        chosen = "CX0" if params["use_cx0_diode"] else "C05"
+        ctx.say("diode used for the result: %s (%s)" % (chosen, diodes[chosen].get("label", "")))
+        ctx.record("StartRecording")
+        ctx.record("NewFile")
+        ctx.say("M1A to the start position %g" % start)
+        curve = []
+        for i in range(n + 1):
+            position = start + (end - start) * i / float(n)
+            ctx.move("M1A", position)
+            ctx.wait(params["integration_s"])
+            record = {"x": position, "x_label": "M1A position", "series": {}}
+            for name, spec in diodes.items():
+                value = ctx.read_value(spec["device"], spec["attribute"])
+                record["diode_" + name] = value
+                record["series"]["Diode %s" % name] = value
+            record["total"] = record["diode_" + chosen] or 0.0
+            curve.append((position, record["total"]))
+            ctx.point(record, i + 1, n + 1)
+        ctx.record("RecordDefaultList")
+        ctx.record("RecordPostAcqList")
+        ctx.record("EndRecording")
+        if ctx.dry:
+            return None
+        best = max(curve, key=lambda c: c[1])
+        base = min(c[1] for c in curve)
+        weight = sum(c[1] - base for c in curve)
+        centre = sum(c[0] * (c[1] - base) for c in curve) / weight if weight > 0 else best[0]
+        return "Diode %s maximum %.4g at M1A = %.6g  (weighted centre %.6g). M1A was left at %.6g." % (
+            chosen, best[1], best[0], centre, end)
+
+
+# --------------------------------------------------------------------------
+class SetBeam(Scan):
+    """A step of the custom scan list: change the photon energy and / or the polarisation."""
+    id, title, source = "set_beam", "Set photon energy / polarisation", "-"
+    uses_analyser, queue_only, in_queue = False, True, True
+    description = "Set the beamline photon energy and / or the polarisation, then go on with the next step."
+    fields = [
+        {"key": "energy", "label": "Photon energy (eV, empty = unchanged)", "type": "number", "default": None,
+         "group": "Beam"},
+        {"key": "polarisation", "label": "Polarisation (empty = unchanged)", "type": "text", "default": "",
+         "group": "Beam"},
+    ]
+    tables = []
+
+    def check(self, params, config):
+        if params["energy"] is None and not params["polarisation"]:
+            raise ScanError("Give a photon energy, a polarisation, or both")
+
+    def count(self, params):
+        return 1
+
+    def run(self, ctx, params):
+        if params["polarisation"]:
+            ctx.set_polarisation(params["polarisation"])
+        if params["energy"] is not None:
+            ctx.set_photon_energy(params["energy"])
+        ctx.point({"x": params["energy"] or 0.0, "x_label": "Photon energy (eV)", "total": 0.0,
+                   "polarisation": params["polarisation"]}, 1, 1)
+
+
+class AnalyserTest(Scan):
+    """Test run of the analyser, as Start / Stop of the COOX screen View_MBS: the settings are sent,
+    ONE acquisition is made and its spectrum is shown. No axis moves, nothing is recorded or saved."""
+    id, title, source = "analyser_test", "Analyser test run (nothing saved)", "View_MBS"
+    queue_only, in_queue, save_result = True, False, False
+    view = "cut"
+    description = "Send the analyser settings and make one acquisition. No motion, no recording, no result file."
+    fields = [dict(c, group=ANALYSER) for c in REGION_COLUMNS[1:]]
+    tables = []
+
+    def check(self, params, config):
+        self.check_regions([dict(params, enabled=True)])
+
+    def count(self, params):
+        return 1
+
+    def run(self, ctx, params):
+        ctx.configure(params)
+        result = ctx.acquire(dwell_s=(params["step_time_ms"] or 0) / 1000.0)
+        ctx.point(dict({"x": 0.0, "x_label": "test run", "total": result["total"], "spectrum": result["spectrum"],
+                        "axis": result["axis"], "show_spectrum": True}, **cut_of(result)), 1, 1)
+        return "total counts %.6g, %d channels" % (result["total"], len(result["spectrum"]))
+
+
+ALL = [MapCutScan(), PhotonEnergyScan(), SpemScan(), FocusScan(), BeamlineAlignment(), SetBeam(), AnalyserTest()]
