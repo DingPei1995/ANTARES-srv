@@ -1,0 +1,2 @@
+{"type": "start", "scan": "monitor", "title": "Monitor of the running measurement (read-only): spectra of the analyser image", "dry_run": false, "saved": false, "started": "2026-11-12 16:53:20", "step": 1, "steps": 1}
+{"type": "end", "scan": "monitor", "state": "finished", "message": "0 images read", "result_file": null}
