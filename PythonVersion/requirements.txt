@@ -1,0 +1,5 @@
+# Interface (always needed)
+PyQt5>=5.12
+
+# Real Tango connection (not needed for --simulate)
+pytango>=9.3
