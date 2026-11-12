@@ -1,0 +1,27 @@
+{
+ "date": "2026-11-11 20:28:39",
+ "computer": "claude",
+ "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+ "python": "3.10.12",
+ "backend": "tango",
+ "timeout_ms": 3000,
+ "tango_host": "127.0.0.1:1",
+ "tango_host_source": "settings.json / command line",
+ "fatal": [
+  "Cannot open 127.0.0.1:1 (network route or firewall)."
+ ],
+ "devices": [],
+ "selection": "module=all device=all all_attributes=False",
+ "locks": {},
+ "sent": {
+  "commands_sent": 0,
+  "writes_sent": 0
+ },
+ "counts": {
+  "ok": 0,
+  "with_errors": 0,
+  "warnings_only": 0,
+  "attributes_ok": 0,
+  "attributes_failed": 0
+ }
+}

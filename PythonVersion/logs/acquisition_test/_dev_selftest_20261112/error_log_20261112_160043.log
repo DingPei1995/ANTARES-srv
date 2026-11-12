@@ -1,0 +1,19 @@
+ANTARES Python interface - READ-ONLY Tango test
+date            2026-11-12 16:00:43
+computer        claude (Linux-6.8.0-138-generic-x86_64-with-glibc2.35, Python 3.10.12)
+backend         simulation   PyTango -   encoding -
+TANGO_HOST      simulation   (from: -)
+selection       DATA ACQUISITION devices, module=all device=all all_attributes=True
+timeout         3000 ms
+locks           gateway: refused   backend: not applicable (simulation)
+sent to Tango   commands: 0   attribute writes: 0   (must be 0 and 0)
+
+devices tested  24
+  fully OK      24
+  with errors   0
+  warnings only 0
+attributes read 112 OK, 0 failed
+
+Devices used by this interface first. Devices that only appear on COOX screens are listed at the end, for information.
+
+No error: every device of the interface answered and every attribute it uses was read.

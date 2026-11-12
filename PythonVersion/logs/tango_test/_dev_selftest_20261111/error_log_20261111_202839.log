@@ -1,0 +1,19 @@
+ANTARES Python interface - READ-ONLY Tango test
+date            2026-11-11 20:28:39
+computer        claude (Linux-6.8.0-138-generic-x86_64-with-glibc2.35, Python 3.10.12)
+backend         tango   PyTango -
+TANGO_HOST      127.0.0.1:1   (from: settings.json / command line)
+selection       module=all device=all all_attributes=False
+timeout         3000 ms
+locks           gateway: None   backend: None
+sent to Tango   commands: 0   attribute writes: 0   (must be 0 and 0)
+
+devices tested  0
+  fully OK      0
+  with errors   0
+  warnings only 0
+attributes read 0 OK, 0 failed
+
+FATAL - the test could not reach the devices:
+  Cannot open 127.0.0.1:1 (network route or firewall).
+

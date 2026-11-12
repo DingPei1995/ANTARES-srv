@@ -1,0 +1,21 @@
+Encoding probe 2026-11-12 15:04:34   i12-m-cx1/prep/prevac_mt_r1/position   TANGO_HOST=tangodb:20001,tangodb:20002
+
+A. ORBnativeCharCodeSet not set
+  pytango                  10.3.2
+  ORBnativeCharCodeSet     -
+  get_attribute_config     FAILED  UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte   raw bytes b'\xb0' = latin-1 '°'
+  attribute_query          FAILED  UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte   raw bytes b'\xb0' = latin-1 '°'
+  attribute_list_query_ex  OK      18 attributes
+  get_attribute_list       OK      18 names
+  read_attribute           OK      14.998000000000001
+  read_attributes          OK      14.998000000000001
+
+B. ORBnativeCharCodeSet=UTF-8
+  pytango                  10.3.2
+  ORBnativeCharCodeSet     UTF-8
+  get_attribute_config     OK      '°'
+  attribute_query          OK      '°'
+  attribute_list_query_ex  OK      18 attributes
+  get_attribute_list       OK      18 names
+  read_attribute           OK      14.998000000000001
+  read_attributes          OK      14.998000000000001

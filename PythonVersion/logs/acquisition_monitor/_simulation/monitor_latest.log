@@ -1,0 +1,38 @@
+16:53:20.245  ANTARES - read-only monitor of the running measurement (nothing is written, no command is sent)
+16:53:20.259  backend: SIMULATION
+
+16:53:20.263  ======== 1. SNAPSHOT: every attribute of the devices of the data chain, now ========
+16:53:20.264  devices found in the database for the storage chain: none
+
+16:53:20.267  ---- i12-m-cx1/ex/mbs
+16:53:20.268       State ON   Status: [simulated] i12-m-cx1/ex/mbs is ON
+
+16:53:20.270  ---- i12-m-c00/ex/scan.1
+16:53:20.271       State ON   Status: [simulated] i12-m-c00/ex/scan.1 is ON
+
+16:53:20.274  ---- storage/management/recordingmanager.1
+16:53:20.275       State ON   Status: [simulated] storage/management/recordingmanager.1 is ON
+
+16:53:20.277  ---- i12-m-cx1/ex/dataslicer.1
+16:53:20.279       State ON   Status: [simulated] i12-m-cx1/ex/dataslicer.1 is ON
+
+16:53:20.283  ======== 2. FOLLOWING for 1 s, one reading every 1 s (Ctrl+C stops earlier) ========
+16:53:20.284  A line is written when a value changes. Positions of the sample stage are followed too.
+16:53:20.291  NOW     i12-m-cx1/ex/mbs                             State='ON'   ActScans=4.5848905346227635   NoScans=4.778644240123738   Frames=7.380765042409646   Acquisition=-7.702658959367474   LensMode='[sim] LensMode'   PASSENERGY=6.827468895436148   CenterKE=-5.795237958573218   StartKE=-3.332136240709101   EndKE=-4.550144880504375   StepSize=1.8543841243358887   DeflX=-2.8954233917094925   DeflY=0.31773203283415086   NoSlices=-6.27821497201583   NoSteps=-9.095693407681821   TotSteps=-7.135504718838863   OverRange=7.3748723269401815
+16:53:20.292  NOW     storage/management/recordingmanager.1        State='ON'   fileName='[sim] fileName'   recording=8.83099352842354   recordingSession=-8.14925552845424   currentFileName=1.019680476970746   lastFileName='[sim] lastFileName'   fileCounter='[sim] fileCounter'   sessionCounter=3.681480908267364   userCounter=-4.331066864776634   acqName='[sim] acqName'   rootNode=-8.338774281119683   startTime=-5.574662252698972   mbsRegion=-2.2993940409439295   phiIndex=-7.2594021587888395   thetaIndex=-8.466216802482986   dataSubDirectory=-7.635790887498743   rootFileName='[sim] rootFileName'   currentRecordingConfiguration=0.6788456756023027
+16:53:20.293  NOW     i12-m-c00/ex/scan.1                          State='ON'   runName='[sim] runName'   scanNumber=-2.788819028188132   scanCompletion=-6.871442173887228   runCompletion=-0.3192191862258298   pointNumber=-5.487447856099283   dataRecorded=4.076441919287808   generatedNexusFileName='[sim] generatedNexusFileName'   scanStartDate=6.907967857919534   scanEndDate=3.395637134620344
+16:53:20.294  NOW     i12-m-cx1/ex/dataslicer.1                    State='ON'   File='[sim] File'   Folder=-9.367425788557782
+16:53:20.295  NOW     i12-m-cx1/ex/sample-mt_sn                    position=9.610542977723245
+16:53:20.296  NOW     i12-m-cx1/ex/sample-mt_sz                    position=8.056060083145272
+16:53:20.297  NOW     i12-m-cx1/ex/sample-mt_st                    position=-7.336806614174649
+16:53:20.299  NOW     i12-m-cx1/ex/sample-mt_srz                   position=-1.5410002359126445
+16:53:20.300  NOW     i12-m-cx1/ex/sample-mt_srn                   position=-6.095484176580692
+16:53:20.301  NOW     i12-m-cx1/ex/pi                              X=-9.307058526964827   Y=-5.381093810631468
+
+16:53:21.311  ======== 3. SUMMARY ========
+16:53:21.314  acquisitions of the analyser seen (RUNNING -> not RUNNING): 0
+16:53:21.317  images read and sent to the Data viewer: 0
+16:53:21.320  new files recorded (lastFileName changed): 0
+16:53:21.323  attributes that could not be read: 0
+16:53:21.326  sent to Tango: commands 0, attribute writes 0   (must be 0 and 0)
+16:53:21.328  report: /sessions/rcw-01evlczcj2dbeft3vqzc4trk/mnt/AntaresSupervision/PythonVersion/logs/acquisition_monitor/_simulation/monitor_20261112_165320.log

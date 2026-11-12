@@ -1,0 +1,3295 @@
+{
+ "date": "2026-11-11 20:26:27",
+ "computer": "claude",
+ "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+ "python": "3.10.12",
+ "backend": "simulation",
+ "timeout_ms": 3000,
+ "tango_host": "simulation",
+ "tango_host_source": "-",
+ "fatal": [],
+ "devices": [
+  {
+   "device": "i12-m-c01/vi/jba.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c01/vi/jba.1 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C01_Gauge_BayardAlpert",
+      "interface",
+      "screen view_C01_Vacuum"
+     ],
+     "value": "4.6711830857452335e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Degas",
+     "ok": true,
+     "used_by": [
+      "equipment C01_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "DegasOff",
+     "ok": true,
+     "used_by": [
+      "equipment C01_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C01_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C01_Gauge_BayardAlpert",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c01/vi/jpir.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c01/vi/jpir.1 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C01_Gauge_Pirani",
+      "interface",
+      "screen view_C01_Vacuum"
+     ],
+     "value": "8.327964316758308e-08",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c01/vi/pi.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c01/vi/pi.1 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C01_Pump_Ion",
+      "interface"
+     ],
+     "value": "3.9832928375107226",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C01_Pump_Ion",
+      "interface",
+      "screen view_C01_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "3.184273182112693e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    },
+    {
+     "name": "voltage",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C01_Pump_Ion",
+      "interface"
+     ],
+     "value": "3.8670606378446526",
+     "quality": "VALID",
+     "unit": "kV"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C01_Pump_Ion",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C01_Pump_Ion",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c01/vi/statecomposer",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c01/vi/statecomposer is ON",
+   "attributes": [],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c01/vi/vs.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-c01/vi/vs.1 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment C01_Valve_Vu0",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment C01_Valve_Vu0",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c02/vi/jba.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "STANDBY",
+   "status": "[simulated] i12-m-c02/vi/jba.2 is STANDBY",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C02_Gauge_BayardAlpert",
+      "interface",
+      "screen view_C02_Vacuum"
+     ],
+     "value": "9.079233142484957e-10",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Degas",
+     "ok": true,
+     "used_by": [
+      "equipment C02_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "DegasOff",
+     "ok": true,
+     "used_by": [
+      "equipment C02_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C02_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C02_Gauge_BayardAlpert",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c02/vi/jpir.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c02/vi/jpir.2 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C02_Gauge_Pirani",
+      "interface",
+      "screen view_C02_Vacuum"
+     ],
+     "value": "3.861529046286584e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c02/vi/pi.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c02/vi/pi.2 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C02_Ion_Pump2",
+      "interface"
+     ],
+     "value": "3.7103855453948116",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C02_Ion_Pump2",
+      "interface",
+      "screen view_C02_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "4.4977317459227196e-08",
+     "quality": "VALID",
+     "unit": "mbar"
+    },
+    {
+     "name": "voltage",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C02_Ion_Pump2",
+      "interface"
+     ],
+     "value": "5.47682046177029",
+     "quality": "VALID",
+     "unit": "kV"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C02_Ion_Pump2",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C02_Ion_Pump2",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c02/vi/statecomposer",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c02/vi/statecomposer is ON",
+   "attributes": [],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c02/vi/sub.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c02/vi/sub.2 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen view_C02_Vacuum"
+     ],
+     "value": "4.616752965102808",
+     "quality": "VALID",
+     "unit": "A"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C02_TitaniumSublimator",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C02_TitaniumSublimator",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c02/vi/vs.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-c02/vi/vs.2 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment C02_Valve_Vu1",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment C02_Valve_Vu1",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c03/vi/jba.3",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c03/vi/jba.3 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C03_Gauge_BayardAlpert",
+      "interface",
+      "screen view_C03_Vacuum"
+     ],
+     "value": "1.648645080193646e-08",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Degas",
+     "ok": true,
+     "used_by": [
+      "equipment C03_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "DegasOff",
+     "ok": true,
+     "used_by": [
+      "equipment C03_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C03_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C03_Gauge_BayardAlpert",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c03/vi/jpir.3",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c03/vi/jpir.3 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C03_Gauge_Pirani_MKS",
+      "interface",
+      "screen view_C03_Vacuum"
+     ],
+     "value": "4.116370327662394e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c03/vi/pi.3",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c03/vi/pi.3 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CO3_Pump_Ion",
+      "interface"
+     ],
+     "value": "3.86795799398748",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CO3_Pump_Ion",
+      "interface",
+      "screen view_C03_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "8.649592040922897e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    },
+    {
+     "name": "voltage",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CO3_Pump_Ion",
+      "interface"
+     ],
+     "value": "2.051473475160066",
+     "quality": "VALID",
+     "unit": "kV"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CO3_Pump_Ion",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CO3_Pump_Ion",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c03/vi/statecomposer",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c03/vi/statecomposer is ON",
+   "attributes": [],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c03/vi/vs.3",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-c03/vi/vs.3 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment C03_Valve_Vu2",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment C03_Valve_Vu2",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c04/vi/jaull.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c04/vi/jaull.1 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_Gauge_BayardAlpert",
+      "interface",
+      "screen view_C04_Vacuum"
+     ],
+     "value": "2.9592416752739033e-10",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Degas",
+     "ok": true,
+     "used_by": [
+      "equipment C04_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "DegasOff",
+     "ok": true,
+     "used_by": [
+      "equipment C04_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C04_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C04_Gauge_BayardAlpert",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c04/vi/pi.4",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c04/vi/pi.4 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_Ion_Pump4",
+      "interface"
+     ],
+     "value": "1.2274615342835473",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_Ion_Pump4",
+      "interface",
+      "screen view_C04_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "9.013894493341165e-08",
+     "quality": "VALID",
+     "unit": "mbar"
+    },
+    {
+     "name": "voltage",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_Ion_Pump4",
+      "interface"
+     ],
+     "value": "0.9815574049314562",
+     "quality": "VALID",
+     "unit": "kV"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C04_Ion_Pump4",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C04_Ion_Pump4",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c04/vi/pi.5",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c04/vi/pi.5 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_Ion_Pump5",
+      "interface"
+     ],
+     "value": "2.829104958650426",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_Ion_Pump5",
+      "interface",
+      "screen view_C04_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "5.5557793184142406e-08",
+     "quality": "VALID",
+     "unit": "mbar"
+    },
+    {
+     "name": "voltage",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_Ion_Pump5",
+      "interface"
+     ],
+     "value": "4.7461510083673115",
+     "quality": "VALID",
+     "unit": "kV"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C04_Ion_Pump5",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C04_Ion_Pump5",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c04/vi/statecomposer",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c04/vi/statecomposer is ON",
+   "attributes": [],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c04/vi/sub.4",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c04/vi/sub.4 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen view_C04_Vacuum"
+     ],
+     "value": "3.982458749173922",
+     "quality": "VALID",
+     "unit": "A"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C04_TitaniumSublimator_PI5",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C04_TitaniumSublimator_PI5",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c04/vi/vs.4",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-c04/vi/vs.4 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment C04_Valve_Vu3",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment C04_Valve_Vu3",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c05/vi/jaull.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c05/vi/jaull.2 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C05_Gauge_BayardAlpert",
+      "interface",
+      "screen view_C05_Vacuum"
+     ],
+     "value": "7.097212774217013e-10",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Degas",
+     "ok": true,
+     "used_by": [
+      "equipment C05_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "DegasOff",
+     "ok": true,
+     "used_by": [
+      "equipment C05_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C05_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C05_Gauge_BayardAlpert",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c05/vi/pi.6",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c05/vi/pi.6 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C05_Pump_Ion6",
+      "interface"
+     ],
+     "value": "4.720692152845779",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C05_Pump_Ion6",
+      "interface",
+      "screen view_C05_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "1.324190817609037e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    },
+    {
+     "name": "voltage",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C05_Pump_Ion6",
+      "interface"
+     ],
+     "value": "2.842226718564534",
+     "quality": "VALID",
+     "unit": "kV"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C05_Pump_Ion6",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C05_Pump_Ion6",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c05/vi/statecomposer",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c05/vi/statecomposer is ON",
+   "attributes": [],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c05/vi/vs.5",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "CLOSE",
+   "status": "[simulated] i12-m-c05/vi/vs.5 is CLOSE",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment C05_Valve",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment C05_Valve",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c06/vi/jaull.3",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c06/vi/jaull.3 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C06_Gauge_BayardAlpert",
+      "interface",
+      "screen view_C06_Vacuum"
+     ],
+     "value": "8.85565235059803e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Degas",
+     "ok": true,
+     "used_by": [
+      "equipment C06_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "DegasOff",
+     "ok": true,
+     "used_by": [
+      "equipment C06_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C06_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C06_Gauge_BayardAlpert",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c06/vi/pi.7",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c06/vi/pi.7 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C06_Pump_Ion_PI7",
+      "interface"
+     ],
+     "value": "2.5272455708276165",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C06_Pump_Ion_PI7",
+      "interface",
+      "screen view_C06_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "7.568121287902141e-08",
+     "quality": "VALID",
+     "unit": "mbar"
+    },
+    {
+     "name": "voltage",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C06_Pump_Ion_PI7",
+      "interface"
+     ],
+     "value": "1.5892190326921323",
+     "quality": "VALID",
+     "unit": "kV"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C06_Pump_Ion_PI7",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C06_Pump_Ion_PI7",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c06/vi/sub.7",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "STANDBY",
+   "status": "[simulated] i12-m-c06/vi/sub.7 is STANDBY",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen view_C06_Vacuum"
+     ],
+     "value": "2.3924673026768",
+     "quality": "VALID",
+     "unit": "A"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C06_TitaniumSublimator_PI7",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C06_TitaniumSublimator_PI7",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c06/vi/vs.6",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-c06/vi/vs.6 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment C06_Valve_Vu4",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment C06_Valve_Vu4",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c06/vi/vs.9",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-c06/vi/vs.9 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment C06_Valve_Vu7",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment C06_Valve_Vu7",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c07/vi/jaull.4",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c07/vi/jaull.4 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C07_Gauge_BayardAlpert",
+      "interface",
+      "screen view_C07_Vacuum"
+     ],
+     "value": "4.864091744008348e-08",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Degas",
+     "ok": true,
+     "used_by": [
+      "equipment C07_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "DegasOff",
+     "ok": true,
+     "used_by": [
+      "equipment C07_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C07_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C07_Gauge_BayardAlpert",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c07/vi/pi.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c07/vi/pi.1 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C07_Pump_Ion_PI1",
+      "interface"
+     ],
+     "value": "0.4854967919309966",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C07_Pump_Ion_PI1",
+      "interface",
+      "screen view_C07_Vacuum"
+     ],
+     "value": "2.255863838238122e-10",
+     "quality": "VALID",
+     "unit": "mbar"
+    },
+    {
+     "name": "voltage",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C07_Pump_Ion_PI1",
+      "interface"
+     ],
+     "value": "2.829654854711327",
+     "quality": "VALID",
+     "unit": "kV"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C07_Pump_Ion_PI1",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C07_Pump_Ion_PI1",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c07/vi/vs.7",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "CLOSE",
+   "status": "[simulated] i12-m-c07/vi/vs.7 is CLOSE",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment C07_Valve_Vu5",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment C07_Valve_Vu5",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c08/vi/jaull.5",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c08/vi/jaull.5 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C08_Gauge_BayardAlpert",
+      "interface",
+      "screen view_C08_Vacuum"
+     ],
+     "value": "7.823271709206061e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Degas",
+     "ok": true,
+     "used_by": [
+      "equipment C08_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "DegasOff",
+     "ok": true,
+     "used_by": [
+      "equipment C08_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C08_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C08_Gauge_BayardAlpert",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c08/vi/pi.8",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c08/vi/pi.8 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C08_Pump_Ion_PI8",
+      "interface"
+     ],
+     "value": "4.303936255941147",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C08_Pump_Ion_PI8",
+      "interface",
+      "screen view_C08_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "5.381244819377301e-08",
+     "quality": "VALID",
+     "unit": "mbar"
+    },
+    {
+     "name": "voltage",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C08_Pump_Ion_PI8",
+      "interface"
+     ],
+     "value": "1.661242389192513",
+     "quality": "VALID",
+     "unit": "kV"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C08_Pump_Ion_PI8",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C08_Pump_Ion_PI8",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c08/vi/statecomposer",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c08/vi/statecomposer is ON",
+   "attributes": [],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c08/vi/sub.8",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c08/vi/sub.8 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen view_C08_Vacuum"
+     ],
+     "value": "2.689170057886345",
+     "quality": "VALID",
+     "unit": "A"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment C08_TitaniumSublimator_PI8",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment C08_TitaniumSublimator_PI8",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c08/vi/vs.8",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-c08/vi/vs.8 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment C08_Valve_Vu6",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment C08_Valve_Vu6",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx0/vi/jaull.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx0/vi/jaull.1 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX0_Gauge_BayardAlpert",
+      "interface"
+     ],
+     "value": "8.543201579867302e-10",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Degas",
+     "ok": true,
+     "used_by": [
+      "equipment CX0_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "DegasOff",
+     "ok": true,
+     "used_by": [
+      "equipment CX0_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CX0_Gauge_BayardAlpert",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CX0_Gauge_BayardAlpert",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx0/vi/pi.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx0/vi/pi.1 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX0_Pump_Ion_PI1",
+      "interface"
+     ],
+     "value": "0.5879398299842302",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX0_Pump_Ion_PI1",
+      "interface",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "7.481274391697088e-10",
+     "quality": "VALID",
+     "unit": "mbar"
+    },
+    {
+     "name": "voltage",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX0_Pump_Ion_PI1",
+      "interface"
+     ],
+     "value": "3.1540165061317555",
+     "quality": "VALID",
+     "unit": "kV"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CX0_Pump_Ion_PI1",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CX0_Pump_Ion_PI1",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx0/vi/pi.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx0/vi/pi.2 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX0_Pump_Ion_PI2",
+      "interface"
+     ],
+     "value": "2.620027872671016",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX0_Pump_Ion_PI2",
+      "interface",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "1.5576423384521642e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    },
+    {
+     "name": "voltage",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX0_Pump_Ion_PI2",
+      "interface"
+     ],
+     "value": "4.9890991609030655",
+     "quality": "VALID",
+     "unit": "kV"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CX0_Pump_Ion_PI2",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CX0_Pump_Ion_PI2",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx0/vi/vs.10",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-cx0/vi/vs.10 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment CX0_Valve_Vu10",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment CX0_Valve_Vu10",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/jaull.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/jaull.1 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment Cx1_GaugePirani_SAS",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD",
+      "screen view_CX1_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "3.7931238018621e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/jaull.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/jaull.2 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment Cx1_GaugePirani_RefoulTurboPrepCh",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD",
+      "screen view_CX1_Vacuum"
+     ],
+     "value": "1.4576247347912956e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/jaull.3",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/jaull.3 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment Cx1_GaugePirani_RefoulTurboMainCh",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD",
+      "screen view_CX1_Vacuum"
+     ],
+     "value": "3.0739242384672945e-08",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/jaull.4",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "STANDBY",
+   "status": "[simulated] i12-m-cx1/vi/jaull.4 is STANDBY",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_GaugePirani_PrepCh_Jaull_4",
+      "equipment Cx1_GaugePirani_RefoulTurboMonoch",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen view_CX1_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "5.230876631831503e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/jaull.5",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/jaull.5 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_GaugePirani_BayardAlpert_PrepCh_Jaull5",
+      "equipment CX1_GaugePirani_PrepCh_Jaull_5",
+      "equipment Cx1_GaugePirani_RefoulTurboUVLamp",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen view_CX1_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "2.3370740231322457e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Degas",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_GaugePirani_BayardAlpert_PrepCh_Jaull5",
+      "interface"
+     ]
+    },
+    {
+     "name": "DegasOff",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_GaugePirani_BayardAlpert_PrepCh_Jaull5",
+      "interface"
+     ]
+    },
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_GaugePirani_BayardAlpert_PrepCh_Jaull5",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_GaugePirani_BayardAlpert_PrepCh_Jaull5",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/jba.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/jba.1 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_GaugeBayardAlpert_PrepCh",
+      "interface",
+      "screen Valves_States_CX1_OLD"
+     ],
+     "value": "1.67549188753915e-10",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Degas",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_GaugeBayardAlpert_PrepCh",
+      "interface"
+     ]
+    },
+    {
+     "name": "DegasOff",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_GaugeBayardAlpert_PrepCh",
+      "interface"
+     ]
+    },
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_GaugeBayardAlpert_PrepCh",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_GaugeBayardAlpert_PrepCh",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/jba.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/jba.2 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_GaugeBayardAlpert_MainCh",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD",
+      "screen view_CX1_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "3.917926903373834e-08",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Degas",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_GaugeBayardAlpert_MainCh",
+      "interface"
+     ]
+    },
+    {
+     "name": "DegasOff",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_GaugeBayardAlpert_MainCh",
+      "interface"
+     ]
+    },
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_GaugeBayardAlpert_MainCh",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_GaugeBayardAlpert_MainCh",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/jpen.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/jpen.1 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_GaugePenning_SAS",
+      "equipment res_met_BL_GaugePenning_TransfCh_JPEN1",
+      "interface"
+     ],
+     "value": "3.959711930659141e-08",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/jpen.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/jpen.2 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "equipment CX1_GaugePenning_UVLamp",
+      "equipment CX1_Gauge_Penning_MainCh",
+      "equipment res_met_BL_Gauge_PenningCX1",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen view_CX1_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "1.424852492864458e-10",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/pi.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/pi.1 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_Ion_PrepCh",
+      "interface"
+     ],
+     "value": "0.7212656397419593",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_Ion_PrepCh",
+      "interface",
+      "screen Valves_States_CX1_OLD"
+     ],
+     "value": "8.17571399058432e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    },
+    {
+     "name": "voltage",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_Ion_PrepCh",
+      "interface"
+     ],
+     "value": "6.588196114587272",
+     "quality": "VALID",
+     "unit": "kV"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Pump_Ion_PrepCh",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Pump_Ion_PrepCh",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/pi.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/pi.2 is ON",
+   "attributes": [
+    {
+     "name": "current",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_Ion_MainCh",
+      "interface"
+     ],
+     "value": "0.6936092868338252",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_Ion_MainCh",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD",
+      "screen view_CX1_Vacuum",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "1.210766699408422e-10",
+     "quality": "VALID",
+     "unit": "mbar"
+    },
+    {
+     "name": "voltage",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_Ion_MainCh",
+      "interface"
+     ],
+     "value": "3.078217997971544",
+     "quality": "VALID",
+     "unit": "kV"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Pump_Ion_MainCh",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Pump_Ion_MainCh",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ptur.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/ptur.1 is ON",
+   "attributes": [
+    {
+     "name": "actualSpeed",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_TurboUVlamp",
+      "interface"
+     ],
+     "value": "-8.123142528584776",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "power",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_TurboUVlamp",
+      "interface"
+     ],
+     "value": "9.933278809458947",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "temperature",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_TurboUVlamp",
+      "interface"
+     ],
+     "value": "29.248184511905176",
+     "quality": "VALID",
+     "unit": "degC"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Pump_TurboUVlamp",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Pump_TurboUVlamp",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ptur.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/ptur.2 is ON",
+   "attributes": [
+    {
+     "name": "actualSpeed",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_Turbo_MainCh",
+      "interface"
+     ],
+     "value": "7.0248300713453595",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "power",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_Turbo_MainCh",
+      "interface"
+     ],
+     "value": "7.15576820538152",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "temperature",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_Turbo_MainCh",
+      "interface"
+     ],
+     "value": "27.66151296834191",
+     "quality": "VALID",
+     "unit": "degC"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Pump_Turbo_MainCh",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Pump_Turbo_MainCh",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ptur.3",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/ptur.3 is ON",
+   "attributes": [
+    {
+     "name": "actualSpeed",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_TurboPrepCh",
+      "interface"
+     ],
+     "value": "-6.6944842230220125",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "power",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_TurboPrepCh",
+      "interface"
+     ],
+     "value": "8.914384002347916",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "temperature",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment CX1_Pump_TurboPrepCh",
+      "interface"
+     ],
+     "value": "24.9852843866252",
+     "quality": "VALID",
+     "unit": "degC"
+    }
+   ],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Pump_TurboPrepCh",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Pump_TurboPrepCh",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/statecomposer",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/statecomposer is ON",
+   "attributes": [],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/statecomposer2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/statecomposer2 is ON",
+   "attributes": [],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/sub.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/sub.1 is ON",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_TitaniumSublimator_PrepCh",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_TitaniumSublimator_PrepCh",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/sub.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/vi/sub.2 is ON",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Off",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_TitaniumSublimator_MainCh",
+      "interface"
+     ]
+    },
+    {
+     "name": "On",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_TitaniumSublimator_MainCh",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ve.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "CLOSE",
+   "status": "[simulated] i12-m-cx1/vi/ve.1 is CLOSE",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_1_TurboPrep",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_1_TurboPrep",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ve.10",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-cx1/vi/ve.10 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_10_RefoulTurbohV",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_10_RefoulTurbohV",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ve.11",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-cx1/vi/ve.11 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_11_He",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_11_He",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ve.12",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-cx1/vi/ve.12 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_12_V250Mono",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_12_V250Mono",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ve.2",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "CLOSE",
+   "status": "[simulated] i12-m-cx1/vi/ve.2 is CLOSE",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_2_IonPrep",
+      "interface",
+      "screen Valves_States_CX1_OLD"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_2_IonPrep",
+      "interface",
+      "screen Valves_States_CX1_OLD"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ve.3",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-cx1/vi/ve.3 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_3_TurMain",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_3_TurMain",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ve.4",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-cx1/vi/ve.4 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_4_IonMain",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_4_IonMain",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ve.5",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-cx1/vi/ve.5 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_5_RefoulTurSAS",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_5_RefoulTurSAS",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ve.6",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-cx1/vi/ve.6 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_6_RefoulTurPrep",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_6_RefoulTurPrep",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ve.7",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "CLOSE",
+   "status": "[simulated] i12-m-cx1/vi/ve.7 is CLOSE",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_7_RefoulTurMain",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_7_RefoulTurMain",
+      "interface",
+      "screen Valves_State_CX1",
+      "screen Valves_States_CX1_OLD"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ve.8",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-cx1/vi/ve.8 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_8_RefoulTurMono",
+      "interface",
+      "screen Valves_States_CX1_OLD"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_8_RefoulTurMono",
+      "interface",
+      "screen Valves_States_CX1_OLD"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/vi/ve.9",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "OPEN",
+   "status": "[simulated] i12-m-cx1/vi/ve.9 is OPEN",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_9_PprimUV",
+      "interface"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment CX1_Valve_VE_9_PprimUV",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "tdl-i12-m/vi/diaph.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] tdl-i12-m/vi/diaph.1 is ON",
+   "attributes": [
+    {
+     "name": "gapX",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen view_MainSynoptic",
+      "screen view_beamline_alig"
+     ],
+     "value": "7.5641667295902515",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "gapZ",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen view_MainSynoptic",
+      "screen view_beamline_alig"
+     ],
+     "value": "3.621211470438098",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "tdl-i12-m/vi/pi.4",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] tdl-i12-m/vi/pi.4 is ON",
+   "attributes": [
+    {
+     "name": "pressure",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment res_met_BL_TDL",
+      "interface"
+     ],
+     "value": "6.1374843091179436e-09",
+     "quality": "VALID",
+     "unit": "mbar"
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "tdl-i12-m/vi/tdl.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] tdl-i12-m/vi/tdl.1 is ON",
+   "attributes": [
+    {
+     "name": "arcInterlock",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment res_met_BL_TDL",
+      "interface"
+     ],
+     "value": "4.329659114855513",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "automaticMode",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "equipment res_met_BL_TDL",
+      "interface",
+      "screen view_BeamlineControl"
+     ],
+     "value": "'[sim] automaticMode'",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "beamLineInterlock",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment res_met_BL_TDL",
+      "interface"
+     ],
+     "value": "2.1000135698315177",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "beamLinePSSInterlock",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment res_met_BL_TDL",
+      "interface"
+     ],
+     "value": "-2.899687917116176",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "frontEndStateValue",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment res_met_BL_TDL",
+      "interface",
+      "screen view_MainSynoptic",
+      "screen view_SurveySynoptic",
+      "screen view_VacuumSynoptic"
+     ],
+     "value": "9.02803521219164",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "gapX",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment res_met_BL_TDL",
+      "interface"
+     ],
+     "value": "3.5153865306356806",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "gapZ",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment res_met_BL_TDL",
+      "interface"
+     ],
+     "value": "6.881385079809682",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "positionX",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment res_met_BL_TDL",
+      "interface"
+     ],
+     "value": "-9.409742379687478",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "positionZ",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment res_met_BL_TDL",
+      "interface"
+     ],
+     "value": "-0.2721792518038928",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment res_met_BL_TDL",
+      "interface",
+      "screen view_BeamlineControl",
+      "screen view_Emergency_Close_Front_End",
+      "screen view_MainSynoptic",
+      "screen view_SurveySynoptic",
+      "screen view_VacuumSynoptic"
+     ]
+    },
+    {
+     "name": "Open",
+     "ok": true,
+     "used_by": [
+      "equipment res_met_BL_TDL",
+      "interface",
+      "screen view_BeamlineControl",
+      "screen view_MainSynoptic",
+      "screen view_SurveySynoptic",
+      "screen view_VacuumSynoptic"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "tdl-i12-m/vi/ve.1",
+   "module": "vacuum",
+   "db": null,
+   "ping_us": null,
+   "state": "CLOSE",
+   "status": "[simulated] tdl-i12-m/vi/ve.1 is CLOSE",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Close",
+     "ok": true,
+     "used_by": [
+      "equipment res_met_BL_TDL",
+      "interface"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  }
+ ],
+ "selection": "module=vacuum device=all all_attributes=False",
+ "locks": {
+  "gateway": "refused",
+  "backend": "not applicable (simulation)"
+ },
+ "sent": {
+  "commands_sent": 0,
+  "writes_sent": 0
+ },
+ "counts": {
+  "ok": 77,
+  "with_errors": 0,
+  "warnings_only": 0,
+  "attributes_ok": 85,
+  "attributes_failed": 0
+ }
+}

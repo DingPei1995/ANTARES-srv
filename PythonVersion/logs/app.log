@@ -1,0 +1,298 @@
+2026-11-11 16:32:51,694 INFO antares: ---- start (pid 25200) ----
+2026-11-11 16:32:51,770 INFO antares: start main: backend=simulation read_only=True
+2026-11-11 16:32:51,857 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-11 16:36:39,973 INFO antares: stop main (exit code 0)
+2026-11-11 20:52:36,844 INFO antares: ---- start (pid 2616) ----
+2026-11-11 20:52:36,923 INFO antares: start main: backend=simulation read_only=True
+2026-11-11 20:52:37,002 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-11 20:58:33,063 INFO antares: ---- start (pid 12324) ----
+2026-11-11 20:58:33,096 INFO antares: start main: backend=simulation read_only=True
+2026-11-11 20:58:33,127 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-11 21:02:15,973 INFO antares: stop main (exit code 0)
+2026-11-11 21:05:13,137 INFO antares: stop main (exit code 0)
+2026-11-11 20:28:14,461 INFO antares: ---- start (pid 10) ----
+2026-11-11 20:28:14,555 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-11 20:28:14,591 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-11 20:28:19,098 INFO antares: stop main (exit code 0)
+2026-11-11 20:28:19,267 INFO antares: ---- start (pid 25) ----
+2026-11-11 20:28:19,500 INFO antares: start main: backend=tango host=127.0.0.1:1 (settings.json / command line) read_only=True
+2026-11-11 20:28:19,531 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-11 20:28:32,053 INFO antares: stop main (exit code 0)
+2026-11-11 20:30:31,238 INFO antares: ---- start (pid 38) ----
+2026-11-11 20:30:31,316 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-11 20:30:31,352 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-11 20:30:34,858 INFO antares: stop main (exit code 0)
+2026-11-11 21:32:31,195 INFO antares: ---- start (pid 16048) ----
+2026-11-11 21:32:31,245 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-11 21:32:31,285 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-11 21:40:36,122 INFO antares: stop main (exit code 0)
+2026-11-11 20:52:27,882 INFO antares: ---- start (pid 12) ----
+2026-11-11 20:52:28,017 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-11 20:52:28,127 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-11 20:53:27,302 INFO antares: stop main (exit code 0)
+2026-11-11 20:54:40,885 INFO antares: ---- start (pid 16) ----
+2026-11-11 20:54:40,977 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-11 20:54:41,033 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-11 20:55:39,674 INFO antares: stop main (exit code 0)
+2026-11-11 21:59:25,358 INFO antares: ---- start (pid 24228) ----
+2026-11-11 21:59:25,461 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-11 21:59:25,583 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-11 22:09:01,938 INFO antares: stop main (exit code 0)
+2026-11-11 22:13:11,032 INFO antares: ---- start (pid 19216) ----
+2026-11-11 22:13:11,068 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-11 22:13:11,123 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 00:03:00,450 INFO antares.scan: Image Acquisition  (dry run: nothing is sent)
+2026-11-12 00:03:00,451 INFO antares.scan: analyser: Simulated analyser
+2026-11-12 00:03:00,456 INFO antares.scan: [dry run] configure analyser: fixed at 95 eV, pass energy , lens , 1 scans
+2026-11-12 00:03:00,456 INFO antares.scan: [dry run] move S-T to -1   (i12-m-cx1/ex/sample-mt_st/position)
+2026-11-12 00:03:00,456 INFO antares.scan: [dry run] move PI X to -1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,456 INFO antares.scan: [dry run] move PI X to -0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,456 INFO antares.scan: [dry run] move PI X to -0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,456 INFO antares.scan: [dry run] move PI X to -0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,456 INFO antares.scan: [dry run] move PI X to -0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,456 INFO antares.scan: [dry run] move PI X to 0   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to 0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to 0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to 0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to 0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to 1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move S-T to -0.8   (i12-m-cx1/ex/sample-mt_st/position)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to -1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to -0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to -0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to -0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to -0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to 0   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to 0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to 0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,457 INFO antares.scan: [dry run] move PI X to 0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move PI X to 0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move PI X to 1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move S-T to -0.6   (i12-m-cx1/ex/sample-mt_st/position)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move PI X to -1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move PI X to -0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move PI X to -0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move PI X to -0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move PI X to -0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move PI X to 0   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move PI X to 0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move PI X to 0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move PI X to 0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move PI X to 0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move PI X to 1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,458 INFO antares.scan: [dry run] move S-T to -0.4   (i12-m-cx1/ex/sample-mt_st/position)
+2026-11-12 00:03:00,459 INFO antares.scan: [dry run] move PI X to -1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,459 INFO antares.scan: [dry run] move PI X to -0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,459 INFO antares.scan: [dry run] move PI X to -0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,459 INFO antares.scan: [dry run] move PI X to -0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,459 INFO antares.scan: [dry run] move PI X to -0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,459 INFO antares.scan: [dry run] move PI X to 0   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,459 INFO antares.scan: [dry run] move PI X to 0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,459 INFO antares.scan: [dry run] move PI X to 0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,459 INFO antares.scan: [dry run] move PI X to 0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,459 INFO antares.scan: [dry run] move PI X to 0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,459 INFO antares.scan: [dry run] move PI X to 1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,459 INFO antares.scan: [dry run] move S-T to -0.2   (i12-m-cx1/ex/sample-mt_st/position)
+2026-11-12 00:03:00,459 INFO antares.scan: [dry run] move PI X to -1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to -0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to -0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to -0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to -0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to 0   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to 0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to 0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to 0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to 0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to 1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move S-T to 0   (i12-m-cx1/ex/sample-mt_st/position)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to -1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to -0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to -0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,460 INFO antares.scan: [dry run] move PI X to -0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to -0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to 0   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to 0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to 0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to 0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to 0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to 1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move S-T to 0.2   (i12-m-cx1/ex/sample-mt_st/position)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to -1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to -0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to -0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to -0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to -0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to 0   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to 0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,461 INFO antares.scan: [dry run] move PI X to 0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to 0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to 0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to 1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move S-T to 0.4   (i12-m-cx1/ex/sample-mt_st/position)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to -1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to -0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to -0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to -0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to -0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to 0   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to 0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to 0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to 0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to 0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move PI X to 1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,462 INFO antares.scan: [dry run] move S-T to 0.6   (i12-m-cx1/ex/sample-mt_st/position)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to -1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to -0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to -0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to -0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to -0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to 0   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to 0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to 0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to 0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to 0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to 1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move S-T to 0.8   (i12-m-cx1/ex/sample-mt_st/position)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to -1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to -0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to -0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,463 INFO antares.scan: [dry run] move PI X to -0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to -0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to 0   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to 0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to 0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to 0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to 0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to 1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move S-T to 1   (i12-m-cx1/ex/sample-mt_st/position)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to -1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to -0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to -0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to -0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to -0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to 0   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to 0.2   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to 0.4   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,464 INFO antares.scan: [dry run] move PI X to 0.6   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,465 INFO antares.scan: [dry run] move PI X to 0.8   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,465 INFO antares.scan: [dry run] move PI X to 1   (i12-m-cx1/ex/pi/Xmao)
+2026-11-12 00:03:00,465 INFO antares.scan: FINISHED: 121 points  -  dry run: 254 actions listed, nothing sent
+2026-11-12 00:03:09,367 INFO antares.scan: Multi ARPES DeflX  (dry run: nothing is sent)
+2026-11-12 00:03:09,368 INFO antares.scan: analyser: Simulated analyser
+2026-11-12 00:03:09,370 INFO antares.scan: position 1 of 1
+2026-11-12 00:03:09,370 INFO antares.scan: [dry run] configure analyser: fixed at 95 eV, pass energy , lens , 1 scans
+2026-11-12 00:03:09,370 INFO antares.scan: [dry run] set analyser DeflX to -1
+2026-11-12 00:03:09,370 INFO antares.scan: [dry run] set analyser DeflX to -0.5
+2026-11-12 00:03:09,370 INFO antares.scan: [dry run] set analyser DeflX to 0
+2026-11-12 00:03:09,370 INFO antares.scan: [dry run] set analyser DeflX to 0.5
+2026-11-12 00:03:09,371 INFO antares.scan: [dry run] set analyser DeflX to 1
+2026-11-12 00:03:09,371 INFO antares.scan: FINISHED: 5 points  -  dry run: 11 actions listed, nothing sent
+2026-11-12 00:26:13,670 INFO antares: stop main (exit code 0)
+2026-11-12 02:58:32,337 INFO antares: ---- start (pid 17576) ----
+2026-11-12 02:58:32,461 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 02:58:32,650 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 02:58:55,696 INFO antares: stop main (exit code 0)
+2026-11-12 02:59:55,105 INFO antares: ---- start (pid 18204) ----
+2026-11-12 02:59:55,138 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 02:59:55,199 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 03:04:28,908 INFO antares: stop main (exit code 0)
+2026-11-12 03:11:51,580 INFO antares: ---- start (pid 6900) ----
+2026-11-12 03:11:51,628 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 03:11:51,689 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 03:16:55,935 INFO antares: stop main (exit code 0)
+2026-11-12 03:19:12,589 INFO antares: ---- start (pid 5056) ----
+2026-11-12 03:19:12,623 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 03:19:12,684 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 03:21:20,030 INFO antares: stop main (exit code 0)
+2026-11-12 10:49:00,436 INFO antares: ---- start (pid 13864) ----
+2026-11-12 10:49:00,534 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 10:49:00,695 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 10:55:25,899 INFO antares: ---- start (pid 22516) ----
+2026-11-12 10:55:25,982 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 10:55:26,099 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 10:55:37,779 INFO antares: stop main (exit code 0)
+2026-11-12 10:56:38,860 INFO antares: ---- start (pid 8200) ----
+2026-11-12 10:56:38,894 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 10:56:38,953 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 11:10:25,344 INFO antares: stop main (exit code 0)
+2026-11-12 11:10:30,404 INFO antares: stop main (exit code 0)
+2026-11-12 11:10:32,314 INFO antares: ---- start (pid 21644) ----
+2026-11-12 11:10:32,349 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 11:10:32,411 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 11:15:21,337 INFO antares: stop main (exit code 0)
+2026-11-12 11:42:28,084 INFO antares: ---- start (pid 11840) ----
+2026-11-12 11:42:28,130 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 11:42:28,214 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 12:02:10,002 INFO antares: ---- start (pid 9660) ----
+2026-11-12 12:02:10,115 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 12:02:10,276 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 12:02:31,164 INFO antares: stop main (exit code 0)
+2026-11-12 12:02:34,724 INFO antares: stop main (exit code 0)
+2026-11-12 13:34:39,948 INFO antares: ---- start (pid 7112) ----
+2026-11-12 13:34:39,994 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 13:34:40,102 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 13:35:06,196 INFO antares: stop main (exit code 0)
+2026-11-12 13:35:08,460 INFO antares: ---- start (pid 17040) ----
+2026-11-12 13:35:08,491 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 13:35:08,551 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 13:38:06,899 INFO antares: stop main (exit code 0)
+2026-11-12 13:44:31,961 INFO antares: ---- start (pid 21644) ----
+2026-11-12 13:44:31,994 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 13:44:32,057 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 13:47:18,283 INFO antares: stop main (exit code 0)
+2026-11-12 13:57:26,823 INFO antares: ---- start (pid 22796) ----
+2026-11-12 13:57:26,873 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 13:57:26,944 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 13:57:54,553 INFO antares: stop main (exit code 0)
+2026-11-12 14:06:48,158 INFO antares: ---- start (pid 22444) ----
+2026-11-12 14:06:48,194 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 14:06:48,254 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 14:07:24,059 INFO antares: stop main (exit code 0)
+2026-11-12 14:30:25,941 INFO antares: ---- start (pid 6924) ----
+2026-11-12 14:30:27,112 INFO antares: start main: backend=tango host=tangodb:20001,tangodb:20002 (environment variable TANGO_HOST) read_only=True
+2026-11-12 14:30:27,507 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 14:32:19,786 INFO antares: stop main (exit code 0)
+2026-11-12 14:53:55,422 INFO antares: ---- start (pid 13908) ----
+2026-11-12 14:53:57,439 INFO antares: start main: backend=tango host=tangodb:20001,tangodb:20002 (environment variable TANGO_HOST) read_only=True
+2026-11-12 14:53:57,992 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 14:56:15,564 INFO antares: stop main (exit code 0)
+2026-11-12 15:04:59,426 INFO antares: ---- start (pid 2416) ----
+2026-11-12 15:04:59,584 INFO antares: start main: backend=tango host=tangodb:20001,tangodb:20002 (environment variable TANGO_HOST) read_only=True
+2026-11-12 15:04:59,703 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 15:05:20,278 INFO antares: stop main (exit code 0)
+2026-11-12 15:01:53,311 INFO antares: ---- start (pid 9440) ----
+2026-11-12 15:01:53,376 ERROR antares: start-up failed
+Traceback (most recent call last):
+  File "D:\AntaresSupervision\PythonVersion\ui\app.py", line 190, in run
+    gateway = make_gateway(settings, data)
+  File "D:\AntaresSupervision\PythonVersion\tango_access\gateway.py", line 219, in make_gateway
+    backend = TangoBackend(settings.get("tango_host") or None, settings["timeout_ms"])
+  File "D:\AntaresSupervision\PythonVersion\tango_access\backend_tango.py", line 91, in __init__
+    raise TangoAccessError(
+    ...<3 lines>...
+        "in config/settings.json, e.g. \"tangodb:20001\".")
+tango_access.errors.TangoAccessError: No Tango database address. Define the TANGO_HOST environment variable (on the operation PC:  echo %TANGO_HOST%  shows it) or set "tango_host" in config/settings.json, e.g. "tangodb:20001".
+2026-11-12 15:01:56,636 INFO antares: ---- start (pid 13936) ----
+2026-11-12 15:01:56,687 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 15:01:56,805 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 15:02:46,466 INFO antares: stop main (exit code 0)
+2026-11-12 16:14:18,035 INFO antares: ---- start (pid 14484) ----
+2026-11-12 16:14:18,198 INFO antares: start main: backend=tango host=tangodb:20001,tangodb:20002 (environment variable TANGO_HOST) read_only=True
+2026-11-12 16:14:18,282 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 16:14:47,322 INFO antares: stop main (exit code 0)
+2026-11-12 17:12:59,189 INFO antares: ---- start (pid 17384) ----
+2026-11-12 17:12:59,235 ERROR antares: start-up failed
+Traceback (most recent call last):
+  File "D:\AntaresSupervision\PythonVersion\ui\app.py", line 216, in run
+    gateway = make_gateway(settings, data)
+  File "D:\AntaresSupervision\PythonVersion\tango_access\gateway.py", line 219, in make_gateway
+    backend = TangoBackend(settings.get("tango_host") or None, settings["timeout_ms"])
+  File "D:\AntaresSupervision\PythonVersion\tango_access\backend_tango.py", line 91, in __init__
+    raise TangoAccessError(
+    ...<3 lines>...
+        "in config/settings.json, e.g. \"tangodb:20001\".")
+tango_access.errors.TangoAccessError: No Tango database address. Define the TANGO_HOST environment variable (on the operation PC:  echo %TANGO_HOST%  shows it) or set "tango_host" in config/settings.json, e.g. "tangodb:20001".
+2026-11-12 17:13:14,180 INFO antares: ---- start (pid 20580) ----
+2026-11-12 17:13:14,222 INFO antares: start main: backend=simulation host=simulation (simulation) read_only=True
+2026-11-12 17:13:14,282 INFO antares.api: API listening on http://127.0.0.1:8765
+2026-11-12 17:13:21,425 INFO antares: stop main (exit code 0)

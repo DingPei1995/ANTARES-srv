@@ -1,0 +1,113 @@
+ANTARES Python interface - READ-ONLY Tango test
+date            2026-11-12 14:51:37
+computer        antares-pc6 (Windows-11-10.0.22631-SP0, Python 3.14.7)
+backend         tango   PyTango 10.3.2
+TANGO_HOST      tangodb:20001,tangodb:20002   (from: environment variable TANGO_HOST)
+selection       module=all device=all all_attributes=False
+timeout         3000 ms
+locks           gateway: refused   backend: refused
+sent to Tango   commands: 0   attribute writes: 0   (must be 0 and 0)
+
+devices tested  206
+  fully OK      165
+  with errors   40
+  warnings only 1
+attributes read 243 OK, 19 failed
+
+Devices used by this interface first. Devices that only appear on COOX screens are listed at the end, for information.
+
+====================================================================================================
+ERROR  NOT_IN_DATABASE  (3)
+  what to do: The name in data/interface.json or config/acquisition.json is wrong or the device was renamed/removed. Look for it in Jive.
+----------------------------------------------------------------------------------------------------
+  ans-c12/ei/m-hu256.2_energy              database entry               DB_DeviceNotDefined: Failed to execute command_inout on device sys/database/dbds1, command DbGetDeviceInfo  <-  device ans-c12/ei/m-hu256.2_energy not defined in the database !
+                                             devices with a similar name in the database: ANS-C12/EI/M-HU256.1_ENERGY, ANS-C12/EI/M-HU256.2, ANS-C12/EI/M-HU256.2-STATUS, ANS-C12/EI/M-HU60.1, ANS-C12/EI/M-HU60.1-STATUS, ANS-C12/EI/M-HU60.1_ENERGY
+  i12-m-c04/op/fent_v.1                    database entry               DB_DeviceNotDefined: Failed to execute command_inout on device sys/database/dbds1, command DbGetDeviceInfo  <-  device i12-m-c04/op/fent_v.1 not defined in the database !
+                                             devices with a similar name in the database: I12-M-C04/OP/FENT_V.1-MT_EC, I12-M-C04/OP/FENT_V.1-MT_Tx.1, I12-M-C04/OP/FENT_V.1-STATECOMPOSER
+  i12-m-c05/op/fent_h.1                    database entry               DB_DeviceNotDefined: Failed to execute command_inout on device sys/database/dbds1, command DbGetDeviceInfo  <-  device i12-m-c05/op/fent_h.1 not defined in the database !
+                                             devices with a similar name in the database: I12-M-C05/OP/FENT_H.1-MT_EC
+
+====================================================================================================
+ERROR  OTHER  (19)
+----------------------------------------------------------------------------------------------------
+  i12-m-c02/op/mir1-mt_rz.2                attribute list               UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb2 in position 4: invalid start byte
+  i12-m-c04/op/mono1                       attribute alpha              UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+                                             used by: equipment C04_MONOGratingPetersenModifie; equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod; interface; screen view_Homing_Mono ... (+2)
+  i12-m-c04/op/mono1                       attribute beta               UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+                                             used by: interface; screen view_Homing_Mono; screen view_Mono_Expert; screen view_homing_mono_auto_manuel
+  i12-m-c04/op/mono1                       attribute exitSlitAperture   UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb5 in position 0: invalid start byte
+                                             used by: equipment C04_MONOGratingPetersenModifie; equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod; interface; screen view_BeamlineControl ... (+5)
+  i12-m-c04/op/mono1                       attribute list               UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+  i12-m-c04/op/mono1-mt_rx.1               attribute list               UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+  i12-m-c04/op/mono1-mt_rx.1               attribute position           UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+                                             used by: interface; screen View_MotorsPosition; screen view_C04_MonoMotors; screen view_beamline_alig
+  i12-m-c04/op/mono1-mt_rx.2               attribute list               UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+  i12-m-c04/op/mono1-mt_rx.2               attribute position           UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+                                             used by: interface; screen View_MotorsPosition; screen view_C04_MonoMotors; screen view_beamline_alig
+  i12-m-cx1/ex/tc.2                        attribute list               UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+  i12-m-cx1/ex/tc.2                        attribute temperature        UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+                                             used by: interface; screen View_MBS; screen View_MBS_AddDimension; screen view_HEASONPositions ... (+1)
+  i12-m-cx1/prep/prevac_mt_r1              attribute list               UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+  i12-m-cx1/prep/prevac_mt_r1              attribute position           UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+                                             used by: interface; screen HomingPrevacManipulator; screen view_preDefined_Position_Manipulator
+  i12-m-cx1/vi/ptur.1                      attribute list               UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+  i12-m-cx1/vi/ptur.1                      attribute temperature        UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+                                             used by: equipment CX1_Pump_TurboUVlamp; interface
+  i12-m-cx1/vi/ptur.2                      attribute list               UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+  i12-m-cx1/vi/ptur.2                      attribute temperature        UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+                                             used by: equipment CX1_Pump_Turbo_MainCh; interface
+  i12-m-cx1/vi/ptur.3                      attribute list               UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+  i12-m-cx1/vi/ptur.3                      attribute temperature        UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+                                             used by: equipment CX1_Pump_TurboPrepCh; interface
+
+====================================================================================================
+WARNING  INVALID_QUALITY  (1)
+  what to do: The device answers but has no valid value for this attribute right now.
+----------------------------------------------------------------------------------------------------
+  i12-m-c04/op/mono1                       attribute realConstraint     Read, but the quality is INVALID (no value)
+
+====================================================================================================
+WARNING  ARGUMENT_MISMATCH  (2)
+----------------------------------------------------------------------------------------------------
+  i12-m-c00/ex/beamlineenergy              command ChangeConfiguration  The interface sends no an argument but Tango says the input type is DevShort
+  i12-m-c00/ex/beamlineenergy              command ChangePolarization   The interface sends no an argument but Tango says the input type is DevShort
+
+====================================================================================================
+Devices that do not answer, by device server (one stopped server explains all its devices):
+  (unknown server)                              17 device(s): ans-c12/ei/m-hu256.2_energy, i12-m-c01/dt/vg.1, i12-m-c03/dt/vg.1, i12-m-c04/op/fent_v.1, i12-m-c05/op/diag-attributelistwriter, i12-m-c05/op/fent_h.1, i12-m-cx0/dt/vg.1, i12-m-cx1/dt/vg.1, i12-m-cx1/dt/vg.2, i12-m-cx1/dt/vg.2-lima, i12-m-cx1/dt/vg.3, i12-m-cx1/dt/vg.9-lima, i12-m-cx1/ex/scienta, i12-m-cx1/ex/smr, storage/authentification/authserver.1, storage/configuration/experimentalframe.1, storage/recorder/datarecorder.1
+  ds_Keithley2450/1                             1 device(s): i12-m-cx1/ex/keithley2450.1
+  ds_Keithley2450/2                             1 device(s): i12-m-cx1/ex/keithley2450.2
+  ds_KeithleyElectrometers/I12-M-DT-DTC-1       1 device(s): i12-m-c03/dt/dtc_diode.1
+  ds_LimaDetector/I12-M-CX0-DT-VG.1             1 device(s): i12-m-cx0/dt/vg.1-lima
+
+====================================================================================================
+FOR INFORMATION: 28 devices NOT used by this interface (only on COOX screens, or removed from the interface) had problems:
+  i12-m-c01/dt/diagon.1-tc.1                 OTHER
+  i12-m-c01/dt/vg.1                          NOT_IN_DATABASE
+  i12-m-c03/dt/dtc_diode.1                   NOT_EXPORTED
+  i12-m-c03/dt/vg.1                          NOT_IN_DATABASE
+  i12-m-c05/op/diag-attributelistwriter      NOT_IN_DATABASE
+  i12-m-cx0/dt/vg.1                          NOT_IN_DATABASE
+  i12-m-cx0/dt/vg.1-lima                     SERVER_UNREACHABLE
+  i12-m-cx1/dt/dtc-mca_xmap.1                ATTRIBUTE_NOT_FOUND
+  i12-m-cx1/dt/vg.1                          NOT_IN_DATABASE
+  i12-m-cx1/dt/vg.1-lima                     ATTRIBUTE_NOT_FOUND, READ_FAILED
+  i12-m-cx1/dt/vg.11-lima                    READ_FAILED
+  i12-m-cx1/dt/vg.2                          NOT_IN_DATABASE
+  i12-m-cx1/dt/vg.2-lima                     NOT_IN_DATABASE
+  i12-m-cx1/dt/vg.3                          NOT_IN_DATABASE
+  i12-m-cx1/dt/vg.3-lima                     READ_FAILED
+  i12-m-cx1/dt/vg.8-lima                     READ_FAILED
+  i12-m-cx1/dt/vg.9-lima                     NOT_IN_DATABASE
+  i12-m-cx1/ex/keithley2450.1                SERVER_UNREACHABLE
+  i12-m-cx1/ex/keithley2450.2                TIMEOUT
+  i12-m-cx1/ex/sample-attributelistwriter    READ_FAILED
+  i12-m-cx1/ex/scienta                       NOT_IN_DATABASE
+  i12-m-cx1/ex/smr                           NOT_IN_DATABASE
+  i12-m-cx1/ex/uhrx.1                        OTHER
+  i12-m-cx1/ex/uhrz.1                        OTHER
+  i12-m-cx1/op/osazp-attributelistwriter     READ_FAILED
+  storage/authentification/authserver.1      NOT_IN_DATABASE
+  storage/configuration/experimentalframe.1  NOT_IN_DATABASE
+  storage/recorder/datarecorder.1            NOT_IN_DATABASE
+

@@ -1,0 +1,342 @@
+ANTARES Python interface - READ-ONLY Tango test
+date            2026-11-12 15:00:14
+computer        claude (Linux-6.8.0-138-generic-x86_64-with-glibc2.35, Python 3.10.12)
+backend         simulation   PyTango -   encoding -
+TANGO_HOST      simulation   (from: -)
+selection       DATA ACQUISITION devices, module=all device=all all_attributes=True
+timeout         3000 ms
+locks           gateway: refused   backend: not applicable (simulation)
+sent to Tango   commands: 0   attribute writes: 0   (must be 0 and 0)
+
+devices tested  41
+  fully OK      41
+  with errors   0
+  warnings only 0
+attributes read 141 OK, 0 failed
+
+====================================================================================================
+i12-m-c00/ex/config-input-pub   [acquisition]   OK
+  state ON   status: [simulated] i12-m-c00/ex/config-input-pub is ON
+    attr fitPositionValue             = 2.4493878650397516                    VALID    
+    attr messages                     = '[sim] messages'                      VALID    interface SETs it
+    attr Nb_Step_X                    = -8.448059387075501                    VALID    
+    attr Nb_Step_Y                    = 4.798990042792466                     VALID    
+====================================================================================================
+i12-m-c00/ex/scan.1   [acquisition]   OK
+  state ON   status: [simulated] i12-m-c00/ex/scan.1 is ON
+    attr scanDuration                 = 3.2722803455116622                    VALID    
+    attr scanRemainingTime            = -0.4337249541891417                   VALID    
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/dt/dtc-mca_xmap.1   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/dtc-mca_xmap.1 is ON
+    attr accumulate                   = 0.9281830427644984                    VALID    interface SETs it
+    attr eventsInRun00                = 4.380208168465124                     VALID    
+    attr liveTime00                   = 3.024323764767656                     VALID    
+    attr presetType                   = 8.587826025073252                     VALID    
+    attr presetValue                  = 6.586212520695835                     VALID    
+    attr realTime00                   = -7.504116083615915                    VALID    
+    attr roi00_01                     = 2.791834775456554                     VALID    
+    attr roi00_02                     = 1.732290554660418                     VALID    
+    attr roi00_03                     = 4.542185065920867                     VALID    
+    attr roi00_04                     = 6.329279421114883                     VALID    
+    cmd  Snap                         not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/dtc.1   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/dtc.1 is ON
+    attr value                        = 5.565519200506376                     VALID    
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.1   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.1 is ON
+    attr channel                      = 7.686256584504431                     VALID    
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.1-lima   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.1-lima is ON
+    attr channel                      = 9.490433284004801                     VALID    
+    attr exposureTime                 = -0.4502289006119202                   VALID    interface SETs it
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.1-lima-mem   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.1-lima-mem is ON
+    attr Comments                     = 4.403165807074208                     VALID    interface SETs it
+====================================================================================================
+i12-m-cx1/dt/vg.11-lima   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.11-lima is ON
+    attr exposureTime                 = -9.592075700489753                    VALID    interface SETs it
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.2   [acquisition]   OK
+  state STANDBY   status: [simulated] i12-m-cx1/dt/vg.2 is STANDBY
+    attr channel                      = 0.6833306620533204                    VALID    
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.2-lima   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.2-lima is ON
+    attr exposureTime                 = -7.730567504205257                    VALID    interface SETs it
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.3   [acquisition]   OK
+  state STANDBY   status: [simulated] i12-m-cx1/dt/vg.3 is STANDBY
+    attr channel                      = -3.524160912360969                    VALID    
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.3-lima   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.3-lima is ON
+    attr exposureTime                 = 2.7343017265371117                    VALID    interface SETs it
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.8-lima   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.8-lima is ON
+    attr exposureTime                 = -8.61046835623112                     VALID    interface SETs it
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.9-lima   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.9-lima is ON
+    attr exposureTime                 = 7.567071154634299                     VALID    interface SETs it
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/ex/dataslicer.1   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/dataslicer.1 is ON
+    attr angle_max                    = -9.810020849537961                    VALID    
+    attr angle_min                    = -1.593821616957511                    VALID    
+    attr Auto Update File Name        = '[sim] Auto Update File Name'          VALID    interface SETs it
+    attr energy_max                   = 4.733061297650572                     VALID    
+    attr energy_min                   = 8.994437159797126                     VALID    
+    attr File                         = '[sim] File'                          VALID    interface SETs it
+    attr Folder                       = -7.838858981991528                    VALID    interface SETs it
+    attr KE                           = -3.2044437708343736                   VALID    interface SETs it
+    attr mbsAngle                     = -8.715492745737915                    VALID    interface SETs it
+    attr trajectory_max               = -0.6098164438474143                   VALID    
+    attr trajectory_min               = -3.5710309613983675                   VALID    
+    attr trajectoryValue              = 3.4718527943080506                    VALID    interface SETs it
+====================================================================================================
+i12-m-cx1/ex/mbs   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/mbs is ON
+    attr Acquisition                  = 1.0889564091749708                    VALID    interface SETs it
+    attr ActScans                     = 4.114214619004084                     VALID    
+    attr ADCMask                      = -4.936768145943857                    VALID    interface SETs it
+    attr ADCMODE                      = '[sim] ADCMODE'                       VALID    interface SETs it
+    attr ADCOffset                    = -2.605375676172197                    VALID    interface SETs it
+    attr AddFMS                       = 1.4939698689205887                    VALID    
+    attr CenterKE                     = -0.06352815583407079                  VALID    interface SETs it
+    attr DeflX                        = -8.442239928196585                    VALID    interface SETs it
+    attr Discr                        = 8.210749303818186                     VALID    interface SETs it
+    attr EndKE                        = 3.8420381606186016                    VALID    interface SETs it
+    attr EndX                         = 6.30067767696838                      VALID    interface SETs it
+    attr EndY                         = -1.743823539140676                    VALID    interface SETs it
+    attr EScaleMax                    = -1.0250583428164326                   VALID    
+    attr EScaleMin                    = -3.402220193060792                    VALID    
+    attr EScaleMult                   = -1.7311481139256646                   VALID    
+    attr Frames                       = 4.375941300161177                     VALID    interface SETs it
+    attr GlobParam                    = 2.521017752508371                     VALID    interface SETs it
+    attr Image32                      = 6.778531019145181                     VALID    
+    attr lensMode                     = '[sim] lensMode'                      VALID    interface SETs it
+    attr LMList                       = 4.300993518004443                     VALID    
+    attr MaxCount                     = -1.8582392508086283                   VALID    interface SETs it
+    attr NoScans                      = 1.3314298377658282                    VALID    interface SETs it
+    attr NoSlices                     = 5.03859111940522                      VALID    interface SETs it
+    attr NoSteps                      = 0.8245612137274527                    VALID    
+    attr PASSENERGY                   = -2.3490321417213345                   VALID    interface SETs it
+    attr PcMask                       = -7.631332602808014                    VALID    interface SETs it
+    attr PcntON                       = 0.9705629988065105                    VALID    interface SETs it
+    attr PcntType                     = 7.690149259250319                     VALID    interface SETs it
+    attr PEList                       = -8.719822904778223                    VALID    
+    attr RadCorr                      = 0.5688974441936914                    VALID    interface SETs it
+    attr SoftBinX                     = -5.143904138917752                    VALID    interface SETs it
+    attr SoftBinY                     = -0.5997400005899411                   VALID    interface SETs it
+    attr StartKE                      = -7.985779587838769                    VALID    interface SETs it
+    attr StartX                       = 2.1399603756680428                    VALID    interface SETs it
+    attr StartY                       = 5.960202702970118                     VALID    interface SETs it
+    attr StepSize                     = 1.0158644424737275                    VALID    interface SETs it
+    attr VoltStep                     = 3.737830219705767                     VALID    
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/ex/MBSAcquisition-Analyzer   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/MBSAcquisition-Analyzer is ON
+    cmd  Process                      not checked
+====================================================================================================
+i12-m-cx1/ex/scienta   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/scienta is ON
+    attr detectorFirstXChannel        = 0.32528601247517663                   VALID    interface SETs it
+    attr detectorFirstYChannel        = -9.589226064378993                    VALID    interface SETs it
+    attr detectorLastXChannel         = -0.4449673796033231                   VALID    interface SETs it
+    attr detectorLastYChannel         = 9.079974223660965                     VALID    interface SETs it
+    attr detectorSlices               = 4.516385304832081                     VALID    interface SETs it
+    attr energyScale                  = -9.664311393122123                    VALID    interface SETs it
+    attr energyStep                   = -4.2420588411426525                   VALID    interface SETs it
+    attr excitationEnergy             = 8.322798836524889                     VALID    interface SETs it
+    attr fixEnergy                    = 4.578598286174646                     VALID    interface SETs it
+    attr highEnergy                   = 3.513990425018907                     VALID    interface SETs it
+    attr lensMode                     = '[sim] lensMode'                      VALID    interface SETs it
+    attr lowEnergy                    = -7.261489866841837                    VALID    interface SETs it
+    attr passEnergy                   = 2.5940917180684018                    VALID    interface SETs it
+    attr passMode                     = '[sim] passMode'                      VALID    interface SETs it
+    attr stepTime                     = 7.518350237585473                     VALID    interface SETs it
+    cmd  GetLensModeList              not checked
+    cmd  GetpassModeList              not checked
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+storage/authentification/authserver.1   [acquisition]   OK
+  state ON   status: [simulated] storage/authentification/authserver.1 is ON
+    attr Project                      = 4.993545998874501                     VALID    interface SETs it
+====================================================================================================
+storage/configuration/experimentalframe.1   [acquisition]   OK
+  state ON   status: [simulated] storage/configuration/experimentalframe.1 is ON
+    attr CommentSample                = -0.765195271355557                    VALID    interface SETs it
+====================================================================================================
+storage/management/recordingmanager.1   [acquisition]   OK
+  state ON   status: [simulated] storage/management/recordingmanager.1 is ON
+    attr fileName                     = '[sim] fileName'                      VALID    
+    cmd  EndRecording                 not checked
+    cmd  Init                         not checked
+    cmd  NewFile                      not checked
+    cmd  RecordDefaultList            not checked
+    cmd  RecordPostAcqList            not checked
+    cmd  StartRecording               not checked
+====================================================================================================
+storage/recorder/datarecorder.1   [acquisition]   OK
+  state ON   status: [simulated] storage/recorder/datarecorder.1 is ON
+    attr []                           = 6.846278423969903                     VALID    interface SETs it
+    attr fileName                     = '[sim] fileName'                      VALID    
+    attr projectDirectory             = -2.3924801996552514                   VALID    interface SETs it
+    cmd  EndRecording                 not checked
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/cap-mt-ts   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/cap-mt-ts is ON
+    attr position                     = 1.9279156729016833                    VALID    interface SETs it
+    cmd  Init                         not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/op/cap-mt-tx   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/cap-mt-tx is ON
+    attr position                     = 9.650924284125253                     VALID    interface SETs it
+    cmd  Init                         not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/op/osa-mt_os   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/osa-mt_os is ON
+    attr position                     = -2.8009160321721893                   VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/osa-mt_ox   [focusing]   OK
+  state STANDBY   status: [simulated] i12-m-cx1/op/osa-mt_ox is STANDBY
+    attr position                     = 3.5589645651639135                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/osa-mt_oz   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/osa-mt_oz is ON
+    attr position                     = 6.679420607174059                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/zp-mt_zs   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/zp-mt_zs is ON
+    attr position                     = 8.406468969663933                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/zp-mt_zx   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/zp-mt_zx is ON
+    attr position                     = -4.837956448384507                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/zp-mt_zz   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/zp-mt_zz is ON
+    attr position                     = -5.0285421265270225                   VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/pi   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/pi is ON
+    attr X                            = -9.893653049140248                    VALID    interface SETs it
+    attr Xmao                         = -6.84401053547699                     VALID    
+    attr Y                            = 6.177156686657209                     VALID    interface SETs it
+    attr Ymao                         = 3.9154210791760455                    VALID    
+    attr Z                            = -1.4303719679460496                   VALID    interface SETs it
+    attr Zmao                         = 0.20242833897667367                   VALID    
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/sample-mt_sn   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/sample-mt_sn is ON
+    attr position                     = -4.04418847484356                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/sample-mt_srn   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/sample-mt_srn is ON
+    attr position                     = 4.212972134941772                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/sample-mt_srz   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/sample-mt_srz is ON
+    attr position                     = 0.008049964614549765                  VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/sample-mt_st   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/sample-mt_st is ON
+    attr position                     = -5.350104864053344                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/sample-mt_sz   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/sample-mt_sz is ON
+    attr position                     = 2.2988868088639602                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c00/ex/beamlineenergy   [source]   OK
+  state ON   status: [simulated] i12-m-c00/ex/beamlineenergy is ON
+    attr currentConfiguration         = 0.4951352120400056           A        VALID    
+    attr currentCoupling              = 0.15129861774405345          A        VALID    
+    attr energy                       = 9.764766361313566                     VALID    interface SETs it
+    cmd  ChangeConfiguration          not checked
+    cmd  ChangePolarization           not checked
+====================================================================================================
+i12-m-c02/op/mir1-mt_rz.2   [source]   OK
+  state STANDBY   status: [simulated] i12-m-c02/op/mir1-mt_rz.2 is STANDBY
+    attr position                     = 1.8334301928518109                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c04/op/mono1   [source]   OK
+  state ON   status: [simulated] i12-m-c04/op/mono1 is ON
+    attr alpha                        = 3.3725835478038313                    VALID    
+    attr beta                         = 5.103865645833141                     VALID    
+    attr currentBehaviour             = 3.108535876714372            A        VALID    
+    attr currentGratingSize           = 4.281277291652001            A        VALID    
+    attr currentResolutionCriterion   = 2.3294916189353154           A        VALID    
+    attr currentSlotName              = 0.23915331581847557          A        VALID    
+    attr currentVGDCriterion          = 5.073519980767195            A        VALID    
+    attr encoderConstraint            = -2.859156097872728                    VALID    
+    attr energy                       = 2.0179194339703965                    VALID    interface SETs it
+    attr exitSlitAperture             = 2.147340730029235                     VALID    interface SETs it
+    attr exitSlitPosition             = -1.0993207938546021                   VALID    interface SETs it
+    attr gratingPosition              = 6.385503277469969                     VALID    
+    attr mirrorDeviationAngle         = -9.846344545380505                    VALID    
+    attr realConstraint               = -4.515795292108122                    VALID    
+    attr relativeGratingPosition      = 8.85150652576639                      VALID    
+    attr resolution                   = -3.1178997066855025                   VALID    
+    attr resolvingPower               = 3.5466879847809825                    VALID    
+    attr selectedResolution           = -6.035984063292997                    VALID    interface SETs it
+    cmd  ChooseBehaviour              not checked
+    cmd  ChooseSlot                   not checked
+    cmd  GotoZeroOrder                not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-c08/dt/dtc_diode.1   [source]   OK
+  state ON   status: [simulated] i12-m-c08/dt/dtc_diode.1 is ON
+    attr value                        = -3.357324971645143                    VALID    
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx0/dt/dtc_diode.1   [source]   OK
+  state ON   status: [simulated] i12-m-cx0/dt/dtc_diode.1 is ON
+    attr value                        = 2.8387672395874866                    VALID    
+    cmd  Init                         not checked

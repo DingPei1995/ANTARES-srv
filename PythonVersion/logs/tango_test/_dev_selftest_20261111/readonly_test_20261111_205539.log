@@ -1,0 +1,1222 @@
+ANTARES Python interface - READ-ONLY Tango test
+date            2026-11-11 20:55:39
+computer        claude (Linux-6.8.0-138-generic-x86_64-with-glibc2.35, Python 3.10.12)
+backend         simulation   PyTango -
+TANGO_HOST      simulation   (from: -)
+selection       module=all device=all all_attributes=False
+timeout         3000 ms
+locks           gateway: refused   backend: not applicable (simulation)
+sent to Tango   commands: 0   attribute writes: 0   (must be 0 and 0)
+
+devices tested  206
+  fully OK      206
+  with errors   0
+  warnings only 0
+attributes read 323 OK, 0 failed
+
+====================================================================================================
+i12-m-c00/ex/config-input-pub   [acquisition]   OK
+  state ON   status: [simulated] i12-m-c00/ex/config-input-pub is ON
+    attr fitPositionValue             = -8.89230333212584                     VALID    
+    attr messages                     = '[sim] messages'                      VALID    interface SETs it
+    attr Nb_Step_X                    = 0.08047299109523998                   VALID    
+    attr Nb_Step_Y                    = -1.041056435947663                    VALID    
+====================================================================================================
+i12-m-c00/ex/scan.1   [acquisition]   OK
+  state ON   status: [simulated] i12-m-c00/ex/scan.1 is ON
+    attr scanDuration                 = -6.376608972066887                    VALID    interface SETs it
+    attr scanRemainingTime            = 3.1367493367614223                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/dt/dtc-mca_xmap.1   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/dtc-mca_xmap.1 is ON
+    attr accumulate                   = -8.672657302535596                    VALID    interface SETs it
+    attr eventsInRun00                = 0.8767362232521396                    VALID    
+    attr liveTime00                   = 2.4311844997113656                    VALID    
+    attr presetType                   = -1.787619743018487                    VALID    
+    attr presetValue                  = 4.561422875082714                     VALID    
+    attr realTime00                   = -3.6329265053275357                   VALID    
+    attr roi00_01                     = 4.571862959840512                     VALID    
+    attr roi00_02                     = 0.9118095380862385                    VALID    
+    attr roi00_03                     = -8.524738331084635                    VALID    
+    attr roi00_04                     = 8.882694646444417                     VALID    
+    cmd  Snap                         not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/dtc.1   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/dtc.1 is ON
+    attr value                        = 8.92671827429912                      VALID    
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.1   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.1 is ON
+    attr channel                      = -4.553917892984858                    VALID    
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.1-lima   [acquisition]   OK
+  state STANDBY   status: [simulated] i12-m-cx1/dt/vg.1-lima is STANDBY
+    attr channel                      = 4.771718957264593                     VALID    
+    attr exposureTime                 = 4.981536224907359                     VALID    interface SETs it
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.1-lima-mem   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.1-lima-mem is ON
+    attr Comments                     = 9.012501928461926                     VALID    interface SETs it
+====================================================================================================
+i12-m-cx1/dt/vg.11-lima   [acquisition]   OK
+  state STANDBY   status: [simulated] i12-m-cx1/dt/vg.11-lima is STANDBY
+    attr exposureTime                 = 1.0870496141603496                    VALID    interface SETs it
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.2   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.2 is ON
+    attr channel                      = 9.479645533884728                     VALID    
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.2-lima   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.2-lima is ON
+    attr exposureTime                 = 1.5287521605881764                    VALID    interface SETs it
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.3   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.3 is ON
+    attr channel                      = 2.8362184598686078                    VALID    
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.3-lima   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.3-lima is ON
+    attr exposureTime                 = 9.766964969257192                     VALID    interface SETs it
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.8-lima   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.8-lima is ON
+    attr exposureTime                 = -0.6537872513720959                   VALID    interface SETs it
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/dt/vg.9-lima   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/vg.9-lima is ON
+    attr exposureTime                 = 7.227465623607333                     VALID    interface SETs it
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/ex/dataslicer.1   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/dataslicer.1 is ON
+    attr angle_max                    = -0.21695077856284328                  VALID    interface SETs it
+    attr angle_min                    = -9.113841416185178                    VALID    interface SETs it
+    attr Auto Update File Name        = '[sim] Auto Update File Name'          VALID    interface SETs it
+    attr energy_max                   = 2.6068038125821467                    VALID    interface SETs it
+    attr energy_min                   = -9.39027075538112                     VALID    interface SETs it
+    attr File                         = '[sim] File'                          VALID    interface SETs it
+    attr Folder                       = -3.0258532511656817                   VALID    interface SETs it
+    attr KE                           = -2.92327635507508                     VALID    interface SETs it
+    attr mbsAngle                     = -4.913121320644134                    VALID    interface SETs it
+    attr trajectory_max               = -4.911630119638463                    VALID    interface SETs it
+    attr trajectory_min               = 6.596282680208468                     VALID    interface SETs it
+    attr trajectoryValue              = 7.441836749625253                     VALID    interface SETs it
+====================================================================================================
+i12-m-cx1/ex/mbs   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/mbs is ON
+    attr Acquisition                  = -1.5898439451111948                   VALID    interface SETs it
+    attr ActScans                     = -7.6707305920665885                   VALID    
+    attr ADCMask                      = -2.293237714439016                    VALID    interface SETs it
+    attr ADCMODE                      = '[sim] ADCMODE'                       VALID    interface SETs it
+    attr ADCOffset                    = -6.22306152069765                     VALID    interface SETs it
+    attr AddFMS                       = 9.834324557999999                     VALID    interface SETs it
+    attr CenterKE                     = -0.4703030585692929                   VALID    interface SETs it
+    attr DeflX                        = -0.4286926709717953                   VALID    interface SETs it
+    attr Discr                        = -6.3593102507268835                   VALID    interface SETs it
+    attr EndKE                        = 9.273291719185867                     VALID    interface SETs it
+    attr EndX                         = -3.303937969815262                    VALID    interface SETs it
+    attr EndY                         = -5.305216211511139                    VALID    interface SETs it
+    attr Frames                       = 2.9123463803827434                    VALID    interface SETs it
+    attr GlobParam                    = -4.942403900022237                    VALID    interface SETs it
+    attr Image32                      = -1.3433663594011271                   VALID    
+    attr lensMode                     = '[sim] lensMode'                      VALID    interface SETs it
+    attr MaxCount                     = 7.840199092277349                     VALID    interface SETs it
+    attr NoScans                      = 2.2658366508614325                    VALID    interface SETs it
+    attr NoSlices                     = 5.443126561570617                     VALID    interface SETs it
+    attr NoSteps                      = -8.638697558205156                    VALID    
+    attr PASSENERGY                   = -5.153919470776607                    VALID    interface SETs it
+    attr PcMask                       = -1.9162505738384645                   VALID    interface SETs it
+    attr PcntON                       = -5.875760817073679                    VALID    interface SETs it
+    attr PcntType                     = -6.583240207317922                    VALID    interface SETs it
+    attr RadCorr                      = -5.795994865301135                    VALID    interface SETs it
+    attr SoftBinX                     = 9.758330446737766                     VALID    interface SETs it
+    attr SoftBinY                     = -7.2587406161128705                   VALID    interface SETs it
+    attr StartKE                      = -5.141017978853859                    VALID    interface SETs it
+    attr StartX                       = 0.6211529299953984                    VALID    interface SETs it
+    attr StartY                       = 5.503057080275633                     VALID    interface SETs it
+    attr StepSize                     = -8.976024532863633                    VALID    interface SETs it
+    attr VoltStep                     = -6.389664726993676                    VALID    
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx1/ex/MBSAcquisition-Analyzer   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/MBSAcquisition-Analyzer is ON
+    cmd  Process                      not checked
+====================================================================================================
+i12-m-cx1/ex/scienta   [acquisition]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/scienta is ON
+    attr detectorFirstXChannel        = -5.8140856677623365                   VALID    interface SETs it
+    attr detectorFirstYChannel        = -1.0687837010121477                   VALID    interface SETs it
+    attr detectorLastXChannel         = -4.8147674119903865                   VALID    interface SETs it
+    attr detectorLastYChannel         = -8.946465271058512                    VALID    interface SETs it
+    attr detectorSlices               = 1.4441930033618018                    VALID    interface SETs it
+    attr energyScale                  = 5.465214122055366                     VALID    interface SETs it
+    attr energyStep                   = -0.5050875937777537                   VALID    interface SETs it
+    attr excitationEnergy             = -1.4427313740633956                   VALID    interface SETs it
+    attr fixEnergy                    = 2.312089898832202                     VALID    interface SETs it
+    attr highEnergy                   = 5.7984944918889685                    VALID    interface SETs it
+    attr lensMode                     = '[sim] lensMode'                      VALID    interface SETs it
+    attr lowEnergy                    = 8.911365371910158                     VALID    interface SETs it
+    attr passEnergy                   = 5.568294229906531                     VALID    interface SETs it
+    attr passMode                     = '[sim] passMode'                      VALID    interface SETs it
+    attr stepTime                     = -0.7708045229319982                   VALID    interface SETs it
+    cmd  GetLensModeList              not checked
+    cmd  GetpassModeList              not checked
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+storage/authentification/authserver.1   [acquisition]   OK
+  state ON   status: [simulated] storage/authentification/authserver.1 is ON
+    attr Project                      = -8.530376285081198                    VALID    interface SETs it
+====================================================================================================
+storage/configuration/experimentalframe.1   [acquisition]   OK
+  state ON   status: [simulated] storage/configuration/experimentalframe.1 is ON
+    attr CommentSample                = 8.714375994865144                     VALID    interface SETs it
+====================================================================================================
+storage/management/recordingmanager.1   [acquisition]   OK
+  state ON   status: [simulated] storage/management/recordingmanager.1 is ON
+    attr fileName                     = '[sim] fileName'                      VALID    
+    cmd  EndRecording                 not checked
+    cmd  Init                         not checked
+    cmd  NewFile                      not checked
+    cmd  RecordDefaultList            not checked
+    cmd  RecordPostAcqList            not checked
+    cmd  StartRecording               not checked
+====================================================================================================
+storage/recorder/datarecorder.1   [acquisition]   OK
+  state ON   status: [simulated] storage/recorder/datarecorder.1 is ON
+    attr []                           = -9.140632340810722                    VALID    interface SETs it
+    attr fileName                     = '[sim] fileName'                      VALID    
+    attr projectDirectory             = -7.950839638923903                    VALID    interface SETs it
+    cmd  EndRecording                 not checked
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/cap-mt-rz   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/cap-mt-rz is ON
+    attr position                     = 7.474770751937154                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/cap-mt-ts   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/cap-mt-ts is ON
+    attr position                     = 1.1307595568475737                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/cap-mt-tx   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/cap-mt-tx is ON
+    attr position                     = 1.0429389237661812                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/cap_rx   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/cap_rx is ON
+    attr position                     = -0.8916635371574078                   VALID    interface SETs it
+====================================================================================================
+i12-m-cx1/op/cap_rz   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/cap_rz is ON
+    attr position                     = -9.323984017149268                    VALID    interface SETs it
+====================================================================================================
+i12-m-cx1/op/osa-mt_os   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/osa-mt_os is ON
+    attr position                     = -8.637748336460078                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/osa-mt_ox   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/osa-mt_ox is ON
+    attr position                     = 6.548003052460917                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/osa-mt_oz   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/osa-mt_oz is ON
+    attr position                     = -5.379724853610148                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/osazp-attributelistwriter   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/osazp-attributelistwriter is ON
+    attr executedCommand              = -1.935878981499414                    VALID    
+====================================================================================================
+i12-m-cx1/op/osazp-statecomposer   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/osazp-statecomposer is ON
+    cmd  Init                         not checked
+    cmd  StopAll                      not checked
+====================================================================================================
+i12-m-cx1/op/pin-mt_ps   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/pin-mt_ps is ON
+    attr position                     = -2.9371958987700486                   VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/pin-mt_px   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/pin-mt_px is ON
+    attr position                     = -8.87385295330944                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/pin-mt_pz   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/pin-mt_pz is ON
+    attr position                     = -5.64668433757064                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/pinhole-attributelistwriter   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/pinhole-attributelistwriter is ON
+    attr executedCommand              = 2.192311218937702                     VALID    
+====================================================================================================
+i12-m-cx1/op/pinhole-statecomposer   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/pinhole-statecomposer is ON
+    cmd  Init                         not checked
+    cmd  StopAll                      not checked
+====================================================================================================
+i12-m-cx1/op/zp-mt_zs   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/zp-mt_zs is ON
+    attr position                     = -0.4124251909105041                   VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/zp-mt_zx   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/zp-mt_zx is ON
+    attr position                     = -6.887084001715607                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/op/zp-mt_zz   [focusing]   OK
+  state ON   status: [simulated] i12-m-cx1/op/zp-mt_zz is ON
+    attr position                     = 5.512091886241672                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c00/ca/bai.1301-mos.1-cb   [other]   OK
+  state STANDBY   status: [simulated] i12-m-c00/ca/bai.1301-mos.1-cb is STANDBY
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c00/ca/bai.1301-mos.2-cb   [other]   OK
+  state ON   status: [simulated] i12-m-c00/ca/bai.1301-mos.2-cb is ON
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c00/ca/bai.1301-mos.3-cb   [other]   OK
+  state STANDBY   status: [simulated] i12-m-c00/ca/bai.1301-mos.3-cb is STANDBY
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c00/ca/bai.1302-mos.1-cb   [other]   OK
+  state ON   status: [simulated] i12-m-c00/ca/bai.1302-mos.1-cb is ON
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c00/ca/bai.1316-mos.1-cb   [other]   OK
+  state ON   status: [simulated] i12-m-c00/ca/bai.1316-mos.1-cb is ON
+    cmd  Init                         not checked
+====================================================================================================
+pbr/ca/bai.1317-mos.1   [other]   OK
+  state ON   status: [simulated] pbr/ca/bai.1317-mos.1 is ON
+    cmd  Init                         not checked
+====================================================================================================
+pbr/ca/bai.1317-mos.2   [other]   OK
+  state ON   status: [simulated] pbr/ca/bai.1317-mos.2 is ON
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/prep/prevac-statecomposer   [prep]   OK
+  state ON   status: [simulated] i12-m-cx1/prep/prevac-statecomposer is ON
+    cmd  StopAll                      not checked
+====================================================================================================
+i12-m-cx1/prep/prevac_mt_r1   [prep]   OK
+  state ON   status: [simulated] i12-m-cx1/prep/prevac_mt_r1 is ON
+    attr position                     = 2.591347657623702                     VALID    interface SETs it
+====================================================================================================
+i12-m-cx1/prep/prevac_mt_x   [prep]   OK
+  state ON   status: [simulated] i12-m-cx1/prep/prevac_mt_x is ON
+    attr position                     = 7.543961150677131                     VALID    interface SETs it
+====================================================================================================
+i12-m-cx1/prep/prevac_mt_y   [prep]   OK
+  state ON   status: [simulated] i12-m-cx1/prep/prevac_mt_y is ON
+    attr position                     = 6.101871518810011                     VALID    interface SETs it
+====================================================================================================
+i12-m-cx1/prep/prevac_mt_z   [prep]   OK
+  state ON   status: [simulated] i12-m-cx1/prep/prevac_mt_z is ON
+    attr position                     = 1.909025251491446                     VALID    interface SETs it
+====================================================================================================
+i12-m-cx1/ca/socketk2450.1   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ca/socketk2450.1 is ON
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ca/socketk2450.2   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ca/socketk2450.2 is ON
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/dt/cryocon22c   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/dt/cryocon22c is ON
+    attr channelATemperature          = 28.06318262204052            degC     VALID    
+    attr channelBTemperature          = 25.398441397149146           degC     VALID    
+====================================================================================================
+i12-m-cx1/ex/heason   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/heason is ON
+    attr TOTAL_int                    = -1.9144313380657785                   VALID    
+====================================================================================================
+i12-m-cx1/ex/keithley2450.1   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/keithley2450.1 is ON
+    attr current                      = 3.6531132909346704           A        VALID    interface SETs it
+    attr voltage                      = 2.5499289021245475           kV       VALID    interface SETs it
+    cmd  Init                         not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+    cmd  SetCurrentControle           not checked
+    cmd  SetVoltageControle           not checked
+====================================================================================================
+i12-m-cx1/ex/keithley2450.2   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/keithley2450.2 is ON
+    cmd  Init                         not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+    cmd  SetCurrentControle           not checked
+    cmd  SetVoltageControle           not checked
+====================================================================================================
+i12-m-cx1/ex/mao.1   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/mao.1 is ON
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/pi   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/pi is ON
+    attr X                            = -6.419282698240489                    VALID    interface SETs it
+    attr Xmao                         = 2.9261703213273975                    VALID    interface SETs it
+    attr Y                            = 6.678828589416355                     VALID    interface SETs it
+    attr Ymao                         = -4.945388869680962                    VALID    interface SETs it
+    attr Z                            = 9.996744784047497                     VALID    interface SETs it
+    attr Zmao                         = 9.427309957968887                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/sample-attributelistwriter   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/sample-attributelistwriter is ON
+    attr executedCommand              = 8.029474977610441                     VALID    
+====================================================================================================
+i12-m-cx1/ex/sample-mt_sn   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/sample-mt_sn is ON
+    attr position                     = -0.11156530402382181                  VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/sample-mt_srn   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/sample-mt_srn is ON
+    attr position                     = 2.721585397927619                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/sample-mt_srz   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/sample-mt_srz is ON
+    attr position                     = -6.887683206315531                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/sample-mt_st   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/sample-mt_st is ON
+    attr position                     = 7.810225060552639                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/sample-mt_sz   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/sample-mt_sz is ON
+    attr position                     = -6.706522910362487                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/sample-statecomposer   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/sample-statecomposer is ON
+    cmd  StopAll                      not checked
+====================================================================================================
+i12-m-cx1/ex/smr   [sample]   OK
+  state STANDBY   status: [simulated] i12-m-cx1/ex/smr is STANDBY
+====================================================================================================
+i12-m-cx1/ex/tc.2   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/tc.2 is ON
+    attr temperature                  = 27.047420053634113           degC     VALID    
+====================================================================================================
+i12-m-cx1/ex/uhrbox.1   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/uhrbox.1 is ON
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx1/ex/uhrx.1   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/uhrx.1 is ON
+    attr auxPosition                  = 0.7582886290092716                    VALID    
+    attr position                     = 2.5939739555015926                    VALID    
+    attr samplePos                    = -3.109661889397821                    VALID    
+    cmd  InitializeReferencePosition  not checked
+    cmd  LockOFF                      not checked
+    cmd  LockON                       not checked
+====================================================================================================
+i12-m-cx1/ex/uhrz.1   [sample]   OK
+  state ON   status: [simulated] i12-m-cx1/ex/uhrz.1 is ON
+    attr auxPosition                  = 6.880139064007455                     VALID    
+    attr position                     = 7.374941903180236                     VALID    
+    attr samplePos                    = 1.0929614236748257                    VALID    
+    cmd  InitializeReferencePosition  not checked
+    cmd  LockOFF                      not checked
+    cmd  LockON                       not checked
+====================================================================================================
+ans-c12/ei/m-hu256.1_energy   [source]   OK
+  state ON   status: [simulated] ans-c12/ei/m-hu256.1_energy is ON
+====================================================================================================
+ans-c12/ei/m-hu256.2   [source]   OK
+  state ON   status: [simulated] ans-c12/ei/m-hu256.2 is ON
+    attr currentBX1                   = 2.9112318048359462           A        VALID    interface SETs it
+    attr currentBZP                   = 3.1587586772565492           A        VALID    interface SETs it
+====================================================================================================
+ans-c12/ei/m-hu256.2_energy   [source]   OK
+  state ON   status: [simulated] ans-c12/ei/m-hu256.2_energy is ON
+====================================================================================================
+ans-c12/ei/m-hu60.1   [source]   OK
+  state ON   status: [simulated] ans-c12/ei/m-hu60.1 is ON
+    attr gap                          = 7.918416241485112                     VALID    interface SETs it
+    attr phase                        = 0.8842125776865135                    VALID    interface SETs it
+====================================================================================================
+ans-c12/ei/m-hu60.1_energy   [source]   OK
+  state ON   status: [simulated] ans-c12/ei/m-hu60.1_energy is ON
+    attr computedgap                  = 3.002632992518066                     VALID    
+    attr computedPhase                = 1.2791077728300078                    VALID    
+    attr currentMode                  = 0.13682144977257824          A        VALID    
+    attr currentPolarisation          = 0.13656915474421916          A        VALID    
+    attr energy                       = 3.9036304686050585                    VALID    interface SETs it
+    attr freeze                       = -4.778019956515376                    VALID    interface SETs it
+    attr gap                          = 4.971991805866958                     VALID    
+    attr polarisation                 = 3.002383080057813                     VALID    interface SETs it
+====================================================================================================
+ans/ca/machinestatus   [source]   OK
+  state ON   status: [simulated] ans/ca/machinestatus is ON
+    attr current                      = 0.24871036057115734          A        VALID    
+    attr currentPolarization          = 0.47164698583480175          A        VALID    
+    attr fillingMode                  = '[sim] fillingMode'                   VALID    interface SETs it
+    attr functionMode                 = '[sim] functionMode'                  VALID    interface SETs it
+====================================================================================================
+i12-m-c00/ex/beamlineenergy   [source]   OK
+  state ON   status: [simulated] i12-m-c00/ex/beamlineenergy is ON
+    attr currentConfiguration         = 3.4471081078436985           A        VALID    
+    attr currentCoupling              = 4.576980861912005            A        VALID    
+    attr energy                       = 0.8675559502786605                    VALID    interface SETs it
+    cmd  ChangeConfiguration          not checked
+    cmd  ChangePolarization           not checked
+====================================================================================================
+i12-m-c01/dt/diagon.1-tc.1   [source]   OK
+  state ON   status: [simulated] i12-m-c01/dt/diagon.1-tc.1 is ON
+    attr temperature                  = 28.939963902763072           degC     VALID    
+====================================================================================================
+i12-m-c01/dt/vg.1   [source]   OK
+  state STANDBY   status: [simulated] i12-m-c01/dt/vg.1 is STANDBY
+    attr channel                      = -0.07974391570378714                  VALID    
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-c01/ex/deb.1   [source]   OK
+  state ON   status: [simulated] i12-m-c01/ex/deb.1 is ON
+    attr OutgoingSecurity             = -0.33194841546397313                  VALID    
+====================================================================================================
+i12-m-c02/op/cryocooler   [source]   OK
+  state ON   status: [simulated] i12-m-c02/op/cryocooler is ON
+    attr aperture                     = 8.287579598445383                     VALID    
+    attr automatic                    = -4.237696826473223                    VALID    
+    attr frequency                    = -7.1396726094382235                   VALID    
+    attr level                        = 2.8238352014601276                    VALID    
+    attr pressure                     = 4.289434878963624e-09        mbar     VALID    
+    attr ready                        = False                                 VALID    
+    attr temperature                  = 22.506187099746597           degC     VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c02/op/ln2   [source]   OK
+  state ON   status: [simulated] i12-m-c02/op/ln2 is ON
+    attr flow                         = 3.2517034560165463                    VALID    
+    attr power                        = 3.3143589451030753                    VALID    
+====================================================================================================
+i12-m-c02/op/lt19   [source]   OK
+  state ON   status: [simulated] i12-m-c02/op/lt19 is ON
+    attr decayModeOn                  = '[sim] decayModeOn'                   VALID    interface SETs it
+    attr level                        = -0.09379536059171478                  VALID    
+    attr manModeOn                    = '[sim] manModeOn'                     VALID    interface SETs it
+    attr topupModeOn                  = '[sim] topupModeOn'                   VALID    interface SETs it
+====================================================================================================
+i12-m-c02/op/mir1-attributelistwriter   [source]   OK
+  state ON   status: [simulated] i12-m-c02/op/mir1-attributelistwriter is ON
+    attr executedCommand              = -2.8110763245425012                   VALID    
+====================================================================================================
+i12-m-c02/op/mir1-mt_rz.1   [source]   OK
+  state ON   status: [simulated] i12-m-c02/op/mir1-mt_rz.1 is ON
+    attr position                     = 7.305962062496494                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c02/op/mir1-mt_rz.2   [source]   OK
+  state ON   status: [simulated] i12-m-c02/op/mir1-mt_rz.2 is ON
+    attr position                     = 3.0886453368861684                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c02/op/mir1-pt100-statecomposer   [source]   OK
+  state ON   status: [simulated] i12-m-c02/op/mir1-pt100-statecomposer is ON
+====================================================================================================
+i12-m-c02/op/mir1-pt100.2   [source]   OK
+  state STANDBY   status: [simulated] i12-m-c02/op/mir1-pt100.2 is STANDBY
+    attr temperature                  = 27.107282623653226           degC     VALID    
+====================================================================================================
+i12-m-c02/op/mir1-pt100.3   [source]   OK
+  state ON   status: [simulated] i12-m-c02/op/mir1-pt100.3 is ON
+    attr temperature                  = 19.435687253218926           degC     VALID    
+====================================================================================================
+i12-m-c02/op/mir1-pt100.4   [source]   OK
+  state ON   status: [simulated] i12-m-c02/op/mir1-pt100.4 is ON
+    attr temperature                  = 24.7794197453752             degC     VALID    
+====================================================================================================
+i12-m-c02/op/mir1-pt100.5   [source]   OK
+  state ON   status: [simulated] i12-m-c02/op/mir1-pt100.5 is ON
+    attr temperature                  = 26.69533029560481            degC     VALID    
+====================================================================================================
+i12-m-c02/op/mir1-pt100.6   [source]   OK
+  state ON   status: [simulated] i12-m-c02/op/mir1-pt100.6 is ON
+    attr temperature                  = 25.742737345400243           degC     VALID    
+====================================================================================================
+i12-m-c02/op/mir1-statecomposer   [source]   OK
+  state ON   status: [simulated] i12-m-c02/op/mir1-statecomposer is ON
+    cmd  StopAll                      not checked
+====================================================================================================
+i12-m-c02/op/t5   [source]   OK
+  state ON   status: [simulated] i12-m-c02/op/t5 is ON
+    attr level                        = -4.322491767422338                    VALID    
+====================================================================================================
+i12-m-c03/dt/dtc_diode.1   [source]   OK
+  state ON   status: [simulated] i12-m-c03/dt/dtc_diode.1 is ON
+    attr value                        = -0.26631045899250516                  VALID    
+====================================================================================================
+i12-m-c03/dt/vg.1   [source]   OK
+  state ON   status: [simulated] i12-m-c03/dt/vg.1 is ON
+    attr channel                      = 5.267898390926437                     VALID    
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-c03/dt/xbpm_diode.1-mt_ts.1   [source]   OK
+  state ON   status: [simulated] i12-m-c03/dt/xbpm_diode.1-mt_ts.1 is ON
+    attr current                      = 3.9557764108393547           A        VALID    
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-c03/ex/deb.1   [source]   OK
+  state ON   status: [simulated] i12-m-c03/ex/deb.1 is ON
+    attr OutgoingSecurity             = 7.134290669262516                     VALID    
+====================================================================================================
+i12-m-c03/op/diag-attributelistwriter   [source]   OK
+  state ON   status: [simulated] i12-m-c03/op/diag-attributelistwriter is ON
+    attr executedCommand              = -8.775606230158289                    VALID    
+====================================================================================================
+i12-m-c03/op/stenope-attributelistwriter   [source]   OK
+  state ON   status: [simulated] i12-m-c03/op/stenope-attributelistwriter is ON
+    attr executedCommand              = -2.3091429754084274                   VALID    
+====================================================================================================
+i12-m-c04/ex/deb.1   [source]   OK
+  state ON   status: [simulated] i12-m-c04/ex/deb.1 is ON
+    attr OutgoingSecurity             = -2.3106259675306777                   VALID    
+====================================================================================================
+i12-m-c04/ex/deb.2   [source]   OK
+  state ON   status: [simulated] i12-m-c04/ex/deb.2 is ON
+    attr OutgoingSecurity             = -5.5793387696952035                   VALID    
+====================================================================================================
+i12-m-c04/op/fent_v.1   [source]   OK
+  state ON   status: [simulated] i12-m-c04/op/fent_v.1 is ON
+    attr position                     = 8.905630522894878                     VALID    
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-c04/op/fent_v.1-mt_ec   [source]   OK
+  state ON   status: [simulated] i12-m-c04/op/fent_v.1-mt_ec is ON
+    attr position                     = 0.35525685929312445                   VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c04/op/fent_v.1-mt_tx.1   [source]   OK
+  state STANDBY   status: [simulated] i12-m-c04/op/fent_v.1-mt_tx.1 is STANDBY
+    attr position                     = -1.6717231860816089                   VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c04/op/fent_v.1-statecomposer   [source]   OK
+  state ON   status: [simulated] i12-m-c04/op/fent_v.1-statecomposer is ON
+    cmd  StopAll                      not checked
+====================================================================================================
+i12-m-c04/op/mono1   [source]   OK
+  state STANDBY   status: [simulated] i12-m-c04/op/mono1 is STANDBY
+    attr alpha                        = 2.0631250826725456                    VALID    
+    attr beta                         = -5.385616273790497                    VALID    
+    attr currentBehaviour             = 3.245030206838061            A        VALID    
+    attr currentGratingSize           = 4.033581406176941            A        VALID    
+    attr currentResolutionCriterion   = 0.8689108873526673           A        VALID    
+    attr currentSlotName              = 3.2629767543079327           A        VALID    
+    attr currentVGDCriterion          = 3.4641445312203745           A        VALID    
+    attr encoderConstraint            = 3.0542676846158443                    VALID    
+    attr energy                       = 7.241584786195421                     VALID    interface SETs it
+    attr exitSlitAperture             = -0.26710894348362757                  VALID    interface SETs it
+    attr exitSlitPosition             = -3.949263317270793                    VALID    interface SETs it
+    attr gratingPosition              = -9.366757298811947                    VALID    
+    attr i12-m-c04/op/fent_v.1        = 7.562155670823778                     VALID    
+    attr mirrorDeviationAngle         = -0.9223117938924563                   VALID    
+    attr position                     = -6.615814022049831                    VALID    
+    attr realConstraint               = 8.840991223254239                     VALID    
+    attr relativeGratingPosition      = 1.121589161134489                     VALID    
+    attr resolution                   = 3.777105627401941                     VALID    interface SETs it
+    attr resolvingPower               = 7.076644718573888                     VALID    
+    attr selectedResolution           = 1.3684557035419402                    VALID    interface SETs it
+    cmd  ChooseBehaviour              not checked
+    cmd  ChooseSlot                   not checked
+    cmd  GotoZeroOrder                not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-c04/op/mono1-mt_rx.1   [source]   OK
+  state ON   status: [simulated] i12-m-c04/op/mono1-mt_rx.1 is ON
+    attr current                      = 2.8322503305337237           A        VALID    
+    attr position                     = -4.419321732928476                    VALID    interface SETs it
+    cmd  Init                         not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-c04/op/mono1-mt_rx.2   [source]   OK
+  state ON   status: [simulated] i12-m-c04/op/mono1-mt_rx.2 is ON
+    attr current                      = 1.1773986442740516           A        VALID    
+    attr position                     = 2.7858861858685398                    VALID    interface SETs it
+    cmd  Init                         not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-c04/op/mono1-mt_tx.1   [source]   OK
+  state ON   status: [simulated] i12-m-c04/op/mono1-mt_tx.1 is ON
+    attr current                      = 0.7486889851540836           A        VALID    
+    attr position                     = 6.785724704938001                     VALID    interface SETs it
+    cmd  Init                         not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-c04/op/mono1-tc.2   [source]   OK
+  state ON   status: [simulated] i12-m-c04/op/mono1-tc.2 is ON
+    attr temperature                  = 20.090745173250532           degC     VALID    
+====================================================================================================
+i12-m-c05/dt/diode.1-mt_tz.1   [source]   OK
+  state ON   status: [simulated] i12-m-c05/dt/diode.1-mt_tz.1 is ON
+    attr position                     = -6.130095775670474                    VALID    interface SETs it
+====================================================================================================
+i12-m-c05/op/diag-attributelistwriter   [source]   OK
+  state ON   status: [simulated] i12-m-c05/op/diag-attributelistwriter is ON
+    attr executedCommand              = 2.354846426701611                     VALID    
+====================================================================================================
+i12-m-c05/op/fent_h.1   [source]   OK
+  state ON   status: [simulated] i12-m-c05/op/fent_h.1 is ON
+    attr current                      = 2.796979707974416            A        VALID    
+    attr position                     = 3.382696925210805                     VALID    
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-c05/op/fent_h.1-mt_ec   [source]   OK
+  state ON   status: [simulated] i12-m-c05/op/fent_h.1-mt_ec is ON
+    attr position                     = 8.076135151705856                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c07/dt/xbpm_diode.1-mt_ts.1   [source]   OK
+  state ON   status: [simulated] i12-m-c07/dt/xbpm_diode.1-mt_ts.1 is ON
+    attr intensity                    = -9.022001210001783                    VALID    
+====================================================================================================
+i12-m-c08/dt/dtc_diode.1   [source]   OK
+  state ON   status: [simulated] i12-m-c08/dt/dtc_diode.1 is ON
+    attr intensity                    = -9.786676076955702                    VALID    
+    attr value                        = -4.062883147931464                    VALID    
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c08/op/wolt-mt_rz.1   [source]   OK
+  state ON   status: [simulated] i12-m-c08/op/wolt-mt_rz.1 is ON
+    attr position                     = 1.0760858612621966                    VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c08/op/wolt-mt_tz.1   [source]   OK
+  state ON   status: [simulated] i12-m-c08/op/wolt-mt_tz.1 is ON
+    attr position                     = 4.732218856834605                     VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c08/op/wolt-mt_tz.2   [source]   OK
+  state ON   status: [simulated] i12-m-c08/op/wolt-mt_tz.2 is ON
+    attr position                     = -1.0705993041063273                   VALID    interface SETs it
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-c08/op/wolt-statecomposer   [source]   OK
+  state ON   status: [simulated] i12-m-c08/op/wolt-statecomposer is ON
+    cmd  StopAll                      not checked
+====================================================================================================
+i12-m-c08/op/wolter-attributelistwriter   [source]   OK
+  state ON   status: [simulated] i12-m-c08/op/wolter-attributelistwriter is ON
+    attr executedCommand              = -1.4485481745545403                   VALID    
+====================================================================================================
+i12-m-cx0/dt/dtc_diode.1   [source]   OK
+  state ON   status: [simulated] i12-m-cx0/dt/dtc_diode.1 is ON
+    attr intensity                    = 2.2229149951671783                    VALID    
+    attr value                        = -8.479218910719544                    VALID    
+    cmd  Init                         not checked
+====================================================================================================
+i12-m-cx0/dt/mt_ts.1-pos   [source]   OK
+  state ON   status: [simulated] i12-m-cx0/dt/mt_ts.1-pos is ON
+    attr executedCommand              = -6.837807713501942                    VALID    
+    attr position                     = -7.697634369112487                    VALID    interface SETs it
+====================================================================================================
+i12-m-cx0/dt/vg.1   [source]   OK
+  state ON   status: [simulated] i12-m-cx0/dt/vg.1 is ON
+    attr channel                      = 7.147479234916762                     VALID    
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx0/dt/vg.1-lima   [source]   OK
+  state STANDBY   status: [simulated] i12-m-cx0/dt/vg.1-lima is STANDBY
+    attr exposureTime                 = 6.254219554809698                     VALID    interface SETs it
+    cmd  Start                        not checked
+    cmd  Stop                         not checked
+====================================================================================================
+i12-m-cx0/dt/xbpm_diode.1-mt_ts.1   [source]   OK
+  state ON   status: [simulated] i12-m-cx0/dt/xbpm_diode.1-mt_ts.1 is ON
+    attr position                     = 2.775939330657767                     VALID    interface SETs it
+====================================================================================================
+i12-m-c01/vi/jba.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c01/vi/jba.1 is ON
+    attr pressure                     = 4.72595108122635e-08         mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c01/vi/jpir.1   [vacuum]   OK
+  state STANDBY   status: [simulated] i12-m-c01/vi/jpir.1 is STANDBY
+    attr pressure                     = 7.069581402864969e-09        mbar     VALID    
+====================================================================================================
+i12-m-c01/vi/pi.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c01/vi/pi.1 is ON
+    attr current                      = 2.842064707951099            A        VALID    
+    attr pressure                     = 8.522199899202407e-10        mbar     VALID    
+    attr voltage                      = 0.4332869730376991           kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c01/vi/statecomposer   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c01/vi/statecomposer is ON
+====================================================================================================
+i12-m-c01/vi/vs.1   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c01/vi/vs.1 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c02/vi/jba.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c02/vi/jba.2 is ON
+    attr pressure                     = 4.459388166313352e-08        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c02/vi/jpir.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c02/vi/jpir.2 is ON
+    attr pressure                     = 1.6302195461156136e-10       mbar     VALID    
+====================================================================================================
+i12-m-c02/vi/pi.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c02/vi/pi.2 is ON
+    attr current                      = 1.7824455593388822           A        VALID    
+    attr pressure                     = 2.0580666688099878e-10       mbar     VALID    
+    attr voltage                      = 1.2739271202583584           kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c02/vi/statecomposer   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c02/vi/statecomposer is ON
+====================================================================================================
+i12-m-c02/vi/sub.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c02/vi/sub.2 is ON
+    attr current                      = 0.1588119722326364           A        VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c02/vi/vs.2   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c02/vi/vs.2 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c03/vi/jba.3   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c03/vi/jba.3 is ON
+    attr pressure                     = 6.229750550785375e-08        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c03/vi/jpir.3   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c03/vi/jpir.3 is ON
+    attr pressure                     = 7.708910895548282e-10        mbar     VALID    
+====================================================================================================
+i12-m-c03/vi/pi.3   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c03/vi/pi.3 is ON
+    attr current                      = 2.9196817442015974           A        VALID    
+    attr pressure                     = 4.867992509900993e-08        mbar     VALID    
+    attr voltage                      = 0.5625676515142818           kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c03/vi/statecomposer   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c03/vi/statecomposer is ON
+====================================================================================================
+i12-m-c03/vi/vs.3   [vacuum]   OK
+  state CLOSE   status: [simulated] i12-m-c03/vi/vs.3 is CLOSE
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c04/vi/jaull.1   [vacuum]   OK
+  state STANDBY   status: [simulated] i12-m-c04/vi/jaull.1 is STANDBY
+    attr pressure                     = 2.824784906097929e-09        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c04/vi/pi.4   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c04/vi/pi.4 is ON
+    attr current                      = 3.615317165033918            A        VALID    
+    attr pressure                     = 7.732508804351603e-09        mbar     VALID    
+    attr voltage                      = 5.053744275806634            kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c04/vi/pi.5   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c04/vi/pi.5 is ON
+    attr current                      = 0.4461329372050318           A        VALID    
+    attr pressure                     = 6.619945792905613e-09        mbar     VALID    
+    attr voltage                      = 5.315838473903272            kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c04/vi/statecomposer   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c04/vi/statecomposer is ON
+====================================================================================================
+i12-m-c04/vi/sub.4   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c04/vi/sub.4 is ON
+    attr current                      = 2.200689041033622            A        VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c04/vi/vs.4   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c04/vi/vs.4 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c05/vi/jaull.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c05/vi/jaull.2 is ON
+    attr pressure                     = 3.616402634332929e-08        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c05/vi/pi.6   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c05/vi/pi.6 is ON
+    attr current                      = 3.6583097298539093           A        VALID    
+    attr pressure                     = 5.889732698468208e-10        mbar     VALID    
+    attr voltage                      = 2.2024534493402306           kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c05/vi/statecomposer   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c05/vi/statecomposer is ON
+====================================================================================================
+i12-m-c05/vi/vs.5   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c05/vi/vs.5 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c06/vi/jaull.3   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c06/vi/jaull.3 is ON
+    attr pressure                     = 6.2362307834136e-09          mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c06/vi/pi.7   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c06/vi/pi.7 is ON
+    attr current                      = 4.090988888907291            A        VALID    
+    attr pressure                     = 2.857795732311316e-08        mbar     VALID    
+    attr voltage                      = 4.166701352671801            kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c06/vi/sub.7   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c06/vi/sub.7 is ON
+    attr current                      = 4.099389146179424            A        VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c06/vi/vs.6   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c06/vi/vs.6 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c06/vi/vs.9   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c06/vi/vs.9 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c07/vi/jaull.4   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c07/vi/jaull.4 is ON
+    attr pressure                     = 1.988823262986759e-09        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c07/vi/pi.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c07/vi/pi.1 is ON
+    attr current                      = 3.4853552389931783           A        VALID    
+    attr pressure                     = 5.4904216504726455e-08       mbar     VALID    
+    attr voltage                      = 3.187861267425079            kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c07/vi/vs.7   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c07/vi/vs.7 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c08/vi/jaull.5   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c08/vi/jaull.5 is ON
+    attr pressure                     = 7.060629138927403e-10        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c08/vi/pi.8   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c08/vi/pi.8 is ON
+    attr current                      = 1.3606573246406555           A        VALID    
+    attr pressure                     = 2.194718741631942e-08        mbar     VALID    
+    attr voltage                      = 5.919899312042523            kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c08/vi/statecomposer   [vacuum]   OK
+  state STANDBY   status: [simulated] i12-m-c08/vi/statecomposer is STANDBY
+====================================================================================================
+i12-m-c08/vi/sub.8   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c08/vi/sub.8 is ON
+    attr current                      = 0.3081344300455978           A        VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c08/vi/vs.8   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c08/vi/vs.8 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx0/vi/jaull.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx0/vi/jaull.1 is ON
+    attr pressure                     = 6.125121272337802e-08        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx0/vi/pi.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx0/vi/pi.1 is ON
+    attr current                      = 0.9476594083345274           A        VALID    
+    attr pressure                     = 2.486471695758451e-09        mbar     VALID    
+    attr voltage                      = 5.069875112659768            kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx0/vi/pi.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx0/vi/pi.2 is ON
+    attr current                      = 4.795743300021517            A        VALID    
+    attr pressure                     = 6.887467038857119e-09        mbar     VALID    
+    attr voltage                      = 3.4776347218072408           kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx0/vi/vs.10   [vacuum]   OK
+  state CLOSE   status: [simulated] i12-m-cx0/vi/vs.10 is CLOSE
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/jaull.1   [vacuum]   OK
+  state STANDBY   status: [simulated] i12-m-cx1/vi/jaull.1 is STANDBY
+    attr pressure                     = 5.269533102005448e-09        mbar     VALID    
+====================================================================================================
+i12-m-cx1/vi/jaull.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jaull.2 is ON
+    attr pressure                     = 4.075727620184368e-09        mbar     VALID    
+====================================================================================================
+i12-m-cx1/vi/jaull.3   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jaull.3 is ON
+    attr pressure                     = 1.8879121083532403e-08       mbar     VALID    
+====================================================================================================
+i12-m-cx1/vi/jaull.4   [vacuum]   OK
+  state STANDBY   status: [simulated] i12-m-cx1/vi/jaull.4 is STANDBY
+    attr pressure                     = 8.156173100987253e-10        mbar     VALID    
+====================================================================================================
+i12-m-cx1/vi/jaull.5   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jaull.5 is ON
+    attr pressure                     = 2.8071211118502846e-08       mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/jba.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jba.1 is ON
+    attr pressure                     = 8.26906031800049e-10         mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/jba.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jba.2 is ON
+    attr pressure                     = 6.73956438353714e-09         mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/jpen.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jpen.1 is ON
+    attr pressure                     = 3.749546965452997e-08        mbar     VALID    
+====================================================================================================
+i12-m-cx1/vi/jpen.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jpen.2 is ON
+    attr pressure                     = 2.1586491004660562e-09       mbar     VALID    interface SETs it
+====================================================================================================
+i12-m-cx1/vi/pi.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/pi.1 is ON
+    attr current                      = 0.33457162271713975          A        VALID    
+    attr pressure                     = 8.304812778247534e-09        mbar     VALID    
+    attr voltage                      = 0.3358282899429908           kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/pi.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/pi.2 is ON
+    attr current                      = 2.0821432977865624           A        VALID    
+    attr pressure                     = 6.8139650453556094e-09       mbar     VALID    
+    attr voltage                      = 6.713926356841741            kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/ptur.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/ptur.1 is ON
+    attr actualSpeed                  = 3.043254280342911                     VALID    
+    attr power                        = 1.3366673889716765                    VALID    
+    attr temperature                  = 30.482232782264564           degC     VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/ptur.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/ptur.2 is ON
+    attr actualSpeed                  = -0.0900917125484284                   VALID    
+    attr power                        = -5.841702734472987                    VALID    
+    attr temperature                  = 28.407417222207048           degC     VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/ptur.3   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/ptur.3 is ON
+    attr actualSpeed                  = -6.342000735816353                    VALID    
+    attr power                        = -6.890745026633185                    VALID    
+    attr temperature                  = 26.263293424755478           degC     VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/statecomposer   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/statecomposer is ON
+====================================================================================================
+i12-m-cx1/vi/statecomposer2   [vacuum]   OK
+  state STANDBY   status: [simulated] i12-m-cx1/vi/statecomposer2 is STANDBY
+====================================================================================================
+i12-m-cx1/vi/sub.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/sub.1 is ON
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/sub.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/sub.2 is ON
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/ve.1   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.1 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.10   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.10 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.11   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.11 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.12   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.12 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.2   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.2 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.3   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.3 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.4   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.4 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.5   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.5 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.6   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.6 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.7   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.7 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.8   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.8 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.9   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.9 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+tdl-i12-m/vi/diaph.1   [vacuum]   OK
+  state ON   status: [simulated] tdl-i12-m/vi/diaph.1 is ON
+    attr gapX                         = -6.083647052336108                    VALID    
+    attr gapZ                         = 3.4914777895933753                    VALID    
+====================================================================================================
+tdl-i12-m/vi/pi.4   [vacuum]   OK
+  state ON   status: [simulated] tdl-i12-m/vi/pi.4 is ON
+    attr pressure                     = 7.396426963152268e-08        mbar     VALID    
+====================================================================================================
+tdl-i12-m/vi/tdl.1   [vacuum]   OK
+  state ON   status: [simulated] tdl-i12-m/vi/tdl.1 is ON
+    attr arcInterlock                 = 9.309593530901836                     VALID    
+    attr automaticMode                = '[sim] automaticMode'                 VALID    interface SETs it
+    attr beamLineInterlock            = 0.665594499894608                     VALID    
+    attr beamLinePSSInterlock         = -4.865534040660188                    VALID    
+    attr frontEndStateValue           = -2.275385113859638                    VALID    
+    attr gapX                         = 9.462304575951354                     VALID    
+    attr gapZ                         = -3.099866981173256                    VALID    
+    attr positionX                    = -4.432388273730801                    VALID    
+    attr positionZ                    = -1.302399818637447                    VALID    
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+tdl-i12-m/vi/ve.1   [vacuum]   OK
+  state OPEN   status: [simulated] tdl-i12-m/vi/ve.1 is OPEN
+    cmd  Close                        not checked

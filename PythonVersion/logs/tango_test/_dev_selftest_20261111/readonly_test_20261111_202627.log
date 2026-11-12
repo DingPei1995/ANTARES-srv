@@ -1,0 +1,471 @@
+ANTARES Python interface - READ-ONLY Tango test
+date            2026-11-11 20:26:27
+computer        claude (Linux-6.8.0-138-generic-x86_64-with-glibc2.35, Python 3.10.12)
+backend         simulation   PyTango -
+TANGO_HOST      simulation   (from: -)
+selection       module=vacuum device=all all_attributes=False
+timeout         3000 ms
+locks           gateway: refused   backend: not applicable (simulation)
+sent to Tango   commands: 0   attribute writes: 0   (must be 0 and 0)
+
+devices tested  77
+  fully OK      77
+  with errors   0
+  warnings only 0
+attributes read 85 OK, 0 failed
+
+====================================================================================================
+i12-m-c01/vi/jba.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c01/vi/jba.1 is ON
+    attr pressure                     = 4.6711830857452335e-09       mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c01/vi/jpir.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c01/vi/jpir.1 is ON
+    attr pressure                     = 8.327964316758308e-08        mbar     VALID    
+====================================================================================================
+i12-m-c01/vi/pi.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c01/vi/pi.1 is ON
+    attr current                      = 3.9832928375107226           A        VALID    
+    attr pressure                     = 3.184273182112693e-09        mbar     VALID    
+    attr voltage                      = 3.8670606378446526           kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c01/vi/statecomposer   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c01/vi/statecomposer is ON
+====================================================================================================
+i12-m-c01/vi/vs.1   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c01/vi/vs.1 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c02/vi/jba.2   [vacuum]   OK
+  state STANDBY   status: [simulated] i12-m-c02/vi/jba.2 is STANDBY
+    attr pressure                     = 9.079233142484957e-10        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c02/vi/jpir.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c02/vi/jpir.2 is ON
+    attr pressure                     = 3.861529046286584e-09        mbar     VALID    
+====================================================================================================
+i12-m-c02/vi/pi.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c02/vi/pi.2 is ON
+    attr current                      = 3.7103855453948116           A        VALID    
+    attr pressure                     = 4.4977317459227196e-08       mbar     VALID    
+    attr voltage                      = 5.47682046177029             kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c02/vi/statecomposer   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c02/vi/statecomposer is ON
+====================================================================================================
+i12-m-c02/vi/sub.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c02/vi/sub.2 is ON
+    attr current                      = 4.616752965102808            A        VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c02/vi/vs.2   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c02/vi/vs.2 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c03/vi/jba.3   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c03/vi/jba.3 is ON
+    attr pressure                     = 1.648645080193646e-08        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c03/vi/jpir.3   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c03/vi/jpir.3 is ON
+    attr pressure                     = 4.116370327662394e-09        mbar     VALID    
+====================================================================================================
+i12-m-c03/vi/pi.3   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c03/vi/pi.3 is ON
+    attr current                      = 3.86795799398748             A        VALID    
+    attr pressure                     = 8.649592040922897e-09        mbar     VALID    
+    attr voltage                      = 2.051473475160066            kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c03/vi/statecomposer   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c03/vi/statecomposer is ON
+====================================================================================================
+i12-m-c03/vi/vs.3   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c03/vi/vs.3 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c04/vi/jaull.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c04/vi/jaull.1 is ON
+    attr pressure                     = 2.9592416752739033e-10       mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c04/vi/pi.4   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c04/vi/pi.4 is ON
+    attr current                      = 1.2274615342835473           A        VALID    
+    attr pressure                     = 9.013894493341165e-08        mbar     VALID    
+    attr voltage                      = 0.9815574049314562           kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c04/vi/pi.5   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c04/vi/pi.5 is ON
+    attr current                      = 2.829104958650426            A        VALID    
+    attr pressure                     = 5.5557793184142406e-08       mbar     VALID    
+    attr voltage                      = 4.7461510083673115           kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c04/vi/statecomposer   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c04/vi/statecomposer is ON
+====================================================================================================
+i12-m-c04/vi/sub.4   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c04/vi/sub.4 is ON
+    attr current                      = 3.982458749173922            A        VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c04/vi/vs.4   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c04/vi/vs.4 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c05/vi/jaull.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c05/vi/jaull.2 is ON
+    attr pressure                     = 7.097212774217013e-10        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c05/vi/pi.6   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c05/vi/pi.6 is ON
+    attr current                      = 4.720692152845779            A        VALID    
+    attr pressure                     = 1.324190817609037e-09        mbar     VALID    
+    attr voltage                      = 2.842226718564534            kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c05/vi/statecomposer   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c05/vi/statecomposer is ON
+====================================================================================================
+i12-m-c05/vi/vs.5   [vacuum]   OK
+  state CLOSE   status: [simulated] i12-m-c05/vi/vs.5 is CLOSE
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c06/vi/jaull.3   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c06/vi/jaull.3 is ON
+    attr pressure                     = 8.85565235059803e-09         mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c06/vi/pi.7   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c06/vi/pi.7 is ON
+    attr current                      = 2.5272455708276165           A        VALID    
+    attr pressure                     = 7.568121287902141e-08        mbar     VALID    
+    attr voltage                      = 1.5892190326921323           kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c06/vi/sub.7   [vacuum]   OK
+  state STANDBY   status: [simulated] i12-m-c06/vi/sub.7 is STANDBY
+    attr current                      = 2.3924673026768              A        VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c06/vi/vs.6   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c06/vi/vs.6 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c06/vi/vs.9   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c06/vi/vs.9 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c07/vi/jaull.4   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c07/vi/jaull.4 is ON
+    attr pressure                     = 4.864091744008348e-08        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c07/vi/pi.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c07/vi/pi.1 is ON
+    attr current                      = 0.4854967919309966           A        VALID    
+    attr pressure                     = 2.255863838238122e-10        mbar     VALID    
+    attr voltage                      = 2.829654854711327            kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c07/vi/vs.7   [vacuum]   OK
+  state CLOSE   status: [simulated] i12-m-c07/vi/vs.7 is CLOSE
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-c08/vi/jaull.5   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c08/vi/jaull.5 is ON
+    attr pressure                     = 7.823271709206061e-09        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c08/vi/pi.8   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c08/vi/pi.8 is ON
+    attr current                      = 4.303936255941147            A        VALID    
+    attr pressure                     = 5.381244819377301e-08        mbar     VALID    
+    attr voltage                      = 1.661242389192513            kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c08/vi/statecomposer   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c08/vi/statecomposer is ON
+====================================================================================================
+i12-m-c08/vi/sub.8   [vacuum]   OK
+  state ON   status: [simulated] i12-m-c08/vi/sub.8 is ON
+    attr current                      = 2.689170057886345            A        VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-c08/vi/vs.8   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-c08/vi/vs.8 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx0/vi/jaull.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx0/vi/jaull.1 is ON
+    attr pressure                     = 8.543201579867302e-10        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx0/vi/pi.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx0/vi/pi.1 is ON
+    attr current                      = 0.5879398299842302           A        VALID    
+    attr pressure                     = 7.481274391697088e-10        mbar     VALID    
+    attr voltage                      = 3.1540165061317555           kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx0/vi/pi.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx0/vi/pi.2 is ON
+    attr current                      = 2.620027872671016            A        VALID    
+    attr pressure                     = 1.5576423384521642e-09       mbar     VALID    
+    attr voltage                      = 4.9890991609030655           kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx0/vi/vs.10   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx0/vi/vs.10 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/jaull.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jaull.1 is ON
+    attr pressure                     = 3.7931238018621e-09          mbar     VALID    
+====================================================================================================
+i12-m-cx1/vi/jaull.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jaull.2 is ON
+    attr pressure                     = 1.4576247347912956e-09       mbar     VALID    
+====================================================================================================
+i12-m-cx1/vi/jaull.3   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jaull.3 is ON
+    attr pressure                     = 3.0739242384672945e-08       mbar     VALID    
+====================================================================================================
+i12-m-cx1/vi/jaull.4   [vacuum]   OK
+  state STANDBY   status: [simulated] i12-m-cx1/vi/jaull.4 is STANDBY
+    attr pressure                     = 5.230876631831503e-09        mbar     VALID    
+====================================================================================================
+i12-m-cx1/vi/jaull.5   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jaull.5 is ON
+    attr pressure                     = 2.3370740231322457e-09       mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/jba.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jba.1 is ON
+    attr pressure                     = 1.67549188753915e-10         mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/jba.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jba.2 is ON
+    attr pressure                     = 3.917926903373834e-08        mbar     VALID    
+    cmd  Degas                        not checked
+    cmd  DegasOff                     not checked
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/jpen.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jpen.1 is ON
+    attr pressure                     = 3.959711930659141e-08        mbar     VALID    
+====================================================================================================
+i12-m-cx1/vi/jpen.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/jpen.2 is ON
+    attr pressure                     = 1.424852492864458e-10        mbar     VALID    interface SETs it
+====================================================================================================
+i12-m-cx1/vi/pi.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/pi.1 is ON
+    attr current                      = 0.7212656397419593           A        VALID    
+    attr pressure                     = 8.17571399058432e-09         mbar     VALID    
+    attr voltage                      = 6.588196114587272            kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/pi.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/pi.2 is ON
+    attr current                      = 0.6936092868338252           A        VALID    
+    attr pressure                     = 1.210766699408422e-10        mbar     VALID    
+    attr voltage                      = 3.078217997971544            kV       VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/ptur.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/ptur.1 is ON
+    attr actualSpeed                  = -8.123142528584776                    VALID    
+    attr power                        = 9.933278809458947                     VALID    
+    attr temperature                  = 29.248184511905176           degC     VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/ptur.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/ptur.2 is ON
+    attr actualSpeed                  = 7.0248300713453595                    VALID    
+    attr power                        = 7.15576820538152                      VALID    
+    attr temperature                  = 27.66151296834191            degC     VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/ptur.3   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/ptur.3 is ON
+    attr actualSpeed                  = -6.6944842230220125                   VALID    
+    attr power                        = 8.914384002347916                     VALID    
+    attr temperature                  = 24.9852843866252             degC     VALID    
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/statecomposer   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/statecomposer is ON
+====================================================================================================
+i12-m-cx1/vi/statecomposer2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/statecomposer2 is ON
+====================================================================================================
+i12-m-cx1/vi/sub.1   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/sub.1 is ON
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/sub.2   [vacuum]   OK
+  state ON   status: [simulated] i12-m-cx1/vi/sub.2 is ON
+    cmd  Off                          not checked
+    cmd  On                           not checked
+====================================================================================================
+i12-m-cx1/vi/ve.1   [vacuum]   OK
+  state CLOSE   status: [simulated] i12-m-cx1/vi/ve.1 is CLOSE
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.10   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.10 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.11   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.11 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.12   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.12 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.2   [vacuum]   OK
+  state CLOSE   status: [simulated] i12-m-cx1/vi/ve.2 is CLOSE
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.3   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.3 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.4   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.4 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.5   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.5 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.6   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.6 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.7   [vacuum]   OK
+  state CLOSE   status: [simulated] i12-m-cx1/vi/ve.7 is CLOSE
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.8   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.8 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+i12-m-cx1/vi/ve.9   [vacuum]   OK
+  state OPEN   status: [simulated] i12-m-cx1/vi/ve.9 is OPEN
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+tdl-i12-m/vi/diaph.1   [vacuum]   OK
+  state ON   status: [simulated] tdl-i12-m/vi/diaph.1 is ON
+    attr gapX                         = 7.5641667295902515                    VALID    
+    attr gapZ                         = 3.621211470438098                     VALID    
+====================================================================================================
+tdl-i12-m/vi/pi.4   [vacuum]   OK
+  state ON   status: [simulated] tdl-i12-m/vi/pi.4 is ON
+    attr pressure                     = 6.1374843091179436e-09       mbar     VALID    
+====================================================================================================
+tdl-i12-m/vi/tdl.1   [vacuum]   OK
+  state ON   status: [simulated] tdl-i12-m/vi/tdl.1 is ON
+    attr arcInterlock                 = 4.329659114855513                     VALID    
+    attr automaticMode                = '[sim] automaticMode'                 VALID    interface SETs it
+    attr beamLineInterlock            = 2.1000135698315177                    VALID    
+    attr beamLinePSSInterlock         = -2.899687917116176                    VALID    
+    attr frontEndStateValue           = 9.02803521219164                      VALID    
+    attr gapX                         = 3.5153865306356806                    VALID    
+    attr gapZ                         = 6.881385079809682                     VALID    
+    attr positionX                    = -9.409742379687478                    VALID    
+    attr positionZ                    = -0.2721792518038928                   VALID    
+    cmd  Close                        not checked
+    cmd  Open                         not checked
+====================================================================================================
+tdl-i12-m/vi/ve.1   [vacuum]   OK
+  state CLOSE   status: [simulated] tdl-i12-m/vi/ve.1 is CLOSE
+    cmd  Close                        not checked

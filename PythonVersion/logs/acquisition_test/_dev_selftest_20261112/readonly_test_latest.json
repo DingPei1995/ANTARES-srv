@@ -1,0 +1,2870 @@
+{
+ "date": "2026-11-12 15:00:27",
+ "computer": "claude",
+ "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+ "python": "3.10.12",
+ "backend": "simulation",
+ "timeout_ms": 3000,
+ "tango_host": "simulation",
+ "tango_host_source": "-",
+ "fatal": [],
+ "devices": [
+  {
+   "device": "i12-m-c00/ex/beamlineenergy",
+   "module": "source",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "STANDBY",
+   "status": "[simulated] i12-m-c00/ex/beamlineenergy is STANDBY",
+   "attributes": [
+    {
+     "name": "currentConfiguration",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen view_BeamlineControl"
+     ],
+     "value": "2.873275684537542",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "currentCoupling",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen view_BeamlineControl"
+     ],
+     "value": "0.7858282064335873",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "energy",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan monitor photon_energy",
+      "scan photon energy",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_ZP_OSA",
+      "screen view_BeamlineControl",
+      "screen view_Beamline_Homing_Alig2",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LEED",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "-4.605125409885964",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "ChangeConfiguration",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_BeamlineControl"
+     ]
+    },
+    {
+     "name": "ChangePolarization",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "scan list polarisation",
+      "screen view_BeamlineControl"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c00/ex/scan.1",
+   "module": "acquisition",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c00/ex/scan.1 is ON",
+   "attributes": [
+    {
+     "name": "scanDuration",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "scan window recording",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "3.267676210991352",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "scanRemainingTime",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "scan window recording",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "0.8919118606519305",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "scan window recording",
+      "screen Multi_Linescan",
+      "screen View_MBS_AddDimension",
+      "screen view_ARPES",
+      "screen view_Align_ZP_OSA",
+      "screen view_Beamline_Homing_Alig2",
+      "screen view_EnergyScan",
+      "screen view_LineScan",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_microscope"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c02/op/mir1-mt_rz.2",
+   "module": "source",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-c02/op/mir1-mt_rz.2 is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis M1A",
+      "screen View_MotorsPosition",
+      "screen view_AligM1",
+      "screen view_Beamline_Homing_Alig2",
+      "screen view_Homing_M1",
+      "screen view_M1_functions",
+      "screen view_beamline_alig",
+      "screen view_homing_M1_auto_manuel"
+     ],
+     "value": "-1.8047954757106979",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c04/op/mono1",
+   "module": "source",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "STANDBY",
+   "status": "[simulated] i12-m-c04/op/mono1 is STANDBY",
+   "attributes": [
+    {
+     "name": "alpha",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "-5.524377745923655",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "beta",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "9.466455348899714",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "currentBehaviour",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface",
+      "screen MonoFunctions",
+      "screen view_BeamlineControl",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "1.5865390920297988",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "currentGratingSize",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen MonoFunctions",
+      "screen view_BeamlineControl",
+      "screen view_Homing_Mono",
+      "screen view_MainSynoptic",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "1.3175302554169142",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "currentResolutionCriterion",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface",
+      "screen MonoFunctions",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "4.914229121511696",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "currentSlotName",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface"
+     ],
+     "value": "4.956337626370341",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "currentVGDCriterion",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface",
+      "screen MonoFunctions",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "4.815550710891928",
+     "quality": "VALID",
+     "unit": "A"
+    },
+    {
+     "name": "encoderConstraint",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface",
+      "screen view_BeamlineControl",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "9.224429800166995",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "energy",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface",
+      "scan monitor mono_energy",
+      "screen Multi_Linescan",
+      "screen NiewWay_homing_monoch",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_ZP_OSA",
+      "screen view_BeamlineControl",
+      "screen view_Beamline_Homing_Alig2",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_Homing_Mono",
+      "screen view_LEED",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_MainSynoptic",
+      "screen view_Microscopy_SMR",
+      "screen view_Mono_Expert",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_homing_mono_auto_manuel",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "-8.247008219145492",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "exitSlitAperture",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface",
+      "screen view_BeamlineControl",
+      "screen view_Beamline_Homing_Alig2",
+      "screen view_Homing_Mono",
+      "screen view_MainSynoptic",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "1.9216935334303855",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "exitSlitPosition",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "-6.420080025247239",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "gratingPosition",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "-0.8191842744252256",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "mirrorDeviationAngle",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "-8.241746562511533",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "realConstraint",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "-0.3990191680547497",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "relativeGratingPosition",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "-3.5398338867080152",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "resolution",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface",
+      "screen view_BeamlineControl",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "-6.521436224183077",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "resolvingPower",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface"
+     ],
+     "value": "-1.0548115764561068",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "selectedResolution",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ],
+     "value": "-3.60046677250339",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "ChooseBehaviour",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen MonoFunctions"
+     ]
+    },
+    {
+     "name": "ChooseSlot",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ]
+    },
+    {
+     "name": "GotoZeroOrder",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_homing_mono_auto_manuel"
+     ]
+    },
+    {
+     "name": "Stop",
+     "ok": true,
+     "used_by": [
+      "STOP button of Monochromator (C04)",
+      "STOP button of Monochromator and slits",
+      "emergency STOP ALL MOTORS",
+      "equipment C04_MONOGratingPetersenModifie",
+      "equipment res_met_BL_MonoGratingPetersenModifie_AntaresMod",
+      "interface",
+      "screen view_AligM1",
+      "screen view_Beamline_Homing_Alig2",
+      "screen view_Homing_Mono",
+      "screen view_Mono_Expert",
+      "screen view_beamline_alig",
+      "screen view_homing_mono_auto_manuel"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-c08/dt/dtc_diode.1",
+   "module": "source",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "STANDBY",
+   "status": "[simulated] i12-m-c08/dt/dtc_diode.1 is STANDBY",
+   "attributes": [
+    {
+     "name": "value",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "scan diodes C05",
+      "screen view_Beamline_Homing_Alig2"
+     ],
+     "value": "-3.919050939009221",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx0/dt/dtc_diode.1",
+   "module": "source",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx0/dt/dtc_diode.1 is ON",
+   "attributes": [
+    {
+     "name": "value",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "scan diodes CX0",
+      "screen view_AligM1",
+      "screen view_Beamline_Homing_Alig2",
+      "screen view_MainSynoptic"
+     ],
+     "value": "-6.793486403987503",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/ex/dataslicer.1",
+   "module": "acquisition",
+   "in_interface": false,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/ex/dataslicer.1 is ON",
+   "attributes": [
+    {
+     "name": "angle_max",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen ScanViewer",
+      "screen ScanViewer_AddDimension",
+      "screen ScanViewer_LineScan",
+      "screen ScanViewer_SRn_SRz"
+     ],
+     "value": "8.123064225264894",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "angle_min",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen ScanViewer",
+      "screen ScanViewer_AddDimension",
+      "screen ScanViewer_LineScan",
+      "screen ScanViewer_SRn_SRz"
+     ],
+     "value": "3.554644997824532",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "Auto Update File Name",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen ScanViewer",
+      "screen ScanViewer_AddDimension",
+      "screen ScanViewer_LineScan",
+      "screen ScanViewer_SRn_SRz"
+     ],
+     "value": "'[sim] Auto Update File Name'",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "energy_max",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen ScanViewer",
+      "screen ScanViewer_AddDimension",
+      "screen ScanViewer_LineScan",
+      "screen ScanViewer_SRn_SRz"
+     ],
+     "value": "-9.792604100056721",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "energy_min",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen ScanViewer",
+      "screen ScanViewer_AddDimension",
+      "screen ScanViewer_LineScan",
+      "screen ScanViewer_SRn_SRz"
+     ],
+     "value": "3.550790958540551",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "File",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen ScanViewer",
+      "screen ScanViewer_AddDimension",
+      "screen ScanViewer_LineScan",
+      "screen ScanViewer_SRn_SRz"
+     ],
+     "value": "'[sim] File'",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "Folder",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen ScanViewer",
+      "screen ScanViewer_AddDimension",
+      "screen ScanViewer_LineScan",
+      "screen ScanViewer_SRn_SRz"
+     ],
+     "value": "-7.8766980705923935",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "KE",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen ScanViewer",
+      "screen ScanViewer_AddDimension",
+      "screen ScanViewer_LineScan",
+      "screen ScanViewer_SRn_SRz"
+     ],
+     "value": "1.3148318516713715",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "mbsAngle",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen ScanViewer",
+      "screen ScanViewer_AddDimension",
+      "screen ScanViewer_LineScan",
+      "screen ScanViewer_SRn_SRz"
+     ],
+     "value": "-9.033889210816788",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "trajectory_max",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen ScanViewer",
+      "screen ScanViewer_AddDimension",
+      "screen ScanViewer_LineScan",
+      "screen ScanViewer_SRn_SRz"
+     ],
+     "value": "-5.30168104745155",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "trajectory_min",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen ScanViewer",
+      "screen ScanViewer_AddDimension",
+      "screen ScanViewer_LineScan",
+      "screen ScanViewer_SRn_SRz"
+     ],
+     "value": "-0.36593676854031365",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "trajectoryValue",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen ScanViewer",
+      "screen ScanViewer_AddDimension",
+      "screen ScanViewer_LineScan",
+      "screen ScanViewer_SRn_SRz"
+     ],
+     "value": "2.1662365302983133",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/ex/mbs",
+   "module": "acquisition",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "STANDBY",
+   "status": "[simulated] i12-m-cx1/ex/mbs is STANDBY",
+   "attributes": [
+    {
+     "name": "Acquisition",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (acquisition)",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "-1.6869638650578693",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "ActScans",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "scan analyser read-back (act_scans)",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension"
+     ],
+     "value": "9.311257917313771",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "ADCMask",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen view_Scienta_Expert"
+     ],
+     "value": "4.732217041776906",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "ADCMODE",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen view_Scienta_Expert"
+     ],
+     "value": "'[sim] ADCMODE'",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "ADCOffset",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen view_Scienta_Expert"
+     ],
+     "value": "-4.45902510852672",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "AddFMS",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen view_Scienta_Expert"
+     ],
+     "value": "1.807471823064418",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "CenterKE",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (center_ke)",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "-1.308378395081494",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "DeflX",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (defl_x)",
+      "scan monitor deflx",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "-3.7623006724696513",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "Discr",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen view_Scienta_Expert"
+     ],
+     "value": "-1.3962750801980395",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "EndKE",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (end_ke)",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "-4.05407545161081",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "EndX",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (last_x)",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "-7.5602194034844565",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "EndY",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (last_y)",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "-5.6945084996108175",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "EScaleMax",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "scan analyser read-back (energy_max)"
+     ],
+     "value": "2.631856272716174",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "EScaleMin",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "scan analyser read-back (energy_min)"
+     ],
+     "value": "-5.695241917203444",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "EScaleMult",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "scan analyser read-back (energy_mult)"
+     ],
+     "value": "3.9612511500551744",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "Frames",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (step_time)",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "9.188375235299855",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "GlobParam",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Scienta_Expert"
+     ],
+     "value": "-0.6487697064442841",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "Image32",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "scan analyser (image)"
+     ],
+     "value": "0.2720684880864148",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "lensMode",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (lens_mode)",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "'[sim] lensMode'",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "LMList",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "scan analyser read-back (lens_modes)"
+     ],
+     "value": "-2.3754126869698737",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "MaxCount",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen view_Scienta_Expert"
+     ],
+     "value": "6.6052516517169195",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "NoScans",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (n_scans)",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension"
+     ],
+     "value": "-2.4826554412267177",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "NoSlices",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (slices)",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "-0.24449934664118445",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "NoSteps",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "scan analyser read-back (n_steps)",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension"
+     ],
+     "value": "9.118258297235954",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "PASSENERGY",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (pass_energy)",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "1.5835940497968082",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "PcMask",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen view_Scienta_Expert"
+     ],
+     "value": "8.369523571609086",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "PcntON",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen view_Scienta_Expert"
+     ],
+     "value": "4.13785168716316",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "PcntType",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen view_Scienta_Expert"
+     ],
+     "value": "-0.880490010233931",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "PEList",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "scan analyser read-back (pass_energies)"
+     ],
+     "value": "-9.789430069721718",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "RadCorr",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen view_Scienta_Expert"
+     ],
+     "value": "-4.218958049851742",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "SoftBinX",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension"
+     ],
+     "value": "-5.21605877135211",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "SoftBinY",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "0.3636454564089302",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "StartKE",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (start_ke)",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "4.221490670978573",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "StartX",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (first_x)",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "8.98000575716376",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "StartY",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (first_y)",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "-1.0378372702114174",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "StepSize",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan analyser (step_size)",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "-1.0678298952524408",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "VoltStep",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "-2.333490699185326",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Start",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "scan analyser",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension"
+     ]
+    },
+    {
+     "name": "Stop",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "scan analyser",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/ex/MBSAcquisition-Analyzer",
+   "module": "acquisition",
+   "in_interface": false,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/ex/MBSAcquisition-Analyzer is ON",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "Process",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MBS_AddDimension",
+      "screen view_Align_MicrosOptics",
+      "screen view_Fadley",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_PES",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/ex/pi",
+   "module": "sample",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/ex/pi is ON",
+   "attributes": [
+    {
+     "name": "X",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis PI X",
+      "screen View_MotorsPosition",
+      "screen view_Align_MCP",
+      "screen view_HEASONPositions",
+      "screen view_Sample_Control",
+      "screen view_beamline_alig",
+      "screen view_test_position_pq"
+     ],
+     "value": "-4.503722196722181",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "Xmao",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_preDefined_Positions",
+      "screen view_test_position_pq"
+     ],
+     "value": "1.592739902660318",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "Y",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis PI Y",
+      "screen View_MotorsPosition",
+      "screen view_Align_MCP",
+      "screen view_HEASONPositions",
+      "screen view_Sample_Control",
+      "screen view_beamline_alig",
+      "screen view_test_position_pq"
+     ],
+     "value": "-1.9967243268377626",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "Ymao",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_preDefined_Positions",
+      "screen view_test_position_pq"
+     ],
+     "value": "-7.661085833385739",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "Z",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis PI Z",
+      "screen View_MotorsPosition",
+      "screen view_Align_MCP",
+      "screen view_HEASONPositions",
+      "screen view_Sample_Control",
+      "screen view_beamline_alig",
+      "screen view_test_position_pq"
+     ],
+     "value": "5.563350402051718",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "Zmao",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_preDefined_Positions",
+      "screen view_test_position_pq"
+     ],
+     "value": "-8.884143027459803",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/ex/sample-mt_sn",
+   "module": "sample",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/ex/sample-mt_sn is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis S-N",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_Homing_HEASON",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_preDefined_Positions",
+      "screen view_test_position_pq"
+     ],
+     "value": "3.6243846591027857",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/ex/sample-mt_srn",
+   "module": "sample",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "STANDBY",
+   "status": "[simulated] i12-m-cx1/ex/sample-mt_srn is STANDBY",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis S-Rn",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_Homing_HEASON",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_preDefined_Positions",
+      "screen view_test_position_pq"
+     ],
+     "value": "-8.388980017681728",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/ex/sample-mt_srz",
+   "module": "sample",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/ex/sample-mt_srz is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis S-Rz",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_Homing_HEASON",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_preDefined_Positions",
+      "screen view_test_position_pq"
+     ],
+     "value": "1.8525672335169894",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/ex/sample-mt_st",
+   "module": "sample",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/ex/sample-mt_st is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis S-T",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_Homing_HEASON",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_preDefined_Positions",
+      "screen view_test_position_pq"
+     ],
+     "value": "8.930290720705322",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/ex/sample-mt_sz",
+   "module": "sample",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/ex/sample-mt_sz is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis S-Z",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_Homing_HEASON",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_preDefined_Positions",
+      "screen view_test_position_pq"
+     ],
+     "value": "-2.0260882640458977",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/op/cap-mt-ts",
+   "module": "focusing",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/op/cap-mt-ts is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis CAP S",
+      "screen View_MotorsPosition",
+      "screen view_Align_MCP"
+     ],
+     "value": "8.226277441000846",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    },
+    {
+     "name": "Stop",
+     "ok": true,
+     "used_by": [
+      "STOP button of Capillary",
+      "emergency STOP ALL MOTORS"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/op/cap-mt-tx",
+   "module": "focusing",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/op/cap-mt-tx is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis CAP X",
+      "screen View_MotorsPosition",
+      "screen view_Align_MCP"
+     ],
+     "value": "5.322795134735257",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    },
+    {
+     "name": "Stop",
+     "ok": true,
+     "used_by": [
+      "STOP button of Capillary",
+      "emergency STOP ALL MOTORS"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/op/osa-mt_os",
+   "module": "focusing",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/op/osa-mt_os is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis OSA S",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_Homing_HEASON",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_test_position_pq"
+     ],
+     "value": "0.47761641545353584",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/op/osa-mt_ox",
+   "module": "focusing",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/op/osa-mt_ox is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis OSA X",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_Homing_HEASON",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_test_position_pq"
+     ],
+     "value": "-5.8422947020203715",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/op/osa-mt_oz",
+   "module": "focusing",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/op/osa-mt_oz is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis OSA Z",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_Homing_HEASON",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_test_position_pq"
+     ],
+     "value": "7.430836817823266",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/op/zp-mt_zs",
+   "module": "focusing",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/op/zp-mt_zs is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis ZP S",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_Homing_HEASON",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_test_position_pq"
+     ],
+     "value": "-4.5759126742921215",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/op/zp-mt_zx",
+   "module": "focusing",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/op/zp-mt_zx is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis ZP X",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_Homing_HEASON",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_test_position_pq"
+     ],
+     "value": "-0.3592764189404072",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/op/zp-mt_zz",
+   "module": "focusing",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/op/zp-mt_zz is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan axis ZP Z",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen View_MotorsPosition",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_MCP",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_HEASONPositions",
+      "screen view_Homing_HEASON",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_Sample_Control",
+      "screen view_ZP_PreDefined_Positions",
+      "screen view_beamline_alig",
+      "screen view_microscope",
+      "screen view_microscope_Interfero",
+      "screen view_test_position_pq"
+     ],
+     "value": "6.638167269089784",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen view_list_devices_init"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "storage/authentification/authserver.1",
+   "module": "acquisition",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] storage/authentification/authserver.1 is ON",
+   "attributes": [
+    {
+     "name": "Project",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan window recording",
+      "screen view_StorageCenter"
+     ],
+     "value": "5.886580712491231",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "storage/configuration/experimentalframe.1",
+   "module": "acquisition",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] storage/configuration/experimentalframe.1 is ON",
+   "attributes": [
+    {
+     "name": "CommentSample",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan window recording",
+      "screen view_StorageCenter"
+     ],
+     "value": "-4.118419184826429",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "storage/management/recordingmanager.1",
+   "module": "acquisition",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] storage/management/recordingmanager.1 is ON",
+   "attributes": [
+    {
+     "name": "fileName",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "scan window recording",
+      "screen Multi_Linescan",
+      "screen View_MBS",
+      "screen view_ARPES",
+      "screen view_ARPES_Scienta",
+      "screen view_Align_ZP_OSA",
+      "screen view_Beamline_Homing_Alig2",
+      "screen view_EnergyScan",
+      "screen view_Fadley",
+      "screen view_LEED",
+      "screen view_LineScan",
+      "screen view_LineScan_Interfero",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_Arpes_Phi",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_NEXAFS_Interfero",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_Pinholes",
+      "screen view_microscope",
+      "screen view_microscope_Interfero"
+     ],
+     "value": "'[sim] fileName'",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "EndRecording",
+     "ok": true,
+     "used_by": [
+      "scan recording (disabled)"
+     ]
+    },
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "scan window recording",
+      "screen Multi_Linescan",
+      "screen view_ARPES",
+      "screen view_Align_ZP_OSA",
+      "screen view_LineScan",
+      "screen view_Multi_Arpes_DeflX",
+      "screen view_Multi_PES",
+      "screen view_Multi_XAS",
+      "screen view_NEXAFS",
+      "screen view_PhD",
+      "screen view_Photoemission",
+      "screen view_microscope"
+     ]
+    },
+    {
+     "name": "NewFile",
+     "ok": true,
+     "used_by": [
+      "scan recording (disabled)"
+     ]
+    },
+    {
+     "name": "RecordDefaultList",
+     "ok": true,
+     "used_by": [
+      "scan recording (disabled)"
+     ]
+    },
+    {
+     "name": "RecordPostAcqList",
+     "ok": true,
+     "used_by": [
+      "scan recording (disabled)"
+     ]
+    },
+    {
+     "name": "StartRecording",
+     "ok": true,
+     "used_by": [
+      "scan recording (disabled)"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "storage/recorder/datarecorder.1",
+   "module": "acquisition",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] storage/recorder/datarecorder.1 is ON",
+   "attributes": [
+    {
+     "name": "[]",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen view_StorageCenter"
+     ],
+     "value": "0.43896260469873205",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "fileName",
+     "ok": true,
+     "wanted_write": false,
+     "used_by": [
+      "interface",
+      "scan window recording",
+      "screen View_MBS_AddDimension",
+      "screen view_AligM1",
+      "screen view_Align_MicrosOptics",
+      "screen view_Align_ZP_OSA_test",
+      "screen view_HEASONPositions",
+      "screen view_Sample_Control"
+     ],
+     "value": "'[sim] fileName'",
+     "quality": "VALID",
+     "unit": ""
+    },
+    {
+     "name": "projectDirectory",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "scan window recording",
+      "screen view_StorageCenter"
+     ],
+     "value": "0.8186205388124339",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [
+    {
+     "name": "EndRecording",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "scan window recording",
+      "screen view_StorageCenter"
+     ]
+    },
+    {
+     "name": "Init",
+     "ok": true,
+     "used_by": [
+      "interface",
+      "screen View_MBS_AddDimension",
+      "screen view_EnergyScan",
+      "screen view_Microscopy_SMR",
+      "screen view_Multi_Arpes_Phi"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  }
+ ],
+ "selection": "DATA ACQUISITION devices, module=all device=all all_attributes=True",
+ "locks": {
+  "gateway": "refused",
+  "backend": "not applicable (simulation)"
+ },
+ "sent": {
+  "commands_sent": 0,
+  "writes_sent": 0
+ },
+ "counts": {
+  "ok": 27,
+  "with_errors": 0,
+  "warnings_only": 0,
+  "attributes_ok": 100,
+  "attributes_failed": 0
+ }
+}

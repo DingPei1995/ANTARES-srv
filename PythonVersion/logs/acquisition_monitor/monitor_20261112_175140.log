@@ -1,0 +1,1696 @@
+17:51:40.589  ANTARES - read-only monitor of the running measurement (nothing is written, no command is sent)
+17:51:40.590  TANGO_HOST = tangodb:20001,tangodb:20002   (from: environment variable TANGO_HOST)
+17:51:41.576  PyTango 10.3.2
+
+17:51:41.576  ======== 1. SNAPSHOT: every attribute of the devices of the data chain, now ========
+17:51:41.646  devices found in the database for the storage chain: storage/management/fsmonitor.1, storage/management/projectmanager.1, storage/management/projectmanager.2, storage/management/recordingmanager.2, storage/postacq/filetransfer.1, storage/postacq/filetransfer.2, storage/postacq/nexusextractor.1, storage/recorder/tangorecorder.1, storage/recorder/tangorecorder.2
+
+17:51:41.646  ---- i12-m-cx1/ex/mbs
+17:51:41.649       server MBSAcquisition/I12-M   class MBSAcquisition   host antares-pc6.antares.rcl   started 12th November 2026 at 09:43:00
+17:51:41.661       State RUNNING   Status: RUNNING
+17:51:41.662       Acquisition                      'Fixed'
+17:51:41.663       ActScans                         3749
+17:51:41.663       ADCMask                          5
+17:51:41.663       ADCMODE                          False
+17:51:41.663       ADCOffset                        0
+17:51:41.664       AddFMS                           1
+17:51:41.664       CenterKE                         386.0
+17:51:41.664       CKE                              386.0
+17:51:41.664       Continue                         FAILED  DevFailed[ DevError[ desc = sorry, the following request is not implemented: Type: UNKNOWN_REQ - Class: unspecified/device/name - Dev: unspe
+17:51:41.665       DeflX                            0.0
+17:51:41.665       DeflY                            0.0
+17:51:41.665       Discr                            5
+17:51:41.665       EndKE                            393.98036029264955
+17:51:41.665       EndX                             1234
+17:51:41.666       EndY                             950
+17:51:41.666       EScaleMax                        393.96413889264954
+17:51:41.666       EScaleMin                        378.0347240926495
+17:51:41.667       EScaleMult                       0.0162214
+17:51:41.667       EScaleName                       'Kinetic Energy (eV)'
+17:51:41.667       FirstEnergy                      386.0
+17:51:41.667       Frames                           100
+17:51:41.668       GlobParam                        False
+17:51:41.668       LensMode                         'L4Ang0d8'
+17:51:41.668       LMList                           5 values:
+17:51:41.668           L4Ang0d8
+17:51:41.668           L4Ang1d6
+17:51:41.668           L4Ang3d9
+17:51:41.668           L4MAng0d7
+17:51:41.668           L4MSpat5
+17:51:41.669       MaxCount                         0
+17:51:41.669       NoESteps                         983
+17:51:41.669       NoScans                          5000
+17:51:41.669       NoSlices                         800
+17:51:41.670       NoSteps                          983
+17:51:41.670       OverRange                        False
+17:51:41.670       OverRArr                         FAILED  DevFailed[ DevError[ desc = LabVIEW device error: could not retrieve 'OverRArr' attribute value origin = LvDevice::read_callback reason = DE
+17:51:41.670       PASSENERGY                       'PE200'
+17:51:41.670       PcMask                           9
+17:51:41.671       PcntON                           False
+17:51:41.671       PCntType                         2
+17:51:41.671       PEList                           8 values:
+17:51:41.671           PE001
+17:51:41.671           PE002
+17:51:41.672           PE005
+17:51:41.672           PE010
+17:51:41.672           PE020
+17:51:41.672           PE050
+17:51:41.672           PE100
+17:51:41.672           PE200
+17:51:41.672       RadCorr                          True
+17:51:41.672       SoftBinX                         1
+17:51:41.672       SoftBinY                         1
+17:51:41.673       SpinOffs                         0.0
+17:51:41.673       Start                            True
+17:51:41.673       StartKE                          378.0347240926495
+17:51:41.673       StartX                           252
+17:51:41.674       StartY                           151
+17:51:41.674       StepSize                         0.0162214
+17:51:41.674       Stop                             True
+17:51:41.674       TotSteps                         1
+17:51:41.674       U485OPEN                         True
+17:51:41.674       VoltStep                         -982
+17:51:41.675       Width                            15.945636200000001
+17:51:41.675       XScaleMax                        17.573555103397748
+17:51:41.675       XScaleMin                        -18.61528646261978
+17:51:41.675       XScaleMult                       0.04529266779226224
+17:51:41.676       XScaleName                       'Y Angle(Degrees)'
+17:51:41.676       YScaleMax                        0.0
+17:51:41.676       YScaleMin                        0.0
+17:51:41.676       YScaleMult                       0.0
+17:51:41.677       YScaleNane                       FAILED  DevFailed[ DevError[ desc = sorry, the following request is not implemented: Type: UNKNOWN_REQ - Class: unspecified/device/name - Dev: unspe
+
+17:51:41.677  ---- i12-m-c00/ex/scan.1
+17:51:41.678       server ds_ScanServer/I12-M.1   class ScanServer   host srv5.antares.rcl   started 10th November 2026 at 20:58:33
+17:51:41.700       State ON   Status: ScanServer is ready for a new scan. Call START to begin a new scan
+17:51:41.703       actuator_1_1                     [0.0]
+17:51:41.703       actuators                        1 values:
+17:51:41.703           i12-m-cx1/ex/mbs/deflx
+17:51:41.703       actuators2                       []
+17:51:41.703       actuators2DataList               []
+17:51:41.703       actuatorsDataList                1 values:
+17:51:41.703           actuator_1_1
+17:51:41.704       actuatorsDelay                   2.0
+17:51:41.704       actuatorsErrorStrategy           0
+17:51:41.704       actuatorsRetryCount              1000
+17:51:41.704       actuatorsRetryTimeout            1.0
+17:51:41.704       actuatorsTimeOut                 5.0
+17:51:41.705       actuatorsTimestamps              [1794499076.339272]
+17:51:41.705       afterRunActionActuator           0
+17:51:41.705       afterRunActionActuatorValue      0.0
+17:51:41.705       afterRunActionSensor             0
+17:51:41.705       afterRunActionType               0
+17:51:41.706       automaticDirection               False
+17:51:41.706       contextValidation                ''
+17:51:41.706       contextValidationErrorStrategy   0
+17:51:41.706       data_01                          [389.0347240926495]
+17:51:41.707       data_02                          [0.0162214]
+17:51:41.707       data_03                          [404.96413889264954]
+17:51:41.707       data_04                          [-18.61528646261978]
+17:51:41.707       data_05                          [0.04529266779226224]
+17:51:41.707       data_06                          [17.573555103397748]
+17:51:41.708       data_07                          [389.05094549264953, 389.06716689264954, 389.08338829264954, 389.09960969264955, 389.1158310926495, 389.1320524926495, 389.1482738926495, 389.1644952926495, 389.1807166926495, 389.19693809264953, 389.21315949264954, 389.22938089264954, 389.24560229264955, 389.2618236926495, 389.2780450926495, 389.2942664926495, 389.3104878926495, 389.3267092926495, 389.34293069264953, 389.35915209264954, 389.37...
+17:51:41.708       data_08                          [-18.569993794827518, -18.524701127035254, -18.479408459242993, -18.43411579145073, -18.38882312365847, -18.343530455866205, -18.298237788073944, -18.25294512028168, -18.20765245248942, -18.162359784697156, -18.117067116904895, -18.07177444911263, -18.02648178132037, -17.981189113528107, -17.935896445735846, -17.890603777943582, -17.84531111015132, -17.800018442359058, -17.754725774566797, -17....
+17:51:41.708       dataRecorded                     True
+17:51:41.708       dataRecorderConfig               ''
+17:51:41.709       dataRecorderPartialMode          True
+17:51:41.709       deadTime                         0.0
+17:51:41.709       deadTimePercent                  0.0
+17:51:41.709       deadTimePerPoint                 0.0
+17:51:41.709       enableScanSpeed                  False
+17:51:41.710       fileBaseName                     'data'
+17:51:41.710       fileExtension                    '.dat'
+17:51:41.711       filePath                         'Test'
+17:51:41.711       generatedNexusFileName           '/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_16-57-30.nxs'
+17:51:41.712       hooksErrorStrategy               0
+17:51:41.712       hooksRetryCount                  5
+17:51:41.712       hooksRetryTimeout                0.2
+17:51:41.712       hooksTimeOut                     5.0
+17:51:41.712       hwContinuous                     False
+17:51:41.713       hwContinuousNbPt                 0
+17:51:41.713       info                             13 values:
+17:51:41.713           Project         : scanserver
+17:51:41.713           Version         : 3.6.1+566
+17:51:41.713           -----
+17:51:41.713           Dependency      : YAT
+17:51:41.713           Version         : 2.2.0+1157
+17:51:41.713           -----
+17:51:41.713           Dependency      : YAT4TANGO
+17:51:41.713           Version         : 2.4.1+625
+17:51:41.713           -----
+17:51:41.713           Dependency      : TANGO
+17:51:41.713           Version         : 9.3.7
+17:51:41.713           Server IDL      : 5
+17:51:41.713           
+17:51:41.714       integrationTimes                 [1.0]
+17:51:41.714       manualMode                       False
+17:51:41.714       onTheFly                         False
+17:51:41.714       pointNumber                      1
+17:51:41.714       pointNumber2                     1
+17:51:41.715       postActuatorMoveHooks            []
+17:51:41.715       postIntegrationHooks             []
+17:51:41.715       postRunHooks                     []
+17:51:41.715       postScanHooks                    []
+17:51:41.715       postStepHooks                    []
+17:51:41.716       preRunHooks                      []
+17:51:41.716       preScanHooks                     []
+17:51:41.716       preStepHooks                     []
+17:51:41.716       recordData                       True
+17:51:41.717       runCompletion                    0.0
+17:51:41.717       runDuration                      'unknown'
+17:51:41.717       runElapsed                       'unknown'
+17:51:41.717       runEndDate                       'unknown'
+17:51:41.717       runName                          'root.GS.FS.LineScan_FS_MBS_DeflX'
+17:51:41.718       runRemainingTime                 'unknown'
+17:51:41.718       runStartDate                     '2026-Nov-12 16:57:54'
+17:51:41.720       scanCompletion                   0.0
+17:51:41.721       scanDuration                     'unknown'
+17:51:41.723       scanElapsed                      'unknown'
+17:51:41.723       scanEndDate                      'unknown'
+17:51:41.723       scanInfo                         7 values:
+17:51:41.723           actuators_delay:2.0
+17:51:41.723           timebases_delay:0.0
+17:51:41.723           trajectory/actuator_1_1/name:i12-m-cx1/ex/mbs/deflx
+17:51:41.723           trajectory/actuator_1_1/steps:0
+17:51:41.723           trajectory/actuator_1_1/from:0.0
+17:51:41.723           trajectory/actuator_1_1/to:0.0
+17:51:41.723           trajectory/actuator_1_1/delta:1.0
+17:51:41.723       scanNumber                       0
+17:51:41.724       scanRemainingTime                'unknown'
+17:51:41.725       scanSpeed                        [0.0]
+17:51:41.727       scanStartDate                    '2026-Nov-12 16:57:54'
+17:51:41.729       scanType                         1
+17:51:41.731       sensors                          9 values:
+17:51:41.731           i12-m-cx1/ex/mbs/escalemin
+17:51:41.731           i12-m-cx1/ex/mbs/escalemult
+17:51:41.731           i12-m-cx1/ex/mbs/escalemax
+17:51:41.731           i12-m-cx1/ex/mbs/xscalemin
+17:51:41.731           i12-m-cx1/ex/mbs/xscalemult
+17:51:41.731           i12-m-cx1/ex/mbs/xscalemax
+17:51:41.731           i12-m-cx1/ex/mbs-parser/escale
+17:51:41.731           i12-m-cx1/ex/mbs-parser/xscale
+17:51:41.731           i12-m-cx1/ex/mbs/image32
+17:51:41.733       sensorsDataList                  9 values:
+17:51:41.733           data_01
+17:51:41.733           data_02
+17:51:41.733           data_03
+17:51:41.733           data_04
+17:51:41.733           data_05
+17:51:41.733           data_06
+17:51:41.733           data_07
+17:51:41.733           data_08
+17:51:41.733           data_09
+17:51:41.735       sensorsErrorStrategy             0
+17:51:41.736       sensorsRetryCount                5
+17:51:41.738       sensorsRetryTimeout              0.2
+17:51:41.739       sensorsTimeOut                   5.0
+17:51:41.741       sensorsTimestamps                [1794500081.387857]
+17:51:41.743       timebases                        1 values:
+17:51:41.743           i12-m-cx1/ex/mbs
+17:51:41.744       timebasesDelay                   0.0
+17:51:41.745       timebasesErrorStrategy           0
+17:51:41.745       timebasesRetryCount              5
+17:51:41.745       timebasesRetryTimeout            0.2
+17:51:41.746       timebasesTimeOut                 5.0
+17:51:41.746       version                          '3.6.1+566'
+17:51:41.746       zigzag                           False
+
+17:51:41.746  ---- storage/management/recordingmanager.1
+17:51:41.747       server ds_RecordingManager/I12-M.1   class RecordingManager   host srv5.antares.rcl   started 11th November 2026 at 19:06:14
+17:51:41.764       State STANDBY   Status: Recording 'i12-m-cx1/ex/mbs@mbsdata' in progress...
+17:51:41.766       acqIndex                         '2128'
+17:51:41.766       acqName                          'kper'
+17:51:41.766       beamline                         'ANTARES'
+17:51:41.767       configList                       []
+17:51:41.767       currentConfig                    '<not memorized>'
+17:51:41.767       currentDestination               'file:/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_17-17-48.nxs?entry=Phd_0004,phi_index=1,theta_index=0,mbs_region=1,scienta_region=0,suffix=,uid=100011,gid=10001,file_mode=640,dir_mode=755,dev_config=,dest_path=/nfs/ruche-antares/antares-soleil/com-antares/com-antares/2026/Run5/Debora/InAsSb,extract_path=/nfs/ruche-antares/antares-soleil/tem...
+17:51:41.767       currentFile                      '/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_17-17-48.nxs'
+17:51:41.768       currentFileName                  'InAsSb_2026-11-12_17-17-48.nxs'
+17:51:41.768       currentFilePath                  '/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/'
+17:51:41.768       currentRecordingConfiguration    'default'
+17:51:41.769       currentTime                      '2026-11-12T17:42:08'
+17:51:41.769       dataGroupSuffix                  ''
+17:51:41.769       dataSubDirectory                 'com-antares/2026/Run5/Debora/InAsSb'
+17:51:41.770       destinationURI                   'file:[_spp_]/[_sdir_]/[_fn_].nxs?entry=[_nx_],phi_index=[_phiindex_],theta_index=[_thetaindex_],mbs_region=[_mbsregion_],scienta_region=[_scientaregion_],suffix=[_sfx_],uid=[_uid_],gid=[_gid_],file_mode=640,dir_mode=755,dev_config=[_dc_],dest_path=[_stp_],extract_path=[_ep_]'
+17:51:41.770       deviceList                       1 values:
+17:51:41.770           Not initialised
+17:51:41.770       elapsedTime                      '24m:20s'
+17:51:41.771       experimentalConditions           ''
+17:51:41.771       experimentalType                 ''
+17:51:41.771       expIndex                         '38446'
+17:51:41.771       expName                          'PhD'
+17:51:41.772       extractPath                      '/nfs/ruche-antares/antares-soleil/tempdata/com-antares/com-antares/2026/Run5/Debora/InAsSb'
+17:51:41.772       extractScript                    ''
+17:51:41.772       fileCounter                      4
+17:51:41.773       fileList                         4 values:
+17:51:41.773           file:/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_17-17-48.nxs?entry=Phd_0001,phi_index=60,theta_index=0,mbs_region=1,scienta_region=0,suffix=,uid=100011,gid=10001,file_mode=640,dir_mode=755,dev_config=,dest_path=/nfs/ruche-antares/antares-soleil/c
+17:51:41.773           file:/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_17-17-48.nxs?entry=Phd_0002,phi_index=60,theta_index=0,mbs_region=1,scienta_region=0,suffix=,uid=100011,gid=10001,file_mode=640,dir_mode=755,dev_config=,dest_path=/nfs/ruche-antares/antares-soleil/c
+17:51:41.773           file:/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_17-17-48.nxs?entry=Phd_0003,phi_index=0,theta_index=0,mbs_region=1,scienta_region=0,suffix=,uid=100011,gid=10001,file_mode=640,dir_mode=755,dev_config=,dest_path=/nfs/ruche-antares/antares-soleil/co
+17:51:41.773           file:/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_17-17-48.nxs?entry=Phd_0004,phi_index=1,theta_index=0,mbs_region=1,scienta_region=0,suffix=,uid=100011,gid=10001,file_mode=640,dir_mode=755,dev_config=,dest_path=/nfs/ruche-antares/antares-soleil/co
+17:51:41.773       fileName                         'InAsSb_2026-11-12_17-17-48'
+17:51:41.773       info                             13 values:
+17:51:41.773           Project         : recordingmanager
+17:51:41.773           Version         : 1.13.2+252
+17:51:41.773           -----
+17:51:41.773           Dependency      : YAT
+17:51:41.773           Version         : 2.2.0+1157
+17:51:41.773           -----
+17:51:41.773           Dependency      : YAT4TANGO
+17:51:41.774           Version         : 2.4.1+625
+17:51:41.774           -----
+17:51:41.774           Dependency      : TANGO
+17:51:41.774           Version         : 9.3.7
+17:51:41.774           Server IDL      : 5
+17:51:41.774           
+17:51:41.774       lastDestination                  'file:/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_17-17-48.nxs?entry=Phd_0003,phi_index=0,theta_index=0,mbs_region=1,scienta_region=0,suffix=,uid=100011,gid=10001,file_mode=640,dir_mode=755,dev_config=,dest_path=/nfs/ruche-antares/antares-soleil/com-antares/com-antares/2026/Run5/Debora/InAsSb,extract_path=/nfs/ruche-antares/antares-soleil/tem...
+17:51:41.774       lastFile                         '/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_17-17-48.nxs'
+17:51:41.775       lastFileName                     'InAsSb_2026-11-12_17-17-48.nxs'
+17:51:41.775       lastFilePath                     '/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/'
+17:51:41.777       log                              last 25 of 2048 lines:
+17:51:41.777           2026-11-12T17:14:41.890637 [INFO]  Handle action EndRecording
+17:51:41.777           2026-11-12T17:14:41.904092 [INFO]  Clear recorded URIs history
+17:51:41.778           2026-11-12T17:14:41.904294 [INFO]  Recording history is now empty.
+17:51:41.778           2026-11-12T17:14:41.937030 [INFO]  Recording session closed.
+17:51:41.778           2026-11-12T17:17:48.107093 [INFO]  Start recording session with recording configuration: default
+17:51:41.778           2026-11-12T17:17:48.107378 [INFO]  Handle action StartRecording
+17:51:41.778           2026-11-12T17:17:48.107431 [INFO]  Start recording.
+17:51:41.778           2026-11-12T17:17:48.111785 [INFO]  Recording devices associated with context default
+17:51:41.778           2026-11-12T17:17:48.111876 [INFO]  Recording devices...
+17:51:41.778           2026-11-12T17:17:49.410561 [WARN]  The TangoRecorder device is in ALARM state!
+17:51:41.778           2026-11-12T17:17:49.410668 [INFO]  TangoRecorder write action done.
+17:51:41.778           2026-11-12T17:17:56.681462 [INFO]  New file will be created
+17:51:41.778           2026-11-12T17:17:56.681507 [INFO]  Handle action NewFile
+17:51:41.778           2026-11-12T17:26:40.173010 [INFO]  Recording devices...
+17:51:41.778           2026-11-12T17:26:40.174041 [INFO]  Recording devices associated with context default
+17:51:41.778           2026-11-12T17:26:40.174130 [INFO]  Recording devices...
+17:51:41.778           2026-11-12T17:26:40.447255 [INFO]  TangoRecorder write action done.
+17:51:41.778           2026-11-12T17:26:43.281478 [INFO]  New file will be created
+17:51:41.778           2026-11-12T17:26:43.281528 [INFO]  Handle action NewFile
+17:51:41.778           2026-11-12T17:35:27.567021 [INFO]  Recording devices...
+17:51:41.778           2026-11-12T17:35:27.567865 [INFO]  Recording devices associated with context default
+17:51:41.778           2026-11-12T17:35:27.567955 [INFO]  Recording devices...
+17:51:41.778           2026-11-12T17:35:28.401784 [INFO]  TangoRecorder write action done.
+17:51:41.778           2026-11-12T17:35:30.664000 [INFO]  New file will be created
+17:51:41.778           2026-11-12T17:35:30.664055 [INFO]  Handle action NewFile
+17:51:41.779       mbsRegion                        '1'
+17:51:41.779       phiIndex                         '2'
+17:51:41.779       postRecordingDevices             7 values:
+17:51:41.779           I12-M-C02/OP/MIR1-MT_Rz.1
+17:51:41.780           I12-M-C02/OP/MIR1-MT_Rz.2
+17:51:41.780           I12-M-C04/OP/FENT_V.1-MT_EC
+17:51:41.780           I12-M-C04/OP/FENT_V.1-MT_Tx.1
+17:51:41.780           I12-M-C04/OP/MONO1
+17:51:41.780           I12-M-CX1/DT/DTC-MCA_XMAP.1
+17:51:41.780           storage/management/recordingmanager.1
+17:51:41.780       projectCode                      'com-antares'
+17:51:41.780       projectGid                       '10001'
+17:51:41.781       projectPath                      '/nfs/ruche-antares/antares-soleil/com-antares'
+17:51:41.781       projectUid                       '100011'
+17:51:41.781       recording                        False
+17:51:41.781       recordingConfigurationList       2 values:
+17:51:41.781           default
+17:51:41.781           default_2
+17:51:41.782       recordingDevices                 39 values:
+17:51:41.782           ANS-C12/EI/M-HU60.1
+17:51:41.782           ANS/CA/MACHINESTATUS
+17:51:41.782           I12-M-C02/OP/MIR1-MT_Rz.1
+17:51:41.782           I12-M-C02/OP/MIR1-MT_Rz.2
+17:51:41.782           I12-M-C04/OP/FENT_V.1-MT_EC
+17:51:41.782           I12-M-C04/OP/FENT_V.1-MT_Tx.1
+17:51:41.782           I12-M-C04/OP/MONO1
+17:51:41.782           I12-M-C04/OP/MONO1-MT_Rx.1
+17:51:41.782           I12-M-C04/OP/MONO1-MT_Rx.2
+17:51:41.782           I12-M-C04/OP/MONO1-MT_Tx.1
+17:51:41.782           I12-M-C08/OP/WOLT-MT_Rz.1
+17:51:41.782           I12-M-C08/OP/WOLT-MT_Tz.1
+17:51:41.782           I12-M-C08/OP/WOLT-MT_Tz.2
+17:51:41.782           I12-M-CX1/DT/DTC-MCA_XMAP.1
+17:51:41.782           I12-M-CX1/EX/MBS
+17:51:41.782           I12-M-CX1/EX/PI
+17:51:41.782           I12-M-CX1/EX/SAMPLE-MT_SN
+17:51:41.782           I12-M-CX1/EX/SAMPLE-MT_SRn
+17:51:41.782           I12-M-CX1/EX/SAMPLE-MT_SRz
+17:51:41.782           I12-M-CX1/EX/SAMPLE-MT_ST
+17:51:41.782           I12-M-CX1/EX/SAMPLE-MT_SZ
+17:51:41.782           I12-M-CX1/EX/TC.1
+17:51:41.782           I12-M-CX1/EX/TC.2
+17:51:41.782           I12-M-CX1/OP/CAP-MT-Rz
+17:51:41.783           I12-M-CX1/OP/CAP-MT-Ts
+17:51:41.783           I12-M-CX1/OP/CAP-MT-Tx
+17:51:41.783           I12-M-CX1/OP/Cap_Rx
+17:51:41.783           I12-M-CX1/OP/OSA-MT_OS
+17:51:41.783           I12-M-CX1/OP/OSA-MT_OX
+17:51:41.783           I12-M-CX1/OP/OSA-MT_OZ
+17:51:41.783           I12-M-CX1/OP/PIN-MT_PS
+17:51:41.783           I12-M-CX1/OP/PIN-MT_PX
+17:51:41.783           I12-M-CX1/OP/PIN-MT_PZ
+17:51:41.783           I12-M-CX1/OP/ZP-MT_ZS
+17:51:41.783           I12-M-CX1/OP/ZP-MT_ZX
+17:51:41.783           I12-M-CX1/OP/ZP-MT_ZZ
+17:51:41.783           ans-c12/ei/m-hu256.2
+17:51:41.783           storage/management/projectmanager.1
+17:51:41.783           storage/management/recordingmanager.1
+17:51:41.783       recordingHistory                 []
+17:51:41.784       recordingSession                 True
+17:51:41.784       rootFileName                     'InAsSb'
+17:51:41.784       rootNode                         'Phd_0004'
+17:51:41.784       rootPath                         '/nfs/ruche-antares/antares-soleil'
+17:51:41.785       runCycle                         '2026/5'
+17:51:41.785       runNumber                        '5'
+17:51:41.785       sampleConditions                 'Sample'
+17:51:41.786       scientaRegion                    '0'
+17:51:41.786       sessionCounter                   38446
+17:51:41.786       spoolDestPath                    '/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb'
+17:51:41.786       spoolProjectPath                 '/nfs/srv5/spool1/tangorecorder/com-antares'
+17:51:41.787       spoolRootPath                    '/nfs/srv5/spool1/tangorecorder'
+17:51:41.787       startTime                        '2026-11-12T17:17:48'
+17:51:41.787       storageDestPath                  '/nfs/ruche-antares/antares-soleil/com-antares/com-antares/2026/Run5/Debora/InAsSb'
+17:51:41.788       storageProjectPath               '/nfs/ruche-antares/antares-soleil/com-antares'
+17:51:41.788       thetaIndex                       '0'
+17:51:41.788       userCounter                      2128
+
+17:51:41.788  ---- i12-m-cx1/ex/dataslicer.1
+17:51:41.789       server HDFDataSlicer/1   class HDFDataSlicer   host srv5.antares.rcl   started 30th October 2026 at 12:39:10
+17:51:41.814       State FAULT   Status: Can't get current file name from the device DataRecorder (storage/recorder/datarecorder.1) . Please check that the device storage/recorder/datarecorder.1 is running or the property dataRecorderDeviceName is correct
+17:51:41.816       angle_max                        0.0
+17:51:41.817       angle_min                        0.0
+17:51:41.821       angles                           FAILED  DevFailed[ DevError[ desc = angles read value has not been updated origin = org.tango.utils.DevFailedUtils.buildDevError(DevFailedUtils.java
+17:51:41.821       Auto Update File Name            True
+17:51:41.822       energies                         FAILED  DevFailed[ DevError[ desc = energies read value has not been updated origin = org.tango.utils.DevFailedUtils.buildDevError(DevFailedUtils.ja
+17:51:41.822       energy_max                       0.0
+17:51:41.823       energy_min                       0.0
+17:51:41.823       File                             ''
+17:51:41.823       Folder                           ''
+17:51:41.824       kE                               0.0
+17:51:41.824       mbsAngle                         0.0
+17:51:41.825       trajectory                       FAILED  DevFailed[ DevError[ desc = trajectory read value has not been updated origin = org.tango.utils.DevFailedUtils.buildDevError(DevFailedUtils.
+17:51:41.825       trajectory_max                   0.0
+17:51:41.826       trajectory_min                   0.0
+17:51:41.826       trajectoryValue                  0.0
+17:51:41.826       xIndex                           0
+17:51:41.828       yIndex                           0
+17:51:41.828       zIndex                           0
+
+17:51:41.828  ---- storage/management/fsmonitor.1
+17:51:41.829       server ds_FSMonitor/1   class FSMonitor   host srv5.antares.rcl   started 30th October 2026 at 12:36:36
+17:51:41.833       State ON   Status: File system Ruche Soleil is ok File system Ruche Users is ok
+17:51:41.833       info                             13 values:
+17:51:41.833           Project         : fsmonitor
+17:51:41.833           Version         : 1.1.1+24
+17:51:41.834           -----
+17:51:41.834           Dependency      : YAT
+17:51:41.834           Version         : 2.2.0+1157
+17:51:41.834           -----
+17:51:41.834           Dependency      : YAT4TANGO
+17:51:41.834           Version         : 2.4.1+625
+17:51:41.834           -----
+17:51:41.834           Dependency      : TANGO
+17:51:41.834           Version         : 9.3.7
+17:51:41.834           Server IDL      : 5
+17:51:41.834           
+17:51:41.834       log                              4 values:
+17:51:41.834           2026-10-30T12:36:36.150980 [INFO]  File system to check: Ruche Soleil (/nfs/ruche-antares/antares-soleil).
+17:51:41.834           2026-10-30T12:36:36.151400 [INFO]  File system to check: Ruche Users (/nfs/ruche-antares/antares-users).
+17:51:41.834           2026-11-11T22:56:46.879726 [WARN]  File system Ruche Soleil is slow (2093 ms)
+17:51:41.834           2026-11-11T22:57:07.011356 [INFO]  File system Ruche Soleil is ok
+17:51:41.837       rucheSoleilHistory               1001 values:
+17:51:41.837           2026-11-11 22:57:07 - File system is ok.
+17:51:41.837           2026-11-11 22:56:46 - File system is slow. Time to respond: 2093 ms
+17:51:41.837           2026-10-16 02:41:15 - File system is ok.
+17:51:41.837           2026-10-16 02:40:54 - File system is slow. Time to respond: 4583 ms
+17:51:41.837           2026-10-14 12:11:18 - File system is ok.
+17:51:41.837           2026-10-14 12:10:57 - File system is slow. Time to respond: 32761 ms
+17:51:41.837           2026-10-14 02:57:12 - File system is ok.
+17:51:41.837           2026-10-14 02:56:42 - File system is slow. Time to respond: 5784 ms
+17:51:41.837           2026-10-02 08:42:47 - File system is ok.
+17:51:41.837           2026-10-02 08:35:16 - File system is not responding (timeout).
+17:51:41.837           2026-10-01 22:44:02 - File system is ok.
+17:51:41.837           2026-10-01 22:42:02 - File system is unavailable (I/O error).
+17:51:41.837           2026-10-01 22:06:04 - File system is not responding (timeout).
+17:51:41.837           2026-09-22 15:03:27 - File system is ok.
+17:51:41.837           2026-09-22 14:42:46 - File system is not responding (timeout).
+17:51:41.837           2026-09-17 08:10:42 - File system is ok.
+17:51:41.837           2026-09-17 08:10:18 - File system is slow. Time to respond: 81115 ms
+17:51:41.838           2026-07-24 08:45:51 - File system is ok.
+17:51:41.838           2026-07-24 08:33:54 - File system is not responding (timeout).
+17:51:41.838           2026-07-07 16:09:58 - File system is ok.
+17:51:41.838           2026-07-07 07:17:43 - File system is not responding (timeout).
+17:51:41.838           2026-07-01 20:27:34 - File system is ok.
+17:51:41.838           2026-07-01 20:27:14 - File system is slow. Time to respond: 1022 ms
+17:51:41.838           2026-06-29 07:35:49 - File system is ok.
+17:51:41.838           2026-06-29 07:23:48 - File system is not responding (timeout).
+17:51:41.838           2026-06-15 14:53:06 - File system is ok.
+17:51:41.838           2026-06-15 14:52:46 - File system is slow. Time to respond: 2387 ms
+17:51:41.838           2026-06-12 01:01:17 - File system is ok.
+17:51:41.838           2026-06-12 01:00:57 - File system is slow. Time to respond: 1860 ms
+17:51:41.838           2026-06-11 08:40:17 - File system is ok.
+17:51:41.838           2026-06-11 08:39:56 - File system is slow. Time to respond: 3104 ms
+17:51:41.838           2026-06-04 12:17:15 - File system is ok.
+17:51:41.838           2026-06-04 12:16:55 - File system is slow. Time to respond: 1211 ms
+17:51:41.838           2026-05-27 17:12:53 - File system is ok.
+17:51:41.838           2026-05-27 17:12:33 - File system is slow. Time to respond: 1727 ms
+17:51:41.838           2026-05-18 02:03:05 - File system is ok.
+17:51:41.838           2026-05-18 02:02:45 - File system is slow. Time to respond: 1090 ms
+17:51:41.838           2026-05-16 19:53:16 - File system is ok.
+17:51:41.838           2026-05-16 19:52:56 - File system is slow. Time to respond: 2309 ms
+17:51:41.838           2026-05-08 15:24:28 - File system is ok.
+17:51:41.838           2026-05-08 15:24:07 - File system is slow. Time to respond: 6306 ms
+17:51:41.838           2026-05-06 14:13:13 - File system is ok.
+17:51:41.838           2026-05-06 14:12:53 - File system is slow. Time to respond: 8641 ms
+17:51:41.838           2026-04-26 19:03:12 - File system is ok.
+17:51:41.838           2026-04-26 19:02:52 - File system is slow. Time to respond: 3488 ms
+17:51:41.838           2026-04-21 10:03:13 - File system is ok.
+17:51:41.838           2026-04-21 10:02:53 - File system is slow. Time to respond: 11382 ms
+17:51:41.838           2026-04-19 16:51:04 - File system is ok.
+17:51:41.838           2026-04-19 16:50:44 - File system is slow. Time to respond: 1462 ms
+17:51:41.838           2026-04-15 19:45:16 - File system is ok.
+17:51:41.838           2026-04-15 19:44:56 - File system is slow. Time to respond: 1626 ms
+17:51:41.838           2026-04-15 19:38:03 - File system is not responding (timeout).
+17:51:41.838           2026-04-15 10:16:13 - File system is ok.
+17:51:41.838           2026-04-15 09:58:03 - File system is not responding (timeout).
+17:51:41.839           2026-04-14 20:31:04 - File system is ok.
+17:51:41.839           2026-04-14 20:30:44 - File system is slow. Time to respond: 3277 ms
+17:51:41.839           2026-04-11 16:31:14 - File system is ok.
+17:51:41.839           2026-04-11 16:30:54 - File system is slow. Time to respond: 3844 ms
+17:51:41.839           2026-04-03 18:31:16 - File system is ok.
+17:51:41.839           2026-04-03 18:30:56 - File system is slow. Time to respond: 7288 ms
+17:51:41.839           2026-03-28 23:29:04 - File system is ok.
+17:51:41.839           2026-03-28 23:28:43 - File system is slow. Time to respond: 1193 ms
+17:51:41.839           2026-03-21 10:32:35 - File system is ok.
+17:51:41.839           2026-03-21 10:32:14 - File system is slow. Time to respond: 11329 ms
+17:51:41.839           2026-03-12 19:39:02 - File system is ok.
+17:51:41.839           2026-03-12 19:38:42 - File system is slow. Time to respond: 1185 ms
+17:51:41.839           2026-02-27 10:59:11 - File system is ok.
+17:51:41.839           2026-02-27 10:58:51 - File system is slow. Time to respond: 4120 ms
+17:51:41.839           2026-02-25 20:29:03 - File system is ok.
+17:51:41.839           2026-02-25 20:28:43 - File system is slow. Time to respond: 1183 ms
+17:51:41.839           2026-02-23 02:14:42 - File system is ok.
+17:51:41.839           2026-02-23 02:14:22 - File system is slow. Time to respond: 11535 ms
+17:51:41.839           2026-02-23 02:11:56 - File system is ok.
+17:51:41.839           2026-02-23 02:11:36 - File system is slow. Time to respond: 45550 ms
+17:51:41.839           2026-02-21 22:52:50 - File system is ok.
+17:51:41.839           2026-02-21 22:52:30 - File system is slow. Time to respond: 7204 ms
+17:51:41.839           2026-02-21 14:17:20 - File system is ok.
+17:51:41.839           2026-02-21 14:16:26 - File system is not responding (timeout).
+17:51:41.839           2026-02-19 21:17:10 - File system is ok.
+17:51:41.839           2026-02-19 21:16:50 - File system is slow. Time to respond: 3881 ms
+17:51:41.839           2026-02-15 16:05:16 - File system is ok.
+17:51:41.839           2026-02-15 16:04:56 - File system is slow. Time to respond: 4715 ms
+17:51:41.839           2026-02-13 14:55:08 - File system is ok.
+17:51:41.839           2026-02-13 14:54:48 - File system is slow. Time to respond: 4399 ms
+17:51:41.839           2026-02-07 19:25:10 - File system is ok.
+17:51:41.839           2026-02-07 19:24:50 - File system is slow. Time to respond: 2139 ms
+17:51:41.839           2026-01-13 00:32:50 - File system is ok.
+17:51:41.839           2026-01-13 00:32:29 - File system is slow. Time to respond: 1412 ms
+17:51:41.839           2026-01-12 20:01:38 - File system is ok.
+17:51:41.839           2026-01-12 20:01:18 - File system is slow. Time to respond: 3332 ms
+17:51:41.839           2026-01-10 12:33:03 - File system is ok.
+17:51:41.839           2026-01-10 12:32:43 - File system is slow. Time to respond: 1161 ms
+17:51:41.839           2026-01-06 13:09:27 - File system is ok.
+17:51:41.839           2026-01-06 07:03:22 - File system is not responding (timeout).
+17:51:41.840           2026-01-05 23:54:31 - File system is ok.
+17:51:41.840           2026-01-05 23:54:11 - File system is slow. Time to respond: 1799 ms
+17:51:41.840           2026-01-05 14:09:04 - File system is ok.
+17:51:41.840           2026-01-05 14:08:44 - File system is slow. Time to respond: 2991 ms
+17:51:41.840           2026-01-05 03:38:12 - File system is ok.
+17:51:41.840           2026-01-05 03:37:52 - File system is slow. Time to respond: 3121 ms
+17:51:41.840           2026-01-04 18:09:02 - File system is ok.
+17:51:41.840           2026-01-04 18:08:42 - File system is slow. Time to respond: 1438 ms
+17:51:41.840           2026-01-04 02:18:39 - File system is ok.
+17:51:41.840           2026-01-04 02:18:19 - File system is slow. Time to respond: 1626 ms
+17:51:41.840           2026-01-02 11:57:23 - File system is ok.
+17:51:41.840           2026-01-02 11:57:03 - File system is slow. Time to respond: 1414 ms
+17:51:41.840           2026-01-01 13:09:03 - File system is ok.
+17:51:41.840           2026-01-01 13:08:43 - File system is slow. Time to respond: 1515 ms
+17:51:41.840           2025-12-31 22:09:03 - File system is ok.
+17:51:41.840           2025-12-31 22:08:43 - File system is slow. Time to respond: 2091 ms
+17:51:41.840           2025-12-30 22:19:03 - File system is ok.
+17:51:41.840           2025-12-30 22:18:43 - File system is slow. Time to respond: 1430 ms
+17:51:41.840           2025-12-29 22:19:03 - File system is ok.
+17:51:41.840           2025-12-29 22:18:43 - File system is slow. Time to respond: 1387 ms
+17:51:41.840           2025-12-29 13:55:20 - File system is ok.
+17:51:41.840           2025-12-29 13:55:00 - File system is slow. Time to respond: 1885 ms
+17:51:41.840           2025-12-28 15:29:03 - File system is ok.
+17:51:41.840           2025-12-28 15:28:43 - File system is slow. Time to respond: 1469 ms
+17:51:41.840           2025-12-27 16:09:03 - File system is ok.
+17:51:41.840           2025-12-27 16:08:43 - File system is slow. Time to respond: 1770 ms
+17:51:41.840       rucheSoleilState                 <DevState.ON: 0>
+17:51:41.841       rucheSoleilUpTime                '18h:45m:01s'
+17:51:41.843       rucheUsersHistory                931 values:
+17:51:41.843           2026-10-02 08:42:47 - File system is ok.
+17:51:41.843           2026-10-02 08:35:36 - File system is not responding (timeout).
+17:51:41.843           2026-10-01 22:45:03 - File system is ok.
+17:51:41.843           2026-10-01 22:41:42 - File system is unavailable (I/O error).
+17:51:41.843           2026-10-01 22:06:25 - File system is not responding (timeout).
+17:51:41.843           2026-09-22 15:03:27 - File system is ok.
+17:51:41.843           2026-09-22 14:43:07 - File system is not responding (timeout).
+17:51:41.843           2026-07-24 08:45:51 - File system is ok.
+17:51:41.844           2026-07-24 08:45:30 - File system is slow. Time to respond: 4905 ms
+17:51:41.844           2026-07-24 08:34:15 - File system is not responding (timeout).
+17:51:41.844           2026-07-07 16:09:58 - File system is ok.
+17:51:41.844           2026-07-07 07:18:03 - File system is not responding (timeout).
+17:51:41.844           2026-06-29 07:35:49 - File system is ok.
+17:51:41.844           2026-06-29 07:24:09 - File system is not responding (timeout).
+17:51:41.844           2026-04-15 19:44:56 - File system is ok.
+17:51:41.844           2026-04-15 19:38:23 - File system is not responding (timeout).
+17:51:41.844           2026-04-15 10:16:13 - File system is ok.
+17:51:41.844           2026-04-15 10:15:52 - File system is slow. Time to respond: 8548 ms
+17:51:41.844           2026-04-15 09:58:23 - File system is not responding (timeout).
+17:51:41.844           2026-01-06 13:09:27 - File system is ok.
+17:51:41.844           2026-01-06 07:03:43 - File system is not responding (timeout).
+17:51:41.844           2025-12-09 10:07:03 - File system is ok.
+17:51:41.844           2025-12-09 09:58:01 - File system is unavailable (I/O error).
+17:51:41.844           2025-12-09 09:51:01 - File system is not responding (timeout).
+17:51:41.844           2025-08-19 14:10:08 - File system is ok.
+17:51:41.844           2025-08-19 07:25:34 - File system is not responding (timeout).
+17:51:41.844           2025-03-23 08:42:28 - File system is ok.
+17:51:41.844           2025-03-23 08:41:21 - File system is not responding (timeout).
+17:51:41.844           2025-01-06 10:08:03 - File system is ok.
+17:51:41.844           2025-01-06 08:37:39 - File system is not responding (timeout).
+17:51:41.844           2024-11-29 09:47:30 - File system is ok.
+17:51:41.844           2024-11-29 09:47:10 - File system is slow. Time to respond: 1732 ms
+17:51:41.844           2024-11-29 09:36:15 - File system is slow. Time to respond: 1418 ms
+17:51:41.844           2024-11-29 09:35:17 - File system is ok.
+17:51:41.844           2024-11-29 09:32:20 - File system is not responding (timeout).
+17:51:41.844           2024-11-12 11:34:32 - File system is ok.
+17:51:41.844           2024-11-12 09:16:27 - File system is not responding (timeout).
+17:51:41.844           2024-07-30 12:31:33 - File system is ok.
+17:51:41.844           2024-07-30 12:31:13 - File system is slow. Time to respond: 2562 ms
+17:51:41.844           2024-07-30 07:48:26 - File system is not responding (timeout).
+17:51:41.844           2024-07-22 12:28:51 - File system is ok.
+17:51:41.845           2024-07-22 12:26:20 - File system is not responding (timeout).
+17:51:41.845           2024-07-22 12:22:48 - File system is ok.
+17:51:41.845           2024-07-22 08:08:15 - File system is not responding (timeout).
+17:51:41.845           2024-07-22 08:06:04 - File system is ok.
+17:51:41.845           2024-07-22 08:03:34 - File system is not responding (timeout).
+17:51:41.845           2024-03-11 09:01:47 - File system is ok.
+17:51:41.845           2024-03-11 08:59:09 - File system is not responding (timeout).
+17:51:41.845           2024-03-08 16:15:03 - File system is ok.
+17:51:41.845           2024-03-08 16:15:02 - File system is slow. Time to respond: 1732 ms
+17:51:41.845           2024-02-19 12:59:05 - File system is ok.
+17:51:41.845           2024-02-19 08:56:42 - File system is not responding (timeout).
+17:51:41.845           2023-12-06 13:16:15 - File system is ok.
+17:51:41.845           2023-12-06 12:58:22 - File system is not responding (timeout).
+17:51:41.845           2023-11-23 12:55:37 - File system is ok.
+17:51:41.845           2023-11-23 12:48:59 - File system is not responding (timeout).
+17:51:41.845           2023-11-23 09:52:42 - File system is ok.
+17:51:41.845           2023-11-23 09:26:11 - File system is not responding (timeout).
+17:51:41.845           2023-11-23 09:18:19 - File system is ok.
+17:51:41.845           2023-11-23 09:02:28 - File system is not responding (timeout).
+17:51:41.845           2023-11-22 16:25:27 - File system is ok.
+17:51:41.845           2023-11-22 10:17:27 - File system is not responding (timeout).
+17:51:41.845           2023-10-20 08:52:07 - File system is ok.
+17:51:41.845           2023-10-20 08:51:47 - File system is not responding (timeout).
+17:51:41.845           2023-10-20 08:50:37 - File system is unavailable (I/O error).
+17:51:41.845           2023-10-20 08:50:07 - File system is not responding (timeout).
+17:51:41.845           2023-10-20 08:48:57 - File system is unavailable (I/O error).
+17:51:41.845           2023-10-20 08:48:27 - File system is not responding (timeout).
+17:51:41.845           2023-10-20 08:47:17 - File system is unavailable (I/O error).
+17:51:41.845           2023-10-20 08:46:47 - File system is not responding (timeout).
+17:51:41.845           2023-10-20 08:45:37 - File system is unavailable (I/O error).
+17:51:41.845           2023-10-20 08:45:07 - File system is not responding (timeout).
+17:51:41.845           2023-10-20 08:43:57 - File system is unavailable (I/O error).
+17:51:41.845           2023-10-20 08:43:26 - File system is not responding (timeout).
+17:51:41.845           2023-10-20 08:42:16 - File system is unavailable (I/O error).
+17:51:41.845           2023-10-20 08:41:46 - File system is not responding (timeout).
+17:51:41.845           2023-10-20 08:40:36 - File system is unavailable (I/O error).
+17:51:41.845           2023-10-20 08:40:06 - File system is not responding (timeout).
+17:51:41.845           2023-10-20 08:38:56 - File system is unavailable (I/O error).
+17:51:41.845           2023-10-20 08:38:26 - File system is not responding (timeout).
+17:51:41.845           2023-10-20 08:37:16 - File system is unavailable (I/O error).
+17:51:41.846           2023-10-20 08:36:46 - File system is not responding (timeout).
+17:51:41.846           2023-10-20 08:35:36 - File system is unavailable (I/O error).
+17:51:41.846           2023-10-20 08:35:06 - File system is not responding (timeout).
+17:51:41.846           2023-10-20 08:33:56 - File system is unavailable (I/O error).
+17:51:41.846           2023-10-20 08:33:26 - File system is not responding (timeout).
+17:51:41.846           2023-10-20 08:32:16 - File system is unavailable (I/O error).
+17:51:41.846           2023-10-20 08:31:46 - File system is not responding (timeout).
+17:51:41.846           2023-10-20 08:30:36 - File system is unavailable (I/O error).
+17:51:41.846           2023-10-20 08:30:06 - File system is not responding (timeout).
+17:51:41.846           2023-10-20 08:28:56 - File system is unavailable (I/O error).
+17:51:41.846           2023-10-20 08:28:26 - File system is not responding (timeout).
+17:51:41.846           2023-10-20 08:27:16 - File system is unavailable (I/O error).
+17:51:41.846           2023-10-20 08:26:46 - File system is not responding (timeout).
+17:51:41.846           2023-10-20 08:25:36 - File system is unavailable (I/O error).
+17:51:41.846           2023-10-20 08:25:06 - File system is not responding (timeout).
+17:51:41.846           2023-10-20 08:23:56 - File system is unavailable (I/O error).
+17:51:41.846           2023-10-20 08:23:26 - File system is not responding (timeout).
+17:51:41.846           2023-10-20 08:22:16 - File system is unavailable (I/O error).
+17:51:41.846           2023-10-20 08:21:46 - File system is not responding (timeout).
+17:51:41.846           2023-10-20 08:20:36 - File system is unavailable (I/O error).
+17:51:41.846           2023-10-20 08:20:06 - File system is not responding (timeout).
+17:51:41.846           2023-10-20 08:19:15 - File system is unavailable (I/O error).
+17:51:41.846           2023-06-16 23:59:13 - File system is ok.
+17:51:41.846           2023-06-16 23:58:53 - File system is slow. Time to respond: 2507 ms
+17:51:41.846           2023-06-16 23:58:50 - File system is not responding (timeout).
+17:51:41.846           2023-06-16 23:06:17 - File system is ok.
+17:51:41.846           2023-06-16 23:05:57 - File system is slow. Time to respond: 2091 ms
+17:51:41.846           2023-06-16 23:05:54 - File system is not responding (timeout).
+17:51:41.846           2023-05-30 06:06:34 - File system is ok.
+17:51:41.846           2023-05-30 06:06:14 - File system is slow. Time to respond: 2504 ms
+17:51:41.846           2023-05-30 06:06:10 - File system is not responding (timeout).
+17:51:41.846           2023-05-30 05:58:39 - File system is ok.
+17:51:41.846           2023-05-30 05:58:19 - File system is slow. Time to respond: 2186 ms
+17:51:41.846           2023-05-30 05:58:16 - File system is not responding (timeout).
+17:51:41.846           2023-05-28 10:10:56 - File system is ok.
+17:51:41.846           2023-05-28 07:02:33 - File system is not responding (timeout).
+17:51:41.846           2023-05-22 13:33:06 - File system is ok.
+17:51:41.846           2023-05-22 13:31:04 - File system is not responding (timeout).
+17:51:41.846           2023-05-22 13:28:48 - File system is ok.
+17:51:41.847       rucheUsersState                  <DevState.ON: 0>
+17:51:41.847       rucheUsersUpTime                 '41d:08h:59m:21s'
+
+17:51:41.847  ---- storage/management/projectmanager.1
+17:51:41.848       server ds_ProjectManager/I12-M.1   class ProjectManager   host srv5.antares.rcl   started 30th October 2026 at 12:36:45
+17:51:41.875       State STANDBY   Status: Ready
+17:51:41.876       currentProject                   'com-antares'
+17:51:41.876       expiration                       '2038-01-19 03:14:07'
+17:51:41.876       info                             13 values:
+17:51:41.876           Project         : projectmanager
+17:51:41.876           Version         : 1.3.0+104
+17:51:41.876           -----
+17:51:41.876           Dependency      : YAT
+17:51:41.876           Version         : 2.2.0+1157
+17:51:41.876           -----
+17:51:41.876           Dependency      : YAT4TANGO
+17:51:41.877           Version         : 2.4.1+625
+17:51:41.877           -----
+17:51:41.877           Dependency      : TANGO
+17:51:41.877           Version         : 9.3.7
+17:51:41.877           Server IDL      : 5
+17:51:41.877           
+17:51:41.877       log                              11 values:
+17:51:41.877           2026-10-30T12:36:45.523263 [INFO]  Connecting to ldap server 'ldap://195.221.10.1:389'
+17:51:41.877           2026-10-30T12:36:45.524003 [INFO]  Device successfully initialized!
+17:51:41.877           2026-10-30T12:36:45.557812 [INFO]  Updating projects list
+17:51:41.877           2026-10-30T12:36:45.791874 [INFO]  Try to authenticate user com-antares for project com-antares...
+17:51:41.877           2026-10-30T12:36:45.791924 [INFO]  Connecting to ldap server 'ldap://195.221.10.1:389'
+17:51:41.877           2026-10-30T12:36:45.800928 [INFO]  Authentication success for project: com-antares. Write access granted until 2038-01-19 03:14:07
+17:51:41.877           2026-10-30T12:36:45.800952 [INFO]  Project members:
+17:51:41.877           2026-10-30T12:36:45.800963 [INFO]   avila
+17:51:41.877           2026-10-30T12:36:45.800971 [INFO]   lorcy
+17:51:41.877           2026-10-30T12:36:45.800980 [INFO]   dudin
+17:51:41.877           2026-10-30T12:36:45.800988 [INFO]   paveldudin
+17:51:41.878       muAddress                        'n/a'
+17:51:41.878       muAffiliation                    'n/a'
+17:51:41.878       muFax                            'n/a'
+17:51:41.878       muMail                           'n/a'
+17:51:41.878       muName                           'n/a'
+17:51:41.879       muRole                           'n/a'
+17:51:41.879       muTelephone                      'n/a'
+17:51:41.879       projectCounter                   0
+17:51:41.879       projectGID                       '10001'
+17:51:41.880       projectsList                     1 values:
+17:51:41.880           com-antares
+17:51:41.880       projectTitle                     'Commissionning de la ligne antares'
+17:51:41.880       projectUID                       '100011'
+17:51:41.880       rootPath                         '/nfs/ruche-antares/antares-soleil'
+17:51:41.880       storageMountPoint                'antares-soleil'
+
+17:51:41.881  ---- storage/management/projectmanager.2
+17:51:41.881       server ds_ProjectManager/I12-M.2   class ProjectManager   host srv5.antares.rcl   started 30th October 2026 at 12:36:49
+17:51:41.939       State STANDBY   Status: Ready
+17:51:41.964       currentProject                   'com-antares'
+17:51:41.970       expiration                       '2038-01-19 03:14:07'
+17:51:42.016       info                             13 values:
+17:51:42.016           Project         : projectmanager
+17:51:42.016           Version         : 1.3.0+104
+17:51:42.016           -----
+17:51:42.016           Dependency      : YAT
+17:51:42.016           Version         : 2.2.0+1157
+17:51:42.016           -----
+17:51:42.016           Dependency      : YAT4TANGO
+17:51:42.016           Version         : 2.4.1+625
+17:51:42.016           -----
+17:51:42.016           Dependency      : TANGO
+17:51:42.016           Version         : 9.3.7
+17:51:42.016           Server IDL      : 5
+17:51:42.016           
+17:51:42.041       log                              11 values:
+17:51:42.041           2026-10-30T12:36:49.995980 [INFO]  Connecting to ldap server 'ldap://195.221.10.1:389'
+17:51:42.041           2026-10-30T12:36:49.996709 [INFO]  Device successfully initialized!
+17:51:42.041           2026-10-30T12:36:49.996905 [INFO]  Updating projects list
+17:51:42.041           2026-10-30T12:36:50.234721 [INFO]  Try to authenticate user com-antares for project com-antares...
+17:51:42.041           2026-10-30T12:36:50.234757 [INFO]  Connecting to ldap server 'ldap://195.221.10.1:389'
+17:51:42.041           2026-10-30T12:36:50.244292 [INFO]  Authentication success for project: com-antares. Write access granted until 2038-01-19 03:14:07
+17:51:42.041           2026-10-30T12:36:50.244313 [INFO]  Project members:
+17:51:42.041           2026-10-30T12:36:50.244324 [INFO]   avila
+17:51:42.041           2026-10-30T12:36:50.244333 [INFO]   lorcy
+17:51:42.041           2026-10-30T12:36:50.244341 [INFO]   dudin
+17:51:42.041           2026-10-30T12:36:50.244350 [INFO]   paveldudin
+17:51:42.079       muAddress                        'n/a'
+17:51:42.079       muAffiliation                    'n/a'
+17:51:42.079       muFax                            'n/a'
+17:51:42.079       muMail                           'n/a'
+17:51:42.080       muName                           'n/a'
+17:51:42.080       muRole                           'n/a'
+17:51:42.080       muTelephone                      'n/a'
+17:51:42.089       projectCounter                   0
+17:51:42.089       projectGID                       '10001'
+17:51:42.089       projectsList                     1 values:
+17:51:42.089           com-antares
+17:51:42.098       projectTitle                     'Commissionning de la ligne antares'
+17:51:42.098       projectUID                       '100011'
+17:51:42.098       rootPath                         '/nfs/ruche-antares/antares-soleil'
+17:51:42.107       storageMountPoint                'antares-soleil'
+
+17:51:42.107  ---- storage/management/recordingmanager.2
+17:51:42.108       server ds_RecordingManager/I12-M.2   class RecordingManager   host srv5.antares.rcl   started 11th November 2026 at 19:06:23
+17:51:42.112       State ON   Status: Ready.
+17:51:42.114       acqIndex                         '0001'
+17:51:42.114       acqName                          ''
+17:51:42.115       configList                       []
+17:51:42.115       currentConfig                    '<not memorized>'
+17:51:42.115       currentDestination               ''
+17:51:42.116       currentFile                      ''
+17:51:42.116       currentFileName                  ''
+17:51:42.116       currentFilePath                  ''
+17:51:42.116       currentRecordingConfiguration    'default'
+17:51:42.117       currentTime                      '2026-11-12T17:42:08'
+17:51:42.117       dataGroupSuffix                  ''
+17:51:42.117       dataSubDirectory                 ''
+17:51:42.117       destinationURI                   'file:[_spp_]/[_sdir_]/[_fn_].nxs?entry=[_nx_],suffix=[_sfx_],uid=[_uid_],gid=[_gid_],file_mode=640,dir_mode=755,dev_config=[_dc_],dest_path=[_stp_],extract_path=[_ep_]'
+17:51:42.118       deviceList                       1 values:
+17:51:42.118           Not initialised
+17:51:42.118       elapsedTime                      '00s'
+17:51:42.118       expIndex                         '0001'
+17:51:42.119       expName                          ''
+17:51:42.120       extractPath                      '/nfs/ruche-antares/antares-soleil/tempdata/com-antares/'
+17:51:42.120       extractScript                    ''
+17:51:42.121       fileCounter                      0
+17:51:42.121       fileList                         []
+17:51:42.121       fileName                         ''
+17:51:42.122       info                             13 values:
+17:51:42.122           Project         : recordingmanager
+17:51:42.122           Version         : 1.13.2+252
+17:51:42.122           -----
+17:51:42.122           Dependency      : YAT
+17:51:42.122           Version         : 2.2.0+1157
+17:51:42.122           -----
+17:51:42.122           Dependency      : YAT4TANGO
+17:51:42.122           Version         : 2.4.1+625
+17:51:42.122           -----
+17:51:42.122           Dependency      : TANGO
+17:51:42.122           Version         : 9.3.7
+17:51:42.122           Server IDL      : 5
+17:51:42.122           
+17:51:42.122       lastDestination                  ''
+17:51:42.123       lastFile                         ''
+17:51:42.123       lastFileName                     ''
+17:51:42.123       lastFilePath                     ''
+17:51:42.123       log                              16 values:
+17:51:42.123           2026-11-11T19:06:23.124505 [INFO]  Connected whith the TangoRecorder device.
+17:51:42.123           2026-11-11T19:06:23.124705 [INFO]  Context validation
+17:51:42.124           2026-11-11T19:06:23.124730 [INFO]   Context device: 
+17:51:42.124           2026-11-11T19:06:23.124745 [INFO]    Warning states: 
+17:51:42.124           2026-11-11T19:06:23.124757 [INFO]    Error   states: 
+17:51:42.124           2026-11-11T19:06:23.125957 [INFO]  Loading recording configuration file: default_2.cfg
+17:51:42.124           2026-11-11T19:06:23.158072 [INFO]  Loading recording configuration file: default.cfg
+17:51:42.124           2026-11-11T19:06:23.189774 [INFO]  RecordingManager::read_planning
+17:51:42.124           2026-11-11T19:06:23.189905 [INFO]  Read planning from machine status calendar file
+17:51:42.124           2026-11-11T19:06:23.190014 [INFO]  Run 1 from 2026-01-22T17:00:00 to 2026-03-02T07:00:00
+17:51:42.124           2026-11-11T19:06:23.190049 [INFO]  Run 2 from 2026-03-13T07:00:00 to 2026-04-27T07:00:00
+17:51:42.124           2026-11-11T19:06:23.190081 [INFO]  Run 3 from 2026-05-02T07:00:00 to 2026-06-15T07:00:00
+17:51:42.124           2026-11-11T19:06:23.190119 [INFO]  Run 4 from 2026-08-28T07:00:00 to 2026-10-26T07:00:00
+17:51:42.124           2026-11-11T19:06:23.190150 [INFO]  Run 5 from 2026-11-06T07:00:00 to 2026-12-18T07:00:00
+17:51:42.124           2026-11-11T19:06:23.214126 [INFO]  No history specific pattern. Use destination pattern.
+17:51:42.124           2026-11-11T19:06:23.219868 [INFO]  Initialization done.
+17:51:42.140       postRecordingDevices             6 values:
+17:51:42.140           I12-M-C02/OP/MIR1-MT_Rz.1
+17:51:42.140           I12-M-C02/OP/MIR1-MT_Rz.2
+17:51:42.140           I12-M-C04/OP/FENT_V.1-MT_EC
+17:51:42.140           I12-M-C04/OP/FENT_V.1-MT_Tx.1
+17:51:42.140           I12-M-C04/OP/MONO1
+17:51:42.140           I12-M-CX1/DT/DTC-MCA_XMAP.1
+17:51:42.141       preRecordingDevices              []
+17:51:42.141       projectCode                      'com-antares'
+17:51:42.141       projectGid                       '10001'
+17:51:42.142       projectPath                      '/nfs/ruche-antares/antares-soleil/com-antares'
+17:51:42.142       projectUid                       '100011'
+17:51:42.142       recording                        False
+17:51:42.143       recordingConfigurationList       2 values:
+17:51:42.143           default
+17:51:42.143           default_2
+17:51:42.143       recordingDevices                 36 values:
+17:51:42.143           ANS-C12/EI/M-HU60.1
+17:51:42.143           I12-M-C02/OP/MIR1-MT_Rz.1
+17:51:42.143           I12-M-C02/OP/MIR1-MT_Rz.2
+17:51:42.143           I12-M-C04/OP/FENT_V.1-MT_EC
+17:51:42.143           I12-M-C04/OP/FENT_V.1-MT_Tx.1
+17:51:42.143           I12-M-C04/OP/MONO1
+17:51:42.143           I12-M-C04/OP/MONO1-MT_Rx.1
+17:51:42.143           I12-M-C04/OP/MONO1-MT_Rx.2
+17:51:42.143           I12-M-C04/OP/MONO1-MT_Tx.1
+17:51:42.143           I12-M-C08/OP/WOLT-MT_Rz.1
+17:51:42.143           I12-M-C08/OP/WOLT-MT_Tz.1
+17:51:42.143           I12-M-C08/OP/WOLT-MT_Tz.2
+17:51:42.143           I12-M-CX1/DT/DTC-MCA_XMAP.1
+17:51:42.143           I12-M-CX1/EX/MBS
+17:51:42.143           I12-M-CX1/EX/PI
+17:51:42.143           I12-M-CX1/EX/SAMPLE-MT_SN
+17:51:42.143           I12-M-CX1/EX/SAMPLE-MT_SRn
+17:51:42.143           I12-M-CX1/EX/SAMPLE-MT_SRz
+17:51:42.143           I12-M-CX1/EX/SAMPLE-MT_ST
+17:51:42.144           I12-M-CX1/EX/SAMPLE-MT_SZ
+17:51:42.144           I12-M-CX1/EX/TC.1
+17:51:42.144           I12-M-CX1/EX/TC.2
+17:51:42.144           I12-M-CX1/OP/CAP-MT-Rz
+17:51:42.144           I12-M-CX1/OP/CAP-MT-Ts
+17:51:42.144           I12-M-CX1/OP/CAP-MT-Tx
+17:51:42.144           I12-M-CX1/OP/Cap_Rx
+17:51:42.144           I12-M-CX1/OP/OSA-MT_OS
+17:51:42.144           I12-M-CX1/OP/OSA-MT_OX
+17:51:42.144           I12-M-CX1/OP/OSA-MT_OZ
+17:51:42.144           I12-M-CX1/OP/PIN-MT_PS
+17:51:42.144           I12-M-CX1/OP/PIN-MT_PX
+17:51:42.144           I12-M-CX1/OP/PIN-MT_PZ
+17:51:42.144           I12-M-CX1/OP/ZP-MT_ZS
+17:51:42.144           I12-M-CX1/OP/ZP-MT_ZX
+17:51:42.144           I12-M-CX1/OP/ZP-MT_ZZ
+17:51:42.144           ans-c12/ei/m-hu256.2
+17:51:42.144       recordingHistory                 []
+17:51:42.145       recordingSession                 False
+17:51:42.145       rootNode                         ''
+17:51:42.145       rootPath                         '/nfs/ruche-antares/antares-soleil'
+17:51:42.145       runCycle                         '2026/5'
+17:51:42.146       runNumber                        '5'
+17:51:42.146       sessionCounter                   1
+17:51:42.146       spoolDestPath                    '/nfs/srv5/spool1/tangorecorder/com-antares/'
+17:51:42.146       spoolProjectPath                 '/nfs/srv5/spool1/tangorecorder/com-antares'
+17:51:42.147       spoolRootPath                    '/nfs/srv5/spool1/tangorecorder'
+17:51:42.147       startTime                        'n/a'
+17:51:42.147       storageDestPath                  '/nfs/ruche-antares/antares-soleil/com-antares/'
+17:51:42.148       storageProjectPath               '/nfs/ruche-antares/antares-soleil/com-antares'
+17:51:42.148       userCounter                      1
+
+17:51:42.148  ---- storage/postacq/filetransfer.1
+17:51:42.149       server ds_FileTransfer/I12-M.1   class FileTransfer   host srv5.antares.rcl   started 11th November 2026 at 19:05:52
+17:51:42.175       State STANDBY   Status: Jobs count : 207 -- Jobs in progress -- -- Pending for file copy -- -- Pending for source file delete -- 1251|1|/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Comm/BLStartUp/BLS_2026-11-11_17-45-50.nxs > /nfs/ruche-antares/antares-soleil/com-antares/com-antares/2026/Run5/Comm/BLSta
+17:51:42.176       info                             13 values:
+17:51:42.176           Project         : filetransfer
+17:51:42.176           Version         : 1.11.1+105
+17:51:42.176           -----
+17:51:42.176           Dependency      : YAT
+17:51:42.176           Version         : 2.2.0+1157
+17:51:42.176           -----
+17:51:42.176           Dependency      : YAT4TANGO
+17:51:42.176           Version         : 2.4.1+625
+17:51:42.176           -----
+17:51:42.176           Dependency      : TANGO
+17:51:42.176           Version         : 9.3.7
+17:51:42.176           Server IDL      : 5
+17:51:42.176           
+17:51:42.181       log                              last 25 of 2048 lines:
+17:51:42.181           2026-11-12T17:26:46.125959 [DEBUG] requested job: /nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_11-36-47.nxs -> /nfs/ruche-antares/antares-soleil/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_11-36-47.nxs
+17:51:42.181           2026-11-12T17:26:46.125995 [DEBUG] [1515] uid:4294967295 gid:4294967295 mode:0
+17:51:42.181           2026-11-12T17:26:46.126025 [DEBUG] Delete Time: 2026-11-13 17:26:46.126
+17:51:42.181           2026-11-12T17:26:46.126040 [DEBUG] requested job: /nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_10-17-07.nxs -> /nfs/ruche-antares/antares-soleil/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_10-17-07.nxs
+17:51:42.181           2026-11-12T17:26:46.126058 [DEBUG] [1516] uid:4294967295 gid:4294967295 mode:0
+17:51:42.181           2026-11-12T17:26:46.126074 [DEBUG] Delete Time: 2026-11-13 17:26:46.126
+17:51:42.181           2026-11-12T17:26:46.126087 [DEBUG] requested job: /nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_09-50-07.nxs -> /nfs/ruche-antares/antares-soleil/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_09-50-07.nxs
+17:51:42.181           2026-11-12T17:26:46.126101 [DEBUG] [1517] uid:4294967295 gid:4294967295 mode:0
+17:51:42.181           2026-11-12T17:26:46.126117 [DEBUG] Delete Time: 2026-11-13 17:26:46.126
+17:51:42.182           2026-11-12T17:26:46.126127 [DEBUG] requested job: /nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_11-38-28.nxs -> /nfs/ruche-antares/antares-soleil/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_11-38-28.nxs
+17:51:42.182           2026-11-12T17:36:46.253610 [DEBUG] Periodic check: /nfs/srv5/spool1/tangorecorder/ ; /nfs/ruche-antares/antares-users/
+17:51:42.182           2026-11-12T17:36:46.254323 [DEBUG] The directory path /nfs/srv5/spool1/tangorecorder/com-antares/ is a specific root source.
+17:51:42.182           2026-11-12T17:36:46.254365 [DEBUG] Periodic check: /nfs/srv5/spool1/tangorecorder/com-antares/ ; /nfs/ruche-antares/antares-soleil/com-antares/
+17:51:42.182           2026-11-12T17:36:46.258863 [DEBUG] [1518] uid:4294967295 gid:4294967295 mode:0
+17:51:42.182           2026-11-12T17:36:46.258897 [DEBUG] Delete Time: 2026-11-13 17:36:46.259
+17:51:42.182           2026-11-12T17:36:46.258915 [DEBUG] requested job: /nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_11-36-47.nxs -> /nfs/ruche-antares/antares-soleil/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_11-36-47.nxs
+17:51:42.182           2026-11-12T17:36:46.258936 [DEBUG] [1519] uid:4294967295 gid:4294967295 mode:0
+17:51:42.182           2026-11-12T17:36:46.258957 [DEBUG] Delete Time: 2026-11-13 17:36:46.259
+17:51:42.182           2026-11-12T17:36:46.258973 [DEBUG] requested job: /nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_10-17-07.nxs -> /nfs/ruche-antares/antares-soleil/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_10-17-07.nxs
+17:51:42.182           2026-11-12T17:36:46.258992 [DEBUG] [1520] uid:4294967295 gid:4294967295 mode:0
+17:51:42.182           2026-11-12T17:36:46.259009 [DEBUG] Delete Time: 2026-11-13 17:36:46.259
+17:51:42.182           2026-11-12T17:36:46.259023 [DEBUG] requested job: /nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_09-50-07.nxs -> /nfs/ruche-antares/antares-soleil/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_09-50-07.nxs
+17:51:42.182           2026-11-12T17:36:46.259044 [DEBUG] [1521] uid:4294967295 gid:4294967295 mode:0
+17:51:42.182           2026-11-12T17:36:46.259065 [DEBUG] Delete Time: 2026-11-13 17:36:46.259
+17:51:42.182           2026-11-12T17:36:46.259081 [DEBUG] requested job: /nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_11-38-28.nxs -> /nfs/ruche-antares/antares-soleil/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_11-38-28.nxs
+17:51:42.182       transferCount                    207
+
+17:51:42.182  ---- storage/postacq/filetransfer.2
+17:51:42.183       server ds_FileTransfer/I12-M.2   class FileTransfer   host srv5.antares.rcl   started 11th November 2026 at 19:06:03
+17:51:42.207       State STANDBY   Status: No jobs. -- Jobs in progress -- -- Pending for file copy -- -- Pending for source file delete -- -- Jobs in error --
+17:51:42.208       info                             13 values:
+17:51:42.208           Project         : filetransfer
+17:51:42.208           Version         : 1.11.1+105
+17:51:42.208           -----
+17:51:42.208           Dependency      : YAT
+17:51:42.208           Version         : 2.2.0+1157
+17:51:42.208           -----
+17:51:42.208           Dependency      : YAT4TANGO
+17:51:42.208           Version         : 2.4.1+625
+17:51:42.208           -----
+17:51:42.208           Dependency      : TANGO
+17:51:42.208           Version         : 9.3.7
+17:51:42.208           Server IDL      : 5
+17:51:42.208           
+17:51:42.209       log                              []
+17:51:42.209       transferCount                    0
+
+17:51:42.209  ---- storage/postacq/nexusextractor.1
+17:51:42.210       server ds_NexusExtractor/I12-M.1   class NexusExtractor   host srv5.antares.rcl   started 30th October 2026 at 12:36:41
+17:51:42.493       State STANDBY   Status: Ready.
+17:51:42.509       info                             13 values:
+17:51:42.510           Project         : nexusextractor
+17:51:42.510           Version         : 1.2.2+56
+17:51:42.510           -----
+17:51:42.510           Dependency      : YAT
+17:51:42.510           Version         : 2.2.0+1157
+17:51:42.510           -----
+17:51:42.510           Dependency      : YAT4TANGO
+17:51:42.510           Version         : 2.4.1+625
+17:51:42.510           -----
+17:51:42.510           Dependency      : TANGO
+17:51:42.510           Version         : 9.3.7
+17:51:42.510           Server IDL      : 5
+17:51:42.510           
+17:51:42.510       log                              []
+17:51:42.511       pendingFiles                     []
+17:51:42.511       pendingJobs                      0
+17:51:42.523       scriptList                       2 values:
+17:51:42.523           no extraction!
+17:51:42.523           scan
+
+17:51:42.523  ---- storage/recorder/tangorecorder.1
+17:51:42.525       server ds_TangoRecorder/I12-M.1   class TangoRecorder   host srv5.antares.rcl   started 30th October 2026 at 12:37:03
+17:51:42.533       State ALARM   Status: An error occured while reading data: > cannot extract, no data in DeviceAttribute object > Cannot extract data from i12-m-c04/op/mono1/realconstraint > Failed to read data (yat error) ---- Total time: 00s.128 i12-m-cx1/op/osa-mt_oz @default: 00s.124 i12-m-cx1/op/pin-mt_px @default: 00s.099 i12-m-cx1
+17:51:42.535       configuration                    276 values:
+17:51:42.535           # ------------------------------
+17:51:42.535           # Classes
+17:51:42.535           # ------------------------------
+17:51:42.535           
+17:51:42.535           ANC350Axis:
+17:51:42.535               "$(device)" : $(positioner)/controller_record
+17:51:42.535               offset : $(_)/offset
+17:51:42.535               position : $(_)/value
+17:51:42.535               [post_acq]
+17:51:42.536               position : $(positioner)/value_$(post)
+17:51:42.536           
+17:51:42.536           ActiveGauge:
+17:51:42.536               "$(device)" : $(sensor)/controller_record
+17:51:42.536               "$(class)" : $(_)/type
+17:51:42.536               pressure : $(_)/pressure
+17:51:42.536           
+17:51:42.536           GalilAxis:
+17:51:42.536               "$(device)" : $(positioner)/controller_record
+17:51:42.536               offset : $(_)/offset
+17:51:42.536               position : $(_)/value
+17:51:42.536               [post_acq]
+17:51:42.536               position : $(positioner)/value_$(post)
+17:51:42.536           
+17:51:42.536           ImgBeamAnalyzer:
+17:51:42.536               "$(device)" : $(sensor)/controller_record
+17:51:42.536               "$(class)" : $(_)/type
+17:51:42.536               inputImage : $(_)/image
+17:51:42.536           
+17:51:42.536           IonPump:
+17:51:42.536               pressure : $(sensor)/pressure
+17:51:42.536           
+17:51:42.536           KeithleyElectrometers:
+17:51:42.536               "$(device)" : $(sensor)/controller_record
+17:51:42.536               "$(class)" : $(_)/type
+17:51:42.536               value : $(_)/value
+17:51:42.536           
+17:51:42.536           LimaDetector:
+17:51:42.536               "$(member)" : $(detector)/controller_record
+17:51:42.536               exposureTime : $(detector)/exposure_time
+17:51:42.536               nbFrames : $(detector)/nb_frames
+17:51:42.536               binningH : $(detector)/binning_x
+17:51:42.536               binningV : $(detector)/binning_y
+17:51:42.536               latencyTime : $(detector)/gap_time
+17:51:42.536           
+17:51:42.536           MonochromatorCassiopee:
+17:51:42.536               currentBehaviour : $(monochromator)/current_behaviour
+17:51:42.536               currentconstraint : $(_)/current_constraint
+17:51:42.536               currentGratingName : $(_)/current_grating_name
+17:51:42.537               currentResolutionCriterion : $(_)/current_resolution_criterion
+17:51:42.537               currentSlotName : $(_)/current_slot_name
+17:51:42.537               encoderConstraint : $(_)/encoder_constraint
+17:51:42.537               energy : $(_)/energy
+17:51:42.537               exitSlitAperture : $(_)/exit_slit_aperture
+17:51:42.537               realConstraint : $(_)/real_constraint
+17:51:42.537               resolution : $(_)/resolution
+17:51:42.537           
+17:51:42.537           PenningGauge:
+17:51:42.537               "$(device)" : $(sensor)/controller_record
+17:51:42.537               "$(class)" : $(_)/type
+17:51:42.537               pressure : $(_)/pressure
+17:51:42.537           
+17:51:42.537           PiraniGauge:
+17:51:42.537               "$(device)" : $(sensor)/controller_record
+17:51:42.537               "$(class)" : $(_)/type
+17:51:42.537               pressure : $(_)/pressure
+17:51:42.537           
+17:51:42.537           PowerPMACAxis:
+17:51:42.537               "$(device)" : $(positioner)/controller_record
+17:51:42.537               offset : $(positioner)/offset
+17:51:42.537               position : $(_)/position
+17:51:42.537           
+17:51:42.537           Pressure:
+17:51:42.537               "$(device)" : $(sensor)/controller_record
+17:51:42.537               "$(class)" : $(_)/type
+17:51:42.537               pressure : $(_)/pressure
+17:51:42.537           
+17:51:42.537           VacuumThermocouple:
+17:51:42.537               "$(device)" : $(sensor)/controller_record
+17:51:42.537               "$(class)" : $(_)/type
+17:51:42.537               temperature : $(_)/temperature
+17:51:42.537           
+17:51:42.537           # ------------------------------
+17:51:42.537           # Devices
+17:51:42.537           # ------------------------------
+17:51:42.537           
+17:51:42.537           ANS-C12/EI/M-HU256.2:
+17:51:42.538               @set specific_group_name = hu256
+17:51:42.538               "$(device)" : $(insertion_device)/controller_record
+17:51:42.538               currentBX1 : $(_)/current_bx1
+17:51:42.538               currentBX2 : $(_)/current_bx2
+17:51:42.538               currentBZP : $(_)/current_bzp
+17:51:42.538           
+17:51:42.538           ANS-C12/EI/M-HU60.1:
+17:51:42.538               @set specific_group_name = hu60
+17:51:42.538               "$(device)" : $(insertion_device)/controller_record
+17:51:42.538               gap : $(_)/gap
+17:51:42.538               phase : $(_)/phase
+17:51:42.538           
+17:51:42.538           ANS/CA/MACHINESTATUS:
+17:51:42.538               "SOLEIL" : $(source)/name
+17:51:42.538               "Synchrotron Light Source" : $(_)/type
+17:51:42.538               "x-ray" : $(_)/probe
+17:51:42.538               current : $(_)/current
+17:51:42.538               lifetime : $(_)/life_time
+17:51:42.538               functionMode : $(_)/function_mode
+17:51:42.538           
+17:51:42.538           I12-M-C00/EX/SCIENTA-SWEEPS:
+17:51:42.538               [scientadata]
+17:51:42.538               totalsumdata : $(entry_grp)/Sienta_Total{data}/total_sum_data
+17:51:42.538               totaldata : $(_)/total_data
+17:51:42.538               totalchannelScale : $(_)/total_channel_scale
+17:51:42.538               totalsliceScale : $(_)/total_slice_scale
+17:51:42.538               allchannelScalePhD<1-4> : $(_)/all_channel_scale_PhD<x>
+17:51:42.538               allsumDataPhD<1-4> : $(_)/all_sum_data_PhD<x>
+17:51:42.538               NbsweepNOW : $(_)/nb_sweep_NOW
+17:51:42.538           
+17:51:42.538           I12-M-C04/OP/MONO1:
+17:51:42.538               currentBehaviour : $(monochromator)/current_behaviour
+17:51:42.538               currentConstraint : $(_)/current_constraint
+17:51:42.538               currentResolutionCriterion : $(_)/current_resolution_criterion
+17:51:42.539       configurationFilter              'Not initialised'
+17:51:42.540       destinationURI                   'file:/nfs/srv5/spool1/tangorecorder/com-antares/com-antares/2026/Run5/Debora/InAsSb/InAsSb_2026-11-12_17-17-48.nxs?entry=Phd_0004,phi_index=2,theta_index=0,mbs_region=1,scienta_region=0,suffix=,uid=100011,gid=10001,file_mode=640,dir_mode=755,dev_config=,dest_path=/nfs/ruche-antares/antares-soleil/com-antares/com-antares/2026/Run5/Debora/InAsSb,extract_path=/nfs/ruche-antares/antares-soleil/tem...
+17:51:42.540       deviceErrors                     1 values:
+17:51:42.540           2026-11-12T17:35:27 i12-m-c04/op/mono1: Cannot extract data from i12-m-c04/op/mono1/realconstraint
+17:51:42.548       info                             13 values:
+17:51:42.549           Project         : tangorecorder
+17:51:42.549           Version         : 1.7.0+148
+17:51:42.549           -----
+17:51:42.549           Dependency      : YAT
+17:51:42.549           Version         : 2.2.0+1157
+17:51:42.549           -----
+17:51:42.549           Dependency      : YAT4TANGO
+17:51:42.549           Version         : 2.4.1+625
+17:51:42.549           -----
+17:51:42.549           Dependency      : TANGO
+17:51:42.549           Version         : 9.3.7
+17:51:42.549           Server IDL      : 5
+17:51:42.549           
+17:51:42.550       isWriting                        False
+17:51:42.551       jobCount                         0
+17:51:42.556       log                              last 25 of 2048 lines:
+17:51:42.556           2026-11-12T17:35:27.775966 [INFO]  ans-c12/ei/m-hu256.2 @default: 00s.027
+17:51:42.556           2026-11-12T17:35:27.775984 [INFO]  ans-c12/ei/m-hu60.1 @default: 00s.027
+17:51:42.556           2026-11-12T17:35:27.775999 [INFO]  ans/ca/machinestatus @default: 00s.027
+17:51:42.556           2026-11-12T17:35:27.776026 [INFO]  i12-m-c04/op/fent_v.1-mt_tx.1 @default: 00s.027
+17:51:42.556           2026-11-12T17:35:27.776043 [INFO]  i12-m-c04/op/mono1-mt_tx.1 @default: 00s.027
+17:51:42.556           2026-11-12T17:35:27.776059 [INFO]  i12-m-c08/op/wolt-mt_rz.1 @default: 00s.026
+17:51:42.556           2026-11-12T17:35:27.776077 [INFO]  i12-m-cx1/op/cap-mt-ts @default: 00s.026
+17:51:42.556           2026-11-12T17:35:27.776095 [INFO]  i12-m-c02/op/mir1-mt_rz.1 @default: 00s.026
+17:51:42.556           2026-11-12T17:35:27.776111 [INFO]  i12-m-cx1/op/cap-mt-tx @default: 00s.026
+17:51:42.556           2026-11-12T17:35:27.776130 [INFO]  i12-m-cx1/ex/tc.1 @default: 00s.026
+17:51:42.556           2026-11-12T17:35:27.776147 [INFO]  i12-m-c04/op/mono1 @default: 00s.026
+17:51:42.556           2026-11-12T17:35:27.776184 [INFO]  i12-m-cx1/dt/dtc-mca_xmap.1 @default: 00s.025
+17:51:42.556           2026-11-12T17:35:27.776197 [INFO]  i12-m-c04/op/mono1-mt_rx.1 @default: 00s.025
+17:51:42.556           2026-11-12T17:35:27.776211 [INFO]  storage/management/recordingmanager.1 @default: 00s.025
+17:51:42.556           2026-11-12T17:35:27.776231 [INFO]  i12-m-c04/op/mono1-mt_rx.2 @default: 00s.023
+17:51:42.556           2026-11-12T17:35:27.776248 [INFO]  storage/management/projectmanager.1 @default: 00s.023
+17:51:42.556           2026-11-12T17:35:27.776273 [INFO]  i12-m-c08/op/wolt-mt_tz.2 @default: 00s.023
+17:51:42.556           2026-11-12T17:35:27.776291 [INFO]  i12-m-c04/op/fent_v.1-mt_ec @default: 00s.022
+17:51:42.557           2026-11-12T17:35:27.776308 [INFO]  i12-m-cx1/ex/tc.2 @default: 00s.022
+17:51:42.557           2026-11-12T17:35:27.776326 [INFO]  i12-m-c08/op/wolt-mt_tz.1 @default: 00s.022
+17:51:42.557           2026-11-12T17:35:27.776343 [INFO]  i12-m-cx1/op/cap_rx @default: 00s.022
+17:51:42.557           2026-11-12T17:35:27.776359 [INFO]  i12-m-c02/op/mir1-mt_rz.2 @default: 00s.021
+17:51:42.557           2026-11-12T17:35:27.776376 [INFO]  i12-m-cx1/op/cap-mt-rz @default: 00s.019
+17:51:42.557           2026-11-12T17:35:28.026528 [ERROR] Read errors occured during process. Not all data was written.
+17:51:42.557           2026-11-12T17:35:28.026614 [INFO]  Done.
+17:51:42.558       recordingReports                 278 values:
+17:51:42.558           2026-11-12T17:35:27
+17:51:42.558           Total time: 00s.128
+17:51:42.558           
+17:51:42.558           i12-m-cx1/op/osa-mt_oz @default: 00s.124
+17:51:42.558           i12-m-cx1/op/pin-mt_px @default: 00s.099
+17:51:42.558           i12-m-cx1/ex/sample-mt_srn @default: 00s.092
+17:51:42.558           i12-m-cx1/op/pin-mt_pz @default: 00s.091
+17:51:42.559           i12-m-cx1/op/pin-mt_ps @default: 00s.089
+17:51:42.559           i12-m-cx1/op/osa-mt_ox @default: 00s.087
+17:51:42.559           i12-m-cx1/op/zp-mt_zs @default: 00s.084
+17:51:42.559           i12-m-cx1/op/osa-mt_os @default: 00s.073
+17:51:42.559           i12-m-cx1/op/zp-mt_zz @default: 00s.071
+17:51:42.559           i12-m-cx1/ex/sample-mt_srz @default: 00s.069
+17:51:42.559           i12-m-cx1/op/zp-mt_zx @default: 00s.067
+17:51:42.559           i12-m-cx1/ex/sample-mt_sz @default: 00s.061
+17:51:42.559           i12-m-cx1/ex/sample-mt_sn @default: 00s.057
+17:51:42.559           i12-m-cx1/ex/pi @default: 00s.056
+17:51:42.559           i12-m-cx1/ex/sample-mt_st @default: 00s.056
+17:51:42.559           i12-m-cx1/ex/mbs @default: 00s.028
+17:51:42.559           ans-c12/ei/m-hu256.2 @default: 00s.027
+17:51:42.559           ans-c12/ei/m-hu60.1 @default: 00s.027
+17:51:42.559           ans/ca/machinestatus @default: 00s.027
+17:51:42.559           i12-m-c04/op/fent_v.1-mt_tx.1 @default: 00s.027
+17:51:42.559           i12-m-c04/op/mono1-mt_tx.1 @default: 00s.027
+17:51:42.559           i12-m-c08/op/wolt-mt_rz.1 @default: 00s.026
+17:51:42.559           i12-m-cx1/op/cap-mt-ts @default: 00s.026
+17:51:42.559           i12-m-c02/op/mir1-mt_rz.1 @default: 00s.026
+17:51:42.559           i12-m-cx1/op/cap-mt-tx @default: 00s.026
+17:51:42.559           i12-m-cx1/ex/tc.1 @default: 00s.026
+17:51:42.559           i12-m-c04/op/mono1 @default: 00s.026 *
+17:51:42.559           i12-m-cx1/dt/dtc-mca_xmap.1 @default: 00s.025
+17:51:42.559           i12-m-c04/op/mono1-mt_rx.1 @default: 00s.025
+17:51:42.559           storage/management/recordingmanager.1 @default: 00s.025
+17:51:42.559           i12-m-c04/op/mono1-mt_rx.2 @default: 00s.023
+17:51:42.559           storage/management/projectmanager.1 @default: 00s.023
+17:51:42.559           i12-m-c08/op/wolt-mt_tz.2 @default: 00s.023
+17:51:42.559           i12-m-c04/op/fent_v.1-mt_ec @default: 00s.022
+17:51:42.559           i12-m-cx1/ex/tc.2 @default: 00s.022
+17:51:42.559           i12-m-c08/op/wolt-mt_tz.1 @default: 00s.022
+17:51:42.559           i12-m-cx1/op/cap_rx @default: 00s.022
+17:51:42.559           i12-m-c02/op/mir1-mt_rz.2 @default: 00s.021
+17:51:42.559           i12-m-cx1/op/cap-mt-rz @default: 00s.019
+17:51:42.560           
+17:51:42.560           ---------------------------------------
+17:51:42.560           2026-11-12T17:35:27
+17:51:42.560           Total time: 00s.077
+17:51:42.560           
+17:51:42.560           i12-m-cx1/ex/mbs @mbsdata: 00s.068
+17:51:42.560           i12-m-cx1/ex/sample-mt_srz @mbsdata: 00s.061
+17:51:42.560           i12-m-cx1/ex/sample-mt_srn @mbsdata: 00s.056
+17:51:42.560           i12-m-cx1/ex/pi @mbsdata: 00s.036
+17:51:42.560           i12-m-cx1/ex/mbsacquisition-analyzer @mbsdata: 00s.007
+17:51:42.560           i12-m-c04/op/mono1 @mbsdata: 00s.006
+17:51:42.560           
+17:51:42.561           ---------------------------------------
+17:51:42.561           2026-11-12T17:26:40
+17:51:42.561           Total time: 00s.059
+17:51:42.561           
+17:51:42.561           i12-m-cx1/ex/pi @default: 00s.055
+17:51:42.561           i12-m-cx1/ex/sample-mt_srn @default: 00s.043
+17:51:42.561           i12-m-cx1/op/osa-mt_oz @default: 00s.041
+17:51:42.561           i12-m-cx1/op/pin-mt_pz @default: 00s.040
+17:51:42.561           i12-m-cx1/op/pin-mt_ps @default: 00s.038
+17:51:42.561           i12-m-cx1/op/zp-mt_zx @default: 00s.037
+17:51:42.561           i12-m-cx1/op/osa-mt_ox @default: 00s.034
+17:51:42.561           i12-m-cx1/op/zp-mt_zz @default: 00s.033
+17:51:42.561           i12-m-cx1/ex/sample-mt_sn @default: 00s.031
+17:51:42.561           i12-m-cx1/ex/mbs @default: 00s.031
+17:51:42.561           i12-m-cx1/ex/sample-mt_sz @default: 00s.029
+17:51:42.561           i12-m-c02/op/mir1-mt_rz.1 @default: 00s.029
+17:51:42.561           i12-m-c08/op/wolt-mt_rz.1 @default: 00s.029
+17:51:42.561           i12-m-c08/op/wolt-mt_tz.1 @default: 00s.029
+17:51:42.561           i12-m-c08/op/wolt-mt_tz.2 @default: 00s.029
+17:51:42.561           i12-m-cx1/dt/dtc-mca_xmap.1 @default: 00s.028
+17:51:42.561           i12-m-cx1/op/pin-mt_px @default: 00s.028
+17:51:42.561           i12-m-c04/op/fent_v.1-mt_ec @default: 00s.027
+17:51:42.561           i12-m-c04/op/mono1-mt_rx.2 @default: 00s.027
+17:51:42.561           i12-m-c04/op/fent_v.1-mt_tx.1 @default: 00s.026
+17:51:42.561           i12-m-cx1/op/cap-mt-ts @default: 00s.026
+17:51:42.561           i12-m-cx1/op/osa-mt_os @default: 00s.026
+17:51:42.561           i12-m-c04/op/mono1 @default: 00s.026 *
+17:51:42.561           i12-m-c04/op/mono1-mt_tx.1 @default: 00s.026
+17:51:42.561           i12-m-cx1/op/cap-mt-rz @default: 00s.025
+17:51:42.562           i12-m-cx1/ex/tc.1 @default: 00s.025
+17:51:42.562           i12-m-cx1/ex/tc.2 @default: 00s.025
+17:51:42.562           i12-m-cx1/op/cap-mt-tx @default: 00s.024
+17:51:42.562           i12-m-c04/op/mono1-mt_rx.1 @default: 00s.023
+17:51:42.562           i12-m-cx1/ex/sample-mt_srz @default: 00s.023
+17:51:42.562           ans/ca/machinestatus @default: 00s.023
+17:51:42.562           i12-m-c02/op/mir1-mt_rz.2 @default: 00s.022
+17:51:42.562           ans-c12/ei/m-hu60.1 @default: 00s.022
+17:51:42.562           ans-c12/ei/m-hu256.2 @default: 00s.021
+17:51:42.562           i12-m-cx1/op/zp-mt_zs @default: 00s.021
+17:51:42.562           i12-m-cx1/op/cap_rx @default: 00s.018
+17:51:42.562           storage/management/projectmanager.1 @default: 00s.017
+17:51:42.562           storage/management/recordingmanager.1 @default: 00s.017
+17:51:42.562           i12-m-cx1/ex/sample-mt_st @default: 00s.015
+17:51:42.562           
+17:51:42.562           ---------------------------------------
+17:51:42.562           2026-11-12T17:26:40
+17:51:42.562           Total time: 00s.057
+17:51:42.562           
+17:51:42.562           i12-m-cx1/ex/mbs @mbsdata: 00s.048
+17:51:42.562           i12-m-cx1/ex/pi @mbsdata: 00s.037
+17:51:42.562           i12-m-c04/op/mono1 @mbsdata: 00s.020
+17:51:42.562           i12-m-cx1/ex/mbsacquisition-analyzer @mbsdata: 00s.008
+17:51:42.562           i12-m-cx1/ex/sample-mt_srz @mbsdata: 00s.008
+17:51:42.562           i12-m-cx1/ex/sample-mt_srn @mbsdata: 00s.006
+17:51:42.562           
+17:51:42.562           ---------------------------------------
+17:51:42.562           2026-11-12T17:17:48
+17:51:42.562           Total time: 00s.350
+17:51:42.562           
+17:51:42.562           i12-m-c04/op/mono1 @default: 00s.344 *
+17:51:42.562           i12-m-c04/op/mono1-mt_rx.2 @default: 00s.136
+17:51:42.562           i12-m-cx1/ex/pi @default: 00s.057
+17:51:42.562           i12-m-cx1/op/osa-mt_os @default: 00s.051
+17:51:42.562           i12-m-cx1/op/pin-mt_px @default: 00s.050
+17:51:42.562           i12-m-cx1/ex/sample-mt_st @default: 00s.048
+17:51:42.563           i12-m-cx1/op/zp-mt_zx @default: 00s.046
+
+17:51:42.563  ---- storage/recorder/tangorecorder.2
+17:51:42.565       server ds_TangoRecorder/I12-M.2   class TangoRecorder   host srv5.antares.rcl   started 30th October 2026 at 12:37:08
+17:51:42.590       State ON   Status: Ready.
+17:51:42.661       configuration                    276 values:
+17:51:42.661           # ------------------------------
+17:51:42.661           # Classes
+17:51:42.661           # ------------------------------
+17:51:42.661           
+17:51:42.661           ANC350Axis:
+17:51:42.661               "$(device)" : $(positioner)/controller_record
+17:51:42.661               offset : $(_)/offset
+17:51:42.662               position : $(_)/value
+17:51:42.662               [post_acq]
+17:51:42.662               position : $(positioner)/value_$(post)
+17:51:42.662           
+17:51:42.662           ActiveGauge:
+17:51:42.662               "$(device)" : $(sensor)/controller_record
+17:51:42.662               "$(class)" : $(_)/type
+17:51:42.662               pressure : $(_)/pressure
+17:51:42.662           
+17:51:42.662           GalilAxis:
+17:51:42.662               "$(device)" : $(positioner)/controller_record
+17:51:42.662               offset : $(_)/offset
+17:51:42.662               position : $(_)/value
+17:51:42.662               [post_acq]
+17:51:42.662               position : $(positioner)/value_$(post)
+17:51:42.662           
+17:51:42.662           ImgBeamAnalyzer:
+17:51:42.662               "$(device)" : $(sensor)/controller_record
+17:51:42.662               "$(class)" : $(_)/type
+17:51:42.662               inputImage : $(_)/image
+17:51:42.662           
+17:51:42.662           IonPump:
+17:51:42.662               pressure : $(sensor)/pressure
+17:51:42.662           
+17:51:42.662           KeithleyElectrometers:
+17:51:42.662               "$(device)" : $(sensor)/controller_record
+17:51:42.662               "$(class)" : $(_)/type
+17:51:42.662               value : $(_)/value
+17:51:42.662           
+17:51:42.662           LimaDetector:
+17:51:42.662               "$(member)" : $(detector)/controller_record
+17:51:42.662               exposureTime : $(detector)/exposure_time
+17:51:42.662               nbFrames : $(detector)/nb_frames
+17:51:42.662               binningH : $(detector)/binning_x
+17:51:42.663               binningV : $(detector)/binning_y
+17:51:42.663               latencyTime : $(detector)/gap_time
+17:51:42.663           
+17:51:42.663           MonochromatorCassiopee:
+17:51:42.663               currentBehaviour : $(monochromator)/current_behaviour
+17:51:42.663               currentconstraint : $(_)/current_constraint
+17:51:42.663               currentGratingName : $(_)/current_grating_name
+17:51:42.663               currentResolutionCriterion : $(_)/current_resolution_criterion
+17:51:42.663               currentSlotName : $(_)/current_slot_name
+17:51:42.663               encoderConstraint : $(_)/encoder_constraint
+17:51:42.663               energy : $(_)/energy
+17:51:42.663               exitSlitAperture : $(_)/exit_slit_aperture
+17:51:42.663               realConstraint : $(_)/real_constraint
+17:51:42.663               resolution : $(_)/resolution
+17:51:42.663           
+17:51:42.663           PenningGauge:
+17:51:42.663               "$(device)" : $(sensor)/controller_record
+17:51:42.663               "$(class)" : $(_)/type
+17:51:42.663               pressure : $(_)/pressure
+17:51:42.663           
+17:51:42.663           PiraniGauge:
+17:51:42.663               "$(device)" : $(sensor)/controller_record
+17:51:42.663               "$(class)" : $(_)/type
+17:51:42.663               pressure : $(_)/pressure
+17:51:42.663           
+17:51:42.663           PowerPMACAxis:
+17:51:42.663               "$(device)" : $(positioner)/controller_record
+17:51:42.663               offset : $(positioner)/offset
+17:51:42.663               position : $(_)/position
+17:51:42.663           
+17:51:42.663           Pressure:
+17:51:42.663               "$(device)" : $(sensor)/controller_record
+17:51:42.663               "$(class)" : $(_)/type
+17:51:42.663               pressure : $(_)/pressure
+17:51:42.663           
+17:51:42.663           VacuumThermocouple:
+17:51:42.663               "$(device)" : $(sensor)/controller_record
+17:51:42.663               "$(class)" : $(_)/type
+17:51:42.663               temperature : $(_)/temperature
+17:51:42.663           
+17:51:42.664           # ------------------------------
+17:51:42.664           # Devices
+17:51:42.664           # ------------------------------
+17:51:42.664           
+17:51:42.664           ANS-C12/EI/M-HU256.2:
+17:51:42.664               @set specific_group_name = hu256
+17:51:42.664               "$(device)" : $(insertion_device)/controller_record
+17:51:42.664               currentBX1 : $(_)/current_bx1
+17:51:42.664               currentBX2 : $(_)/current_bx2
+17:51:42.664               currentBZP : $(_)/current_bzp
+17:51:42.664           
+17:51:42.664           ANS-C12/EI/M-HU60.1:
+17:51:42.664               @set specific_group_name = hu60
+17:51:42.664               "$(device)" : $(insertion_device)/controller_record
+17:51:42.664               gap : $(_)/gap
+17:51:42.664               phase : $(_)/phase
+17:51:42.664           
+17:51:42.664           ANS/CA/MACHINESTATUS:
+17:51:42.664               "SOLEIL" : $(source)/name
+17:51:42.664               "Synchrotron Light Source" : $(_)/type
+17:51:42.664               "x-ray" : $(_)/probe
+17:51:42.664               current : $(_)/current
+17:51:42.664               lifetime : $(_)/life_time
+17:51:42.664               functionMode : $(_)/function_mode
+17:51:42.664           
+17:51:42.664           I12-M-C00/EX/SCIENTA-SWEEPS:
+17:51:42.664               [scientadata]
+17:51:42.664               totalsumdata : $(entry_grp)/Sienta_Total{data}/total_sum_data
+17:51:42.664               totaldata : $(_)/total_data
+17:51:42.664               totalchannelScale : $(_)/total_channel_scale
+17:51:42.664               totalsliceScale : $(_)/total_slice_scale
+17:51:42.664               allchannelScalePhD<1-4> : $(_)/all_channel_scale_PhD<x>
+17:51:42.664               allsumDataPhD<1-4> : $(_)/all_sum_data_PhD<x>
+17:51:42.664               NbsweepNOW : $(_)/nb_sweep_NOW
+17:51:42.664           
+17:51:42.664           I12-M-C04/OP/MONO1:
+17:51:42.664               currentBehaviour : $(monochromator)/current_behaviour
+17:51:42.664               currentConstraint : $(_)/current_constraint
+17:51:42.664               currentResolutionCriterion : $(_)/current_resolution_criterion
+17:51:42.666       configurationFilter              'Not initialised'
+17:51:42.668       destinationURI                   'file:/nfs/srv5/spool1/tangorecorder/com-antares//.nxs?entry=,suffix=,uid=100011,gid=10001,file_mode=640,dir_mode=755,dev_config=,dest_path=/nfs/ruche-antares/antares-soleil/com-antares/,extract_path=/nfs/ruche-antares/antares-soleil/tempdata/com-antares/'
+17:51:42.669       deviceErrors                     []
+17:51:42.677       info                             13 values:
+17:51:42.677           Project         : tangorecorder
+17:51:42.677           Version         : 1.7.0+148
+17:51:42.677           -----
+17:51:42.677           Dependency      : YAT
+17:51:42.677           Version         : 2.2.0+1157
+17:51:42.677           -----
+17:51:42.677           Dependency      : YAT4TANGO
+17:51:42.677           Version         : 2.4.1+625
+17:51:42.677           -----
+17:51:42.678           Dependency      : TANGO
+17:51:42.678           Version         : 9.3.7
+17:51:42.678           Server IDL      : 5
+17:51:42.678           
+17:51:42.679       isWriting                        False
+17:51:42.681       jobCount                         0
+17:51:42.687       log                              4 values:
+17:51:42.687           2026-10-30T12:37:08.067267 [INFO]  ----------------------------------------------------------------------------------------------------
+17:51:42.687           2026-10-30T12:37:08.067376 [INFO]  Starting device...
+17:51:42.687           2026-10-30T12:37:08.067625 [INFO]  Reading configuration from database...
+17:51:42.687           2026-10-30T12:37:08.171715 [INFO]  Device is now ready.
+17:51:42.687       recordingReports                 1 values:
+17:51:42.687           no data
+
+17:51:42.688  ======== 2. FOLLOWING for 600 s, one reading every 1 s (Ctrl+C stops earlier) ========
+17:51:42.688  A line is written when a value changes. Positions of the sample stage are followed too.
+17:51:42.698  Data viewer started (keep 'Follow the running scan' ticked): it shows the spectra read here
+17:51:42.781  NOW     i12-m-cx1/ex/mbs                             State='RUNNING'   ActScans=3759   NoScans=5000   Frames=100   Acquisition='Fixed'   LensMode='L4Ang0d8'   PASSENERGY='PE200'   CenterKE=386.0   StartKE=378.0347240926495   EndKE=393.98036029264955   StepSize=0.0162214   DeflX=0.0   DeflY=0.0   NoSlices=800   NoSteps=983   TotSteps=1   OverRange=False
+17:51:42.781  NOW     storage/management/recordingmanager.1        State='STANDBY'   fileName='InAsSb_2026-11-12_17-17-48'   recording=False   recordingSession=True   currentFileName='InAsSb_2026-11-12_17-17-48.nxs'   lastFileName='InAsSb_2026-11-12_17-17-48.nxs'   fileCounter=4   sessionCounter=38446   userCounter=2128   acqName='kper'   rootNode='Phd_0004'   startTime='2026-11-12T17:17:48'   mbsRegion='1'   phiIndex='2'   thetaIndex='0'   dataSubDirectory='com-antares/2026/Run5/Debora/InAsSb'   rootFileName='InAsSb'   currentRecordingConfiguration='default'
+17:51:42.781  NOW     i12-m-c00/ex/scan.1                          State='ON'   runName='root.GS.FS.LineScan_FS_MBS_DeflX'   scanNumber=0   scanCompletion=0.0   runCompletion=0.0   pointNumber=1   dataRecorded=True   generatedNexusFileName='/nfs/srv5/spool1/tangorecorder/com-a...   scanStartDate='2026-Nov-12 16:57:54'   scanEndDate='unknown'
+17:51:42.781  NOW     i12-m-cx1/ex/dataslicer.1                    State='FAULT'   File=''   Folder=''
+17:51:42.781  NOW     storage/management/fsmonitor.1               State='ON'
+17:51:42.781  NOW     storage/management/projectmanager.1          State='STANDBY'
+17:51:42.781  NOW     storage/management/projectmanager.2          State='STANDBY'
+17:51:42.781  NOW     storage/management/recordingmanager.2        State='ON'
+17:51:42.781  NOW     storage/postacq/filetransfer.1               State='STANDBY'
+17:51:42.782  NOW     storage/postacq/filetransfer.2               State='STANDBY'
+17:51:42.782  NOW     storage/postacq/nexusextractor.1             State='STANDBY'
+17:51:42.782  NOW     storage/recorder/tangorecorder.1             State='ALARM'
+17:51:42.782  NOW     storage/recorder/tangorecorder.2             State='ON'
+17:51:42.782  NOW     i12-m-cx1/ex/sample-mt_sn                    position=0.399246875
+17:51:42.782  NOW     i12-m-cx1/ex/sample-mt_sz                    position=39.0
+17:51:42.782  NOW     i12-m-cx1/ex/sample-mt_st                    position=-0.5003749999999971
+17:51:42.782  NOW     i12-m-cx1/ex/sample-mt_srz                   position=-0.000591314999998692
+17:51:42.782  NOW     i12-m-cx1/ex/sample-mt_srn                   position=119.998233738
+17:51:42.782  NOW     i12-m-cx1/ex/pi                              X=150.0   Y=150.0
+17:51:42.812  IMAGE at the start           800 slices x 983 energy steps, total counts 6.11256e+08, read in 0.02 s
+17:51:42.816  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3759  ->  3760
+17:51:42.864  IMAGE during acquisition     800 slices x 983 energy steps, total counts 6.11256e+08, read in 0.01 s   (same as the last read)
+17:51:43.817  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3760  ->  3770
+17:51:44.817  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3770  ->  3780
+17:51:45.817  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3780  ->  3790
+17:51:46.818  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3790  ->  3800
+17:51:47.818  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3800  ->  3810
+17:51:47.900  IMAGE during acquisition     800 slices x 983 energy steps, total counts 6.19483e+08, read in 0.05 s   (changed since the last read)
+17:51:48.819  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3810  ->  3820
+17:51:49.819  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3820  ->  3830
+17:51:50.819  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3830  ->  3840
+17:51:51.820  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3840  ->  3850
+17:51:52.820  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3850  ->  3860
+17:51:52.877  IMAGE during acquisition     800 slices x 983 energy steps, total counts 6.27604e+08, read in 0.01 s   (changed since the last read)
+17:51:53.821  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3860  ->  3870
+17:51:54.822  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3870  ->  3880
+17:51:55.822  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3880  ->  3890
+17:51:56.822  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3890  ->  3900
+17:51:57.823  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3900  ->  3910
+17:51:58.823  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3910  ->  3919
+17:51:58.892  IMAGE during acquisition     800 slices x 983 energy steps, total counts 6.37473e+08, read in 0.02 s   (changed since the last read)
+17:51:59.824  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3919  ->  3930
+17:52:00.823  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3930  ->  3939
+17:52:01.824  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3939  ->  3949
+17:52:02.824  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3949  ->  3959
+17:52:03.825  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3959  ->  3969
+17:52:04.825  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3969  ->  3979
+17:52:04.888  IMAGE during acquisition     800 slices x 983 energy steps, total counts 6.47084e+08, read in 0.03 s   (changed since the last read)
+17:52:05.826  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3979  ->  3989
+17:52:06.826  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3989  ->  3999
+17:52:07.827  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  3999  ->  4009
+17:52:08.827  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4009  ->  4019
+17:52:09.828  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4019  ->  4029
+17:52:09.875  IMAGE during acquisition     800 slices x 983 energy steps, total counts 6.55032e+08, read in 0.01 s   (changed since the last read)
+17:52:10.828  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4029  ->  4039
+17:52:11.828  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4039  ->  4049
+17:52:12.828  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4049  ->  4059
+17:52:13.829  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4059  ->  4069
+17:52:14.829  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4069  ->  4079
+17:52:14.885  IMAGE during acquisition     800 slices x 983 energy steps, total counts 6.63185e+08, read in 0.01 s   (changed since the last read)
+17:52:15.830  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4079  ->  4089
+17:52:16.830  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4089  ->  4099
+17:52:17.831  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4099  ->  4109
+17:52:18.831  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4109  ->  4119
+17:52:19.831  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4119  ->  4129
+17:52:20.832  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4129  ->  4138
+17:52:20.886  IMAGE during acquisition     800 slices x 983 energy steps, total counts 6.7293e+08, read in 0.02 s   (changed since the last read)
+17:52:21.832  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4138  ->  4148
+17:52:22.833  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4148  ->  4158
+17:52:23.833  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4158  ->  4168
+17:52:24.833  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4168  ->  4178
+17:52:25.834  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4178  ->  4188
+17:52:25.898  IMAGE during acquisition     800 slices x 983 energy steps, total counts 6.81073e+08, read in 0.02 s   (changed since the last read)
+17:52:26.835  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4188  ->  4198
+17:52:27.835  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4198  ->  4208
+17:52:28.835  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4208  ->  4218
+17:52:29.841  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4218  ->  4228
+17:52:30.841  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4228  ->  4238
+17:52:31.841  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4238  ->  4248
+17:52:31.888  IMAGE during acquisition     800 slices x 983 energy steps, total counts 6.90751e+08, read in 0.01 s   (changed since the last read)
+17:52:32.841  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4248  ->  4258
+17:52:33.842  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4258  ->  4268
+17:52:34.843  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4268  ->  4278
+17:52:35.843  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4278  ->  4288
+17:52:36.843  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4288  ->  4298
+17:52:36.897  IMAGE during acquisition     800 slices x 983 energy steps, total counts 6.98768e+08, read in 0.01 s   (changed since the last read)
+17:52:37.843  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4298  ->  4308
+17:52:38.844  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4308  ->  4318
+17:52:39.844  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4318  ->  4328
+17:52:40.844  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4328  ->  4338
+17:52:41.844  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4338  ->  4348
+17:52:42.844  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4348  ->  4357
+17:52:42.939  IMAGE during acquisition     800 slices x 983 energy steps, total counts 7.08669e+08, read in 0.01 s   (changed since the last read)
+17:52:43.844  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4357  ->  4367
+17:52:44.845  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4367  ->  4377
+17:52:45.845  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4377  ->  4387
+17:52:46.845  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4387  ->  4397
+17:52:47.846  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4397  ->  4407
+17:52:48.846  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4407  ->  4417
+17:52:48.893  IMAGE during acquisition     800 slices x 983 energy steps, total counts 7.18253e+08, read in 0.01 s   (changed since the last read)
+17:52:49.846  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4417  ->  4427
+17:52:50.846  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4427  ->  4437
+17:52:51.847  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4437  ->  4447
+17:52:52.847  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4447  ->  4457
+17:52:53.847  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4457  ->  4467
+17:52:53.911  IMAGE during acquisition     800 slices x 983 energy steps, total counts 7.26467e+08, read in 0.01 s   (changed since the last read)
+17:52:54.847  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4467  ->  4477
+17:52:55.848  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4477  ->  4487
+17:52:56.848  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4487  ->  4497
+17:52:57.848  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4497  ->  4507
+17:52:58.848  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4507  ->  4517
+17:52:59.849  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4517  ->  4527
+17:52:59.891  IMAGE during acquisition     800 slices x 983 energy steps, total counts 7.36324e+08, read in 0.01 s   (changed since the last read)
+17:53:00.849  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4527  ->  4537
+17:53:01.850  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4537  ->  4547
+17:53:02.850  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4547  ->  4557
+17:53:03.850  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4557  ->  4566
+17:53:04.851  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4566  ->  4576
+17:53:04.909  IMAGE during acquisition     800 slices x 983 energy steps, total counts 7.44482e+08, read in 0.02 s   (changed since the last read)
+17:53:05.851  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4576  ->  4586
+17:53:06.851  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4586  ->  4596
+17:53:07.852  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4596  ->  4606
+17:53:08.853  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4606  ->  4616
+17:53:09.853  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4616  ->  4626
+17:53:09.905  IMAGE during acquisition     800 slices x 983 energy steps, total counts 7.52728e+08, read in 0.01 s   (changed since the last read)
+17:53:10.854  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4626  ->  4636
+17:53:11.853  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4636  ->  4646
+17:53:12.854  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4646  ->  4656
+17:53:13.854  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4656  ->  4666
+17:53:14.854  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4666  ->  4676
+17:53:15.854  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4676  ->  4686
+17:53:15.899  IMAGE during acquisition     800 slices x 983 energy steps, total counts 7.62382e+08, read in 0.01 s   (changed since the last read)
+17:53:16.855  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4686  ->  4696
+17:53:17.855  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4696  ->  4706
+17:53:18.856  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4706  ->  4716
+17:53:19.856  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4716  ->  4726
+17:53:20.856  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4726  ->  4736
+17:53:20.911  IMAGE during acquisition     800 slices x 983 energy steps, total counts 7.70501e+08, read in 0.01 s   (changed since the last read)
+17:53:21.857  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4736  ->  4746
+17:53:22.857  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4746  ->  4756
+17:53:23.858  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4756  ->  4765
+17:53:24.858  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4765  ->  4775
+17:53:25.859  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4775  ->  4785
+17:53:26.859  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4785  ->  4795
+17:53:26.913  IMAGE during acquisition     800 slices x 983 energy steps, total counts 7.80338e+08, read in 0.02 s   (changed since the last read)
+17:53:27.859  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4795  ->  4805
+17:53:28.859  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4805  ->  4815
+17:53:29.860  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4815  ->  4825
+17:53:30.860  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4825  ->  4835
+17:53:31.861  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4835  ->  4845
+17:53:31.906  IMAGE during acquisition     800 slices x 983 energy steps, total counts 7.88194e+08, read in 0.01 s   (changed since the last read)
+17:53:32.861  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4845  ->  4855
+17:53:33.861  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4855  ->  4865
+17:53:34.862  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4865  ->  4875
+17:53:35.863  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4875  ->  4885
+17:53:36.862  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4885  ->  4895
+17:53:36.920  IMAGE during acquisition     800 slices x 983 energy steps, total counts 7.96274e+08, read in 0.02 s   (changed since the last read)
+17:53:37.863  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4895  ->  4905
+17:53:38.863  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4905  ->  4915
+17:53:39.863  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4915  ->  4925
+17:53:40.864  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4925  ->  4935
+17:53:41.864  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4935  ->  4945
+17:53:41.907  IMAGE during acquisition     800 slices x 983 energy steps, total counts 8.04454e+08, read in 0.01 s   (changed since the last read)
+17:53:42.864  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4945  ->  4955
+17:53:43.864  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4955  ->  4965
+17:53:44.865  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4965  ->  4975
+17:53:45.865  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4975  ->  4984
+17:53:46.867  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4984  ->  4994
+17:53:46.913  IMAGE during acquisition     800 slices x 983 energy steps, total counts 8.12659e+08, read in 0.01 s   (changed since the last read)
+17:53:47.867  CHANGE  i12-m-cx1/ex/mbs/State                                     'RUNNING'  ->  'STANDBY'
+17:53:47.867  ANALYSER  acquisition 1 finished (state STANDBY)
+17:53:47.886  IMAGE after acquisition      800 slices x 983 energy steps, total counts 8.13477e+08, read in 0.01 s   (changed since the last read)
+17:53:47.890  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  4994  ->  5000
+17:53:47.912  IMAGE ActScans changed       800 slices x 983 energy steps, total counts 8.13477e+08, read in 0.01 s   (same as the last read)
+17:53:47.918  CHANGE  storage/management/recordingmanager.1/State                'STANDBY'  ->  'RUNNING'
+17:53:47.919  CHANGE  storage/management/recordingmanager.1/recording            False  ->  True
+17:53:49.872  CHANGE  storage/management/recordingmanager.1/State                'RUNNING'  ->  'STANDBY'
+17:53:49.873  CHANGE  storage/management/recordingmanager.1/recording            True  ->  False
+17:53:50.874  CHANGE  storage/management/recordingmanager.1/fileCounter          4  ->  5
+17:53:50.875  CHANGE  storage/management/recordingmanager.1/rootNode             'Phd_0004'  ->  'Phd_0005'
+17:53:57.880  CHANGE  storage/management/recordingmanager.1/phiIndex             '2'  ->  '3'
+17:54:04.877  CHANGE  i12-m-cx1/ex/mbs/CenterKE                                  386.0  ->  198.01963970735045
+17:54:04.877  CHANGE  i12-m-cx1/ex/mbs/StartKE                                   378.0347240926495  ->  190.0543638
+17:54:04.878  CHANGE  i12-m-cx1/ex/mbs/EndKE                                     393.98036029264955  ->  206.0
+17:54:06.878  CHANGE  i12-m-cx1/ex/mbs/CenterKE                                  198.01963970735045  ->  388.0
+17:54:06.879  CHANGE  i12-m-cx1/ex/mbs/StartKE                                   190.0543638  ->  380.0347240926495
+17:54:06.879  CHANGE  i12-m-cx1/ex/mbs/EndKE                                     206.0  ->  395.98036029264955
+17:54:12.880  CHANGE  i12-m-cx1/ex/mbs/State                                     'STANDBY'  ->  'RUNNING'
+17:54:12.880  ANALYSER  acquisition started
+17:54:12.880  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  5000  ->  9
+17:54:13.880  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  9  ->  19
+17:54:14.880  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  19  ->  29
+17:54:15.881  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  29  ->  39
+17:54:16.881  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  39  ->  49
+17:54:17.882  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  49  ->  59
+17:54:17.919  IMAGE during acquisition     800 slices x 983 energy steps, total counts 9.43829e+06, read in 0.01 s   (changed since the last read)
+17:54:18.882  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  59  ->  69
+17:54:19.883  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  69  ->  79
+17:54:20.883  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  79  ->  89
+17:54:21.883  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  89  ->  99
+17:54:22.884  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  99  ->  109
+17:54:22.921  IMAGE during acquisition     800 slices x 983 energy steps, total counts 1.74416e+07, read in 0.01 s   (changed since the last read)
+17:54:23.884  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  109  ->  119
+17:54:24.884  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  119  ->  129
+17:54:25.885  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  129  ->  139
+17:54:26.885  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  139  ->  149
+17:54:27.886  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  149  ->  158
+17:54:27.923  IMAGE during acquisition     800 slices x 983 energy steps, total counts 2.55281e+07, read in 0.01 s   (changed since the last read)
+17:54:28.886  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  158  ->  168
+17:54:29.887  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  168  ->  178
+17:54:30.888  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  178  ->  188
+17:54:31.888  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  188  ->  198
+17:54:32.889  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  198  ->  208
+17:54:32.929  IMAGE during acquisition     800 slices x 983 energy steps, total counts 3.36161e+07, read in 0.01 s   (changed since the last read)
+17:54:33.889  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  208  ->  218
+17:54:34.889  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  218  ->  228
+17:54:35.890  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  228  ->  238
+17:54:36.890  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  238  ->  248
+17:54:37.891  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  248  ->  258
+17:54:37.940  IMAGE during acquisition     800 slices x 983 energy steps, total counts 4.15415e+07, read in 0.01 s   (changed since the last read)
+17:54:38.891  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  258  ->  268
+17:54:39.892  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  268  ->  278
+17:54:40.892  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  278  ->  288
+17:54:41.892  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  288  ->  298
+17:54:42.892  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  298  ->  308
+17:54:43.893  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  308  ->  318
+17:54:43.930  IMAGE during acquisition     800 slices x 983 energy steps, total counts 5.12253e+07, read in 0.01 s   (changed since the last read)
+17:54:44.893  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  318  ->  328
+17:54:45.894  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  328  ->  338
+17:54:46.894  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  338  ->  348
+17:54:47.895  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  348  ->  358
+17:54:48.895  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  358  ->  368
+17:54:48.939  IMAGE during acquisition     800 slices x 983 energy steps, total counts 5.93298e+07, read in 0.01 s   (changed since the last read)
+17:54:49.896  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  368  ->  377
+17:54:50.896  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  377  ->  387
+17:54:51.897  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  387  ->  397
+17:54:52.897  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  397  ->  407
+17:54:53.898  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  407  ->  417
+17:54:54.898  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  417  ->  427
+17:54:54.943  IMAGE during acquisition     800 slices x 983 energy steps, total counts 6.89168e+07, read in 0.01 s   (changed since the last read)
+17:54:55.899  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  427  ->  437
+17:54:56.899  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  437  ->  447
+17:54:57.899  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  447  ->  457
+17:54:58.900  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  457  ->  467
+17:54:59.900  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  467  ->  477
+17:54:59.954  IMAGE during acquisition     800 slices x 983 energy steps, total counts 7.69992e+07, read in 0.01 s   (changed since the last read)
+17:55:00.901  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  477  ->  487
+17:55:01.901  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  487  ->  497
+17:55:02.901  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  497  ->  507
+17:55:03.902  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  507  ->  517
+17:55:04.902  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  517  ->  527
+17:55:05.902  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  527  ->  537
+17:55:05.945  IMAGE during acquisition     800 slices x 983 energy steps, total counts 8.66772e+07, read in 0.01 s   (changed since the last read)
+17:55:06.903  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  537  ->  547
+17:55:07.903  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  547  ->  557
+17:55:08.903  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  557  ->  567
+17:55:09.903  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  567  ->  577
+17:55:10.904  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  577  ->  586
+17:55:10.958  IMAGE during acquisition     800 slices x 983 energy steps, total counts 9.48549e+07, read in 0.02 s   (changed since the last read)
+17:55:11.904  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  586  ->  596
+17:55:12.905  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  596  ->  606
+17:55:13.905  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  606  ->  616
+17:55:14.906  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  616  ->  626
+17:55:15.906  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  626  ->  636
+17:55:16.907  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  636  ->  646
+17:55:16.961  IMAGE during acquisition     800 slices x 983 energy steps, total counts 1.04429e+08, read in 0.02 s   (changed since the last read)
+17:55:17.907  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  646  ->  656
+17:55:18.908  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  656  ->  666
+17:55:19.908  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  666  ->  676
+17:55:20.909  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  676  ->  686
+17:55:21.909  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  686  ->  696
+17:55:21.965  IMAGE during acquisition     800 slices x 983 energy steps, total counts 1.12558e+08, read in 0.02 s   (changed since the last read)
+17:55:22.910  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  696  ->  706
+17:55:23.910  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  706  ->  716
+17:55:24.910  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  716  ->  726
+17:55:25.910  CHANGE  i12-m-cx1/ex/mbs/ActScans                                  726  ->  736

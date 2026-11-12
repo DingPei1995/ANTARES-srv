@@ -1,0 +1,46 @@
+16:11:38.820  ANTARES - read-only monitor of the running measurement (nothing is written, no command is sent)
+16:11:38.834  backend: SIMULATION
+
+16:11:38.838  ======== 1. SNAPSHOT: every attribute of the devices of the data chain, now ========
+16:11:38.839  devices found in the database for the storage chain: none
+
+16:11:38.840  ---- i12-m-cx1/ex/mbs
+16:11:38.841       State ON   Status: [simulated] i12-m-cx1/ex/mbs is ON
+
+16:11:38.842  ---- i12-m-c00/ex/scan.1
+16:11:38.842       State ON   Status: [simulated] i12-m-c00/ex/scan.1 is ON
+
+16:11:38.843  ---- storage/management/recordingmanager.1
+16:11:38.844       State ON   Status: [simulated] storage/management/recordingmanager.1 is ON
+
+16:11:38.845  ---- i12-m-cx1/ex/dataslicer.1
+16:11:38.856       State ON   Status: [simulated] i12-m-cx1/ex/dataslicer.1 is ON
+
+16:11:38.860  ======== 2. FOLLOWING for 3 s, one reading every 0.5 s (Ctrl+C stops earlier) ========
+16:11:38.861  A line is written when a value changes. Positions of the sample stage are followed too.
+16:11:38.869  NOW     i12-m-cx1/ex/mbs                             State='ON'   ActScans=-6.809265966029208   NoScans=4.005503583880746   Frames=8.02378501943555   Acquisition=-3.254261871434336   LensMode='[sim] LensMode'   PASSENERGY=6.535424930922794   CenterKE=-8.51278466882025   StartKE=6.435621193609563   EndKE=2.1935745800882103   StepSize=2.8112268929435693   DeflX=-7.509119906464232   DeflY=-3.3342373254568436   NoSlices=-4.465375280988311   NoSteps=1.757984133512661   TotSteps=2.9959978085199364   OverRange=3.5280672552836414
+16:11:38.869  NOW     storage/management/recordingmanager.1        State='ON'   recording=7.229960296526855   recordingSession=0.3405463366450654   currentFileName=3.984219457786007   lastFileName='[sim] lastFileName'   fileCounter='[sim] fileCounter'   sessionCounter=-0.17539123799368994   userCounter=-4.290401376673203   acqName='[sim] acqName'   rootNode=-9.607083122490117   startTime=7.280973099003816   mbsRegion=2.9518822793151713   phiIndex=6.2071209490968755   thetaIndex=5.0334371315992605   dataSubDirectory=-7.165808795497439   rootFileName='[sim] rootFileName'   currentRecordingConfiguration=0.6902039848215794
+16:11:38.870  NOW     i12-m-c00/ex/scan.1                          State='ON'   runName='[sim] runName'   scanNumber=1.7831159254068005   scanCompletion=-0.194388404329505   runCompletion=-1.7147828412547828   pointNumber=2.777496369894708   dataRecorded=5.031800710952032   generatedNexusFileName='[sim] generatedNexusFileName'   scanStartDate=-2.3970919898718908   scanEndDate=3.8782773073770027
+16:11:38.870  NOW     i12-m-cx1/ex/dataslicer.1                    State='ON'   File='[sim] File'   Folder=-9.25416214193768
+16:11:38.871  NOW     i12-m-cx1/ex/sample-mt_sn                    position=-9.48573357613263
+16:11:38.872  NOW     i12-m-cx1/ex/sample-mt_sz                    position=-0.1785863884455967
+16:11:38.872  NOW     i12-m-cx1/ex/sample-mt_st                    position=-3.006259585780626
+16:11:38.873  NOW     i12-m-cx1/ex/sample-mt_srz                   position=7.806641239912313
+16:11:38.873  NOW     i12-m-cx1/ex/sample-mt_srn                   position=2.920227653350251
+16:11:38.874  NOW     i12-m-cx1/ex/pi                              X=6.584195350610493   Y=-7.414867803510372
+16:11:39.377  CHANGE  storage/management/recordingmanager.1/currentFileName      3.984219457786007  ->  3.9785839575188398
+16:11:39.880  CHANGE  storage/management/recordingmanager.1/currentRecordingConfiguration 0.6902039848215794  ->  0.6934017175155974
+16:11:40.380  CHANGE  storage/management/recordingmanager.1/currentFileName      3.9785839575188398  ->  3.9850053367762084
+16:11:40.385  CHANGE  storage/management/recordingmanager.1/currentRecordingConfiguration 0.6934017175155974  ->  0.6964283348363761
+16:11:40.880  CHANGE  storage/management/recordingmanager.1/currentFileName      3.9850053367762084  ->  3.9967197092036906
+16:11:40.884  CHANGE  storage/management/recordingmanager.1/currentRecordingConfiguration 0.6964283348363761  ->  0.7002509383345225
+16:11:41.381  CHANGE  storage/management/recordingmanager.1/currentFileName      3.9967197092036906  ->  4.013750811007156
+16:11:41.387  CHANGE  storage/management/recordingmanager.1/currentRecordingConfiguration 0.7002509383345225  ->  0.7048260337255529
+
+16:11:41.888  ======== 3. SUMMARY ========
+16:11:41.890  acquisitions of the analyser seen (RUNNING -> not RUNNING): 0
+16:11:41.892  images read and sent to the Data viewer: 0
+16:11:41.895  new files recorded (lastFileName changed): 0
+16:11:41.897  attributes that could not be read: 0
+16:11:41.899  sent to Tango: commands 0, attribute writes 0   (must be 0 and 0)
+16:11:41.901  report: /sessions/rcw-01evlczcj2dbeft3vqzc4trk/mnt/AntaresSupervision/PythonVersion/logs/acquisition_monitor/_simulation/monitor_20261112_161138.log

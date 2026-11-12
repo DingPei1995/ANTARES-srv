@@ -1,0 +1,14 @@
+2026-11-12 14:30:38,625 FAILED OTHER                i12-m-cx1/ex/tc.2 attribute temperature | UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+2026-11-12 14:30:55,452 FAILED OTHER                i12-m-cx1/prep/prevac_mt_r1 attribute position | UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+2026-11-12 14:54:04,695 FAILED OTHER                i12-m-cx1/ex/tc.2 attribute temperature | UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+2026-11-12 14:54:29,411 FAILED OTHER                i12-m-cx1/prep/prevac_mt_r1 attribute position | UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+2026-11-12 14:55:09,332 FAILED NOT_IN_DATABASE      i12-m-c04/op/fent_v.1 State | DB_DeviceNotDefined: Can't connect to device i12-m-c04/op/fent_v.1  <-  device i12-m-c04/op/fent_v.1 not defined in the database !
+2026-11-12 14:55:09,333 FAILED NOT_IN_DATABASE      i12-m-c05/op/fent_h.1 State | DB_DeviceNotDefined: Can't connect to device i12-m-c05/op/fent_h.1  <-  device i12-m-c05/op/fent_h.1 not defined in the database !
+2026-11-12 14:55:09,371 FAILED OTHER                i12-m-c04/op/mono1-mt_rx.1 attribute position | UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+2026-11-12 14:55:11,372 FAILED OTHER                i12-m-c04/op/mono1-mt_rx.2 attribute position | UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+2026-11-12 14:55:11,378 FAILED OTHER                i12-m-c04/op/mono1 attribute alpha | UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+2026-11-12 14:55:11,380 FAILED OTHER                i12-m-c04/op/mono1 attribute exitSlitAperture | UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb5 in position 0: invalid start byte
+2026-11-12 14:55:11,385 FAILED OTHER                i12-m-c04/op/mono1 attribute beta | UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb0 in position 0: invalid start byte
+2026-11-12 14:56:06,559 FAILED NOT_IN_DATABASE      storage/configuration/experimentalframe.1 attribute CommentSample | DB_DeviceNotDefined: Can't connect to device storage/configuration/experimentalframe.1  <-  device storage/configuration/experimentalframe.1 not defined in the database !
+2026-11-12 14:56:06,559 FAILED NOT_IN_DATABASE      storage/recorder/datarecorder.1 State | DB_DeviceNotDefined: Can't connect to device storage/recorder/datarecorder.1  <-  device storage/recorder/datarecorder.1 not defined in the database !
+2026-11-12 14:56:06,559 FAILED NOT_IN_DATABASE      storage/authentification/authserver.1 attribute Project | DB_DeviceNotDefined: Can't connect to device storage/authentification/authserver.1  <-  device storage/authentification/authserver.1 not defined in the database !

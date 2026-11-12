@@ -1,0 +1,162 @@
+{
+ "date": "2026-11-12 16:01:07",
+ "computer": "claude",
+ "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+ "python": "3.10.12",
+ "backend": "simulation",
+ "timeout_ms": 3000,
+ "tango_host": "simulation",
+ "tango_host_source": "-",
+ "fatal": [],
+ "devices": [
+  {
+   "device": "i12-m-cx1/prep/prevac-statecomposer",
+   "module": "prep",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/prep/prevac-statecomposer is ON",
+   "attributes": [],
+   "commands": [
+    {
+     "name": "StopAll",
+     "ok": true,
+     "used_by": [
+      "STOP button of PREVAC manipulator",
+      "emergency STOP ALL MOTORS",
+      "interface",
+      "screen HomingPrevacManipulator",
+      "screen view_preDefined_Position_Manipulator"
+     ]
+    }
+   ],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/prep/prevac_mt_r1",
+   "module": "prep",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/prep/prevac_mt_r1 is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen HomingPrevacManipulator",
+      "screen view_preDefined_Position_Manipulator"
+     ],
+     "value": "-8.8038260836636",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/prep/prevac_mt_x",
+   "module": "prep",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/prep/prevac_mt_x is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen HomingPrevacManipulator",
+      "screen view_preDefined_Position_Manipulator"
+     ],
+     "value": "5.7339513962068",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/prep/prevac_mt_y",
+   "module": "prep",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/prep/prevac_mt_y is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen HomingPrevacManipulator",
+      "screen view_preDefined_Position_Manipulator"
+     ],
+     "value": "-3.532355211850451",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  },
+  {
+   "device": "i12-m-cx1/prep/prevac_mt_z",
+   "module": "prep",
+   "in_interface": true,
+   "db": null,
+   "ping_us": null,
+   "state": "ON",
+   "status": "[simulated] i12-m-cx1/prep/prevac_mt_z is ON",
+   "attributes": [
+    {
+     "name": "position",
+     "ok": true,
+     "wanted_write": true,
+     "used_by": [
+      "interface",
+      "screen HomingPrevacManipulator",
+      "screen view_preDefined_Position_Manipulator"
+     ],
+     "value": "-1.3867735698075805",
+     "quality": "VALID",
+     "unit": ""
+    }
+   ],
+   "commands": [],
+   "problems": [],
+   "n_device_attributes": null
+  }
+ ],
+ "selection": "module=prep device=all all_attributes=False",
+ "locks": {
+  "gateway": "refused",
+  "backend": "not applicable (simulation)"
+ },
+ "sent": {
+  "commands_sent": 0,
+  "writes_sent": 0
+ },
+ "counts": {
+  "ok": 5,
+  "with_errors": 0,
+  "warnings_only": 0,
+  "attributes_ok": 4,
+  "attributes_failed": 0
+ }
+}
