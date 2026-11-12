@@ -1,0 +1,89 @@
+{"scan": "map_cut", "title": "Map/Cut Scan", "dry_run": true, "step": 1, "view": "map", "steps": 1, "saved": false, "started": "2026-11-12 21:45:35", "backend": "simulation", "total": 41, "parameters": {"regions": [{"enabled": true, "position": "All", "mode": "Fixed", "lens_mode": "L4Ang0d8", "pass_energy": "PE050", "low_energy": 0.0, "high_energy": 1.0, "energy_step": 0.05, "fix_energy": 95.0, "step_time_ms": 100.0, "n_scans": 1, "deflx_from": -10.0, "deflx_to": 10.0, "deflx_step": 0.5}], "positions": [{"enabled": true, "S-N": null, "S-Z": null, "S-T": null, "PI X": null, "PI Y": null}]}, "type": "start"}
+{"line": "21:45:35  Map/Cut Scan  (dry run: nothing is sent)", "type": "log"}
+{"line": "21:45:35  sample position 1: region(s) 1", "type": "log"}
+{"line": "21:45:35  [dry run] configure analyser: fixed at 95 eV, pass energy PE050, lens L4Ang0d8, step time 100.0 ms x 1 scans", "type": "log"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -10", "type": "log"}
+{"position": 1, "region": 1, "x": -10.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 1, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -9.5", "type": "log"}
+{"position": 1, "region": 1, "x": -9.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 2, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -9", "type": "log"}
+{"position": 1, "region": 1, "x": -9.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 3, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -8.5", "type": "log"}
+{"position": 1, "region": 1, "x": -8.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 4, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -8", "type": "log"}
+{"position": 1, "region": 1, "x": -8.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 5, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -7.5", "type": "log"}
+{"position": 1, "region": 1, "x": -7.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 6, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -7", "type": "log"}
+{"position": 1, "region": 1, "x": -7.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 7, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -6.5", "type": "log"}
+{"position": 1, "region": 1, "x": -6.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 8, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -6", "type": "log"}
+{"position": 1, "region": 1, "x": -6.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 9, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -5.5", "type": "log"}
+{"position": 1, "region": 1, "x": -5.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 10, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -5", "type": "log"}
+{"position": 1, "region": 1, "x": -5.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 11, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -4.5", "type": "log"}
+{"position": 1, "region": 1, "x": -4.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 12, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -4", "type": "log"}
+{"position": 1, "region": 1, "x": -4.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 13, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -3.5", "type": "log"}
+{"position": 1, "region": 1, "x": -3.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 14, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -3", "type": "log"}
+{"position": 1, "region": 1, "x": -3.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 15, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -2.5", "type": "log"}
+{"position": 1, "region": 1, "x": -2.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 16, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -2", "type": "log"}
+{"position": 1, "region": 1, "x": -2.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 17, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -1.5", "type": "log"}
+{"position": 1, "region": 1, "x": -1.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 18, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -1", "type": "log"}
+{"position": 1, "region": 1, "x": -1.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 19, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to -0.5", "type": "log"}
+{"position": 1, "region": 1, "x": -0.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 20, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 0", "type": "log"}
+{"position": 1, "region": 1, "x": 0.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 21, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 0.5", "type": "log"}
+{"position": 1, "region": 1, "x": 0.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 22, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 1", "type": "log"}
+{"position": 1, "region": 1, "x": 1.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 23, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 1.5", "type": "log"}
+{"position": 1, "region": 1, "x": 1.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 24, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 2", "type": "log"}
+{"position": 1, "region": 1, "x": 2.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 25, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 2.5", "type": "log"}
+{"position": 1, "region": 1, "x": 2.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 26, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 3", "type": "log"}
+{"position": 1, "region": 1, "x": 3.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 27, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 3.5", "type": "log"}
+{"position": 1, "region": 1, "x": 3.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 28, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 4", "type": "log"}
+{"position": 1, "region": 1, "x": 4.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 29, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 4.5", "type": "log"}
+{"position": 1, "region": 1, "x": 4.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 30, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 5", "type": "log"}
+{"position": 1, "region": 1, "x": 5.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 31, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 5.5", "type": "log"}
+{"position": 1, "region": 1, "x": 5.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 32, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 6", "type": "log"}
+{"position": 1, "region": 1, "x": 6.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 33, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 6.5", "type": "log"}
+{"position": 1, "region": 1, "x": 6.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 34, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 7", "type": "log"}
+{"position": 1, "region": 1, "x": 7.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 35, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 7.5", "type": "log"}
+{"position": 1, "region": 1, "x": 7.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 36, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 8", "type": "log"}
+{"position": 1, "region": 1, "x": 8.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 37, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 8.5", "type": "log"}
+{"position": 1, "region": 1, "x": 8.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 38, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 9", "type": "log"}
+{"position": 1, "region": 1, "x": 9.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 39, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 9.5", "type": "log"}
+{"position": 1, "region": 1, "x": 9.5, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 40, "type": "point"}
+{"line": "21:45:35  [dry run] set analyser DeflX to 10", "type": "log"}
+{"position": 1, "region": 1, "x": 10.0, "x_label": "DeflX (deg)", "total": 0.0, "spectrum": [], "axis": [], "_done": 41, "type": "point"}
+{"scan": "map_cut", "state": "finished", "message": "41 points", "result_file": null, "type": "end"}
+{"line": "21:45:35  FINISHED: 41 points  -  dry run: 83 actions listed, nothing sent", "type": "log"}
+{"state": "finished", "message": "41 points  -  dry run: 83 actions listed, nothing sent", "final": true, "type": "status"}
