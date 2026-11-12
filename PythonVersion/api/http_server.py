@@ -1,0 +1,169 @@
+# -*- coding: utf-8 -*-
+"""
+Local HTTP API (JSON), started together with the window.
+
+It shares the window's Gateway, so the read-only switch of the window also
+applies here. By default it listens on 127.0.0.1 only.
+
+    GET  /api/status
+    GET  /api/sections
+    GET  /api/equipment?section=C01&type=valve&vacuum=1
+    GET  /api/equipment/<name>                      state and values of one equipment
+    GET  /api/vacuum?section=CX1                    state and pressure of valves, pumps, gauges
+    GET  /api/screens            GET /api/screens/<name>
+    GET  /api/modules            GET /api/modules/<id>      functional modules and their devices
+    GET  /api/scans                                         the scans and their parameters
+    GET  /api/scans/status       GET /api/scans/points?last=50
+    POST /api/scans/<id>/dry_run    body: {"parameters": {...}}   lists the actions, sends nothing
+    POST /api/scans/<id>/start      body: {"parameters": {...}}   ACTS
+    POST /api/scans/pause | resume | stop
+    GET  /api/devices/<domain>/<family>/<member>/state
+    GET  /api/devices/<domain>/<family>/<member>/attributes/<attribute>
+    POST /api/devices/<domain>/<family>/<member>/commands/<command>      body: {"argument": ...}
+    POST /api/devices/<domain>/<family>/<member>/attributes/<attribute>  body: {"value": ...}
+
+The two POST routes act on the beamline. They answer 403 unless read-only is
+off AND agent_control_enabled is true (see api/service.py).
+"""
+import json
+import logging
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlparse
+
+from .service import ApiError
+
+log = logging.getLogger("antares.api")
+
+
+def _make_handler(service, token):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "AntaresAPI/1.0"
+
+        def log_message(self, fmt, *args):             # to the log file, not to a console
+            log.info("%s %s", self.address_string(), fmt % args)
+
+        def _send(self, status, payload):
+            body = json.dumps(payload, default=str).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _handle(self, method):
+            try:
+                if token and self.headers.get("X-API-Token") != token:
+                    raise ApiError("Missing or wrong X-API-Token header", 401)
+                url = urlparse(self.path)
+                parts = [unquote(p) for p in url.path.strip("/").split("/") if p]
+                query = {k: v[0] for k, v in parse_qs(url.query).items()}
+                body = {}
+                if method == "POST":
+                    length = int(self.headers.get("Content-Length") or 0)
+                    if length:
+                        body = json.loads(self.rfile.read(length).decode("utf-8"))
+                self._send(200, self._route(method, parts, query, body))
+            except ApiError as exc:
+                self._send(exc.status, {"error": str(exc)})
+            except (ValueError, KeyError) as exc:
+                self._send(400, {"error": "Bad request: %s" % exc})
+            except Exception as exc:                   # never let a request kill the server thread
+                log.exception("API error")
+                self._send(500, {"error": "%s: %s" % (type(exc).__name__, exc)})
+
+        def _route(self, method, parts, query, body):
+            if not parts or parts[0] != "api":
+                raise ApiError("Unknown path. Start with /api/status", 404)
+            p = parts[1:]
+            if method == "GET":
+                if p == ["status"]:
+                    return service.status()
+                if p == ["layout"]:
+                    return service.layout(query.get("panel"))
+                if p == ["unclassified"]:
+                    return service.unclassified()
+                if p == ["emergency"]:
+                    return service.emergency()
+                if p == ["homing"]:
+                    return service.homing()
+                if len(p) == 2 and p[0] == "homing":
+                    return service.homing(p[1])
+                if p == ["exclusive"]:
+                    return service.exclusive()
+                if p == ["presets"]:
+                    return service.presets()
+                if p == ["presets", "status"]:
+                    return service.preset_status()
+                if len(p) == 4 and p[0] == "presets" and p[3] == "plan":
+                    return service.preset_plan(p[1], p[2])
+                if p == ["read_errors"]:
+                    return service.read_errors()
+                if p == ["tango_tools"]:
+                    return service.tango_tools()
+                if p == ["connection_test"]:
+                    return service.connection_test_report(query.get("all") not in ("1", "true", "yes"))
+                if p == ["sections"]:
+                    return service.sections()
+                if p == ["equipment"]:
+                    return service.equipment(query.get("section"), query.get("type"),
+                                             query.get("vacuum") in ("1", "true", "yes"))
+                if len(p) == 2 and p[0] == "equipment":
+                    return service.read_equipment(p[1])
+                if p == ["vacuum"]:
+                    return service.vacuum(query.get("section"))
+                if p == ["panels"]:
+                    return service.panels()
+                if len(p) == 2 and p[0] == "panels":
+                    return service.panel(p[1])
+                if p == ["scans"]:
+                    return service.scans()
+                if p == ["scans", "status"]:
+                    return service.scan_status()
+                if p == ["scans", "points"]:
+                    return service.scan_points(query.get("last", 50))
+                if len(p) == 5 and p[0] == "devices" and p[4] == "state":
+                    return service.read_state("/".join(p[1:4]))
+                if len(p) == 6 and p[0] == "devices" and p[4] == "attributes":
+                    return service.read_attribute("/".join(p[1:4]), p[5])
+            if method == "POST" and len(p) == 2 and p[0] == "emergency":
+                return service.emergency_do(p[1])
+            if method == "POST" and p[:2] == ["scans", "list"] and len(p) == 3 and p[2] in ("dry_run", "start"):
+                return service.scan_list_start(body.get("steps"), dry_run=(p[2] == "dry_run"))
+            if method == "POST" and p == ["presets", "stop"]:
+                return service.preset_stop()
+            if method == "POST" and len(p) == 4 and p[0] == "presets" and p[3] == "go":
+                return service.preset_go(p[1], p[2])
+            if method == "POST" and len(p) == 2 and p[0] == "exclusive":
+                return service.exclusive_select(p[1], body.get("option"))
+            if method == "POST" and len(p) == 2 and p[0] == "scans":
+                return service.scan_control(p[1])
+            if method == "POST" and len(p) == 3 and p[0] == "scans" and p[2] in ("dry_run", "start"):
+                return service.scan_start(p[1], body.get("parameters"), dry_run=(p[2] == "dry_run"))
+            if method == "POST" and len(p) == 6 and p[0] == "devices":
+                device = "/".join(p[1:4])
+                if p[4] == "commands":
+                    return service.command(device, p[5], body.get("argument"))
+                if p[4] == "attributes":
+                    if "value" not in body:
+                        raise ApiError('Body must be {"value": ...}')
+                    return service.write_attribute(device, p[5], body["value"])
+            raise ApiError("Unknown path or method", 404)
+
+        def do_GET(self):
+            self._handle("GET")
+
+        def do_POST(self):
+            self._handle("POST")
+
+    return Handler
+
+
+def start_api(service, settings):
+    """Start the API in a background thread. Returns the server (call .shutdown() to stop)."""
+    server = ThreadingHTTPServer((settings["api_host"], int(settings["api_port"])),
+                                 _make_handler(service, settings.get("api_token") or ""))
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, name="api", daemon=True).start()
+    log.info("API listening on http://%s:%s", settings["api_host"], settings["api_port"])
+    return server
