@@ -88,6 +88,15 @@ class StageService:
         self.marked = {}
         return self.session.start(plate, optic, configuration=configuration)
 
+    def adopt(self, layout, record, optic: str) -> None:
+        """Use the plate, samples and configuration of a QuickAlignment window (the same objects: what the
+        person changes there is seen here)."""
+        from .._vendor.quickalignment.agent.common import optic_type
+        s = self.session
+        s.layout, s.record, s.optic, s.started = layout, record, optic_type(optic), True
+        s.photos = {}
+        self.marked = {x.name: (x.u, x.v) for x in layout.samples}
+
     def load_session(self, path: str) -> dict:
         """A plate prepared in QuickAlignment (File > Save): samples, devices, heights."""
         out = self.session.load_session(path, optic=self.session.optic)
@@ -142,6 +151,8 @@ class StageService:
 
     def bring_to_beam(self, target: str, positions: dict, correct_sn: bool = False) -> dict:
         m = motors_dict(self.motors(positions))
+        if "sn" not in positions:              # no SN given: QuickAlignment uses the SN of a height check, if any
+            m.pop("sn")
         return self.session.bring_to_beam(target, m, correct_sn=correct_sn)
 
     def beam_on(self, positions: dict) -> dict:

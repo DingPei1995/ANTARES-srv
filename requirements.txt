@@ -1,7 +1,9 @@
 numpy
+scipy
 matplotlib>=3.5
 h5py
 Pillow
 PyQt5>=5.15
+pyqtgraph>=0.12
 # on the beamline PC, for backend "tango":
 # pytango

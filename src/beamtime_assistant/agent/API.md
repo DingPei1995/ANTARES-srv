@@ -134,6 +134,19 @@ RULES:
  "plate": "standard",
  "optic": "capillary",
  "symmetry": "hexagonal",
+ "arpes_viewer": {
+  "path": "",
+  "tools": {
+   "Basic": "all",
+   "Advanced": [
+    "edcfit",
+    "mdcfit"
+   ]
+  }
+ },
+ "python_control": {
+  "path": ""
+ },
  "llm": {
   "base_url": "http://127.0.0.1:8080/v1",
   "model": "qwen3.8-27b",

@@ -1,0 +1,116 @@
+{
+  "_comment": [
+    "The two emergency buttons at the right of the title bar of every window.",
+    "Priority: CLOSE FRONT END is always sent before STOP ALL MOTORS, and both go before anything else",
+    "this program is doing: one-key positions and scans of this program are aborted first.",
+    "They ignore the exclusive groups (HU60 / HU256). They do NOT pass the read-only switch:",
+    "while read-only is on nothing is sent, and the button says so.",
+    "confirm: per action. stop_all_motors = false: sent at the first click. close_front_end = true: one question first (default answer No).",
+    "stop_all_motors: every (device, command) is sent in parallel; a command that the device does not",
+    "have is skipped by the Tango backend before sending and reported.",
+    "verified=false: the list comes from the STOP buttons of the COOX screens (StopAll of each motor",
+    "group, Stop of the monochromator and slits). The 'Stop' of the single motors is the usual SOLEIL",
+    "motor command; whether each device has it is checked only when the button is first used on the beamline."
+  ],
+  "verified": false,
+  "confirm": {
+    "close_front_end": true,
+    "stop_all_motors": false
+  },
+  "close_front_end": {
+    "device": "tdl-i12-m/vi/tdl.1",
+    "command": "Close"
+  },
+  "stop_all_motors": [
+    {
+      "device": "i12-m-c02/op/mir1-statecomposer",
+      "command": "StopAll",
+      "what": "Mirror M1"
+    },
+    {
+      "device": "i12-m-c04/op/mono1",
+      "command": "Stop",
+      "what": "Monochromator"
+    },
+    {
+      "device": "i12-m-c04/op/mono1-mt_rx.1",
+      "command": "Stop",
+      "what": "Mono grating R."
+    },
+    {
+      "device": "i12-m-c04/op/mono1-mt_rx.2",
+      "command": "Stop",
+      "what": "Mono mirror R."
+    },
+    {
+      "device": "i12-m-c04/op/mono1-mt_tx.1",
+      "command": "Stop",
+      "what": "Mono grating T."
+    },
+    {
+      "device": "i12-m-c04/op/fent_v.1-statecomposer",
+      "command": "StopAll",
+      "what": "Vertical slits"
+    },
+    {
+      "device": "i12-m-c04/op/fent_v.1",
+      "command": "Stop",
+      "what": "Vertical slits (gap/pos)"
+    },
+    {
+      "device": "i12-m-c05/op/fent_h.1",
+      "command": "Stop",
+      "what": "Horizontal slit"
+    },
+    {
+      "device": "i12-m-c08/op/wolt-statecomposer",
+      "command": "StopAll",
+      "what": "Wolter mirrors"
+    },
+    {
+      "device": "i12-m-cx1/op/osazp-statecomposer",
+      "command": "StopAll",
+      "what": "Zone plate and OSA"
+    },
+    {
+      "device": "i12-m-cx1/op/pinhole-statecomposer",
+      "command": "StopAll",
+      "what": "Pinhole"
+    },
+    {
+      "device": "i12-m-cx1/op/cap-mt-ts",
+      "command": "Stop",
+      "what": "Capillary S"
+    },
+    {
+      "device": "i12-m-cx1/op/cap-mt-tx",
+      "command": "Stop",
+      "what": "Capillary X"
+    },
+    {
+      "device": "i12-m-cx1/op/cap-mt-rz",
+      "command": "Stop",
+      "what": "Capillary Rz"
+    },
+    {
+      "device": "i12-m-cx1/ex/sample-statecomposer",
+      "command": "StopAll",
+      "what": "Sample stage"
+    },
+    {
+      "device": "i12-m-cx1/prep/prevac-statecomposer",
+      "command": "StopAll",
+      "what": "PREVAC manipulator"
+    },
+    {
+      "device": "i12-m-c05/dt/diode.1-mt_tz.1",
+      "command": "Stop",
+      "what": "Diode C05 motor"
+    },
+    {
+      "device": "i12-m-cx0/dt/xbpm_diode.1-mt_ts.1",
+      "command": "Stop",
+      "what": "Diode CX0 motor"
+    }
+  ]
+}

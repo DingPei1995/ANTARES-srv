@@ -55,8 +55,13 @@ class DataFolder:
 
     def listing(self, limit: int = 20) -> list[dict]:
         rows = []
-        for path in self.files()[:limit]:
-            rows.append({"file": os.path.relpath(path, self.path), "kind": self.guess_kind(path) or "?",
+        for path in self.files():
+            kind = self.guess_kind(path)
+            if kind is None and path.lower().endswith(".json"):
+                continue                                   # a json that is not a measurement (session, settings)
+            if len(rows) >= limit:
+                break
+            rows.append({"file": os.path.relpath(path, self.path), "kind": kind or "nxs",
                          "modified": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(path)))})
         return rows
 

@@ -4,7 +4,8 @@
 
 The files under `src/beamtime_assistant/_vendor/`, `src/beamtime_assistant/agent/protocol.py`,
 `configs/acquisition.json`, `configs/beamline_panels.json` (generated) and `configs/stage_alignment/` are
-copies of these commits:
+copies of these commits; `src/beamtime_assistant/_apps/` holds ARPES viewer (the package) and the
+parts of ANTARES Python Control that its panels need, copied unchanged:
 
 | Program | Repository | Commit |
 |---|---|---|

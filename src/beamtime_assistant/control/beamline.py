@@ -197,6 +197,11 @@ class Beamline:
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump(data, fh)
         except (OSError, ValueError):
+            return
+        try:                                       # the same scan as an ARPES viewer file, beside it
+            from ..data.native import write_native
+            write_native(path)
+        except Exception:                          # noqa: BLE001 (the result itself is written)
             pass
 
     def stop(self) -> dict:

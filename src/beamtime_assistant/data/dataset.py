@@ -39,6 +39,7 @@ class Dataset:
     started: str = ""
     complete: bool = True
     notes: list = field(default_factory=list)
+    info: dict = field(default_factory=dict)       # the experiment info of the file (shown, never used to act)
 
     @property
     def name(self) -> str:
@@ -81,6 +82,15 @@ def read_result(path: str) -> Dataset:
     motors = dict(meta.get("motors") or {})
     title = data.get("title", scan or "")
     complete = data.get("state") == "finished"
+    info = {"scan": scan, "title": title, "state": data.get("state"), "started": data.get("started"),
+            "finished": data.get("finished"), "backend": data.get("backend"), "optic axis": meta.get("optic_axis")}
+    info.update({f"motor {k}": v for k, v in motors.items()})
+    for k, v in params.items():
+        if not isinstance(v, (list, dict)):
+            info[f"parameter {k}"] = v
+    for r_i, region in enumerate(params.get("regions") or [], 1):
+        for k, v in region.items():
+            info[f"region {r_i} {k}"] = v
     if scan in ("spem", "focus"):
         if not points:
             raise ValueError(f"{os.path.basename(path)}: no point recorded")
@@ -94,7 +104,7 @@ def read_result(path: str) -> Dataset:
         ys = _fill_axis(ys, params.get("y_from"), params.get("y_to"))
         return Dataset(path, scan, title, points[0].get("x_label", ""), xs, points[0].get("y_label", ""), ys,
                        image=img, motors=motors, started=data.get("started", ""),
-                       complete=complete and bool(np.all(np.isfinite(img))))
+                       complete=complete and bool(np.all(np.isfinite(img))), info=info)
     if scan == "map_cut":
         cuts = {}
         cuts_file = data.get("cuts_file")
@@ -116,7 +126,7 @@ def read_result(path: str) -> Dataset:
         deflx = np.array([p["x"] for p in sel], float)
         kind = "map" if len(deflx) > 1 else "cut"
         return Dataset(path, kind, title, "DeflX", deflx, cube=cube, angles=angles, energies=energies,
-                       motors=motors, started=data.get("started", ""), complete=complete)
+                       motors=motors, started=data.get("started", ""), complete=complete, info=info)
     raise ValueError(f"{os.path.basename(path)}: a '{scan}' result is not used by the judgments")
 
 
@@ -149,12 +159,27 @@ def read_nexus(path: str) -> Dataset:
     except Exception:                                    # noqa: BLE001  (a file without the stage groups)
         pos = {}
     motors = {k: pos[k] for k in ("st", "sn", "sz", "srn", "srz", "pix", "piy", "hv") if k in pos}
+    native = dict(getattr(scan, "fourd_info", {}) or {})      # an ARPES viewer file written by the assistant
+    if "assistant.x_axis" in (scan.info or {}) or not motors:
+        for k in ("st", "sn", "sz", "srn", "srz", "pix", "piy", "hv", "optic"):
+            if k in native:
+                try:
+                    motors[k] = float(native[k])
+                except (TypeError, ValueError):
+                    pass
     if "cps" in pos:
         motors["optic"] = pos["cps"]
     elif "zps" in pos:
         motors["optic"] = pos["zps"]
     scanned = [a.get("motor") for a in pos.get("scanned", [])]
     notes = ["read from NeXus with ARPES viewer's reader (not yet checked on beamline files here)"]
+    info = {k: v for k, v in pos.items() if k != "scanned"}
+    for a in pos.get("scanned", []):
+        info[f"scanned {a.get('motor')}"] = f"{a.get('from')} .. {a.get('to')} step {a.get('step')}"
+    for k, v in (scan.info or {}).items():
+        v = v.item() if hasattr(v, "item") and getattr(v, "size", 2) == 1 else v
+        if isinstance(v, (int, float, str, bool)):
+            info[k] = v
     try:
         if scan.kind == "spem_4d":
             pre = scan.previews.get("data_11")
@@ -166,29 +191,31 @@ def read_nexus(path: str) -> Dataset:
             img = arr.T                                                                # (x, y)
             x_axis = _STAGE_AXIS.get(scanned[0], scanned[0] or "x") if scanned else "x"
             y_axis = _STAGE_AXIS.get(scanned[1], scanned[1] or "y") if len(scanned) > 1 else "y"
+            if "assistant.x_axis" in scan.info:
+                x_axis, y_axis = str(scan.info["assistant.x_axis"]), str(scan.info["assistant.y_axis"])
             for i, m in enumerate(scanned[:2]):                 # the file's value is where the scan ended
                 if m in motors:
                     motors.pop(m)
             return Dataset(path, "spem", "SPEM (NeXus)", x_axis, np.asarray(scan.x, float), y_axis,
                            np.asarray(scan.y, float), image=img, motors=motors, started=pos.get("start_time", ""),
-                           notes=notes)
+                           notes=notes, info=info)
         if scan.kind == "map":
             return Dataset(path, "map", "Map (NeXus)", "DeflX", np.asarray(scan.x, float),
                            cube=np.asarray(scan.value, float), angles=np.asarray(scan.k, float),
                            energies=np.asarray(scan.z, float), motors=motors, started=pos.get("start_time", ""),
-                           notes=notes)
+                           notes=notes, info=info)
         if scan.kind == "cut" and "scan.sensor" in scan.info:     # a scan of sensors: focus scans are these
             img = np.asarray(scan.value, float)                    # (outer=y-label up, inner across)
             return Dataset(path, "focus", "Focus scan (NeXus)", scan.labels.get("y", "outer"),
                            np.asarray(scan.y, float), scan.labels.get("x", "inner"), np.asarray(scan.x, float),
                            image=img.T if img.shape == (len(scan.x), len(scan.y)) else img,
-                           motors=motors, notes=notes)
+                           motors=motors, notes=notes, info=info)
         if scan.kind == "cut":
             cube = np.asarray(scan.value, float)[None, :, :]
             return Dataset(path, "cut", "Cut (NeXus)", "DeflX",
                            np.array([float(scan.info.get("DeflectorAngle_deg", 0.0))]), cube=cube,
                            angles=np.asarray(scan.x, float), energies=np.asarray(scan.y, float), motors=motors,
-                           notes=notes)
+                           notes=notes, info=info)
     finally:
         scan.close()
     raise ValueError(f"{os.path.basename(path)}: a NeXus '{scan.kind}' is not used by the judgments")

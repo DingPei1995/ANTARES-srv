@@ -10,12 +10,21 @@ shown, read and written as `1234.5`:
 - Python: `float()`, `int()`, f-strings; never `locale.atof`, `locale.format_string`, `locale.setlocale`, `"n"`.
 - matplotlib: keep `axes.formatter.use_locale` False. Files (settings, journal, results): "." only.
 
-## Copied code: never edit `src/beamtime_assistant/_vendor/`
+## Copied code: never edit `src/beamtime_assistant/_vendor/` or `src/beamtime_assistant/_apps/`
 
-It holds copies of ANTARES-stage-alignment (QuickAlignment), ARPES viewer (ANTARES reader) and ANTARES Python
-Control (gateway, scans); also `agent/protocol.py`, `configs/acquisition.json`, `configs/beamline_panels.json`
+`_vendor/` holds parts of ANTARES-stage-alignment (QuickAlignment, with its windows), ARPES viewer (ANTARES
+reader, native writer, bridge client) and ANTARES Python Control (gateway, scans), imports rewritten; `_apps/`
+holds whole programs unchanged: ARPES viewer (run by `viewer_app.py`) and Python Control's panels (run by
+`ui/chamber.py`). Also copied: `agent/protocol.py`, `configs/acquisition.json`, `configs/beamline_panels.json`
 and `configs/stage_alignment/`. Change them upstream, then `python devtools/sync_upstream.py` (UPSTREAM.md
-records the commits; `tests/test_vendor.py` checks the copies). Adapt them in the assistant's own modules.
+records the commits; `tests/test_vendor.py` checks the copies). Adapt them from the assistant's own modules
+(e.g. ARPES viewer's tool panel is trimmed by replacing its table before its window is built), never by editing
+the copies. The user wants the programs' own windows used as they are, not redrawn.
+
+## Documentation
+
+English only. After a change visible in a window, run `QT_QPA_PLATFORM=offscreen python devtools/screenshots.py`
+and update docs/USER_GUIDE.md.
 
 ## Agent interface: ARPES viewer is the reference
 

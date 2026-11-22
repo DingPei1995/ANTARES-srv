@@ -37,14 +37,23 @@ FILES = [
       for n in ("bz_target", "photo", "rotation")],
     *[("stage", f"src/quickalignment/agent/{n}.py", f"src/beamtime_assistant/_vendor/quickalignment/agent/{n}.py")
       for n in ("alignment", "common", "photos")],
-    ("stage", "src/quickalignment/realsample/spem_nxs.py",
-     "src/beamtime_assistant/_vendor/quickalignment/realsample/spem_nxs.py"),
+    *[("stage", f"src/quickalignment/realsample/{n}.py",
+       f"src/beamtime_assistant/_vendor/quickalignment/realsample/{n}.py") for n in ("spem_nxs", "fit")],
+    ("stage", "src/quickalignment/core/schematic.py", "src/beamtime_assistant/_vendor/quickalignment/core/schematic.py"),
+    # QuickAlignment's own windows (plate and optic choice, Samples, Stage & Optics, Rotate sample): the
+    # workbench opens with them, unchanged
+    *[("stage", f"src/quickalignment/ui/{n}.py", f"src/beamtime_assistant/_vendor/quickalignment/ui/{n}.py")
+      for n in ("__init__", "_qt", "bz_target_dialog", "calibration_dialog", "device_match", "main_window",
+                "photo_cache", "photo_dialog", "photo_widgets", "piezo_box", "plate_choice", "plate_editor",
+                "quick_rotation_panel", "rotation_panel", "stage_panel")],
     # ARPES viewer: the ANTARES reader and what it needs
     *[("viewer", f"arpes_viewer/loader/{n}.py", f"src/beamtime_assistant/_vendor/arpes_viewer/loader/{n}.py")
       for n in ("scan", "native", "incomplete")],
     ("viewer", "arpes_viewer/loader/beamlines/antares.py",
      "src/beamtime_assistant/_vendor/arpes_viewer/loader/beamlines/antares.py"),
     ("viewer", "arpes_viewer/agent/protocol.py", "src/beamtime_assistant/agent/protocol.py"),
+    # the client of ARPES viewer's agent bridge: the workbench talks to the ARPES viewer open on screen
+    ("viewer", "arpes_viewer/agent/bridge.py", "src/beamtime_assistant/_vendor/arpes_viewer/bridge.py"),
     # ANTARES Python Control: the Qt-free core of the control
     *[("control", f"tango_access/{n}.py", f"src/beamtime_assistant/_vendor/antares_control/tango_access/{n}.py")
       for n in ("errors", "gateway", "backend_sim", "backend_tango", "interlock")],
@@ -56,6 +65,14 @@ FILES = [
 # folders copied whole (upstream key, source folder, destination folder, pattern)
 FOLDERS = [("stage", "configs", "configs/stage_alignment", "calibration_*.json"),
            ("stage", "configs", "configs/stage_alignment", "optics_vs_hv.json")]
+
+# whole programs copied unchanged (no rewrite): run as they are, with their folder first on the Python path
+APPS = "src/beamtime_assistant/_apps"
+TREES = [("viewer", "arpes_viewer", f"{APPS}/arpes_viewer"),
+         *[("control", n, f"{APPS}/antares_control/{n}") for n in
+           ("acquisition", "api", "assets", "config", "data", "runtime", "stage_model", "tango_access", "ui",
+            "widgets")]]
+SKIP = ("__pycache__", ".pyc", "agent_bridge.json")
 
 REWRITES = [
     (re.compile(r"\barpes_viewer\.loader\b"), f"{PKG}.arpes_viewer.loader"),
@@ -118,6 +135,10 @@ def plan(roots: dict) -> list[tuple[Path, Path, bool]]:
     for key, src, dst, pattern in FOLDERS:
         for path in sorted((roots[key] / src).glob(pattern)):
             out.append((path, ROOT / dst / path.name, False))
+    for key, src, dst in TREES:
+        for path in sorted((roots[key] / src).rglob("*")):
+            if path.is_file() and not any(x in str(path) for x in SKIP):
+                out.append((path, ROOT / dst / path.relative_to(roots[key] / src), None))
     return out
 
 
@@ -131,6 +152,8 @@ def panel_snapshot(control: Path) -> dict:
     import importlib
     import json
     saved = list(sys.path)
+    saved_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True                        # leave no __pycache__ in the upstream checkout
     sys.path.insert(0, str(control))
     try:
         for name in [m for m in sys.modules if m == "config" or m.startswith("config.")]:
@@ -144,6 +167,7 @@ def panel_snapshot(control: Path) -> dict:
         raw = layout.load_layout_file()
     finally:
         sys.path[:] = saved
+        sys.dont_write_bytecode = saved_bytecode
         for name in [m for m in sys.modules if m == "config" or m.startswith("config.")]:
             del sys.modules[name]
 
@@ -177,6 +201,15 @@ def main(argv=None) -> int:
             return 2
     differ = []
     for src, dst, is_code in plan(roots):
+        if is_code is None:                               # a whole program's file: bytes as they are
+            raw = src.read_bytes()
+            if args.check:
+                if not dst.exists() or dst.read_bytes() != raw:
+                    differ.append(dst.relative_to(ROOT))
+                continue
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(raw)
+            continue
         text = src.read_text(encoding="utf-8")
         if is_code:
             text = rewrite(text)
@@ -202,7 +235,8 @@ def main(argv=None) -> int:
              "*Written by `python devtools/sync_upstream.py`; do not edit by hand.*", "",
              "The files under `src/beamtime_assistant/_vendor/`, `src/beamtime_assistant/agent/protocol.py`,",
              "`configs/acquisition.json`, `configs/beamline_panels.json` (generated) and `configs/stage_alignment/` are",
-             "copies of these commits:", "",
+             "copies of these commits; `src/beamtime_assistant/_apps/` holds ARPES viewer (the package) and the",
+             "parts of ANTARES Python Control that its panels need, copied unchanged:", "",
              "| Program | Repository | Commit |", "|---|---|---|"]
     for key, name in NAMES.items():
         lines.append(f"| {DEFAULTS[key]} | {name} | {commit(roots[key])} |")
