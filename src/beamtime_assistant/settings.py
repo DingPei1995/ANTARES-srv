@@ -31,11 +31,11 @@ DEFAULTS = {
     "plate": "standard",
     "optic": "capillary",
     "symmetry": "hexagonal",            # lattice of the samples for the orientation judgment (2, 3, 4, 6-fold)
-    # ARPES viewer (bundled, experiment version): the tools of its one Tools column; "path": another copy to use
+    # ARPES viewer (bundled, experimental version): the tools of its one Tools column; "path": another copy to use
     "arpes_viewer": {"path": "", "tools": ["fermi", "fscorr", "degrid", "kcut",
                                            "corelevel", "edcfit", "mdcfit", "kmap", "kzalign", "kzconv",
                                            "bz"]},
-    # the panels of ANTARES Python Control (bundled): Main Chamber Positions, Undulator, Beamline optics
+    # the panels of ANTARES Python Control (bundled): Motor positions, Undulator, Beamline optics
     "python_control": {"path": ""},
     # the local model: llama.cpp's llama-server (OpenAI-compatible, start it with --jinja for tool calls)
     "llm": {"base_url": "http://127.0.0.1:8080/v1", "model": "qwen3.8-27b", "api_key": "",

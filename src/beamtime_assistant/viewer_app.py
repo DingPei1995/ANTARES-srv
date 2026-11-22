@@ -1,4 +1,4 @@
-"""ARPES viewer, the experiment version: the bundled copy (_apps/arpes_viewer, unchanged), started with its agent
+"""ARPES viewer, the experimental version: the bundled copy (_apps/arpes_viewer, unchanged), started with its agent
 bridge, simplified for the beamtime (viewer_side.py): Quick add only, one Tools column, the Beamtime Assistant's
 buttons in the SPEM and map windows, and its AI assistant panel.
 
@@ -51,10 +51,10 @@ def main() -> int:
     keep = json.loads(os.environ.get("BTA_VIEWER_TOOLS") or "null") or DEFAULT_TOOLS
     from arpes_viewer.ui.launcher import main_window
     main_window.TOOL_SECTIONS = merged(main_window.TOOL_SECTIONS, keep)
-    from arpes_viewer import app, version
+    from arpes_viewer import app
     from arpes_viewer.ui.viewers import windows
     from . import viewer_side
-    viewer_side.install(main_window, app, windows, version.VERSION)
+    viewer_side.install(main_window, app, windows)
     sys.argv = [sys.argv[0], "--agent-bridge"]
     return app.main()
 

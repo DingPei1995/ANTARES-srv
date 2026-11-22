@@ -3,7 +3,7 @@
 ARPES viewer runs as its own program (viewer_app.py). Its SPEM and map windows carry the Beamtime Assistant's
 buttons (Go to the red target, Line -> SRn, Cursor -> lens axis) and its tool panel the Beamtime Assistant's AI
 assistant panel (viewer_side.py); a button sends one request here, and the workbench, which holds the plate, the
-stage model and Main Chamber Positions, answers it.
+stage model and Motor positions, answers it.
 
 One local TCP connection per request (127.0.0.1, a random port, a token), one JSON line each way:
 

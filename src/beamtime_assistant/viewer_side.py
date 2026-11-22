@@ -1,16 +1,18 @@
-"""The Beamtime Assistant inside ARPES viewer's process (experiment version, started by viewer_app.py).
+"""The Beamtime Assistant inside ARPES viewer's process (experimental version, started by viewer_app.py).
 
 Nothing of ARPES viewer is edited; after its modules are imported and before its window is built:
 
-* the launcher: no "Load data..." (Quick add only), the foot says this is the experiment version, one Tools
-  column (viewer_app.py trims its table);
+* the launcher: no "Load data..." (Quick add, with Rename, Save and Remove beside it), one Tools column
+  (viewer_app.py trims its table), the foot only "ARPES viewer — experimental version";
 * the SPEM window (spatial map) gets "Go to the red target", the map window (constant-energy contour) "Line →
   SRn" (a line drawn with Plot tools, along or across the slit) and "Cursor → lens axis";
-* "AI assistant..." opens the Beamtime Assistant's panel: the agent's window, the digital twin, and the prompt /
-  MCP settings for an AI app.
+* under "AI assistant...", two grey buttons bring up the workbench's windows: Motor positions and the
+  Beamtime Assistant's window (targets and next positions);
+* "AI assistant..." opens the Beamtime Assistant's panel: the agent's window, the prompt / MCP settings for an AI
+  app, and ARPES viewer's own monitor of the agent's steps.
 
 A button sends one request to the workbench (ui/workbench_link.py), which holds the plate, the stage model and
-Main Chamber Positions; the answer (the next positions) is shown here and written into Main Chamber Positions.
+Motor positions; the answer (the next positions) is shown here and written into Motor positions.
 Only PyQt5 and the standard library are used here: the workbench does the computing.
 """
 from __future__ import annotations
@@ -23,7 +25,7 @@ import socket
 from PyQt5 import QtCore, QtWidgets
 
 ENV = "BTA_WORKBENCH"
-TITLE = "ARPES viewer — experiment version"
+TITLE = "ARPES viewer — experimental version"
 TIMEOUT_S = 60.0
 
 
@@ -154,7 +156,7 @@ def beamline_buttons(window, windows_module) -> list:
         b = QtWidgets.QPushButton("Go to the red target ▶")
         b.setStyleSheet(style)
         b.setToolTip("Beamtime Assistant: the point under the red target at PIX = PIY = 150 µm, in focus. The "
-                     "positions are written into Main Chamber Positions.")
+                     "positions are written into Motor positions.")
         b.clicked.connect(lambda *_: goto_red_target(window))
         return [b]
     if isinstance(window, windows_module.ContourWindow):
@@ -179,18 +181,19 @@ def beamline_buttons(window, windows_module) -> list:
 
 # --------------------------------------------------------------------------------------------- AI assistant
 class AssistantPanel(QtWidgets.QDialog):
-    """The Beamtime Assistant's AI assistant: the agent, the digital twin, and an AI app (MCP)."""
+    """The Beamtime Assistant's AI assistant: on the left the agent and an AI app (MCP); on the right ARPES viewer's
+    own monitor of the agent's steps ("Watch and step in" of its AI assistant, the same widgets)."""
 
-    def __init__(self, parent=None):
+    def __init__(self, app_module=None, parent=None):
         super().__init__(parent, QtCore.Qt.Window)
         self.setWindowTitle("AI assistant — Beamtime Assistant")
-        self.resize(660, 860)
+        self.resize(1180, 760)
         intro = QtWidgets.QLabel(
             "The agent runs the alignment loop (go to a target, coarse and piezo SPEM, focus, orientation, "
             "measure). Every move and scan waits for approval in the agent's window.")
         intro.setWordWrap(True)
 
-        agent_box = QtWidgets.QGroupBox("Agent — state machine and the local model")
+        agent_box = QtWidgets.QGroupBox("1. The agent — state machine and the local model")
         b_agent = QtWidgets.QPushButton("Open the agent's window…")
         b_agent.setToolTip("The workbench's agent window: state machine, judgments, approvals, the conversation "
                            "with the local model.")
@@ -198,19 +201,7 @@ class AssistantPanel(QtWidgets.QDialog):
         lay = QtWidgets.QVBoxLayout(agent_box)
         lay.addWidget(b_agent)
 
-        self.twin_box = QtWidgets.QGroupBox("Digital twin — the last next positions")
-        tg = QtWidgets.QGridLayout(self.twin_box)
-        note = QtWidgets.QLabel("Moves the twin to the last next positions (a button of a SPEM or map window, or "
-                                "First position…), then measures; the new file opens here.")
-        note.setWordWrap(True)
-        tg.addWidget(note, 0, 0, 1, 2)
-        for i, (text, job) in enumerate((("Move there", ""), ("Move + coarse SPEM", "rough"),
-                                          ("Move + PIX × PIY SPEM", "fine"), ("Move + map", "map"))):
-            b = QtWidgets.QPushButton(text)
-            b.clicked.connect(lambda _=False, j=job: self._do("twin", job=j))
-            tg.addWidget(b, 1 + i // 2, i % 2)
-
-        app_box = QtWidgets.QGroupBox("An AI app (Claude, an MCP app …) — the Beamtime Assistant's MCP server")
+        app_box = QtWidgets.QGroupBox("2. An AI app (Claude, an MCP app …) — the Beamtime Assistant's MCP server")
         self.mcp = QtWidgets.QPlainTextEdit()
         self.mcp.setReadOnly(True)
         self.mcp.setMaximumHeight(170)
@@ -220,33 +211,58 @@ class AssistantPanel(QtWidgets.QDialog):
         b_prompt = QtWidgets.QPushButton("Copy the prompt")
         b_prompt.clicked.connect(lambda: self._copy(self.prompt.toPlainText(), "prompt"))
         al = QtWidgets.QVBoxLayout(app_box)
-        al.addWidget(QtWidgets.QLabel("1. Add the server to the AI app's MCP settings:"))
+        al.addWidget(QtWidgets.QLabel("Add the server to the AI app's MCP settings:"))
         al.addWidget(self.mcp)
         al.addWidget(b_mcp)
-        al.addWidget(QtWidgets.QLabel("2. Paste this prompt into the AI app:"))
+        al.addWidget(QtWidgets.QLabel("Paste this prompt into the AI app:"))
         al.addWidget(self.prompt, 1)
         al.addWidget(b_prompt)
 
         self.status = QtWidgets.QLabel()
         self.status.setWordWrap(True)
-        box = QtWidgets.QVBoxLayout(self)
+        left = QtWidgets.QWidget()
+        box = QtWidgets.QVBoxLayout(left)
+        box.setContentsMargins(0, 0, 0, 0)
         box.addWidget(intro)
         box.addWidget(agent_box)
-        box.addWidget(self.twin_box)
         box.addWidget(app_box, 1)
         box.addWidget(self.status)
+
+        columns = QtWidgets.QHBoxLayout(self)
+        columns.addWidget(left, 5)
+        self.watch = self._monitor(app_module)
+        if self.watch is not None:
+            columns.addWidget(self.watch, 6)
         self.refresh()
+
+    def _monitor(self, app_module):
+        """ARPES viewer's own monitor: its AI assistant window is built (not shown) and its "Watch and step in"
+        box moved here; the window keeps refreshing it (agent state, steps, Pause, the steps as a script)."""
+        if app_module is None:
+            return None
+        try:
+            from arpes_viewer.ui.common.assistant import AssistantDialog
+            self._viewer_assistant = AssistantDialog(app_module, self)
+            self._viewer_assistant.hide()
+            box = next(b for b in self._viewer_assistant.findChildren(QtWidgets.QGroupBox)
+                       if "Watch" in b.title())
+        except Exception:                                    # noqa: BLE001
+            return None
+        box.setTitle("3. Watch and step in")
+        box.setParent(None)
+        return box
 
     def refresh(self):
         r = ask("status", timeout=10)
         if not r.get("ok"):
             self.status.setText(f"<span style='color:#c00'>{r.get('error')}</span>")
-            self.twin_box.setVisible(False)
             return r
-        self.twin_box.setVisible(bool(r.get("twin")))
         self.mcp.setPlainText(r.get("mcp", ""))
         if not self.prompt.toPlainText().strip():
             self.prompt.setPlainText(r.get("prompt", ""))
+        viewer = getattr(self, "_viewer_assistant", None)
+        if viewer is not None and r.get("data_folder") and not viewer.results_edit.text().strip():
+            viewer.results_edit.setText(os.path.join(r["data_folder"], "agent_results"))   # "Open results"
         self.status.setText(f"Beamtime Assistant: {r.get('backend', '')}, data folder {r.get('data_folder', '')}. "
                             f"Last next positions: {r.get('last') or 'none yet'}.")
         return r
@@ -272,9 +288,9 @@ class AssistantPanel(QtWidgets.QDialog):
 _PANEL = []
 
 
-def open_assistant(parent=None):
+def open_assistant(app_module=None):
     if not _PANEL:
-        _PANEL.append(AssistantPanel(parent))
+        _PANEL.append(AssistantPanel(app_module, getattr(app_module, "win", None)))
     panel = _PANEL[0]
     panel.show()
     panel.raise_()
@@ -283,35 +299,78 @@ def open_assistant(parent=None):
 
 
 # --------------------------------------------------------------------------------------------- the launcher
-def about_text(version: str) -> str:
-    return (f"<b>{TITLE}</b> (from ARPES viewer {version})<br>A simplified ARPES viewer, bundled with the ANTARES "
-            "Beamtime Assistant for the experiment itself: Quick add, the tools used while measuring, and the "
-            "beamline buttons of the SPEM and map windows (Go to the red target, Line → SRn, Cursor → lens "
-            "axis). The AI assistant is the Beamtime Assistant's.")
+def _layout_of(widget, layout):
+    """The layout (inside `layout`) that holds `widget`."""
+    for i in range(layout.count()):
+        inner = layout.itemAt(i).layout()
+        if inner is None:
+            continue
+        if inner.indexOf(widget) >= 0:
+            return inner
+        found = _layout_of(widget, inner)
+        if found is not None:
+            return found
+    return None
 
 
-def adapt_launcher(ui, window, version: str):
-    """The launcher, once built: Quick add only, one Tools column, the experiment version's foot."""
+WINDOWS = (("chamber", "Motor positions...",
+            "Python Control's Motor positions (read only): the positions of the file, and the next ones in "
+            "its set-point fields."),
+           ("positions", "Targets && positions...",
+            "The Beamtime Assistant's window: the target and its first position, what to do next, the last answer."))
+
+
+def add_window_buttons(ui):
+    """Under AI assistant..., in its format but always grey: the workbench's two windows."""
+    from arpes_viewer.ui.common.assistant import light_style
+    layout = ui.ToolPanel.layout()
+    at = layout.indexOf(ui.AssistantButton)
+    ui.WorkbenchButtons = {}
+    for i, (which, text, tip) in enumerate(WINDOWS):
+        b = QtWidgets.QPushButton(text, ui.ToolPanel)
+        b.setStyleSheet(light_style("idle"))
+        b.setToolTip(tip)
+        b.clicked.connect(lambda _=False, w=which, button=b: show_workbench_window(w, button))
+        layout.insertWidget(at + 1 + i, b)
+        ui.WorkbenchButtons[which] = b
+
+
+def show_workbench_window(which: str, button=None):
+    r = ask("show", window=which, timeout=10)
+    if not r.get("ok") and button is not None:
+        QtWidgets.QMessageBox.information(button.window(), "Beamtime Assistant", r.get("error", "failed"))
+    return r
+
+
+def adapt_launcher(ui, window):
+    """The launcher, once built: Quick add (with Rename, Save, Remove beside it), one Tools column, a short foot."""
     window.setWindowTitle(TITLE)
     ui.LoadDataButton.hide()
-    ui.AboutLabel.setText(about_text(version))
+    row = _layout_of(ui.PickFilesButton, ui.MainPanel.layout())
+    if row is not None:
+        at = row.indexOf(ui.ClearListButton)
+        for i, name in enumerate(("rename", "save", "remove")):
+            button = ui.DatasetButtons[name]
+            row.insertWidget(at + i, button)
+    ui.AboutLabel.setText(f"<b>{TITLE}</b>")
     ui.AboutLabel.setToolTip("")
     if ui.ToolTabs.count() == 1:
         ui.ToolTabs.tabBar().hide()
+    add_window_buttons(ui)
     ui.AssistantButton.setText("AI assistant...")
-    ui.AssistantButton.setToolTip("The Beamtime Assistant's agent, its digital twin, and the prompt and MCP "
-                                  "settings for an AI app.")
+    ui.AssistantButton.setToolTip("The Beamtime Assistant's agent, the prompt and MCP settings for an AI app, and "
+                                  "the agent's steps.")
 
 
-def install(main_window_module, app_module, windows_module, version: str):
+def install(main_window_module, app_module, windows_module):
     """Patch ARPES viewer's modules (in memory) before its window is built."""
     setup = main_window_module.Ui_MainWindow.setupUi
 
     def setupUi(self, window):
         setup(self, window)
-        adapt_launcher(self, window, version)
+        adapt_launcher(self, window)
     main_window_module.Ui_MainWindow.setupUi = setupUi
-    app_module.open_assistant = lambda *_: open_assistant(getattr(app_module, "win", None))
+    app_module.open_assistant = lambda *_: open_assistant(app_module)
 
     build = windows_module.ViewerWindow.build_toolbar
 

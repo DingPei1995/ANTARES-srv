@@ -1,4 +1,4 @@
-"""Main Chamber Positions of ANTARES Python Control, beside ARPES viewer.
+"""Motor positions: ANTARES Python Control's Main Chamber Positions panel (renamed), beside ARPES viewer.
 
 Python Control's own panel (bundled in _apps/antares_control, unchanged), opened in this process on a gateway that
 is forced read only. Until Python Control's writing is tested on the beamline the values do not come from Tango
@@ -6,10 +6,10 @@ but from the experiment info of the file shown in ARPES viewer (`FileInfoBackend
 optic and the photon energy recorded with it. Two buttons beside the title open Python Control's Undulator and
 Beamline optics panels (read from the same source).
 
-The ANTARES dock of the window gives the first position of a target, and answers the Beamtime Assistant's buttons
-of ARPES viewer's windows (viewer_side.py, through workbench_link.py): the red target of a SPEM window, a line
-drawn with Plot tools on a map, or a map's cursor -> the next positions (stage/navigate.py); the agent's window and
-the digital twin (ARPES viewer's AI assistant). The positions are written into the panel's set-point fields ("new
+Beside it, apart from the hardware panel, the Beamtime Assistant's own window (`PositionsWindow`): the target and
+its first position, and the answers to the Beamtime Assistant's buttons of ARPES viewer's windows (viewer_side.py,
+through workbench_link.py): the red target of a SPEM window, a line drawn with Plot tools on a map, or a map's
+cursor -> the next positions (stage/navigate.py). They are also written into the panel's set-point fields ("new
 value"), ready for Set once writing is allowed; now Set is refused (read only).
 """
 from __future__ import annotations
@@ -17,14 +17,14 @@ from __future__ import annotations
 import json
 import os
 import sys
-import threading
 
-from ._qt import QtCore, QtGui, QtWidgets, Signal
+from ._qt import QtCore, QtGui, QtWidgets
 from ..data import dataset as dataset_module
 from ..stage import navigate as nav
 from .. import settings as settings_module
 
 APPS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_apps", "antares_control")
+TITLE = "Motor positions"
 AXIS_KEYS = {"S-T": "st", "S-Z": "sz", "S-N": "sn", "S-Rn": "srn", "S-Rz": "srz", "PI X": "pix", "PI Y": "piy",
              "CAP S": "cps", "ZP S": "zps"}
 
@@ -100,7 +100,7 @@ def control_path(settings: dict) -> str:
 
 
 class Chamber:
-    """Python Control's context on the file backend, and its Main Chamber Positions window."""
+    """Python Control's context on the file backend, and its Motor positions window."""
 
     def __init__(self, assistant):
         self.a = assistant
@@ -132,6 +132,10 @@ class Chamber:
 
     def open(self):
         self.window = self.ctx.open_panel("chamber", None, standalone=True)
+        self.window.setWindowTitle(TITLE)                       # Python Control's Main Chamber Positions, renamed
+        title = self.window.header.row.itemAt(0).widget()
+        if isinstance(title, QtWidgets.QLabel):
+            title.setText(TITLE)
         for text, panel in (("Undulator", "source"), ("Beamline optics", "optics")):
             b = QtWidgets.QPushButton(text)
             b.setToolTip(f"Python Control's {text} panel (read from the same source)")
@@ -163,52 +167,63 @@ class Chamber:
         return filled
 
 
-class Bus(QtCore.QObject):
-    done = Signal(object)
-
-
-class AntaresDock(QtWidgets.QWidget):
-    """Beside Python Control's panel: the first position of a target, and the answers to ARPES viewer's buttons."""
+class PositionsWindow(QtWidgets.QWidget):
+    """The Beamtime Assistant's own window, apart from the hardware panels: the target, its first position, the
+    answers to ARPES viewer's buttons, and what to do next."""
 
     def __init__(self, assistant, chamber: Chamber, link):
         super().__init__()
+        self.setWindowTitle("Beamtime Assistant — targets and next positions")
         self.a, self.chamber, self.link = assistant, chamber, link
         self.last = None
-        self.bus = Bus()
-        self.bus.done.connect(self._done)
-        self.status = QtWidgets.QLabel("ARPES viewer: not connected")
+        self.status = QtWidgets.QLabel("ARPES viewer: starting …")
         self.status.setWordWrap(True)
-        b_open = QtWidgets.QPushButton("Open ARPES viewer")
-        b_open.clicked.connect(self.open_viewer)
-        b_folder = QtWidgets.QPushButton("Data folder → ARPES viewer")
-        b_folder.clicked.connect(self.add_folder)
+        self.status.setStyleSheet("color: #555;")
         self.target = QtWidgets.QComboBox()
         self.target.addItems(assistant.stage.target_names())
+        self.target.currentTextChanged.connect(lambda _t: self.show_target())
         b_first = QtWidgets.QPushButton("First position…")
         b_first.setToolTip("SN and the optic first, then ST / SZ (piezo centred), then a PIX × PIY SPEM: SN from H "
                            "if the heights are accurate (as answered at Samples and devices done), else the SN set "
                            "by eye")
         b_first.clicked.connect(lambda: self.first_position())
+        self.about = QtWidgets.QLabel()
+        self.about.setWordWrap(True)
         hint = QtWidgets.QLabel(
-            "<i>From the data, in ARPES viewer's windows:</i> <b>Go to the red target</b> (SPEM window), "
-            "<b>Line → SRn</b> (a line drawn with Plot tools on a map) and <b>Cursor → lens axis</b> (map). "
-            "The agent and the digital twin: ARPES viewer's <b>AI assistant</b>.")
+            "<b>Next:</b> measure, look at the file in ARPES viewer, and ask from its windows: "
+            "<b>Go to the red target</b> (SPEM window), <b>Line → SRn</b> (a line drawn with Plot tools on a map), "
+            "<b>Cursor → lens axis</b> (map). The positions appear here and in the set-point fields of Main "
+            "Chamber Positions. The agent: ARPES viewer's <b>AI assistant…</b>.")
         hint.setWordWrap(True)
+        hint.setStyleSheet("background: #eef3fa; padding: 6px; border-radius: 4px;")
         self.result = QtWidgets.QTextBrowser()
         box = QtWidgets.QVBoxLayout(self)
-        box.addWidget(QtWidgets.QLabel("<b>ANTARES</b> — next positions"))
         row = QtWidgets.QHBoxLayout()
-        row.addWidget(b_open)
-        row.addWidget(b_folder)
-        box.addLayout(row)
-        box.addWidget(self.status)
-        row = QtWidgets.QHBoxLayout()
-        row.addWidget(QtWidgets.QLabel("Target"))
+        row.addWidget(QtWidgets.QLabel("<b>Target</b>"))
         row.addWidget(self.target, 1)
         row.addWidget(b_first)
         box.addLayout(row)
+        box.addWidget(self.about)
         box.addWidget(hint)
         box.addWidget(self.result, 1)
+        box.addWidget(self.status)
+        self.resize(560, 820)
+        self.show_target()
+
+    def show_target(self):
+        name = self.target.currentText()
+        if not name:
+            self.about.setText("No target: mark the samples in the Samples tab.")
+            return
+        sample = self.a.stage.sample_of(name)
+        exact = getattr(self.a, "heights_exact", None)
+        if sample.sn_checked is not None and not exact:
+            sn = f"SN from Set SN by eye ({sample.sn_checked:.3f} mm)"
+        elif exact:
+            sn = "SN from H (heights accurate)"
+        else:
+            sn = "SN by eye: asked at First position…"
+        self.about.setText(f"{sample.name}: H = {sample.height:.3f} mm; {sn}.")
 
     # ------------------------------------------------------------------ ARPES viewer
     def open_viewer(self):
@@ -230,15 +245,22 @@ class AntaresDock(QtWidgets.QWidget):
 
     # ------------------------------------------------------------------ ARPES viewer's requests (workbench_link)
     def handle(self, request: dict) -> dict:
-        """A button of ARPES viewer (viewer_side.py): the next positions, the agent, the twin, the status."""
+        """A button of ARPES viewer (viewer_side.py): the next positions, the agent, a window shown, the status."""
         action = request.get("action")
         if action == "status":
             return self.status_reply()
         if action == "agent":
             self.open_agent()
-            return {"summary": "The agent's window is open (beside Main Chamber Positions)."}
-        if action == "twin":
-            return {"summary": self.twin_do(request.get("job") or None)}
+            return {"summary": "The agent's window is open."}
+        if action == "show":
+            which = request.get("window")
+            w = {"chamber": self.chamber.window, "positions": self}.get(which)
+            if w is None:
+                raise ValueError(f"no window {which!r}")
+            w.showNormal() if w.isMinimized() else w.show()
+            w.raise_()
+            w.activateWindow()
+            return {"summary": f"{w.windowTitle()} shown."}
         if action in ("goto", "direction", "axis"):
             return self.compute(action, request)
         raise ValueError(f"unknown request {action!r}")
@@ -248,13 +270,13 @@ class AntaresDock(QtWidgets.QWidget):
         last = None
         if self.last:
             last = f"{self.last.get('from', '')} {os.path.basename(str(self.last.get('file') or self.last.get('target') or ''))}"
-        return {"twin": self.a.world is not None, "backend": self.a.settings["backend"],
+        return {"backend": self.a.settings["backend"],
                 "data_folder": self.a.data.path, "last": last, "mcp": mcp_settings(self.a),
                 "prompt": prompt(self.a)}
 
     def compute(self, what: str, request: dict) -> dict:
         """The next positions from a SPEM's red target (goto), a line drawn on a map (direction) or a map's cursor
-        (axis); written into Main Chamber Positions and shown here."""
+        (axis); written into Motor positions and shown here."""
         from .results import result_html
         path = request.get("path")
         if not path or not os.path.exists(path):
@@ -272,10 +294,12 @@ class AntaresDock(QtWidgets.QWidget):
         self.last = r
         filled = self.chamber.fill_setpoints(r["target_positions"])
         html = result_html(r)
-        summary = (f"From {os.path.basename(path)}. Written into the set-point fields of Main Chamber Positions "
+        summary = (f"From {os.path.basename(path)}. Written into the set-point fields of Motor positions "
                    "(highlighted); Set is refused while read only." if filled else f"From {os.path.basename(path)}.")
         self.result.setHtml(f"<i>{summary}</i><br>" + html)
         self.status.setText(f"ARPES viewer asked: {r.get('from', what)} ({os.path.basename(path)})")
+        self.show()
+        self.raise_()
         self.a.journal.add("navigation", **{k: v for k, v in r.items() if k in ("from", "file", "target_positions")})
         return {"html": html, "summary": summary}
 
@@ -324,73 +348,6 @@ class AntaresDock(QtWidgets.QWidget):
         self.a.journal.add("navigation", **{k: v for k, v in r.items() if k in ("from", "target", "target_positions",
                                                                               "sn_source")})
 
-    # ------------------------------------------------------------------ the twin
-    def twin_do(self, job):
-        if self.a.world is None:
-            raise ValueError("No digital twin: the backend is " + self.a.settings["backend"] + ".")
-        if not self.last:
-            raise ValueError("No next positions yet: press a button of a SPEM or map window, or First position….")
-        from ..control import safety
-        target = {k: v for k, v in self.last["target_positions"].items() if v is not None}
-        a = self.a
-        plan = safety.plan_move(a.beamline.positions(), target, a.stage, a.beamline, a.settings)
-        if not plan.ok:
-            raise ValueError("Refused: " + "; ".join(plan.problems))
-        tpl = a.settings["scan_templates"]
-        an = a.settings["scan_templates"]["analyser"]
-        hv = a.beamline.positions().get("hv") or 100.0
-
-        def analyser(binding):
-            return {"lens_mode": an["lens_mode"], "pass_energy": an["pass_energy"], "n_scans": an["n_scans"],
-                    "fix_energy": round(hv - an["work_function_eV"] - an[binding], 4)}
-        scan = None
-        if job == "rough":
-            h, st, sz = tpl["spem_rough"]["half_range_mm"], target["st"], target["sz"]
-            scan = ("spem", dict(analyser("spem_binding_eV"), mode="rough", x_from=round(st - h, 4),
-                                 x_to=round(st + h, 4), x_step=tpl["spem_rough"]["step_mm"], y_from=round(sz - h, 4),
-                                 y_to=round(sz + h, 4), y_step=tpl["spem_rough"]["step_mm"], dwell_s=0.05))
-        elif job == "fine":
-            scan = ("spem", dict(analyser("spem_binding_eV"), mode="fine", x_from=0, x_to=300, x_step=10, y_from=0,
-                                 y_to=300, y_step=10, dwell_s=0.05))
-        elif job == "map":
-            m = tpl["map"]
-            scan = ("map_cut", {"regions": [dict(analyser("map_binding_eV"), enabled=True, mode="Fixed",
-                                                 position="All", step_time_ms=m["step_time_ms"],
-                                                 deflx_from=m["deflx_from"], deflx_to=m["deflx_to"],
-                                                 deflx_step=m["deflx_step"])], "positions": [{"enabled": True}]})
-
-        def work():
-            try:
-                a.beamline.move([(axis, v) for axis, v, _ in plan.steps])
-                out = {"state": "moved"}
-                if scan:
-                    before = a.beamline.positions()
-                    a.beamline.start_scan(*scan)
-                    out = a.beamline.wait_scan(600)
-                    back = [("PI X", "pix"), ("PI Y", "piy")]
-                    if scan[0] == "spem" and scan[1].get("mode") == "rough":
-                        back += [("S-T", "st"), ("S-Z", "sz")]
-                    a.beamline.move([(axis, float(before[k])) for axis, k in back])
-                    nxs = os.path.splitext(out.get("result_file") or "")[0] + ".nxs"
-                    if os.path.exists(nxs):
-                        out["nxs"] = nxs
-                self.bus.done.emit(out)
-            except Exception as exc:                             # noqa: BLE001
-                self.bus.done.emit({"state": "failed", "message": str(exc)})
-        self.status.setText("Twin: moving / measuring …")
-        threading.Thread(target=work, daemon=True).start()
-        return "Twin: moving" + (" and measuring" if scan else "") + " …; the file opens in ARPES viewer when done."
-
-    def _done(self, out):
-        self.status.setText(f"Twin: {out.get('state')} {out.get('message', '')}")
-        if out.get("nxs"):
-            try:
-                self.link.open_newest(out["nxs"])
-                self.status.setText(f"Twin: {out.get('state')}; opened in ARPES viewer: "
-                                    f"{os.path.basename(out['nxs'])}")
-            except Exception as exc:                             # noqa: BLE001
-                self.status.setText(f"Twin: measured, but ARPES viewer: {exc}")
-
     def open_agent(self):
         from .monitor import MonitorWindow
         from ..agent.runner import Runner
@@ -403,15 +360,11 @@ class AntaresDock(QtWidgets.QWidget):
 
 
 def open_operation(assistant, link):
-    """Main Chamber Positions (Python Control) with the ANTARES dock, answering ARPES viewer's buttons."""
+    """Motor positions (Python Control, as it is) and the Beamtime Assistant's own window beside it, which
+    answers ARPES viewer's buttons."""
     from .workbench_link import WorkbenchServer
     chamber = Chamber(assistant)
     window = chamber.open()
-    dock_widget = AntaresDock(assistant, chamber, link)
-    dock_widget.server = WorkbenchServer(dock_widget.handle, dock_widget)
-    dock = QtWidgets.QDockWidget("ANTARES", window)
-    dock.setWidget(dock_widget)
-    dock.setFeatures(QtWidgets.QDockWidget.DockWidgetMovable | QtWidgets.QDockWidget.DockWidgetFloatable)
-    window.addDockWidget(QtCore.Qt.RightDockWidgetArea, dock)
-    window.resize(window.width() + 420, max(window.height(), 900))
-    return chamber, window, dock_widget
+    positions = PositionsWindow(assistant, chamber, link)
+    positions.server = WorkbenchServer(positions.handle, positions)
+    return chamber, window, positions

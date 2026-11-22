@@ -28,4 +28,4 @@ def prompt(assistant) -> str:
         "Start with status(), then next_actions(), and run the steps one at a time with run_step. Moves and scans "
         "wait for my approval in the assistant's window; never invent positions or measured values. Ask me which "
         "targets to measure and what to measure on them before the first move. The data are shown in ARPES "
-        "viewer (experiment version); say which file each judgment used.")
+        "viewer (experimental version); say which file each judgment used.")

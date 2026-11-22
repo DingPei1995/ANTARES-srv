@@ -147,15 +147,21 @@ def test_main_chamber_on_the_file_backend(make_assistant):
         q.processEvents()
         time.sleep(0.05)
     status = dock.handle({"action": "status"})
-    assert status["twin"] and "beamtime-assistant" in status["mcp"] and "status()" in status["prompt"]
+    assert "twin" not in status and "beamtime-assistant" in status["mcp"] and "status()" in status["prompt"]
+    assert dock.isWindow() and dock.parent() is None     # its own window, not docked into the hardware panel
+    dock.handle({"action": "show", "window": "positions"})
+    assert dock.isVisible()
+    dock.handle({"action": "show", "window": "chamber"})
+    assert window.isVisible()
+    dock.hide()
     with pytest.raises(ValueError):
-        dock.handle({"action": "twin"})                 # no next positions yet
+        dock.handle({"action": "twin"})                 # the twin is not part of the experiment's windows
     window.hide()
 
 
 def test_dock_answers_arpes_viewer_buttons(twin_l2):
-    """ARPES viewer's buttons (viewer_side.py) -> the workbench's dock: the next positions, written into Main
-    Chamber Positions; then the twin goes there."""
+    """ARPES viewer's buttons (viewer_side.py) -> the Beamtime Assistant's window: the next positions, written into
+    Main Chamber Positions; then the twin's own window moves the twin there."""
     import time
     from beamtime_assistant.ui.chamber import open_operation
     from beamtime_assistant.ui.viewer_link import ViewerLink
@@ -174,10 +180,13 @@ def test_dock_answers_arpes_viewer_buttons(twin_l2):
     assert dock.last["from"] == "map point"
     with pytest.raises(ValueError):
         dock.handle({"action": "goto", "path": "", "x": 0, "y": 0})
-    assert "moving" in dock.handle({"action": "twin", "job": None})["summary"]
+    from beamtime_assistant.twin_app import TwinWindow
+    twin = TwinWindow(a, dock)
+    assert all(b.isEnabled() for b in twin.buttons) and twin.values["srn"].text() != "–"
+    twin.press(None)
     end = time.time() + 30
-    while "moving" in dock.status.text() and time.time() < end:
+    while "Moving" in twin.status.text() and time.time() < end:
         q.processEvents()
         time.sleep(0.05)
-    assert "moved" in dock.status.text()
+    assert "moved" in twin.status.text()
     window.hide()

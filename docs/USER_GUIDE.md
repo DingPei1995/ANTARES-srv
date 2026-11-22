@@ -1,6 +1,6 @@
 # ANTARES Beamtime Assistant — user guide
 
-*Version 0.3, 22 November 2026. The screenshots were taken on the digital twin (`devtools/screenshots.py`).*
+*Version 0.4, 22 November 2026. The screenshots were taken on the digital twin (`devtools/screenshots.py`).*
 
 The Beamtime Assistant puts together, for a nano-ARPES beamtime at ANTARES, the parts of three programs you
 already know:
@@ -8,12 +8,12 @@ already know:
 | You do | With | Comes from |
 |---|---|---|
 | choose the plate and the optic, mark the samples and devices | QuickAlignment's start dialog and Samples tab | ANTARES-stage-alignment |
-| look at SPEM images, maps, cuts | ARPES viewer (experiment version) | ARPES viewer |
-| read the stage, the optics, the undulator and the beamline optics | Main Chamber Positions, Undulator, Beamline optics | ANTARES Python Control |
-| get the next motor positions from what you see | the Beamtime Assistant's buttons in ARPES viewer's windows, the **ANTARES** dock | the assistant |
+| look at SPEM images, maps, cuts | ARPES viewer (experimental version) | ARPES viewer |
+| read the stage, the optics, the undulator and the beamline optics | Motor positions, Undulator, Beamline optics | ANTARES Python Control |
+| get the next motor positions from what you see | the Beamtime Assistant's buttons in ARPES viewer's windows, the Beamtime Assistant's window | the assistant |
 | let a local model or an AI app run the routine loop (optional) | ARPES viewer's **AI assistant**, the agent window | the assistant |
 
-**This version only shows.** Main Chamber Positions is read only and takes its values from the experiment
+**This version only shows.** Motor positions is read only and takes its values from the experiment
 info of the file you are looking at; the next positions are numbers you set by hand (Python Control / COOX). It
 becomes the operating version once Python Control's writing has been tested on the beamline.
 
@@ -38,8 +38,8 @@ Then double-click `BeamtimeAssistant.pyw`, or:
 python -m beamtime_assistant
 ```
 
-(from `src/`, or after `pip install -e .`). `--twin` runs everything on the digital twin (section 10, the
-default of the shipped settings); `--tango` on the beamline (read only).
+(from `src/`, or after `pip install -e .`). `--tango` reads the beamline (read only); the digital twin has its own
+program (section 10).
 
 ## 2. Plate, optic and data folder
 
@@ -76,24 +76,27 @@ now on the assistant works with these samples.
 
 ## 4. The beamtime screens
 
-Two windows stay open for the rest of the beamtime.
+Three windows stay open for the rest of the beamtime.
 
-**ARPES viewer**, the experiment version: the program you know, simplified for the beamtime.
+**ARPES viewer**, the experimental version: the program you know, simplified for the beamtime.
 
-![ARPES viewer, experiment version](images/03_arpes_viewer.png)
+![ARPES viewer, experimental version](images/03_arpes_viewer.png)
 
-- Files come in with **Quick add…** (the data folder is listed at the start; *Data folder → ARPES viewer* in the
-  dock lists it again). Double-click a file to open it.
+- Files come in with **Quick add…** (the data folder is listed at the start); **Rename**, **Save** and
+  **Remove** sit beside it. Double-click a file to open it.
 - **One *Tools* column**: E_F (Fermi edge fit, Fermi surface correction), the detector grid, the k conversions,
   the core-level check, EDC / MDC fits, kz, the Brillouin zone overlay. Not here: smoothing, second derivative,
   curvature, stack plots, detector corrections, background subtraction, the 3-D views, the figure composer, the
   crystal and band tools (set in `configs/assistant.json`, section 11).
 - Its windows carry the **Beamtime Assistant's buttons** (in brown, at the left of their top row): *Go to the red
   target* in a SPEM window (section 6), *Line → SRn* and *Cursor → lens axis* in a map window (section 7).
-- **AI assistant…** opens the Beamtime Assistant's panel: the agent, the digital twin, an AI app (section 9).
+- **AI assistant…** opens the Beamtime Assistant's panel: the agent, an AI app, and the agent's steps (section 9).
+- Under it, two grey buttons bring up the other two windows: **Motor positions…** and **Targets & positions…**.
 
-**Main Chamber Positions** of Python Control, with two more buttons beside its title, **Undulator** and
-**Beamline optics**, and the **ANTARES** dock on its right.
+**Motor positions**: Python Control's *Main Chamber Positions* panel as it is (only its title renamed), with two more buttons beside its title, **Undulator** and
+**Beamline optics**.
+
+![Motor positions](images/07_motor_positions.png)
 
 - Its readings are those of the file the last answer came from (its experiment info: the stage, the piezo, the
   optic, the photon energy when it was measured). The pill says *Tango: experiment info of the file …*; values
@@ -102,12 +105,12 @@ Two windows stay open for the rest of the beamtime.
 - The next positions are written into its **New value** fields, highlighted in yellow, ready for the day *Set*
   is allowed.
 
-The dock, from top to bottom:
+**The Beamtime Assistant's window** (*targets and next positions*), apart from the hardware panel:
 
 | | |
 |---|---|
-| **Open ARPES viewer**, **Data folder → ARPES viewer** | start ARPES viewer (done once at the start), list the data folder in it again |
-| **Target**, **First position…** | the first positions of a sample or device (section 5) |
+| **Target**, **First position…** | the sample or device, its height and where its SN comes from; its first positions (section 5) |
+| **Next** | what to do next, and which button of ARPES viewer gives what |
 | the result | the last answer: the positions in the file → new → change, and what to watch (range, collisions, distance from the analyser focus) |
 
 ## 5. The first position of a target
@@ -127,7 +130,8 @@ want and press **Go to the red target ▶** at the left of the window's top row.
 
 ![Go to the red target in ARPES viewer's SPEM window](images/05_viewer_spem_goto.png)
 
-The answer opens beside the window and is written into Main Chamber Positions. It puts that point **on the beam
+The answer opens beside the window, in the Beamtime Assistant's window, and in the set-point fields of Main
+Chamber Positions. It puts that point **on the beam
 at PIX = PIY = 150 µm, in focus**:
 
 - from a coarse image (S-T × S-Z, piezo at the centre): that ST / SZ, and the optic position for focus on the
@@ -138,14 +142,12 @@ at PIX = PIY = 150 µm, in focus**:
 
 ![The next positions, beside the SPEM window](images/06_viewer_next_positions.png)
 
-![The same positions in Main Chamber Positions](images/07_goto_in_main_chamber.png)
-
 The usual sequence: a coarse SPEM finds the sample (the plate is rarely exactly where the configuration says: it
 can sit 0–2 mm off in SZ), **Go to**, then a piezo SPEM, **Go to** the feature you want:
 
 ![Go to on a piezo SPEM](images/08_viewer_fine_spem_goto.png)
 
-![Go to from the piezo SPEM in Main Chamber Positions](images/09_goto_from_fine_spem.png)
+![Go to from the piezo SPEM, in the Beamtime Assistant's window](images/09_positions_fine_spem.png)
 
 ## 7. Map → rotation
 
@@ -165,7 +167,7 @@ analyser focus); the recommended one is written into the set-point fields.
 
 ![Line → SRn](images/12_viewer_line_to_srn.png)
 
-![The turn in Main Chamber Positions](images/13_rotation_in_main_chamber.png)
+![The turn, in the Beamtime Assistant's window](images/13_positions_rotation.png)
 
 **A point to the lens axis.** Switch on the map's readout cursor, put it on the point (Γ, or a K / M point) and
 press **Cursor → lens axis**. First answer, the usual way: **SRz only** (SRn kept), with the deflector angle at
@@ -177,7 +179,7 @@ accuracy of the calibration (tens of µm), the SPEM tells exactly.
 
 ## 8. Undulator and beamline optics
 
-The two buttons beside the title of Main Chamber Positions open Python Control's **Undulator** (machine,
+The two buttons beside the title of Motor positions open Python Control's **Undulator** (machine,
 beamline energy, the undulator in use) and **Beamline optics** (M1, slits, Wolter mirrors, monochromator)
 panels, read from the same source. The undulator in use (HU60 / HU256, given by the control room) is selected as
 in Python Control.
@@ -193,14 +195,16 @@ own AI assistant):
 
 ![The AI assistant panel](images/14_ai_assistant.png)
 
-- **Open the agent's window…**: a local model (Qwen through llama.cpp) runs the loop *go to the target → coarse
-  SPEM → piezo SPEM → focus scan → map → rotation → measurement plan*, judging each measurement itself (SPEM
-  against the photo, focus from the edge sharpness, symmetry axes of the map) and asking you what is yours to
-  decide (which direction along the slit, what to measure).
-- **Digital twin** (only with the twin, section 10).
-- **An AI app** (Claude, an MCP app …): the MCP settings of the Beamtime Assistant's server and a first prompt,
-  each with a *Copy* button. The server sends the rules (the loop, what to ask you); the prompt says where the data
-  are and how to start.
+- **1. The agent**, *Open the agent's window…*: a local model (Qwen through llama.cpp) runs the loop *go to the
+  target → coarse SPEM → piezo SPEM → focus scan → map → rotation → measurement plan*, judging each measurement
+  itself (SPEM against the photo, focus from the edge sharpness, symmetry axes of the map) and asking you what is
+  yours to decide (which direction along the slit, what to measure).
+- **2. An AI app** (Claude, an MCP app …): the MCP settings of the Beamtime Assistant's server and a first
+  prompt, each with a *Copy* button. The server sends the rules (the loop, what to ask you); the prompt says
+  where the data are and how to start.
+- **3. Watch and step in**, on the right: ARPES viewer's own monitor — every step run in ARPES viewer (what it
+  printed, whether it failed), *Pause the agent* to work by hand, *Save the steps as a script…*. The *AI
+  assistant…* button is its status light, also with the panel closed.
 
 ![The agent window](images/15_agent_window.png)
 
@@ -217,12 +221,23 @@ once `tango.read_only` is false and `tango.agent_control_enabled` is true in the
 
 ## 10. The digital twin
 
-With `--twin` (the shipped default) nothing real is moved: a fake end station with hidden errors (the plate
-0.6 mm higher than configured, samples shifted from their marks, heights and the optic slightly off, crystals
-turned in-plane) answers the scans. Its plate photo and session are in `<data folder>/twin/`: open the session
-in the Samples tab (*Open…*). The **Digital twin** buttons of the AI assistant panel (*Move there*, *Move +
-coarse SPEM*, *Move + PIX × PIY SPEM*, *Move + map*) move the twin to the last next positions and measure there;
-the new file opens in ARPES viewer. It is the place to learn the procedure.
+The digital twin is for training and testing the agent, not part of the beamtime's windows. It has its own
+program:
+
+```bash
+python -m beamtime_assistant.twin_app
+```
+
+(or double-click `BeamtimeTwin.pyw`). It opens the same windows as at the beamtime, always on the twin — a fake
+end station with hidden errors (the plate 0.6 mm higher than configured, samples shifted from their marks,
+heights and the optic slightly off, crystals turned in-plane) — plus the **Digital twin** window:
+
+![The digital twin](images/16_twin_window.png)
+
+It shows the last next positions (from a button of ARPES viewer's windows, or *First position…*): **Move there**
+moves the twin to them; **Coarse SPEM**, **Piezo SPEM** and **Map** move and measure there; the new file opens in
+ARPES viewer. The twin's plate photo and session are in `<data folder>/twin/`: open the session in the Samples tab
+(*Open…*). It is the place to learn the procedure.
 
 ## 11. Settings
 
@@ -243,9 +258,10 @@ the new file opens in ARPES viewer. It is the place to learn the procedure.
 
 - **ARPES viewer does not start**: the bundled copy needs `pyqtgraph` and `scipy`
   (`pip install -r requirements.txt`). Its settings and bridge file are in `~/.antares_beamtime_assistant/arpes_viewer`.
-- **"ARPES viewer did not answer"** after it was closed: press **Open ARPES viewer** again.
+- **ARPES viewer was closed by mistake**: start the Beamtime Assistant again (the plate is in
+  `plate_session.json` of the data folder: *Open…* in the Samples tab).
 - **"Not connected to the Beamtime Assistant"** or **"did not answer"** in ARPES viewer: it was not started by
-  the workbench, or the workbench was closed; press **Open ARPES viewer** in the dock.
+  the workbench, or the workbench was closed; start the Beamtime Assistant again.
 - **"This window's data have no file"**: the buttons work on measured files; open the file itself, not a
   computed dataset.
 - **Readings `-----`**: the file does not record that device (only the stage, the piezo, the optic and the photon

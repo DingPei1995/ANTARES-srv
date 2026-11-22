@@ -1,12 +1,12 @@
 """The screenshots of the user guide (docs/images), taken on the digital twin, offscreen, with ARPES viewer (the
-bundled experiment version) started through its agent bridge as the program does:
+bundled experimental version) started through its agent bridge as the program does:
 
     QT_QPA_PLATFORM=offscreen python devtools/screenshots.py
 
 Each step is driven as a person would: the start dialog (plate, optic, data folder) and the Samples tab, the
 first position, the twin's scans opened in ARPES viewer, the red target set there and its "Go to the red target"
 button pressed, a line drawn with Plot tools on the map and "Line -> SRn" pressed, the AI assistant panel, the
-agent's window."""
+agent's window, the twin's own window."""
 import os
 import shutil
 import sys
@@ -61,10 +61,10 @@ def viewer_later(link, code, app, wait=None, timeout=60):
     pump(app, 1.0)
 
 
-def wait_dock(dock, app, timeout=120):
+def wait_twin(twin, app, timeout=120):
     end = time.time() + timeout
     pump(app, 0.3)
-    while time.time() < end and "moving" in dock.status.text():
+    while time.time() < end and "Moving" in twin.status.text():
         pump(app, 0.2)
     pump(app, 1.5)
 
@@ -97,19 +97,22 @@ def main():
     shot(qa, "02_samples.png", app)
     qa.done_button.click()
     pump(app, 1.0)
-    window, dock, link = state["window"], state["dock"], state["link"]
-    window.resize(1750, 950)
+    window, dock, link = state["window"], state["positions"], state["link"]
+    from beamtime_assistant.twin_app import open_twin
+    twin = open_twin(a, state)
+    window.resize(1500, 950)
     window.show()
+    dock.show()
     dock.open_viewer()
     pump(app, 1.0)
-    viewer_shot(link, "experiment version", "03_arpes_viewer.png")
+    viewer_shot(link, "experimental version", "03_arpes_viewer.png")
     # 3. the first position of FlakeA (heights accurate)
     dock.target.setCurrentText("FlakeA")
     dock.first_position()
-    shot(window, "04_first_position.png", app)
+    shot(dock, "04_first_position.png", app)
     # 4. the twin there + a coarse SPEM, opened in ARPES viewer; the red target on the brightest flake, Go to
-    dock.twin_do("rough")
-    wait_dock(dock, app)
+    twin.twin_do("rough")
+    wait_twin(twin, app)
     pick = ("import numpy as np\n"
             "from arpes_viewer.ui.viewers.windows import SpatialScanWindow\n"
             "w = [x for x in QtWidgets.QApplication.topLevelWidgets() if isinstance(x, SpatialScanWindow) "
@@ -141,18 +144,18 @@ def main():
     viewer_later(link, press_goto, app, answered(before))
     viewer_shot(link, "spatial map", "05_viewer_spem_goto.png")
     viewer_shot(link, "spatial map", "06_viewer_next_positions.png", "_bta_result")
-    shot(window, "07_goto_in_main_chamber.png", app)
+    shot(window, "07_motor_positions.png", app)
     # 5. there + a piezo SPEM; the red target on an edge, Go to
-    dock.twin_do("fine")
-    wait_dock(dock, app)
+    twin.twin_do("fine")
+    wait_twin(twin, app)
     link.python_code(pick.format(select=edge))
     before = dock.last
     viewer_later(link, press_goto, app, answered(before))
     viewer_shot(link, "spatial map", "08_viewer_fine_spem_goto.png")
-    shot(window, "09_goto_from_fine_spem.png", app)
+    shot(dock, "09_positions_fine_spem.png", app)
     # 6. there + a map; a line drawn with Plot tools along a direction of the contour, Line -> SRn
-    dock.twin_do("map")
-    wait_dock(dock, app)
+    twin.twin_do("map")
+    wait_twin(twin, app)
     link.python_code(
         "from arpes_viewer.ui.viewers.windows import ContourWindow\n"
         "from arpes_viewer.ui.viewers.plot_tools import Guide, open_plot_tools\n"
@@ -172,7 +175,8 @@ def main():
                  "b = [b for b in w.findChildren(QtWidgets.QToolButton) if 'SRn' in b.text()][0]\n"
                  "b.menu().actions()[0].trigger()\n", app, answered(before))
     viewer_shot(link, "[map]", "12_viewer_line_to_srn.png", "_bta_result")
-    shot(window, "13_rotation_in_main_chamber.png", app)
+    shot(dock, "13_positions_rotation.png", app)
+    shot(twin, "16_twin_window.png", app)
     # 7. ARPES viewer's AI assistant: the Beamtime Assistant's panel
     viewer_later(link, "import arpes_viewer.app as A\nA.ui.AssistantButton.click()\n", app, None)
     pump(app, 2.0)

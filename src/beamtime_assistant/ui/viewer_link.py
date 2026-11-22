@@ -1,4 +1,4 @@
-"""ARPES viewer (experiment version, viewer_app.py) beside the workbench: started as its own program with its agent
+"""ARPES viewer (experimental version, viewer_app.py) beside the workbench: started as its own program with its agent
 bridge (`--agent-bridge`); the workbench lists the data folder in it and opens the twin's new files there. The
 bridge client is ARPES viewer's own (agent/bridge.py, copied).
 
@@ -23,7 +23,7 @@ class ViewerLink:
         self.tools = cfg.get("tools")
         self.python = cfg.get("python") or sys.executable
         self.proc: subprocess.Popen | None = None
-        # the experiment version keeps its own settings (and bridge file), apart from a normal ARPES viewer
+        # the experimental version keeps its own settings (and bridge file), apart from a normal ARPES viewer
         os.environ.setdefault("ARPES_VIEWER_CONFIG_DIR", CONFIG_DIR)
 
     # ------------------------------------------------------------------ the program

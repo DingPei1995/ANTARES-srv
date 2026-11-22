@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "beamtime-assistant"
-version = "0.3.0"
+version = "0.4.0"
 description = "ANTARES (SOLEIL) beamtime assistant: a local model runs the alignment / measurement loop"
 requires-python = ">=3.10"
 dependencies = ["numpy", "scipy", "matplotlib>=3.5", "h5py", "Pillow", "PyQt5>=5.15", "pyqtgraph>=0.12"]

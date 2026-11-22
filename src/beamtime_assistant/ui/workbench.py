@@ -5,12 +5,13 @@
 2. QuickAlignment's window with its Samples tab only: the samples and devices of the plate (photo, boxes, heights,
    Set SN by eye). "Samples and devices done", in the Set SN by eye box, asks whether the heights H are accurate
    (else SN is estimated from the SN set by eye), saves the plate to the data folder and closes it.
-3. ARPES viewer (bundled, experiment version) and Python Control's Main Chamber Positions (bundled), with the
-   Undulator / Beamline optics buttons and the ANTARES dock (ui/chamber.py). The next positions are asked from
-   ARPES viewer's own windows: Go to the red target (SPEM), Line -> SRn and Cursor -> lens axis (map); the agent
-   and the twin from its AI assistant (viewer_side.py).
+3. ARPES viewer (bundled, experimental version), Python Control's Motor positions (bundled, with the
+   Undulator / Beamline optics buttons) and the Beamtime Assistant's own window (target, first position, next
+   positions; ui/chamber.py). The next positions are asked from ARPES viewer's own windows: Go to the red target
+   (SPEM), Line -> SRn and Cursor -> lens axis (map); the agent from its AI assistant (viewer_side.py). The
+   digital twin has its own program (twin_app.py).
 
-This version only shows (Main Chamber Positions read only, values from the file's experiment info); it becomes
+This version only shows (Motor positions read only, values from the file's experiment info); it becomes
 the operating version once Python Control's writing is tested on the beamline.
 """
 from __future__ import annotations
@@ -137,9 +138,10 @@ def samples_window(assistant, plate, optic, on_done, ask=heights_question):
     return qa
 
 
-def run_beamtime(assistant, plate=None, optic=None, folder=None, show=True, heights=None):
-    """The whole start: plate, optic and data folder, samples, then ARPES viewer + Main Chamber Positions.
-    `heights` (True / False): the answer to "are the heights accurate?" without asking (screenshots, tests)."""
+def run_beamtime(assistant, plate=None, optic=None, folder=None, show=True, heights=None, on_operation=None):
+    """The whole start: plate, optic and data folder, samples, then ARPES viewer, Motor positions and the
+    Beamtime Assistant's window. `heights` (True / False): the answer to "are the heights accurate?" without asking
+    (screenshots, tests). `on_operation(state)`: called once those windows are open (the twin's program)."""
     from .chamber import open_operation
     from .viewer_link import ViewerLink
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
@@ -158,10 +160,14 @@ def run_beamtime(assistant, plate=None, optic=None, folder=None, show=True, heig
 
     def operation():
         link = ViewerLink(assistant.settings)
-        chamber, window, dock = open_operation(assistant, link)
-        state.update(chamber=chamber, window=window, dock=dock, link=link)
+        chamber, window, positions = open_operation(assistant, link)
+        state.update(chamber=chamber, window=window, positions=positions, link=link)
         if show:
-            QtCore.QTimer.singleShot(100, dock.open_viewer)      # ARPES viewer beside it
+            window.show()
+            positions.show()
+            QtCore.QTimer.singleShot(100, positions.open_viewer)  # ARPES viewer, with the data folder listed
+        if on_operation is not None:
+            on_operation(state)
     qa = samples_window(assistant, plate, optic, operation,
                         heights_question if heights is None else (lambda _qa: heights))
     state["samples"] = qa

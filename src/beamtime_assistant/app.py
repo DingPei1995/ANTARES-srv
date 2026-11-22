@@ -2,8 +2,8 @@
 
     python -m beamtime_assistant [--settings FILE] [--data-folder DIR] [--twin | --tango] [--agent [--no-model]]
 
-Default: QuickAlignment's start (with the data folder) and Samples tab, then ARPES viewer (experiment version: Go
-to, rotations and the AI assistant in its windows) and Python Control's Main Chamber Positions with the ANTARES
+Default: QuickAlignment's start (with the data folder) and Samples tab, then ARPES viewer (experimental version: Go
+to, rotations and the AI assistant in its windows) and Python Control's Motor positions with the ANTARES
 dock. --agent: the agent's window (state machine, approvals, the local model); --no-model: that window
 without the model ("Next step" runs the state machine). --twin: the digital twin (default of the shipped
 settings), --tango: the real beamline (read only and agent control as in configs/assistant.json).

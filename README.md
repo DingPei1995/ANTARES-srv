@@ -7,7 +7,7 @@ approving every move.
 
 **User guide, with screenshots: [docs/USER_GUIDE.md](docs/USER_GUIDE.md).**
 
-**Status (2026-11-22): version 0.3, display only.** Tested on the digital twin. Main Chamber Positions is read
+**Status (2026-11-22): version 0.4, display only.** Tested on the digital twin. Motor positions is read
 only and shows the experiment info of the file looked at; the next positions are numbers to set by hand. It
 becomes the operating version once Python Control's writing has been tested on the beamline. Nothing has been
 sent to the beamline.
@@ -18,17 +18,22 @@ sent to the beamline.
 2. **QuickAlignment's Samples tab** (samples, devices, heights, Set SN by eye). *Samples and devices done*, in the
    Set SN by eye box, asks whether the heights are accurate (else SN is estimated from Set SN by eye), saves the
    plate and closes it.
-3. **ARPES viewer**, experiment version: Quick add, one *Tools* column (no filters or stack plots, no detector
-   corrections, no background subtraction, no figure / crystal / band tools), and the Beamtime Assistant's buttons in its windows:
+3. **ARPES viewer**, experimental version: Quick add (with Rename, Save, Remove beside it), one *Tools* column (no
+   filters or stack plots, no detector corrections, no background subtraction, no figure / crystal / band tools),
+   and the Beamtime Assistant's buttons in its windows:
    - SPEM window, *Go to the red target*: the point under the red target at PIX = PIY = 150 µm, in focus;
    - map window, *Line → SRn*: a line drawn with *Plot tools* (along a high-symmetry direction) turned along or
      across the slit, and the positions after the turn;
    - map window, *Cursor → lens axis*: SRz (or SRn and SRz) bringing the point under the cursor to the lens axis;
-   - *AI assistant…*: the agent's window, the digital twin, the prompt and MCP settings for an AI app.
+   - *AI assistant…*: the agent's window, the prompt and MCP settings for an AI app, ARPES viewer's own monitor
+     of the agent's steps.
+   - under it, *Motor positions…* and *Targets & positions…*: bring up the two windows below.
+4. **Motor positions**: Python Control's *Main Chamber Positions*, as it is (**Undulator**, **Beamline optics**
+   beside its title): the positions go into its set-point fields.
+5. **The Beamtime Assistant's window**: the target, *First position…*, what to do next, the last answer.
 
-   Beside it, **Python Control's Main Chamber Positions** with **Undulator** and **Beamline optics** buttons and the
-   **ANTARES** dock (*First position…* of a target). The positions go into Main Chamber Positions' set-point
-   fields.
+The digital twin (training the agent) has its own program: `python -m beamtime_assistant.twin_app`
+(`BeamtimeTwin.pyw`).
 
 ```bash
 pip install -r requirements.txt
@@ -50,7 +55,7 @@ Nothing of them is edited here. `devtools/sync_upstream.py` copies them and reco
 | QuickAlignment (ANTARES-stage-alignment): stage model, rotations, photon energy, its windows | `src/beamtime_assistant/_vendor/quickalignment` | the start dialog and Samples tab; every position computed |
 | ARPES viewer: the whole program | `src/beamtime_assistant/_apps/arpes_viewer` | started as its own program with its agent bridge; `beamtime_assistant.viewer_app` / `viewer_side.py` simplify it before its window is built (one Tools column, Quick add only, the beamline buttons, the AI assistant); the modules only its left-out tools use are not copied |
 | ARPES viewer: the ANTARES reader, the native file writer, the MCP protocol, the bridge client | `src/beamtime_assistant/_vendor/arpes_viewer`, `agent/protocol.py` | reading the data; writing every scan as an ARPES viewer `.nxs` with the stage positions |
-| ANTARES Python Control: panels, widgets, configuration | `src/beamtime_assistant/_apps/antares_control` | Main Chamber Positions, Undulator, Beamline optics (opened in this program on a read-only gateway fed by the file's experiment info) |
+| ANTARES Python Control: panels, widgets, configuration | `src/beamtime_assistant/_apps/antares_control` | Motor positions, Undulator, Beamline optics (opened in this program on a read-only gateway fed by the file's experiment info) |
 | ANTARES Python Control: gateway and scan engine | `src/beamtime_assistant/_vendor/antares_control` | the agent's moves and scans (twin; the beamline later) |
 
 ## The agent (optional)
@@ -75,17 +80,17 @@ and asks the person what is theirs.
 
 ```
 src/beamtime_assistant/
-  ui/         workbench (start, Samples tab), chamber (Main Chamber Positions + ANTARES dock), viewer_link
+  ui/         workbench (start, Samples tab), chamber (Motor positions + the Beamtime Assistant's window), viewer_link
               (ARPES viewer's bridge), workbench_link (ARPES viewer's buttons -> the workbench), monitor (the
               agent window), results, assistant_prompt
-  viewer_app.py, viewer_side.py  ARPES viewer, experiment version (run in ARPES viewer's process)
+  viewer_app.py, viewer_side.py  ARPES viewer, experimental version (run in ARPES viewer's process)
   stage/      QuickAlignment session + navigate (Go to, rotations, first position)
   analysis/   the agent's judgments (SPEM vs photo, focus, symmetry)
   control/    gateway and scans (simplified), safety, panels
   data/       the data folder; result files and NeXus -> one dataset; scans as ARPES viewer files
   loop/       the agent's state machine, approvals, journal
   agent/      tools, workflow, llama.cpp runner, MCP server
-  sim/        the digital twin
+  sim/        the digital twin; twin_app.py its own program (agent training)
   _vendor/, _apps/   the copies (never edited here)
 configs/      assistant.json, acquisition.json, beamline_panels.json, state.json, stage_alignment/
 docs/         USER_GUIDE.md, images/ (devtools/screenshots.py)
@@ -94,7 +99,7 @@ tests/        python -m pytest
 
 ## Not done yet / to check at the beamline
 
-- Writing: Main Chamber Positions read only; the agent's moves and scans only on the twin.
+- Writing: Motor positions read only; the agent's moves and scans only on the twin.
 - NeXus files of COOX: read with ARPES viewer's reader; check the stage positions read from real files.
 - The SPEM ↔ photo match of the agent searches translations only.
 - Γ–K / Γ–M are not told apart by the symmetry: the person chooses.
