@@ -1,0 +1,16 @@
+# Upstream versions
+
+*Written by `python devtools/sync_upstream.py`; do not edit by hand.*
+
+The files under `src/beamtime_assistant/_vendor/`, `src/beamtime_assistant/agent/protocol.py`,
+`configs/acquisition.json`, `configs/beamline_panels.json` (generated) and `configs/stage_alignment/` are
+copies of these commits:
+
+| Program | Repository | Commit |
+|---|---|---|
+| ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 8beddb3 2026-11-22 Photon energy: the focusing optic at energies other than 95 eV |
+| ARPES-viewer | DingPei1995/ARPES-viewer | a1efb54 2026-11-16 Merge: a focus scan stopped half-way opens |
+| ANTARES-Python-Control | DingPei1995/ANTARES-Python-Control | 73182f8 2026-11-12 Add files via upload |
+
+Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;
+stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files).

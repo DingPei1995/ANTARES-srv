@@ -1,0 +1,217 @@
+"""Copy the parts of the three upstream programs that the Beamtime Assistant uses.
+
+    python devtools/sync_upstream.py [--stage DIR] [--viewer DIR] [--control DIR] [--check]
+
+The upstream repositories default to folders next to this one:
+    ../ANTARES-stage-alignment   (QuickAlignment: stage model, alignment computations, calibration configs)
+    ../ARPES-viewer              (the ANTARES NeXus reader, the MCP protocol)
+    ../ANTARES-Python-Control    (Tango gateway, analyser, scan engine, acquisition config)
+
+Files are copied unchanged, except for one mechanical rewrite of absolute imports so that they live under
+`beamtime_assistant._vendor` (listed in REWRITES). Small stub files replace the upstream modules that are not
+copied (STUBS). The commit of each upstream repository is written to UPSTREAM.md.
+
+`--check` copies nothing: it says which vendored files differ from upstream (exit code 1 if any).
+Never edit a file under src/beamtime_assistant/_vendor by hand: change it upstream and sync again; adapt it in
+the assistant's own modules (control/beamline.py, stage/service.py, data/...) instead.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VENDOR = ROOT / "src" / "beamtime_assistant" / "_vendor"
+PKG = "beamtime_assistant._vendor"
+
+# (upstream key, source path relative to the upstream root, destination relative to ROOT)
+FILES = [
+    # QuickAlignment (ANTARES-stage-alignment): relative imports, copied as they are
+    *[("stage", f"src/quickalignment/core/{n}.py", f"src/beamtime_assistant/_vendor/quickalignment/core/{n}.py")
+      for n in ("calibration", "collision", "fileio", "geometry", "motors", "photon_energy", "session", "stage")],
+    *[("stage", f"src/quickalignment/alignment/{n}.py",
+       f"src/beamtime_assistant/_vendor/quickalignment/alignment/{n}.py")
+      for n in ("bz_target", "photo", "rotation")],
+    *[("stage", f"src/quickalignment/agent/{n}.py", f"src/beamtime_assistant/_vendor/quickalignment/agent/{n}.py")
+      for n in ("alignment", "common", "photos")],
+    ("stage", "src/quickalignment/realsample/spem_nxs.py",
+     "src/beamtime_assistant/_vendor/quickalignment/realsample/spem_nxs.py"),
+    # ARPES viewer: the ANTARES reader and what it needs
+    *[("viewer", f"arpes_viewer/loader/{n}.py", f"src/beamtime_assistant/_vendor/arpes_viewer/loader/{n}.py")
+      for n in ("scan", "native", "incomplete")],
+    ("viewer", "arpes_viewer/loader/beamlines/antares.py",
+     "src/beamtime_assistant/_vendor/arpes_viewer/loader/beamlines/antares.py"),
+    ("viewer", "arpes_viewer/agent/protocol.py", "src/beamtime_assistant/agent/protocol.py"),
+    # ANTARES Python Control: the Qt-free core of the control
+    *[("control", f"tango_access/{n}.py", f"src/beamtime_assistant/_vendor/antares_control/tango_access/{n}.py")
+      for n in ("errors", "gateway", "backend_sim", "backend_tango", "interlock")],
+    *[("control", f"acquisition/{n}.py", f"src/beamtime_assistant/_vendor/antares_control/acquisition/{n}.py")
+      for n in ("analyser", "engine", "livedata", "scans")],
+    ("control", "config/acquisition.json", "configs/acquisition.json"),
+]
+
+# folders copied whole (upstream key, source folder, destination folder, pattern)
+FOLDERS = [("stage", "configs", "configs/stage_alignment", "calibration_*.json"),
+           ("stage", "configs", "configs/stage_alignment", "optics_vs_hv.json")]
+
+REWRITES = [
+    (re.compile(r"\barpes_viewer\.loader\b"), f"{PKG}.arpes_viewer.loader"),
+    (re.compile(r"^(\s*)from tango_access\b", re.M), rf"\1from {PKG}.antares_control.tango_access"),
+    (re.compile(r"^(\s*)import tango_access\b", re.M), rf"\1import {PKG}.antares_control.tango_access"),
+]
+
+STUBS = {
+    "src/beamtime_assistant/_vendor/__init__.py":
+        '"""Copies of the upstream programs (devtools/sync_upstream.py). Do not edit: sync again."""\n',
+    "src/beamtime_assistant/_vendor/quickalignment/__init__.py":
+        '"""QuickAlignment (ANTARES-stage-alignment), the Qt-free part. Copied by devtools/sync_upstream.py."""\n',
+    "src/beamtime_assistant/_vendor/quickalignment/core/__init__.py": "",
+    "src/beamtime_assistant/_vendor/quickalignment/alignment/__init__.py": "",
+    "src/beamtime_assistant/_vendor/quickalignment/realsample/__init__.py": "",
+    "src/beamtime_assistant/_vendor/quickalignment/agent/__init__.py":
+        '"""Only AlignmentSession of QuickAlignment\'s agent API (the MCP server and the calibration are not copied)."""\n'
+        "from .alignment import AlignmentSession\nfrom .common import APIError\n\n"
+        '__all__ = ["AlignmentSession", "APIError"]\n',
+    "src/beamtime_assistant/_vendor/arpes_viewer/__init__.py":
+        '"""ARPES viewer: only the ANTARES reader. Copied by devtools/sync_upstream.py."""\n',
+    "src/beamtime_assistant/_vendor/arpes_viewer/loader/__init__.py": "",
+    "src/beamtime_assistant/_vendor/arpes_viewer/loader/beamlines/__init__.py": "",
+    "src/beamtime_assistant/_vendor/arpes_viewer/loader/registry.py":
+        '"""Stub of ARPES viewer\'s reader registry: the assistant reads ANTARES files only and calls the reader\n'
+        'directly (data/folder.py), so registering does nothing."""\n\n\n'
+        "class Loader:\n    name = \"\"\n    description = \"\"\n    patterns = ()\n    priority = 0\n\n\n"
+        "LOADERS = []\n\n\ndef register(loader):\n    LOADERS.append(loader)\n    return loader\n",
+    "src/beamtime_assistant/_vendor/antares_control/__init__.py":
+        '"""ANTARES Python Control: Tango gateway and scan engine (no Qt). Copied by devtools/sync_upstream.py."""\n',
+    "src/beamtime_assistant/_vendor/antares_control/tango_access/__init__.py": "",
+    "src/beamtime_assistant/_vendor/antares_control/acquisition/__init__.py": "",
+}
+
+DEFAULTS = {"stage": "ANTARES-stage-alignment", "viewer": "ARPES-viewer", "control": "ANTARES-Python-Control"}
+NAMES = {"stage": "DingPei1995/ANTARES-stage-alignment", "viewer": "DingPei1995/ARPES-viewer",
+         "control": "DingPei1995/ANTARES-Python-Control"}
+
+
+def rewrite(text: str) -> str:
+    for pattern, replacement in REWRITES:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+def commit(folder: Path) -> str:
+    try:
+        out = subprocess.run(["git", "-C", str(folder), "log", "-1", "--format=%h %cs %s"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        return out or "unknown"
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown (not a git checkout)"
+
+
+def plan(roots: dict) -> list[tuple[Path, Path, bool]]:
+    """(source, destination, rewrite?) for every file to copy."""
+    out = []
+    for key, src, dst in FILES:
+        out.append((roots[key] / src, ROOT / dst, src.endswith(".py")))
+    for key, src, dst, pattern in FOLDERS:
+        for path in sorted((roots[key] / src).glob(pattern)):
+            out.append((path, ROOT / dst / path.name, False))
+    return out
+
+
+PANELS = ("source", "optics")       # Python Control's Undulator and Beamline optics panels
+
+
+def panel_snapshot(control: Path) -> dict:
+    """The Undulator and Beamline optics panels of Python Control, resolved by its own code (config/layout.py on
+    data/interface.json with config/tango_corrections.json): devices, attributes, set-points, commands, and the
+    exclusive groups (HU60 / HU256). Written to configs/beamline_panels.json."""
+    import importlib
+    import json
+    saved = list(sys.path)
+    sys.path.insert(0, str(control))
+    try:
+        for name in [m for m in sys.modules if m == "config" or m.startswith("config.")]:
+            del sys.modules[name]
+        layout = importlib.import_module("config.layout")
+        corrections = importlib.import_module("config.corrections")
+        with open(control / "data" / "interface.json", "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        corrections.apply(data)
+        resolved = layout.resolve(data)
+        raw = layout.load_layout_file()
+    finally:
+        sys.path[:] = saved
+        for name in [m for m in sys.modules if m == "config" or m.startswith("config.")]:
+            del sys.modules[name]
+
+    def brief(group):
+        return {"title": group["title"], "note": group.get("note") or "", "exclusive": group["exclusive"],
+                "option": group["option"], "read_only": bool(group["readonly"]),
+                "devices": [{"device": e["device"], "label": e.get("label") or e.get("title") or e["device"],
+                             "attributes": [a["name"] for a in e["attrs"]],
+                             "setpoints": [] if e["readonly"] else [a["name"] for a in e["attrs"] if a.get("editable")],
+                             "commands": [] if e["readonly"] else [c["name"] for c in e["commands"]]}
+                            for e in group["devices"]],
+                "groups": [brief(c) for c in group["children"]]}
+
+    panels = [{"id": p["id"], "title": p["title"], "description": p.get("description", ""),
+               "groups": [brief(g) for g in p["groups"]]} for p in resolved["panels"] if p["id"] in PANELS]
+    return {"_comment": "Generated by devtools/sync_upstream.py from ANTARES-Python-Control (config/layout.json, "
+                        "data/interface.json, config/tango_corrections.json). Do not edit: sync again.",
+            "panels": panels, "exclusive": raw.get("exclusive", {})}
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    for key, name in DEFAULTS.items():
+        parser.add_argument(f"--{key}", default=str(ROOT.parent / name), help=f"folder of {name}")
+    parser.add_argument("--check", action="store_true", help="only compare, copy nothing")
+    args = parser.parse_args(argv)
+    roots = {key: Path(getattr(args, key)) for key in DEFAULTS}
+    for key, folder in roots.items():
+        if not folder.is_dir():
+            print(f"missing upstream folder for {key}: {folder}", file=sys.stderr)
+            return 2
+    differ = []
+    for src, dst, is_code in plan(roots):
+        text = src.read_text(encoding="utf-8")
+        if is_code:
+            text = rewrite(text)
+        if args.check:
+            if not dst.exists() or dst.read_text(encoding="utf-8") != text:
+                differ.append(dst.relative_to(ROOT))
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_text(text, encoding="utf-8", newline="\n")
+    if args.check:
+        for path in differ:
+            print(f"differs from upstream: {path}")
+        return 1 if differ else 0
+    import json
+    with open(ROOT / "configs" / "beamline_panels.json", "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(panel_snapshot(roots["control"]), fh, indent=1, ensure_ascii=False)
+        fh.write("\n")
+    for rel, text in STUBS.items():
+        path = ROOT / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+    lines = ["# Upstream versions", "",
+             "*Written by `python devtools/sync_upstream.py`; do not edit by hand.*", "",
+             "The files under `src/beamtime_assistant/_vendor/`, `src/beamtime_assistant/agent/protocol.py`,",
+             "`configs/acquisition.json`, `configs/beamline_panels.json` (generated) and `configs/stage_alignment/` are",
+             "copies of these commits:", "",
+             "| Program | Repository | Commit |", "|---|---|---|"]
+    for key, name in NAMES.items():
+        lines.append(f"| {DEFAULTS[key]} | {name} | {commit(roots[key])} |")
+    lines += ["", "Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;",
+              "stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files).", ""]
+    (ROOT / "UPSTREAM.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
+    print(f"copied {len(plan(roots))} files; UPSTREAM.md written")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

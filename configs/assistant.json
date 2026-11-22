@@ -1,0 +1,107 @@
+{
+  "_comment": "Settings of the Beamtime Assistant (defaults in src/beamtime_assistant/settings.py; every key optional). Numbers with \".\" only.",
+  "backend": "twin",
+  "tango": {
+    "read_only": true,
+    "agent_control_enabled": false,
+    "allow_unlock": false,
+    "tango_host": "",
+    "timeout_ms": 3000
+  },
+  "autonomy": "L1",
+  "data_folder": "",
+  "stage_configs": "configs/stage_alignment",
+  "acquisition_config": "configs/acquisition.json",
+  "plate": "standard",
+  "optic": "capillary",
+  "symmetry": "hexagonal",
+  "llm": {
+    "base_url": "http://127.0.0.1:8080/v1",
+    "model": "qwen3.8-27b",
+    "api_key": "",
+    "temperature": 0.3,
+    "max_tokens": 2048,
+    "timeout_s": 600,
+    "vision": true,
+    "max_tool_calls_per_turn": 16,
+    "reset_context_per_target": true,
+    "image_max_px": 768
+  },
+  "envelope": {
+    "max_step": {
+      "st": 1.0,
+      "sz": 2.5,
+      "sn": 0.5,
+      "srn": 45.0,
+      "srz": 10.0,
+      "pix": 300.0,
+      "piy": 300.0,
+      "optic": 0.5,
+      "hv": 0.0
+    },
+    "max_scan_points": 2500,
+    "max_scan_minutes": 30.0
+  },
+  "criteria": {
+    "locate_rough_mm": 0.1,
+    "locate_fine_um": 20.0,
+    "min_match_score": 0.35,
+    "min_peak_ratio": 1.15,
+    "focus_um": 30.0,
+    "orient_deg": 0.5,
+    "min_symmetry_score": 0.5,
+    "max_iterations": 3,
+    "max_scans_per_target": 20
+  },
+  "scan_templates": {
+    "spem_rough": {
+      "half_range_mm": 1.0,
+      "step_mm": 0.1,
+      "dwell_s": 0.05
+    },
+    "spem_fine": {
+      "from_um": 0.0,
+      "to_um": 300.0,
+      "step_um": 10.0,
+      "dwell_s": 0.05
+    },
+    "focus": {
+      "half_range_optic_mm": 0.3,
+      "optic_step_mm": 0.05,
+      "y_axis": "PI X",
+      "half_range_um": 40.0,
+      "step_um": 2.0,
+      "dwell_s": 0.05
+    },
+    "map": {
+      "deflx_from": -12.0,
+      "deflx_to": 12.0,
+      "deflx_step": 0.5,
+      "step_time_ms": 100.0
+    },
+    "analyser": {
+      "lens_mode": "L4Ang0d8",
+      "pass_energy": "PE050",
+      "n_scans": 1,
+      "spem_binding_eV": 1.0,
+      "map_binding_eV": 0.3,
+      "work_function_eV": 4.5
+    }
+  },
+  "twin": {
+    "seed": 7,
+    "plate_offset_mm": 0.6,
+    "sample_shift_mm": [
+      0.12,
+      -0.08
+    ],
+    "height_error_mm": 0.04,
+    "optic_error_mm": 0.06,
+    "azimuth_deg": 17.0,
+    "lattice": "hexagonal",
+    "lattice_a": 4.5,
+    "spot_um": 3.0,
+    "rayleigh_mm": 0.08,
+    "point_time_s": 0.0
+  }
+}

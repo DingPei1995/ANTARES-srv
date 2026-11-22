@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "beamtime-assistant"
+version = "0.1.0"
+description = "ANTARES (SOLEIL) beamtime assistant: a local model runs the alignment / measurement loop"
+requires-python = ">=3.10"
+dependencies = ["numpy", "matplotlib>=3.5", "h5py", "Pillow", "PyQt5>=5.15"]
+
+[project.optional-dependencies]
+tango = ["pytango"]
+test = ["pytest"]
+
+[project.scripts]
+beamtime-assistant-mcp = "beamtime_assistant.agent.server:main"
+
+[project.gui-scripts]
+beamtime-assistant = "beamtime_assistant.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"beamtime_assistant.agent" = ["API.md"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+addopts = "-p no:logging"

@@ -1,0 +1,223 @@
+"""The simplified control: Python Control's gateway and scan engine (copied), without its windows.
+
+Everything that acts goes through the Gateway of Python Control (`_vendor/antares_control/tango_access`): the
+read-only switch, logs/actions.log (REFUSED / SENT / OK / FAILED), the backend's second lock. On top of it this
+module adds the assistant's own gate (`agent_control_enabled` for the real beamline) and:
+
+* `positions()`  the stage, the optic and the photon energy, read from the beamline;
+* `move()`       several axes, one after the other in a safe order, each waited for (as Python Control's scans);
+* `start_scan()` / `wait_scan()` the scans of Python Control's Data acquisition (spem, focus, map_cut ...);
+* `stop()`       stop the scan and every axis now.
+
+Backends: "twin" (sim/twin.py: nothing real, always allowed to act) and "tango" (the beamline, PyTango needed).
+Result files of the scans go to <data_folder>/assistant_scans (Python Control format, plus the stage positions
+before the scan under "assistant").
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+
+from .._vendor.antares_control.acquisition import engine
+from .._vendor.antares_control.tango_access import gateway as gateway_module
+from .._vendor.antares_control.tango_access.gateway import Gateway, ReadOnlyError
+from ..settings import ROOT, resolve
+
+STAGE_AXES = {"st": "S-T", "sz": "S-Z", "sn": "S-N", "srn": "S-Rn", "srz": "S-Rz", "pix": "PI X", "piy": "PI Y"}
+OPTIC_AXES = {"capillary": "CAP S", "zone plate + OSA": "ZP S"}
+
+
+class _FastTime:
+    """engine's `time` for the twin: the waits between polls are cut to a millisecond (nothing really moves)."""
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+    @staticmethod
+    def sleep(seconds):
+        time.sleep(min(float(seconds), 0.001))
+
+
+class ControlRefused(Exception):
+    """The assistant's own gate refused an action (agent control off, read-only)."""
+
+
+class Beamline:
+    def __init__(self, settings: dict, optic: str, world=None):
+        self.settings = settings
+        with open(resolve(settings["acquisition_config"]), "r", encoding="utf-8") as fh:
+            self.config = json.load(fh)
+        self.optic_axis = OPTIC_AXES.get(optic, "CAP S")
+        results = os.path.join(settings["data_folder"], "assistant_scans")
+        os.makedirs(results, exist_ok=True)
+        # the engine and the gateway take their folders from module constants: point them at ours
+        engine.RESULTS = results
+        engine.LIVE_DIR = os.path.join(results, "_live")
+        engine.LIVE_FILE = os.path.join(engine.LIVE_DIR, "live.jsonl")
+        gateway_module.ROOT = str(ROOT)
+        self.world = world
+        if settings["backend"] == "twin":
+            from ..sim.twin import TwinAnalyser, TwinBackend
+            backend = TwinBackend(world, self.config)
+            self.analyser = TwinAnalyser(world, float(settings["twin"].get("point_time_s", 0.0)))
+            read_only, allow_unlock = False, True
+            self.agent_control = True
+            engine.time = _FastTime()
+            self.config.setdefault("recording", {})["enabled"] = False
+        else:
+            from .._vendor.antares_control.tango_access.backend_tango import TangoBackend
+            t = settings["tango"]
+            backend = TangoBackend(t.get("tango_host") or None, int(t.get("timeout_ms", 3000)))
+            self.analyser = None
+            read_only, allow_unlock = bool(t.get("read_only", True)), bool(t.get("allow_unlock", False))
+            self.agent_control = bool(t.get("agent_control_enabled", False))
+        original = engine.make_analyser
+        mine = self.analyser
+        engine.make_analyser = (lambda gw, cfg: mine) if mine is not None else original
+        self.gateway = Gateway(backend, read_only=read_only, allow_unlock=allow_unlock)
+        self.scans = engine.ScanManager(self.gateway, self.config)
+        self._stop = threading.Event()
+        self._busy = threading.Lock()
+        self.last_move = None
+
+    # ------------------------------------------------------------------ state
+    @property
+    def backend_name(self) -> str:
+        return self.gateway.backend.name
+
+    def can_act(self) -> tuple[bool, str]:
+        if self.gateway.read_only:
+            return False, "read-only (configs/assistant.json: tango.read_only)"
+        if not self.agent_control:
+            return False, "agent control is off (configs/assistant.json: tango.agent_control_enabled)"
+        return True, ""
+
+    def _axis_spec(self, axis: str) -> dict:
+        spec = self.config["motors"]["axes"].get(axis)
+        if not spec:
+            raise ValueError(f"Axis {axis!r} is not in configs/acquisition.json")
+        return spec
+
+    def read_axis(self, axis: str) -> float | None:
+        spec = self._axis_spec(axis)
+        try:
+            value = self.gateway.read_attribute(spec["device"], spec["attribute"])["value"]
+            return None if value is None else float(value)
+        except Exception:                                   # noqa: BLE001 (a failed read is logged by the gateway)
+            return None
+
+    def positions(self) -> dict:
+        """{"st", "sz", "sn", "srn", "srz", "pix", "piy", "optic", "hv"}: None where a read fails."""
+        out = {k: self.read_axis(a) for k, a in STAGE_AXES.items()}
+        out["optic"] = self.read_axis(self.optic_axis)
+        pe = self.config.get("photon_energy") or {}
+        try:
+            out["hv"] = float(self.gateway.read_attribute(pe["device"], pe["attribute"])["value"])
+        except Exception:                                   # noqa: BLE001
+            out["hv"] = None
+        return out
+
+    def limits(self, axis: str):
+        spec = self.config["motors"]["axes"].get(axis) or {}
+        lim = spec.get("limits")
+        return (float(min(lim)), float(max(lim))) if lim else None
+
+    # ------------------------------------------------------------------ acting
+    def _check_allowed(self):
+        ok, why = self.can_act()
+        if not ok:
+            raise ControlRefused(f"Nothing sent: {why}.")
+
+    def move(self, steps: list[tuple[str, float]], on_step=None) -> dict:
+        """Move axes one after the other ([(axis name, value), ...], in that order), each waited for. Stops at
+        stop(). Returns what was done."""
+        self._check_allowed()
+        if not self._busy.acquire(blocking=False):
+            raise ControlRefused("Another move is running.")
+        self._stop.clear()
+        done = []
+        try:
+            motors = self.config["motors"]
+            for axis, value in steps:
+                if self._stop.is_set():
+                    return {"state": "stopped", "done": done}
+                spec = self._axis_spec(axis)
+                engine.check_axis_value(self.config, axis, value)
+                self.gateway.write_attribute(spec["device"], spec["attribute"], float(value))
+                timeout = float(motors.get("move_timeout_s", 300))
+                deadline = time.time() + timeout
+                time.sleep(0.02 if self.backend_name == "twin" else 0.1)
+                while True:
+                    if self._stop.is_set():
+                        return {"state": "stopped", "done": done}
+                    state = self.gateway.read_state(spec["device"])[0]
+                    if state == "FAULT":
+                        raise RuntimeError(f"{axis} is in FAULT")
+                    if state not in set(motors.get("moving_states", ["MOVING", "RUNNING"])):
+                        break
+                    if time.time() > deadline:
+                        raise RuntimeError(f"{axis} did not finish moving within {timeout:g} s")
+                    time.sleep(0.01 if self.backend_name == "twin" else 0.1)
+                done.append((axis, float(value)))
+                if on_step:
+                    on_step(axis, float(value))
+            return {"state": "finished", "done": done}
+        finally:
+            self.last_move = done
+            self._busy.release()
+
+    def start_scan(self, scan_id: str, params: dict, dry_run: bool = False) -> dict:
+        if not dry_run:
+            self._check_allowed()
+        self._before = self.positions()
+        return self.scans.start(scan_id, params, dry_run=dry_run)
+
+    def wait_scan(self, timeout_s: float = 600.0) -> dict:
+        """Wait until the scan ends (or `timeout_s`); its status. A finished scan's result file gets the
+        positions before the scan written in, under "assistant"."""
+        end = time.time() + float(timeout_s)
+        while self.scans.is_busy() and time.time() < end:
+            time.sleep(0.05)
+        status = self.scans.status()
+        if not self.scans.is_busy() and status.get("result_file") and not status.get("dry_run"):
+            self._annotate(status["result_file"])
+        return status
+
+    def _annotate(self, path: str) -> None:
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            if "assistant" in data:
+                return
+            data["assistant"] = {"motors": {k: v for k, v in (getattr(self, "_before", {}) or {}).items()
+                                            if v is not None},
+                                 "optic_axis": self.optic_axis, "backend": self.backend_name}
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(data, fh)
+        except (OSError, ValueError):
+            pass
+
+    def stop(self) -> dict:
+        """Stop now: the running scan, the running move, and a Stop to every stage / optic axis (always sent,
+        except while read-only, where nothing is sent at all)."""
+        self._stop.set()
+        self.scans.stop()
+        sent, failed = [], []
+        if not self.gateway.read_only:
+            devices = {self._axis_spec(a)["device"] for a in list(STAGE_AXES.values()) + [self.optic_axis]}
+            for device in sorted(devices):
+                try:
+                    self.gateway.emergency_command(device, "Stop", "assistant stop")
+                    sent.append(device)
+                except Exception as exc:                    # noqa: BLE001
+                    failed.append(f"{device}: {str(exc).splitlines()[0]}")
+        return {"stopped": True, "stop_sent_to": sent, "failed": failed}
+
+    def describe_scans(self) -> list[str]:
+        return sorted(self.scans.scans)
+
+
+def read_only_error(exc: Exception) -> bool:
+    return isinstance(exc, (ReadOnlyError, ControlRefused))
