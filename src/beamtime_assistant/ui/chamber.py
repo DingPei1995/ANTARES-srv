@@ -18,8 +18,9 @@ import json
 import os
 import sys
 
-from ._qt import QtCore, QtGui, QtWidgets
+from ._qt import QtCore, QtGui, QtWidgets, Signal
 from ..data import dataset as dataset_module
+from .assistant_prompt import prompt
 from ..stage import navigate as nav
 from .. import settings as settings_module
 
@@ -167,6 +168,10 @@ class Chamber:
         return filled
 
 
+class _Bus(QtCore.QObject):
+    waiting = Signal()                                     # a proposal or a question waits for the person
+
+
 class PositionsWindow(QtWidgets.QWidget):
     """The Beamtime Assistant's own window, apart from the hardware panels: the target, its first position, the
     answers to ARPES viewer's buttons, and what to do next."""
@@ -176,6 +181,13 @@ class PositionsWindow(QtWidgets.QWidget):
         self.setWindowTitle("Beamtime Assistant — targets and next positions")
         self.a, self.chamber, self.link = assistant, chamber, link
         self.last = None
+        from .agent_service import AgentService
+        self.agent = AgentService(assistant)                # the AI app's tools, through the MCP server
+        self._approvals = None
+        self._bus = _Bus()
+        self._bus.waiting.connect(self.show_approvals)
+        assistant.proposals.listeners.append(lambda p: self._bus.waiting.emit())
+        assistant.listeners.append(lambda kind, payload: kind == "question" and self._bus.waiting.emit())
         self.status = QtWidgets.QLabel("ARPES viewer: starting …")
         self.status.setWordWrap(True)
         self.status.setStyleSheet("color: #555;")
@@ -249,9 +261,26 @@ class PositionsWindow(QtWidgets.QWidget):
         action = request.get("action")
         if action == "status":
             return self.status_reply()
-        if action == "agent":
-            self.open_agent()
-            return {"summary": "The agent's window is open."}
+        if action == "prompt":
+            return {"prompt": prompt(self.a, request.get("options"))}
+        if action == "tool_list":                     # the MCP server (agent/server.py, started by the AI app)
+            from ..agent.workflow import INSTRUCTIONS
+            return {"tools": self.agent.specs(), "instructions": INSTRUCTIONS}
+        if action == "tool":
+            from .workbench_link import Slow
+            name, args = request.get("name"), request.get("arguments") or {}
+            return Slow(lambda: self.agent.call(name, args))
+        if action == "steps":                         # ARPES viewer's AI assistant: the agent's steps
+            return self.agent.since(int(request.get("since") or 0))
+        if action == "pause":
+            self.agent.paused = bool(request.get("paused"))
+            self.a.journal.add("agent_paused" if self.agent.paused else "agent_resumed")
+            return {"summary": "Agent paused: its moves wait." if self.agent.paused else "Agent resumed."}
+        if action == "log":
+            self.agent.log = bool(request.get("on"))
+            return {"summary": f"Experiment log {'on' if self.agent.log else 'off'}: {self.agent.log_path()}"}
+        if action == "stop":
+            return {"summary": "STOP sent.", "stop": self.a.stop()}
         if action == "quit":                        # ARPES viewer was closed: the experiment's assistance ends
             self.a.journal.add("end", reason="ARPES viewer closed")
             QtCore.QTimer.singleShot(300, QtWidgets.QApplication.quit)
@@ -270,12 +299,13 @@ class PositionsWindow(QtWidgets.QWidget):
         raise ValueError(f"unknown request {action!r}")
 
     def status_reply(self) -> dict:
-        from .assistant_prompt import mcp_settings, prompt
+        from .assistant_prompt import OPTIONS, SETTINGS_FILE, write_settings_file
         last = None
         if self.last:
             last = f"{self.last.get('from', '')} {os.path.basename(str(self.last.get('file') or self.last.get('target') or ''))}"
-        return {"backend": self.a.settings["backend"],
-                "data_folder": self.a.data.path, "last": last, "mcp": mcp_settings(self.a),
+        return {"backend": self.a.settings["backend"], "data_folder": self.a.data.path, "last": last,
+                "mcp_file": write_settings_file() or SETTINGS_FILE,
+                "options": [{"key": k, "label": label, "on": on} for k, label, on, _t in OPTIONS],
                 "prompt": prompt(self.a)}
 
     def compute(self, what: str, request: dict) -> dict:
@@ -352,15 +382,17 @@ class PositionsWindow(QtWidgets.QWidget):
         self.a.journal.add("navigation", **{k: v for k, v in r.items() if k in ("from", "target", "target_positions",
                                                                               "sn_source")})
 
-    def open_agent(self):
+    def show_approvals(self):
+        """The agent's window (no model of its own): where its moves and questions wait for the person. It comes up
+        by itself when something waits; only there can a move be approved."""
+        if not (self.a.proposals.pending() or self.a.pending_question()):
+            return
         from .monitor import MonitorWindow
-        from ..agent.runner import Runner
-        if getattr(self, "_monitor", None) is None:
-            runner = Runner(self.a)
-            self._monitor = MonitorWindow(self.a, runner)
-            runner.start()
-        self._monitor.show()
-        self._monitor.raise_()
+        if self._approvals is None:
+            self._approvals = MonitorWindow(self.a)
+        self._approvals.show()
+        self._approvals.raise_()
+        self._approvals.activateWindow()
 
 
 def open_operation(assistant, link):

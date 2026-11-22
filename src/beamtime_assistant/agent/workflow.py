@@ -11,7 +11,8 @@ THE LOOP (repeat until the experiment is finished):
 1. status() when you start, after an error, or when unsure.
 2. next_actions(): the steps the program suggests now, best first, each with its arguments and a reason.
 3. run_step(action, args): normally the FIRST suggestion, with its args (leave out args written as <...>
-   unless you know the value). Read the result: status, judgment.verdict, judgment.why, state_now, next.
+   unless you know the value; give "why" in one sentence). Read the result: status, judgment.verdict,
+   judgment.why, state_now, next.
 4. If a result has a judgment, say its verdict and why in one sentence. You may look at its figure (judgment
    tool with figure=true) to check it; if the picture contradicts the numbers, ask the person.
 
@@ -30,8 +31,9 @@ RULES:
 - Never invent positions or measured values; they come from the tools.
 - A tool error says what was wrong: read it, fix the arguments or ask. Do not repeat the same call blindly.
 - stop() at once if the person says stop, or if something looks dangerous.
-- Photon energy: set_photon_energy refocuses the optic for the new hv (zone plate focal length grows with hv).
-  Undulator / beamline optics: read_panel; change them only when the person asks (panel_set, panel_command).
+- Photon energy: run_step set_photon_energy refocuses the optic for the new hv. The undulator and the beamline
+  optics are the person's: do not change them.
+- Use only these tools: status, next_actions, run_step, wait_approval, ask_user, judgment, journal, stop.
 """
 
 SYSTEM_EXTRA_LOCAL = """\

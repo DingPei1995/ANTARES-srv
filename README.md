@@ -26,8 +26,9 @@ sent to the beamline.
    - map window, *Line → SRn*: a line drawn with *Plot tools* (along a high-symmetry direction) turned along or
      across the slit, and the positions after the turn;
    - map window, *Cursor → lens axis*: SRz (or SRn and SRz) bringing the point under the cursor to the lens axis;
-   - *AI assistant…*: the agent's window, the prompt and MCP settings for an AI app, ARPES viewer's own monitor
-     of the agent's steps.
+   - *AI assistant…*: the prompt for the AI app (options: experiment log written automatically, experiment
+     update, ask before each target) and the agent's steps with the motors each one moved; the MCP settings are
+     in `mcp_settings.txt`, set once.
    - under it, *Motor positions…* and *Targets & positions…*: bring up the two windows below.
 4. **Motor positions**: Python Control's *Main Chamber Positions*, as it is (**Undulator**, **Beamline optics**
    beside its title): the positions go into its set-point fields.
@@ -70,7 +71,8 @@ and asks the person what is theirs.
 - **Safety**: moves axis by axis, away from the analyser / optic first; Python Control's and QuickAlignment's
   limits; QuickAlignment's anti-collision model after every step; an approval queue (L0 advise, L1 approve each,
   L2 automatic inside an envelope); STOP; Python Control's gateway (read-only switch, actions log).
-- **For a 27B local model**: ~20 coarse tools, a short system prompt, short results, its reasoning not sent back,
+- **For a 27B local model**: 8 core tools (status, next_actions, run_step, wait_approval, ask_user, judgment,
+  journal, stop), a short system prompt, short results, its reasoning not sent back,
   the context started over at each target. `agent/runner.py` talks to llama.cpp's `llama-server` (OpenAI tool
   calls, `--jinja`); `python -m beamtime_assistant.agent` serves the same tools over MCP. Reference:
   [`src/beamtime_assistant/agent/API.md`](src/beamtime_assistant/agent/API.md) (generated).

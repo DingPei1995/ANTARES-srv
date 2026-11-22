@@ -24,7 +24,8 @@ THE LOOP (repeat until the experiment is finished):
 1. status() when you start, after an error, or when unsure.
 2. next_actions(): the steps the program suggests now, best first, each with its arguments and a reason.
 3. run_step(action, args): normally the FIRST suggestion, with its args (leave out args written as <...>
-   unless you know the value). Read the result: status, judgment.verdict, judgment.why, state_now, next.
+   unless you know the value; give "why" in one sentence). Read the result: status, judgment.verdict,
+   judgment.why, state_now, next.
 4. If a result has a judgment, say its verdict and why in one sentence. You may look at its figure (judgment
    tool with figure=true) to check it; if the picture contradicts the numbers, ask the person.
 
@@ -43,8 +44,9 @@ RULES:
 - Never invent positions or measured values; they come from the tools.
 - A tool error says what was wrong: read it, fix the arguments or ask. Do not repeat the same call blindly.
 - stop() at once if the person says stop, or if something looks dangerous.
-- Photon energy: set_photon_energy refocuses the optic for the new hv (zone plate focal length grows with hv).
-  Undulator / beamline optics: read_panel; change them only when the person asks (panel_set, panel_command).
+- Photon energy: run_step set_photon_energy refocuses the optic for the new hv. The undulator and the beamline
+  optics are the person's: do not change them.
+- Use only these tools: status, next_actions, run_step, wait_approval, ask_user, judgment, journal, stop.
 ```
 
 ## 2. Tools
@@ -54,21 +56,11 @@ RULES:
 | Tool | | Arguments | What it does |
 |---|---|---|---|
 | `status` | reads | - | Where the experiment stands: state, target, positions, photon energy, pending approvals, question waiting, scan running. |
-| `workflow` | reads | - | The rules of the work (read when unsure). |
 | `next_actions` | reads | - | The steps the program suggests now, best first, with arguments and the reason. |
-| `run_step` | **acts** | `action*`, `args` | Run one step of the experiment: an action of next_actions (go_to_target, spem_rough, spem_fine, correct_and_go, focus_scan, apply_focus, map, rotate_to_goal, measure, set_photon_energy, set_targets, set_measure_plan, set_orientation_goal, skip_step, next_target ...). Moves and scans wait for the person's approval. |
+| `run_step` | **acts** | `action*`, `args`, `why` | Run one step of the experiment: an action of next_actions (go_to_target, spem_rough, spem_fine, correct_and_go, focus_scan, apply_focus, map, rotate_to_goal, measure, set_photon_energy, set_targets, set_measure_plan, set_orientation_goal, skip_step, next_target ...). Moves and scans wait for the person's approval. |
 | `wait_approval` | **acts** | `proposal*`, `timeout_s` | Wait for the person's decision on a pending proposal, then run it. |
 | `ask_user` | **acts** | `question*`, `choices`, `timeout_s` | Ask the person in the window and wait for the answer. |
 | `judgment` | reads | `kind`, `figure` | The last judgment of a kind (position, focus, orientation); figure=true adds its picture. |
-| `judge` | **acts** | `kind*`, `file`, `target`, `symmetry`, `energy` | Judge a measurement file of the data folder (e.g. measured with COOX): position (SPEM), focus (focus scan) or orientation (map). |
-| `data_files` | reads | `limit` | The newest files of the data folder (what can be judged). |
-| `set_data_folder` | **acts** | `path*` | Use another data folder (where the measurements are read). |
-| `stage_compute` | reads | `method*`, `args` | QuickAlignment computations (no motion): bring_to_beam, rotate, beam_on, centre_piezo, collision_check, sample_positions, samples, status, bz_angles, bz_point_to, optics_vs_hv, align_edge. |
-| `panels` | reads | - | The Undulator and Beamline optics panels and the undulator in use. |
-| `read_panel` | reads | `panel` | Every value of a panel now: 'source' (Undulator, beamline energy) or 'optics' (M1, slits, Wolter, monochromator). |
-| `panel_set` | **acts** | `device*`, `attribute*`, `value*` | Change a set-point of the Undulator / Beamline optics panels (only when the person asks); waits for approval. |
-| `panel_command` | **acts** | `device*`, `command*`, `argument` | Send a command of those panels (only when the person asks); waits for approval. |
-| `select_undulator` | **acts** | `option*` | Which undulator the control room gave (HU60 / HU256); sends nothing to the beamline; waits for approval. |
 | `journal` | reads | `n` | The last entries of the journal (actions, judgments, decisions). |
 | `stop` | **acts** | - | STOP: the running scan and every axis now; pending proposals are rejected. |
 

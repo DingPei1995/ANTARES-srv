@@ -94,7 +94,8 @@ Three windows stay open for the rest of the beamtime.
   closes; use **Save** to keep it.
 - **Closing ARPES viewer ends the assistance**: it asks first, then the Beamtime Assistant (Motor positions,
   Targets & positions, the agent) closes with it.
-- **AI assistant…** opens the Beamtime Assistant's panel: the agent, an AI app, and the agent's steps (section 9).
+- **AI assistant…** opens the Beamtime Assistant's panel: the prompt for the AI app, and the agent's steps with
+  the motors each one moved (section 9).
 - Under it, two grey buttons bring up the other two windows: **Motor positions…** and **Targets & positions…**.
 
 **Motor positions**: Python Control's *Main Chamber Positions* panel as it is (only its title renamed), with two more buttons beside its title, **Undulator** and
@@ -194,34 +195,42 @@ the positions computed for a file use the photon energy recorded in it.
 
 ## 9. The AI assistant and the agent (optional)
 
-**AI assistant…** in ARPES viewer's tool panel opens the Beamtime Assistant's panel (it replaces ARPES viewer's
-own AI assistant):
+The agent is an AI app (Claude, or LM Studio with a local model such as Qwen 27B …) that runs the loop *go to
+the target → coarse SPEM → piezo SPEM → focus scan → map → rotation → measurement plan* through the Beamtime
+Assistant's MCP server. It has only the core tools — `status`, `next_actions`, `run_step`, `wait_approval`,
+`ask_user`, `judgment`, `journal`, `stop` — so that a small model has little to choose from and nothing to
+invent; the panels, QuickAlignment's computations and the data folder stay yours.
+
+**Once**: add the server to the AI app's MCP settings. The entry is in `mcp_settings.txt` in the program's folder
+(written when the program starts; Claude desktop: *Settings → Developer → Edit config*; LM Studio: *mcp.json*).
+It does not change from one beamtime to the next: the server works on the Beamtime Assistant open on screen.
+
+**Each beamtime**: **AI assistant…** in ARPES viewer's tool panel.
 
 ![The AI assistant panel](images/14_ai_assistant.png)
 
-- **1. The agent**, *Open the agent's window…*: a local model (Qwen through llama.cpp) runs the loop *go to the
-  target → coarse SPEM → piezo SPEM → focus scan → map → rotation → measurement plan*, judging each measurement
-  itself (SPEM against the photo, focus from the edge sharpness, symmetry axes of the map) and asking you what is
-  yours to decide (which direction along the slit, what to measure).
-- **2. An AI app** (Claude, an MCP app …): the MCP settings of the Beamtime Assistant's server and a first
-  prompt, each with a *Copy* button. The server sends the rules (the loop, what to ask you); the prompt says
-  where the data are and how to start.
-- **3. Watch and step in**, on the right: ARPES viewer's own monitor — every step run in ARPES viewer (what it
-  printed, whether it failed), *Pause the agent* to work by hand, *Save the steps as a script…*. The *AI
-  assistant…* button is its status light, also with the panel closed.
+- **Left**: tick the options and press **Copy the prompt**, then paste it into the AI app.
+  - *Experiment log, written automatically*: every step goes to `experiment_log.md` in the data folder (time,
+    target, step, the agent's reason, motors moved, result), written by the program, not by the model.
+  - *Experiment update after each target*: the agent sums up each target (state, positions, judgments, files,
+    what comes next) from what the program returns.
+  - *Ask me before starting each target*.
+- **Right**: **the agent's steps**, as they run: time, step, target, **motors moved** (before → after) and the
+  result; click a step for its arguments and a table motor / before / after / change. **Pause the agent** holds
+  its moves and scans (it may still read) while you work by hand; **STOP** stops the scan and every axis. The
+  *AI assistant…* button is the agent's light: grey idle, green working, yellow paused, red last step failed.
+
+When a move or a scan, or a question, waits for you, the **agent window** comes up by itself: approve or reject
+there (only there).
 
 ![The agent window](images/15_agent_window.png)
 
-Every move and scan waits for **Approve** in the agent's window (autonomy L1); L0 only advises; L2 runs what is
-inside the envelope set in `configs/assistant.json`. **STOP** stops the scan and every axis. Without a model,
-**Next step** runs the state machine's suggestion yourself. Starting the model:
+Every move and scan waits for **Approve** in this window (autonomy L1); L0 only advises; L2 runs what is inside
+the envelope set in `configs/assistant.json`. **STOP** stops the scan and every axis. On the beamline the agent
+only acts once `tango.read_only` is false and `tango.agent_control_enabled` is true in the settings.
 
-```bash
-llama-server -m Qwen3.8-27B-Q4_K_M.gguf --jinja -c 32768 --port 8080
-```
-
-(`--jinja` is needed for tool calls; add `--mmproj …` for a vision model.) On the beamline the agent only acts
-once `tango.read_only` is false and `tango.agent_control_enabled` is true in the settings.
+Without an AI app, `python -m beamtime_assistant --agent` opens the agent window with its own runner for a model
+served by llama.cpp (`llama-server -m Qwen3.8-27B-Q4_K_M.gguf --jinja -c 32768 --port 8080`).
 
 ## 10. The digital twin
 

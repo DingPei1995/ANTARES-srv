@@ -70,8 +70,8 @@ FOLDERS = [("stage", "configs", "configs/stage_alignment", "calibration_*.json")
 APPS = "src/beamtime_assistant/_apps"
 TREES = [("viewer", "arpes_viewer", f"{APPS}/arpes_viewer"),
          *[("control", n, f"{APPS}/antares_control/{n}") for n in
-           ("acquisition", "api", "assets", "config", "data", "runtime", "stage_model", "tango_access", "ui",
-            "widgets")]]
+           ("acquisition", "assets", "config", "data", "runtime", "stage_model", "tango_access", "ui",
+            "widgets")]]          # not "api": Python Control's HTTP API stays off here (api_enabled false)
 SKIP = ("__pycache__", ".pyc", "agent_bridge.json")
 
 # ARPES viewer's modules left out of the experimental version (viewer_app.py): only the tools it does not offer use
@@ -83,6 +83,8 @@ VIEWER_LEFT_OUT = tuple(f"{APPS}/arpes_viewer/{p}" for p in (
                                     "pocket", "ridge", "tightbinding")),
     *(f"tools/crystal/{n}.py" for n in ("bandfiles", "bands", "compare", "fermisurface", "planecut", "tightbinding")),
     "tools/spectra/pocket.py", "tools/processing/ridge.py", "tools/processing/detector.py",
+    # ARPES viewer's own MCP server: the AI app talks to the Beamtime Assistant's server only
+    "agent/server.py", "agent/__main__.py",
     *(f"loader/beamlines/{n}.py" for n in ("alba", "ape", "bessy", "cassiopee_spin", "diamond", "i09", "maestro",
                                            "maxiv", "sgm4", "solaris"))))
 
@@ -261,8 +263,8 @@ def main(argv=None) -> int:
     lines += ["", "Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;",
               "stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);",
               "ARPES viewer's modules that only its tools left out of the experimental version use (VIEWER_LEFT_OUT:",
-              "crystal, bands, tight binding, pocket, ridge, cut arithmetic, detector corrections, other beamlines)",
-              "are not copied.", ""]
+              "crystal, bands, tight binding, pocket, ridge, cut arithmetic, detector corrections, other beamlines,",
+              "its own MCP server) are not copied, nor Python Control's HTTP API (`api/`, off here).", ""]
     (ROOT / "UPSTREAM.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(f"copied {len(plan(roots))} files; UPSTREAM.md written")
     return 0

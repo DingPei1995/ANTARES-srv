@@ -147,7 +147,11 @@ def test_main_chamber_on_the_file_backend(make_assistant):
         q.processEvents()
         time.sleep(0.05)
     status = dock.handle({"action": "status"})
-    assert "twin" not in status and "beamtime-assistant" in status["mcp"] and "status()" in status["prompt"]
+    assert "twin" not in status and status["mcp_file"].endswith("mcp_settings.txt") and "status()" in status["prompt"]
+    assert {o["key"] for o in status["options"]} == {"log", "update", "ask"}
+    bare = dock.handle({"action": "prompt", "options": []})["prompt"]
+    assert "Experiment log" not in bare and "Experiment update" in dock.handle(
+        {"action": "prompt", "options": ["update"]})["prompt"]
     assert dock.isWindow() and dock.parent() is None     # its own window, not docked into the hardware panel
     dock.handle({"action": "show", "window": "positions"})
     assert dock.isVisible()

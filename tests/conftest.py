@@ -28,3 +28,9 @@ def make_assistant(tmp_path):
 def twin_l2(make_assistant):
     """Autonomy L2 with an envelope that lets every step of the loop run without a person."""
     return make_assistant(autonomy="L2", envelope=BIG_ENVELOPE)
+
+
+@pytest.fixture(autouse=True)
+def _own_link_file(tmp_path, monkeypatch):
+    """The workbench's link file of a test stays in its own folder (agent/link.py)."""
+    monkeypatch.setenv("BTA_LINK_FILE", str(tmp_path / "workbench.json"))

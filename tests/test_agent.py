@@ -61,3 +61,72 @@ def test_runner_reports_a_missing_server(make_assistant):
     a = make_assistant(llm={"base_url": "http://127.0.0.1:9/v1", "timeout_s": 2})
     with pytest.raises(LLMError):
         Runner(a).turn("hello")
+
+
+def test_only_the_core_tools():
+    import beamtime_assistant.agent.tools as T
+    from beamtime_assistant.assistant import Assistant  # noqa: F401
+    assert T.ACTING == {"run_step", "wait_approval", "ask_user", "stop"}
+
+
+def test_core_tool_list(twin_l2):
+    assert [t.name for t in build(twin_l2)] == ["status", "next_actions", "run_step", "wait_approval", "ask_user",
+                                                 "judgment", "journal", "stop"]
+
+
+def test_agent_steps_record_the_motors_moved(twin_l2, tmp_path):
+    from beamtime_assistant.ui.agent_service import AgentService
+    a = twin_l2
+    svc = AgentService(a)
+    svc.call("run_step", {"action": "setup_demo"})
+    svc.call("run_step", {"action": "start"})
+    svc.call("run_step", {"action": "go_to_target", "why": "first target"})
+    steps = svc.since(0)["steps"]
+    assert [s["action"] for s in steps] == ["setup_demo", "start", "go_to_target"]
+    moved = steps[-1]["moved"]
+    assert moved and all(len(v) == 2 for v in moved.values())
+    log = open(svc.log_path(), encoding="utf-8").read()
+    assert "go_to_target" in log and "first target" in log and " → " in log
+    svc.paused = True
+    out = svc.call("run_step", {"action": "spem_rough"})
+    assert out["result"]["status"] == "paused" and svc.since(0)["paused"]
+    assert svc.call("status")["result"]["loop"]               # reading still answers while paused
+
+
+def test_mcp_server_works_on_the_workbench_open(make_assistant):
+    """The AI app's MCP server (agent/server.py) forwards to the workbench (agent/link.py): the same experiment."""
+    import pytest
+    qt = pytest.importorskip("beamtime_assistant.ui._qt")
+    from beamtime_assistant.agent import link
+    from beamtime_assistant.agent.server import workbench_server
+    from beamtime_assistant.ui.agent_service import AgentService
+    from beamtime_assistant.ui.workbench_link import Slow, WorkbenchServer
+    q = qt.QtWidgets.QApplication.instance() or qt.QtWidgets.QApplication([])
+    a = make_assistant()
+    svc = AgentService(a)
+
+    def handle(r):
+        if r["action"] == "tool_list":
+            return {"tools": svc.specs(), "instructions": "rules"}
+        return Slow(lambda: svc.call(r["name"], r.get("arguments")))
+    wb = WorkbenchServer(handle)
+    info = link.read()
+    assert info and info["port"] == wb.port
+    out = {}
+
+    def client():
+        server = workbench_server(info)
+        out["names"] = list(server.tools)
+        out["reply"] = server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                      "params": {"name": "run_step", "arguments": {"action": "setup_demo"}}})
+    t = threading.Thread(target=client)
+    t.start()
+    end = time.time() + 30
+    while t.is_alive() and time.time() < end:
+        q.processEvents()
+        time.sleep(0.01)
+    wb.close()
+    assert out["names"][:3] == ["status", "next_actions", "run_step"]
+    assert not out["reply"]["result"]["isError"]
+    assert svc.since(0)["steps"][0]["action"] == "setup_demo" and a.stage.target_names()
+    assert link.read() is None                                   # the link file goes with the workbench

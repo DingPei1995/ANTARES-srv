@@ -80,7 +80,6 @@ def main():
     from beamtime_assistant.ui import workbench
     from beamtime_assistant._vendor.quickalignment.core.geometry import STANDARD_PLATE
     from beamtime_assistant._vendor.quickalignment.core.session import Session
-    from beamtime_assistant.ui.monitor import MonitorWindow
     a = Assistant(overrides={"data_folder": data, "autonomy": "L1"})
     info = a.world.write_inputs()
     # 1. the start: plate, optic and data folder
@@ -177,24 +176,34 @@ def main():
     viewer_shot(link, "[map]", "12_viewer_line_to_srn.png", "_bta_result")
     shot(dock, "13_positions_rotation.png", app)
     shot(twin, "16_twin_window.png", app)
-    # 7. ARPES viewer's AI assistant: the Beamtime Assistant's panel
-    viewer_later(link, "import arpes_viewer.app as A\nA.ui.AssistantButton.click()\n", app, None)
-    pump(app, 2.0)
-    viewer_shot(link, "AI assistant", "14_ai_assistant.png")
-    # 8. the agent's window
-    m = MonitorWindow(a)
-    m.resize(1500, 950)
-    m.show()
-    a.exp.run("set_targets", names=["FlakeA", "FlakeB"])
-    a.exp.measure_plan = [{"kind": "map"}]
-    a.exp.run("start")
+    # 7. an AI app works through the MCP server: its steps run in the workbench (as the server forwards them); the
+    #    person approves the move in the agent window
+    svc = dock.agent
     a.approval_wait_s = 0.05
-    a.exp.run("go_to_target")
-    m._say("agent", "FlakeA: I move to its predicted position (ST, SZ, SN on the analyser focus, piezo centred, "
-                    "optic in focus). Waiting for your approval.")
+    svc.call("status")
+    svc.call("next_actions")
+    svc.call("run_step", {"action": "set_targets", "args": {"names": ["FlakeA", "FlakeB"]},
+                          "why": "the person chose FlakeA and FlakeB"})
+    a.exp.measure_plan = [{"kind": "map"}]
+    svc.call("run_step", {"action": "start", "why": "begin with the first target"})
+    svc.call("run_step", {"action": "go_to_target", "why": "FlakeA: to its predicted position, piezo centred"})
+    pid = a.proposals.pending()[0].id
+    a.proposals.decide(pid, True, "person")
+    svc.call("wait_approval", {"proposal": pid})
+    svc.call("run_step", {"action": "spem_rough", "why": "find FlakeA on a coarse SPEM"})
+    pump(app, 1.0)
+    # 8. ARPES viewer's AI assistant: the prompt, and the agent's steps with the motors moved
+    viewer_later(link, "import arpes_viewer.app as A\nA.ui.AssistantButton.click()\n", app, None)
+    pump(app, 8.0)                       # the panel asks the workbench (status, prompt, steps): let it answer
+    viewer_later(link, "from beamtime_assistant import viewer_side as V\np = V._PANEL[0]\np.poll()\n"
+                       "p.table.selectRow(5)\n", app, None)
+    pump(app, 1.5)
+    viewer_shot(link, "AI assistant", "14_ai_assistant.png")
+    # 9. the agent window, come up by itself: the coarse SPEM waits for approval
+    m = dock._approvals
+    m.resize(1500, 950)
     pump(app, 0.5)
     shot(m, "15_agent_window.png", app)
-    m.close()
     link.close()
     shutil.rmtree(data, ignore_errors=True)
     os._exit(0)                          # Python Control's panel asks before closing: leave without closing it

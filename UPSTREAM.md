@@ -16,5 +16,5 @@ parts of ANTARES Python Control that its panels need, copied unchanged:
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;
 stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);
 ARPES viewer's modules that only its tools left out of the experimental version use (VIEWER_LEFT_OUT:
-crystal, bands, tight binding, pocket, ridge, cut arithmetic, detector corrections, other beamlines)
-are not copied.
+crystal, bands, tight binding, pocket, ridge, cut arithmetic, detector corrections, other beamlines,
+its own MCP server) are not copied, nor Python Control's HTTP API (`api/`, off here).

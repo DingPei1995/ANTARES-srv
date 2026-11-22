@@ -160,6 +160,8 @@ def run_beamtime(assistant, plate=None, optic=None, folder=None, show=True, heig
 
     def operation():
         link = ViewerLink(assistant.settings)
+        from .assistant_prompt import write_settings_file
+        write_settings_file()                                   # mcp_settings.txt, for the AI app (set once)
         chamber, window, positions = open_operation(assistant, link)
         state.update(chamber=chamber, window=window, positions=positions, link=link)
         if show:

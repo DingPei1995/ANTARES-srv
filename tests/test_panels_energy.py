@@ -30,12 +30,11 @@ def test_undulator_lock(twin_l2, tmp_path):
         a.panels.check_setpoint("i12-m-c02/op/mir1-mt_rz.2", "temperature")   # not a set-point
 
 
-def test_panel_set_goes_through_approval(twin_l2):
+def test_the_agent_cannot_reach_the_panels(twin_l2):
+    """The undulator and the beamline optics are the person's: no tool of the agent changes them."""
     from beamtime_assistant.agent.tools import build
-    tools = {t.name: t for t in build(twin_l2)}
-    twin_l2.approval_wait_s = 0.05
-    out = tools["panel_set"].function("i12-m-c04/op/fent_v.1-mt_ec", "position", 0.05)
-    assert out["status"] == "pending"                                  # never automatic, even in L2
+    names = {t.name for t in build(twin_l2)}
+    assert not names & {"panel_set", "panel_command", "select_undulator", "read_panel", "panels"}
 
 
 def test_photon_energy_refocuses_a_zone_plate(make_assistant, tmp_path):
