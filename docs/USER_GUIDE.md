@@ -84,9 +84,9 @@ Two windows stay open for the rest of the beamtime.
 
 - Files come in with **Quick add…** (the data folder is listed at the start; *Data folder → ARPES viewer* in the
   dock lists it again). Double-click a file to open it.
-- **One *Tools* column**: E_F (Fermi edge fit, Fermi surface correction), the detector grid, smoothing, second
-  derivative, curvature, the k conversions, the core-level check, stack plots, EDC / MDC fits, kz, the Brillouin
-  zone overlay. Not here: detector corrections, background subtraction, the 3-D views, the figure composer, the
+- **One *Tools* column**: E_F (Fermi edge fit, Fermi surface correction), the detector grid, the k conversions,
+  the core-level check, EDC / MDC fits, kz, the Brillouin zone overlay. Not here: smoothing, second derivative,
+  curvature, stack plots, detector corrections, background subtraction, the 3-D views, the figure composer, the
   crystal and band tools (set in `configs/assistant.json`, section 11).
 - Its windows carry the **Beamtime Assistant's buttons** (in brown, at the left of their top row): *Go to the red
   target* in a SPEM window (section 6), *Line → SRn* and *Cursor → lens axis* in a map window (section 7).

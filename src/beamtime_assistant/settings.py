@@ -32,8 +32,8 @@ DEFAULTS = {
     "optic": "capillary",
     "symmetry": "hexagonal",            # lattice of the samples for the orientation judgment (2, 3, 4, 6-fold)
     # ARPES viewer (bundled, experiment version): the tools of its one Tools column; "path": another copy to use
-    "arpes_viewer": {"path": "", "tools": ["fermi", "fscorr", "degrid", "smooth", "derivative", "curvature", "kcut",
-                                           "corelevel", "stack", "edcfit", "mdcfit", "kmap", "kzalign", "kzconv",
+    "arpes_viewer": {"path": "", "tools": ["fermi", "fscorr", "degrid", "kcut",
+                                           "corelevel", "edcfit", "mdcfit", "kmap", "kzalign", "kzconv",
                                            "bz"]},
     # the panels of ANTARES Python Control (bundled): Main Chamber Positions, Undulator, Beamline optics
     "python_control": {"path": ""},

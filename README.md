@@ -18,8 +18,8 @@ sent to the beamline.
 2. **QuickAlignment's Samples tab** (samples, devices, heights, Set SN by eye). *Samples and devices done*, in the
    Set SN by eye box, asks whether the heights are accurate (else SN is estimated from Set SN by eye), saves the
    plate and closes it.
-3. **ARPES viewer**, experiment version: Quick add, one *Tools* column (no detector corrections, no background
-   subtraction, no figure / crystal / band tools), and the Beamtime Assistant's buttons in its windows:
+3. **ARPES viewer**, experiment version: Quick add, one *Tools* column (no filters or stack plots, no detector
+   corrections, no background subtraction, no figure / crystal / band tools), and the Beamtime Assistant's buttons in its windows:
    - SPEM window, *Go to the red target*: the point under the red target at PIX = PIY = 150 µm, in focus;
    - map window, *Line → SRn*: a line drawn with *Plot tools* (along a high-symmetry direction) turned along or
      across the slit, and the positions after the turn;

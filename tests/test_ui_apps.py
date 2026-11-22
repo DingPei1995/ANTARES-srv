@@ -38,7 +38,7 @@ def test_bundled_arpes_viewer_tool_table_is_merged_without_editing_it():
     assert len(out) == 1
     tools = [t for _, groups in out for _, ts in groups for t in ts]
     assert sorted(tools) == sorted(DEFAULT_TOOLS)
-    assert "detcorr" not in tools and "background" not in tools and "figure" not in tools
+    assert not {"detcorr", "background", "figure", "smooth", "derivative", "curvature", "stack"} & set(tools)
 
 
 def test_setup_dialog_has_the_data_folder(tmp_path):

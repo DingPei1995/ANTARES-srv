@@ -19,11 +19,11 @@ APPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_apps")
 CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".antares_beamtime_assistant", "arpes_viewer")
 SECTION = "Tools"
 
-# what is used while measuring: E_F, the grid, the k conversions, the core levels, the zone; the usual filters
-# and the curve fits. Not: detector corrections, background subtraction, the 3-D views, figures, crystals, bands.
-DEFAULT_TOOLS = ["fermi", "fscorr", "degrid", "smooth", "derivative", "curvature",
-                 "kcut", "corelevel", "stack", "edcfit", "mdcfit",
-                 "kmap", "kzalign", "kzconv", "bz"]
+# what is used while measuring: E_F, the grid, the k conversions, the core levels, the zone and the curve fits.
+# Not: filters (smooth, derivative, curvature), stack plots, detector corrections, background subtraction, the 3-D
+# views, figures, crystals, bands.
+DEFAULT_TOOLS = ["fermi", "fscorr", "degrid", "kcut", "corelevel", "edcfit", "mdcfit", "kmap", "kzalign", "kzconv",
+                 "bz"]
 
 
 def merged(sections, keep) -> tuple:

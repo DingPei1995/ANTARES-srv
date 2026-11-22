@@ -17,7 +17,7 @@
   "symmetry": "hexagonal",
   "arpes_viewer": {
     "path": "",
-    "tools": ["fermi", "fscorr", "degrid", "smooth", "derivative", "curvature", "kcut", "corelevel", "stack", "edcfit", "mdcfit", "kmap", "kzalign", "kzconv", "bz"]
+    "tools": ["fermi", "fscorr", "degrid", "kcut", "corelevel", "edcfit", "mdcfit", "kmap", "kzalign", "kzconv", "bz"]
   },
   "python_control": {
     "path": ""
