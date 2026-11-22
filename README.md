@@ -7,26 +7,28 @@ approving every move.
 
 **User guide, with screenshots: [docs/USER_GUIDE.md](docs/USER_GUIDE.md).**
 
-**Status (2026-11-22): version 0.2, display only.** Tested on the digital twin. Main Chamber Positions is read
+**Status (2026-11-22): version 0.3, display only.** Tested on the digital twin. Main Chamber Positions is read
 only and shows the experiment info of the file looked at; the next positions are numbers to set by hand. It
 becomes the operating version once Python Control's writing has been tested on the beamline. Nothing has been
 sent to the beamline.
 
 ## What you see
 
-1. **QuickAlignment's start dialog** (plate, focusing optic), then the **data folder**.
-2. **QuickAlignment's Samples tab** (samples, devices, heights, Set SN by eye). *Samples and devices done* saves
-   the plate and closes it.
-3. **ARPES viewer**, experiment version (Basic tools, EDC / MDC fits; no Figure section), and **Python Control's
-   Main Chamber Positions** with **Undulator** and **Beamline optics** buttons and the **ANTARES** dock:
-   - *First position…*: SN and the optic, then ST / SZ, then a PIX × PIY SPEM (asks whether H is known exactly);
-   - *Go to the red target (SPEM)*: the point under ARPES viewer's SPEM cursor at PIX = PIY = 150 µm, in focus;
-   - *Sample rotation → SRn (map)*: ARPES viewer's k-conversion sample rotation (Set rotation from contour…) as SRn,
-     and the positions after the turn;
-   - *Map cursor → lens axis*: SRz (or SRn and SRz) bringing a point of the map to the lens axis.
+1. **QuickAlignment's start dialog**: plate, focusing optic and the **data folder**, in one dialog.
+2. **QuickAlignment's Samples tab** (samples, devices, heights, Set SN by eye). *Samples and devices done*, in the
+   Set SN by eye box, asks whether the heights are accurate (else SN is estimated from Set SN by eye), saves the
+   plate and closes it.
+3. **ARPES viewer**, experiment version: Quick add, one *Tools* column (no detector corrections, no background
+   subtraction, no figure / crystal / band tools), and the Beamtime Assistant's buttons in its windows:
+   - SPEM window, *Go to the red target*: the point under the red target at PIX = PIY = 150 µm, in focus;
+   - map window, *Line → SRn*: a line drawn with *Plot tools* (along a high-symmetry direction) turned along or
+     across the slit, and the positions after the turn;
+   - map window, *Cursor → lens axis*: SRz (or SRn and SRz) bringing the point under the cursor to the lens axis;
+   - *AI assistant…*: the agent's window, the digital twin, the prompt and MCP settings for an AI app.
 
-   The positions go into Main Chamber Positions' set-point fields.
-4. **Agent…** (optional): the local model runs the loop; every move and scan waits for *Approve*.
+   Beside it, **Python Control's Main Chamber Positions** with **Undulator** and **Beamline optics** buttons and the
+   **ANTARES** dock (*First position…* of a target). The positions go into Main Chamber Positions' set-point
+   fields.
 
 ```bash
 pip install -r requirements.txt
@@ -46,7 +48,7 @@ Nothing of them is edited here. `devtools/sync_upstream.py` copies them and reco
 | Copied | Where | Used for |
 |---|---|---|
 | QuickAlignment (ANTARES-stage-alignment): stage model, rotations, photon energy, its windows | `src/beamtime_assistant/_vendor/quickalignment` | the start dialog and Samples tab; every position computed |
-| ARPES viewer: the whole program | `src/beamtime_assistant/_apps/arpes_viewer` | started as its own program with its agent bridge (`beamtime_assistant.viewer_app` trims its tool panel before its window is built) |
+| ARPES viewer: the whole program | `src/beamtime_assistant/_apps/arpes_viewer` | started as its own program with its agent bridge; `beamtime_assistant.viewer_app` / `viewer_side.py` simplify it before its window is built (one Tools column, Quick add only, the beamline buttons, the AI assistant); the modules only its left-out tools use are not copied |
 | ARPES viewer: the ANTARES reader, the native file writer, the MCP protocol, the bridge client | `src/beamtime_assistant/_vendor/arpes_viewer`, `agent/protocol.py` | reading the data; writing every scan as an ARPES viewer `.nxs` with the stage positions |
 | ANTARES Python Control: panels, widgets, configuration | `src/beamtime_assistant/_apps/antares_control` | Main Chamber Positions, Undulator, Beamline optics (opened in this program on a read-only gateway fed by the file's experiment info) |
 | ANTARES Python Control: gateway and scan engine | `src/beamtime_assistant/_vendor/antares_control` | the agent's moves and scans (twin; the beamline later) |
@@ -74,8 +76,9 @@ and asks the person what is theirs.
 ```
 src/beamtime_assistant/
   ui/         workbench (start, Samples tab), chamber (Main Chamber Positions + ANTARES dock), viewer_link
-              (ARPES viewer's bridge), monitor (the agent window), results
-  viewer_app.py  ARPES viewer, experiment version
+              (ARPES viewer's bridge), workbench_link (ARPES viewer's buttons -> the workbench), monitor (the
+              agent window), results, assistant_prompt
+  viewer_app.py, viewer_side.py  ARPES viewer, experiment version (run in ARPES viewer's process)
   stage/      QuickAlignment session + navigate (Go to, rotations, first position)
   analysis/   the agent's judgments (SPEM vs photo, focus, symmetry)
   control/    gateway and scans (simplified), safety, panels

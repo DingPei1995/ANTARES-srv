@@ -1,6 +1,6 @@
 # ANTARES Beamtime Assistant — user guide
 
-*Version 0.2, 22 November 2026. The screenshots were taken on the digital twin (`devtools/screenshots.py`).*
+*Version 0.3, 22 November 2026. The screenshots were taken on the digital twin (`devtools/screenshots.py`).*
 
 The Beamtime Assistant puts together, for a nano-ARPES beamtime at ANTARES, the parts of three programs you
 already know:
@@ -8,21 +8,21 @@ already know:
 | You do | With | Comes from |
 |---|---|---|
 | choose the plate and the optic, mark the samples and devices | QuickAlignment's start dialog and Samples tab | ANTARES-stage-alignment |
-| look at SPEM images, maps, cuts | ARPES viewer (experiment tool panel) | ARPES viewer |
+| look at SPEM images, maps, cuts | ARPES viewer (experiment version) | ARPES viewer |
 | read the stage, the optics, the undulator and the beamline optics | Main Chamber Positions, Undulator, Beamline optics | ANTARES Python Control |
-| get the next motor positions from what you see | the **ANTARES** dock | the assistant |
-| let a local model run the routine loop (optional) | the agent window | the assistant |
+| get the next motor positions from what you see | the Beamtime Assistant's buttons in ARPES viewer's windows, the **ANTARES** dock | the assistant |
+| let a local model or an AI app run the routine loop (optional) | ARPES viewer's **AI assistant**, the agent window | the assistant |
 
 **This version only shows.** Main Chamber Positions is read only and takes its values from the experiment
 info of the file you are looking at; the next positions are numbers you set by hand (Python Control / COOX). It
 becomes the operating version once Python Control's writing has been tested on the beamline.
 
-Contents: [Start](#1-start) · [Plate and optic](#2-plate-optic-and-data-folder) ·
+Contents: [Start](#1-start) · [Plate, optic and data folder](#2-plate-optic-and-data-folder) ·
 [Samples and devices](#3-samples-and-devices) · [The beamtime screens](#4-the-beamtime-screens) ·
 [First position](#5-the-first-position-of-a-target) · [SPEM → Go to](#6-spem-go-to) ·
 [Map → rotation](#7-map-rotation) · [Undulator and beamline optics](#8-undulator-and-beamline-optics) ·
-[The agent](#9-the-agent-optional) · [The digital twin](#10-the-digital-twin) · [Settings](#11-settings) ·
-[When something goes wrong](#12-when-something-goes-wrong)
+[The AI assistant and the agent](#9-the-ai-assistant-and-the-agent-optional) · [The digital twin](#10-the-digital-twin) ·
+[Settings](#11-settings) · [When something goes wrong](#12-when-something-goes-wrong)
 
 ## 1. Start
 
@@ -43,13 +43,12 @@ default of the shipped settings); `--tango` on the beamline (read only).
 
 ## 2. Plate, optic and data folder
 
-QuickAlignment's own start dialog: which sample plate is mounted (standard, gating, custom) and which focusing
-optic (capillary or zone plate + OSA). The newest calibration configuration of that optic is used.
+QuickAlignment's own start dialog, with one box added: which sample plate is mounted (standard, gating, custom),
+which focusing optic (capillary or zone plate + OSA) — the newest calibration configuration of that optic is used
+— and the **data folder** (*Browse…*): where the SPEM images, maps and focus scans of this beamtime are written.
+The assistant reads them there, ARPES viewer lists them, and the plate and the journal are saved there.
 
-![QuickAlignment's start dialog](images/01_plate_and_optic.png)
-
-Then choose the **data folder**: where the SPEM images, maps and focus scans of this beamtime are written. The
-assistant reads them there; ARPES viewer lists them.
+![Plate, optic and data folder](images/01_setup.png)
 
 ## 3. Samples and devices
 
@@ -59,32 +58,49 @@ the heights H.
 
 ![The Samples tab](images/02_samples.png)
 
-If a height is not known exactly, *Set SN by eye* in the same tab: at SRn 120°, SRz 0°, drive the sample's top
-surface onto the camera reference line and enter the SN read there.
+If a height is not known exactly, use the **Set SN by eye** box: at SRn 120°, SRz 0°, drive the sample's top
+surface onto the camera reference line, enter the SN read there and press *Set SN by eye*.
 
-Press **Samples and devices done** (bottom right). The plate is saved as `plate_session.json` in the data folder
-(QuickAlignment opens it again with *Open…*) and the window closes: from now on the assistant works with these
-samples.
+Then press **Samples and devices done**, at the bottom of the same box. It asks whether the sample heights are
+accurate:
+
+- **Yes** (e.g. wafers of known thickness): the start positions take SN from H, so the sample is on the analyser
+  focus.
+- **No**: SN is estimated from the values of *Set SN by eye*; for a sample without one, *First position…* asks
+  for it.
+- **Cancel**: stay in the tab.
+
+(An SN typed but not set is asked about first, as QuickAlignment does.) The plate is saved as
+`plate_session.json` in the data folder (QuickAlignment opens it again with *Open…*) and the window closes: from
+now on the assistant works with these samples.
 
 ## 4. The beamtime screens
 
-Two windows stay open for the rest of the beamtime:
+Two windows stay open for the rest of the beamtime.
 
-**ARPES viewer**, the experiment version: the program you know, with its tool panel kept to what is used during
-a beamtime — *Basic* complete, *Advanced* with the EDC and MDC fits only, no *Figure* section. The data folder is
-listed; double-click a file to open it. (The tools kept are set in `configs/assistant.json`, section 11.)
+**ARPES viewer**, the experiment version: the program you know, simplified for the beamtime.
 
-![ARPES viewer, experiment version](images/04_arpes_viewer.png)
+![ARPES viewer, experiment version](images/03_arpes_viewer.png)
+
+- Files come in with **Quick add…** (the data folder is listed at the start; *Data folder → ARPES viewer* in the
+  dock lists it again). Double-click a file to open it.
+- **One *Tools* column**: E_F (Fermi edge fit, Fermi surface correction), the detector grid, smoothing, second
+  derivative, curvature, the k conversions, the core-level check, stack plots, EDC / MDC fits, kz, the Brillouin
+  zone overlay. Not here: detector corrections, background subtraction, the 3-D views, the figure composer, the
+  crystal and band tools (set in `configs/assistant.json`, section 11).
+- Its windows carry the **Beamtime Assistant's buttons** (in brown, at the left of their top row): *Go to the red
+  target* in a SPEM window (section 6), *Line → SRn* and *Cursor → lens axis* in a map window (section 7).
+- **AI assistant…** opens the Beamtime Assistant's panel: the agent, the digital twin, an AI app (section 9).
 
 **Main Chamber Positions** of Python Control, with two more buttons beside its title, **Undulator** and
 **Beamline optics**, and the **ANTARES** dock on its right.
 
-- Its readings are those of the file you look at in ARPES viewer (its experiment info: the stage, the piezo, the
+- Its readings are those of the file the last answer came from (its experiment info: the stage, the piezo, the
   optic, the photon energy when it was measured). The pill says *Tango: experiment info of the file …*; values
   the file does not hold show `-----`.
 - It is **read only**: the *Set* buttons are greyed out; *STOP ALL MOTORS* and *CLOSE FRONT END* send nothing.
-- The next positions computed by the dock are written into its **New value** fields, highlighted in yellow, ready
-  for the day *Set* is allowed.
+- The next positions are written into its **New value** fields, highlighted in yellow, ready for the day *Set*
+  is allowed.
 
 The dock, from top to bottom:
 
@@ -92,37 +108,27 @@ The dock, from top to bottom:
 |---|---|
 | **Open ARPES viewer**, **Data folder → ARPES viewer** | start ARPES viewer (done once at the start), list the data folder in it again |
 | **Target**, **First position…** | the first positions of a sample or device (section 5) |
-| the window list, **Read ARPES viewer** | the SPEM and map windows open in ARPES viewer, with their cursors; choosing one shows its file's readings in Main Chamber Positions |
-| **Go to the red target (SPEM)** | section 6 |
-| **Sample rotation → SRn (map)**, **Map cursor → lens axis** | section 7 |
-| the result | the positions: in the file → new → change, and what to watch (range, collisions, distance from the analyser focus) |
-| **Twin: …** | only with the digital twin (section 10) |
-| **Agent…** | the agent window (section 9) |
-
-The dock asks ARPES viewer only when you press one of its buttons (through ARPES viewer's agent bridge; the
-requests appear in ARPES viewer's AI-assistant step list).
+| the result | the last answer: the positions in the file → new → change, and what to watch (range, collisions, distance from the analyser focus) |
 
 ## 5. The first position of a target
 
-Choose the **Target** and press **First position…**. The assistant asks whether the sample height H is known
-exactly:
-
-- **Yes** (e.g. a wafer of known thickness): SN follows from H, so the sample is on the analyser focus.
-- **No**: give the SN set by eye (at SRn ref, SRz 0, the top surface on the camera reference line).
+Choose the **Target** and press **First position…**. SN follows the answer given at *Samples and devices done*:
+from H if the heights are accurate, else the SN set by eye (asked here if the sample has none).
 
 The answer is the order of the moves: **1** SN and the optic (ZPS / CPS), **2** ST and SZ with the piezo at
 150 / 150 µm, **3** a PIX × PIY SPEM, 0 … 300 µm.
 
-![First position of FlakeA](images/03_first_position.png)
+![First position of FlakeA](images/04_first_position.png)
 
 ## 6. SPEM → Go to
 
-Open the SPEM in ARPES viewer and put the **red target** (the readout cursor of the spatial map) on the point you
-want. Then **Read ARPES viewer** and **Go to the red target (SPEM)**.
+Open the SPEM in ARPES viewer, put the **red target** (the readout cursor of the spatial map) on the point you
+want and press **Go to the red target ▶** at the left of the window's top row.
 
-![The red target on a coarse SPEM in ARPES viewer](images/05_viewer_coarse_spem_target.png)
+![Go to the red target in ARPES viewer's SPEM window](images/05_viewer_spem_goto.png)
 
-The answer puts that point **on the beam at PIX = PIY = 150 µm, in focus**:
+The answer opens beside the window and is written into Main Chamber Positions. It puts that point **on the beam
+at PIX = PIY = 150 µm, in focus**:
 
 - from a coarse image (S-T × S-Z, piezo at the centre): that ST / SZ, and the optic position for focus on the
   surface the beam then lands on;
@@ -130,36 +136,41 @@ The answer puts that point **on the beam at PIX = PIY = 150 µm, in focus**:
   offset, the point slides along the beam and the optic refocuses on it (recommended); or ST / SN / SZ all move
   and the optic stays (shown below it).
 
-![Go to from the coarse SPEM](images/06_goto_from_coarse_spem.png)
+![The next positions, beside the SPEM window](images/06_viewer_next_positions.png)
+
+![The same positions in Main Chamber Positions](images/07_goto_in_main_chamber.png)
 
 The usual sequence: a coarse SPEM finds the sample (the plate is rarely exactly where the configuration says: it
 can sit 0–2 mm off in SZ), **Go to**, then a piezo SPEM, **Go to** the feature you want:
 
-![The red target on a piezo SPEM](images/07_viewer_fine_spem_target.png)
+![Go to on a piezo SPEM](images/08_viewer_fine_spem_goto.png)
 
-![Go to from the piezo SPEM](images/08_goto_from_fine_spem.png)
+![Go to from the piezo SPEM in Main Chamber Positions](images/09_goto_from_fine_spem.png)
 
 ## 7. Map → rotation
 
-**A direction along the slit.** Open the map in ARPES viewer, open its **k conversion (map)…** and use **Set
-rotation from contour…** to pick the direction that should lie along the slit: ARPES viewer writes the angle into
-**Sample rotation**. Then **Read ARPES viewer** and **Sample rotation → SRn (map)**.
+**A direction along (or across) the slit.** Open the map in ARPES viewer. With **Plot tools** (its top row) draw
+a **Line at an angle** — or a vertical / horizontal line — along the high-symmetry direction you want, e.g. Γ-K
+through two spots of the constant-energy contour (drag the line to adjust it). Then press **Line → SRn** and
+choose *Turn the line along the slit* or *Turn the line across the slit*. The line selected in Plot tools is
+used, else the last one drawn. No k conversion is needed.
 
-![The map in ARPES viewer](images/09_viewer_map.png)
+![A line drawn with Plot tools on the map](images/10_viewer_map_line.png)
 
-![ARPES viewer's k conversion with the sample rotation](images/10_viewer_k_conversion.png)
+![Plot tools](images/11_viewer_plot_tools.png)
 
-The answer gives the SRn (QuickAlignment's conversion of ARPES viewer's sample rotation; of the two turns 180°
-apart, the one inside the usable SRn range), and the positions after the turn that keep the measured point on
-the beam: *SN kept* (how the stage is run) or *SN corrected* (onto the analyser focus); the recommended one is
-written into the set-point fields.
+The answer gives the SRn (of the turns 180° apart, the one inside the usable SRn range), and the positions after
+the turn that keep the measured point on the beam: *SN kept* (how the stage is run) or *SN corrected* (onto the
+analyser focus); the recommended one is written into the set-point fields.
 
-![Sample rotation → SRn](images/11_rotation_to_srn.png)
+![Line → SRn](images/12_viewer_line_to_srn.png)
 
-**A point to the lens axis.** Switch on the map's cursor, put it on the point (Γ, or a K / M point), **Read ARPES
-viewer**, **Map cursor → lens axis**. First answer, the usual way: **SRz only** (SRn kept), with the deflector
-angle at which the point then sits on the lens axis. Second: SRn and SRz that bring the point exactly to the
-lens axis — the stage has no tilt about the horizontal axis, so a point away from the slit needs SRn as well.
+![The turn in Main Chamber Positions](images/13_rotation_in_main_chamber.png)
+
+**A point to the lens axis.** Switch on the map's readout cursor, put it on the point (Γ, or a K / M point) and
+press **Cursor → lens axis**. First answer, the usual way: **SRz only** (SRn kept), with the deflector angle at
+which the point then sits on the lens axis. Second: SRn and SRz that bring the point exactly to the lens axis —
+the stage has no tilt about the horizontal axis, so a point away from the slit needs SRn as well.
 
 After a rotation, take a piezo SPEM again and **Go to** the feature: the turn keeps the point within the
 accuracy of the calibration (tens of µm), the SPEM tells exactly.
@@ -175,18 +186,27 @@ The photon energy matters for the optic: the configurations hold at 95 eV and a 
 with hv. QuickAlignment now carries the optic against photon energy (`configs/stage_alignment/optics_vs_hv.json`);
 the positions computed for a file use the photon energy recorded in it.
 
-## 9. The agent (optional)
+## 9. The AI assistant and the agent (optional)
 
-**Agent…** opens the agent window: a local model (Qwen through llama.cpp) runs the loop *go to the target →
-coarse SPEM → piezo SPEM → focus scan → map → rotation → measurement plan*, judging each measurement itself
-(SPEM against the photo, focus from the edge sharpness, symmetry axes of the map) and asking you what is yours to
-decide (which direction along the slit, what to measure).
+**AI assistant…** in ARPES viewer's tool panel opens the Beamtime Assistant's panel (it replaces ARPES viewer's
+own AI assistant):
 
-![The agent window](images/12_agent_window.png)
+![The AI assistant panel](images/14_ai_assistant.png)
 
-Every move and scan waits for **Approve** in this window (autonomy L1); L0 only advises; L2 runs what is inside
-the envelope set in `configs/assistant.json`. **STOP** stops the scan and every axis. Without a model, **Next
-step** runs the state machine's suggestion yourself. Starting the model:
+- **Open the agent's window…**: a local model (Qwen through llama.cpp) runs the loop *go to the target → coarse
+  SPEM → piezo SPEM → focus scan → map → rotation → measurement plan*, judging each measurement itself (SPEM
+  against the photo, focus from the edge sharpness, symmetry axes of the map) and asking you what is yours to
+  decide (which direction along the slit, what to measure).
+- **Digital twin** (only with the twin, section 10).
+- **An AI app** (Claude, an MCP app …): the MCP settings of the Beamtime Assistant's server and a first prompt,
+  each with a *Copy* button. The server sends the rules (the loop, what to ask you); the prompt says where the data
+  are and how to start.
+
+![The agent window](images/15_agent_window.png)
+
+Every move and scan waits for **Approve** in the agent's window (autonomy L1); L0 only advises; L2 runs what is
+inside the envelope set in `configs/assistant.json`. **STOP** stops the scan and every axis. Without a model,
+**Next step** runs the state machine's suggestion yourself. Starting the model:
 
 ```bash
 llama-server -m Qwen3.8-27B-Q4_K_M.gguf --jinja -c 32768 --port 8080
@@ -200,9 +220,9 @@ once `tango.read_only` is false and `tango.agent_control_enabled` is true in the
 With `--twin` (the shipped default) nothing real is moved: a fake end station with hidden errors (the plate
 0.6 mm higher than configured, samples shifted from their marks, heights and the optic slightly off, crystals
 turned in-plane) answers the scans. Its plate photo and session are in `<data folder>/twin/`: open the session
-in the Samples tab (*Open…*). The **Twin:** buttons of the dock move the twin to the last answer and measure
-there (a coarse SPEM, a piezo SPEM or a map); the result opens in ARPES viewer. It is the place to learn the
-procedure.
+in the Samples tab (*Open…*). The **Digital twin** buttons of the AI assistant panel (*Move there*, *Move +
+coarse SPEM*, *Move + PIX × PIY SPEM*, *Move + map*) move the twin to the last next positions and measure there;
+the new file opens in ARPES viewer. It is the place to learn the procedure.
 
 ## 11. Settings
 
@@ -213,7 +233,7 @@ procedure.
 | `backend` | `"twin"` or `"tango"` |
 | `tango.read_only`, `tango.agent_control_enabled` | both must allow before anything is sent (default: read only, agent off) |
 | `data_folder` | default data folder |
-| `arpes_viewer.tools` | the tool panel: `{"Basic": "all", "Advanced": ["edcfit", "mdcfit"]}` (sections and tool ids of ARPES viewer; a section left out is not shown) |
+| `arpes_viewer.tools` | the one Tools column: a list of ARPES viewer's tool ids, e.g. `["fermi", "kmap", "edcfit"]` (grouped as ARPES viewer groups them) |
 | `arpes_viewer.path` | another ARPES viewer than the bundled one (its folder) |
 | `python_control.path` | another Python Control than the bundled one (its folder) |
 | `stage_configs` | QuickAlignment's calibration configurations |
@@ -224,6 +244,10 @@ procedure.
 - **ARPES viewer does not start**: the bundled copy needs `pyqtgraph` and `scipy`
   (`pip install -r requirements.txt`). Its settings and bridge file are in `~/.antares_beamtime_assistant/arpes_viewer`.
 - **"ARPES viewer did not answer"** after it was closed: press **Open ARPES viewer** again.
+- **"Not connected to the Beamtime Assistant"** or **"did not answer"** in ARPES viewer: it was not started by
+  the workbench, or the workbench was closed; press **Open ARPES viewer** in the dock.
+- **"This window's data have no file"**: the buttons work on measured files; open the file itself, not a
+  computed dataset.
 - **Readings `-----`**: the file does not record that device (only the stage, the piezo, the optic and the photon
   energy are recorded in the assistant's files; NeXus files of COOX carry more).
 - **A position is refused or flagged**: read the red lines under the result (out of range, collision with the

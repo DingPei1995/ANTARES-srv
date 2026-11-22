@@ -1,10 +1,9 @@
-"""ARPES viewer, as it is, beside the workbench: started as its own program with its agent bridge
-(`--agent-bridge`), and asked -- only when the person presses a button of the ANTARES panel -- which SPEM and map
-windows are open, where their cursors are, and what the k conversion of a map says (Γ, "Sample rotation").
+"""ARPES viewer (experiment version, viewer_app.py) beside the workbench: started as its own program with its agent
+bridge (`--agent-bridge`); the workbench lists the data folder in it and opens the twin's new files there. The
+bridge client is ARPES viewer's own (agent/bridge.py, copied).
 
-Nothing of ARPES viewer is changed: the questions go through its bridge (`python` request, the same one its AI
-assistant uses; each request appears in its agent steps). The bridge client is ARPES viewer's own
-(agent/bridge.py, copied).
+The other way, ARPES viewer's buttons (Go to the red target, Line -> SRn, Cursor -> lens axis, the AI assistant)
+ask the workbench through workbench_link.py; its address goes to ARPES viewer in the environment.
 """
 from __future__ import annotations
 
@@ -15,32 +14,6 @@ import sys
 import time
 
 from .._vendor.arpes_viewer import bridge
-
-# run inside ARPES viewer: the visible SPEM and map windows, with their file, cursor and k conversion
-_WINDOWS = r'''
-from arpes_viewer.ui.viewers.windows import SpatialScanWindow, ContourWindow
-out = []
-for w in QtWidgets.QApplication.topLevelWidgets():
-    if not isinstance(w, (SpatialScanWindow, ContourWindow)) or not w.isVisible():
-        continue
-    d = w.data
-    s = d.scan
-    item = {"title": w.windowTitle(), "kind": d.kind, "path": getattr(d, "path", None),
-            "entry": getattr(d, "entry", None)}
-    if isinstance(w, SpatialScanWindow):
-        row, col = w._pixel
-        item.update(window="spem", pixel=[int(row), int(col)], x=float(s.x[col]), y=float(s.y[row]))
-    else:
-        pos = w.view.readout_position()
-        item.update(window="map", cursor=None if pos is None else [float(pos[0]), float(pos[1])])
-        k = getattr(w, "_kconv_dialog", None)
-        if k is not None:
-            item.update(gamma=[float(k.theta_box.value()), float(k.phi_box.value())],
-                        rotation=float(k.azimuth_box.value()))
-    out.append(item)
-print("@@" + json.dumps(out))
-'''
-
 
 class ViewerLink:
     def __init__(self, settings: dict):
@@ -93,14 +66,6 @@ class ViewerLink:
 
     def python_code(self, code: str) -> str:
         return bridge.request("python", code=code).get("output", "")
-
-    def windows(self) -> list[dict]:
-        """The visible SPEM and map windows of ARPES viewer."""
-        out = self.python_code(_WINDOWS)
-        line = next((ln for ln in out.splitlines() if ln.startswith("@@")), None)
-        if line is None:
-            raise RuntimeError("ARPES viewer did not answer as expected:\n" + out[-800:])
-        return json.loads(line[2:])
 
     def open_newest(self, path: str) -> None:
         """Add a file and open it in its viewer window (as a double-click on its row)."""

@@ -46,6 +46,8 @@ class Assistant:
         st = self.settings
         self.headless = headless
         self.approval_wait_s = 900.0
+        # the sample heights H accurate (SN from H)? False: SN from Set SN by eye. Asked at Samples and devices done
+        self.heights_exact: bool | None = None
         self.listeners = []
         self.journal = Journal(st["data_folder"])
         self.data = DataFolder(st["data_folder"])

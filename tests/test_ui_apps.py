@@ -14,26 +14,39 @@ def app():
     return _APP[0]
 
 
-def test_experiment_tool_panel():
-    from beamtime_assistant.viewer_app import DEFAULT_TOOLS, trimmed
-    sections = (("Basic", (("a", ("fermi", "kmap")),)), ("Advanced", (("b", ("smooth", "edcfit")), ("c", ("stack",)))),
-                ("Figure", (("d", ("figure",)),)))
-    out = trimmed(sections, DEFAULT_TOOLS)
-    assert [s for s, _ in out] == ["Basic", "Advanced"]
-    assert out[1][1] == (("b", ("edcfit",)),)
+def test_experiment_tool_panel_is_one_column():
+    from beamtime_assistant.viewer_app import SECTION, merged
+    sections = (("Basic", (("2D", ("fermi", "detcorr")), ("3D", ("kmap",)))),
+                ("Advanced", (("2D", ("smooth", "edcfit")), ("3D", ("pocket",)))),
+                ("Figure", (("f", ("figure",)),)))
+    out = merged(sections, ["fermi", "kmap", "smooth", "edcfit"])
+    assert out == ((SECTION, (("2D", ("fermi", "smooth", "edcfit")), ("3D", ("kmap",)))),)
+    # the older form of the settings: {section: "all" | [ids]}
+    old = merged(sections, {"Basic": "all", "Advanced": ["edcfit"]})
+    assert old[0][1] == (("2D", ("fermi", "detcorr", "edcfit")), ("3D", ("kmap",)))
 
 
-def test_bundled_arpes_viewer_tool_table_is_trimmed_without_editing_it():
+def test_bundled_arpes_viewer_tool_table_is_merged_without_editing_it():
     import sys
-    from beamtime_assistant.viewer_app import APPS, DEFAULT_TOOLS, trimmed
+    from beamtime_assistant.viewer_app import APPS, DEFAULT_TOOLS, merged
     sys.path.insert(0, APPS)
     try:
         from arpes_viewer.ui.launcher import main_window
-        out = trimmed(main_window.TOOL_SECTIONS, DEFAULT_TOOLS)
+        out = merged(main_window.TOOL_SECTIONS, DEFAULT_TOOLS)
     finally:
         sys.path.remove(APPS)
+    assert len(out) == 1
     tools = [t for _, groups in out for _, ts in groups for t in ts]
-    assert "figure" not in tools and "edcfit" in tools and "mdcfit" in tools and "fermi" in tools
+    assert sorted(tools) == sorted(DEFAULT_TOOLS)
+    assert "detcorr" not in tools and "background" not in tools and "figure" not in tools
+
+
+def test_setup_dialog_has_the_data_folder(tmp_path):
+    from beamtime_assistant.ui import workbench
+    app()
+    dlg = workbench.setup_dialog("standard", "capillary", str(tmp_path))
+    assert dlg.folder_edit.text() == str(tmp_path)
+    assert dlg.plate().key == "standard" and dlg.optic() == "capillary"
 
 
 def test_samples_tab_only_and_done(make_assistant, tmp_path):
@@ -43,13 +56,71 @@ def test_samples_tab_only_and_done(make_assistant, tmp_path):
     app()
     a = make_assistant()
     info = a.world.write_inputs()
-    done_called = []
-    qa = workbench.samples_window(a, STANDARD_PLATE, "capillary", lambda: done_called.append(1))
+    done_called, asked = [], []
+    qa = workbench.samples_window(a, STANDARD_PLATE, "capillary", lambda: done_called.append(1),
+                                  ask=lambda _qa: asked.append(1) or False)
     assert [qa.tabs.tabText(i) for i in range(qa.tabs.count())] == ["Samples"]
+    assert qa.done_button.parent() is workbench.sn_box(qa)        # in the Set SN by eye box
+    assert not qa.statusBar().findChildren(qt.QtWidgets.QPushButton)
     qa.set_session(Session.load(info["session"]))
-    [b for b in qa.statusBar().findChildren(qt.QtWidgets.QPushButton) if "done" in b.text()][0].click()
-    assert done_called and a.stage.target_names()[:2] == ["FlakeA", "FlakeB"]
+    qa.done_button.click()
+    assert asked and done_called and a.heights_exact is False
+    assert a.stage.target_names()[:2] == ["FlakeA", "FlakeB"]
     assert (tmp_path / "data" / "plate_session.json").exists()
+
+
+def test_drawn_line_of_a_map_window():
+    import types
+    from beamtime_assistant import viewer_side
+    from beamtime_assistant.viewer_app import APPS
+    import sys
+    sys.path.insert(0, APPS)
+    try:
+        from arpes_viewer.ui.viewers.plot_tools import Guide
+    finally:
+        sys.path.remove(APPS)
+    window = types.SimpleNamespace(view=types.SimpleNamespace(_plot_guides=[]))
+    assert viewer_side.drawn_line(window) is None
+    window.view._plot_guides = [Guide(kind="text"), Guide(kind="angled", x=1.0, y=2.0, angle=30.0)]
+    p1, p2 = viewer_side.drawn_line(window)
+    assert p1 == (1.0, 2.0) and abs(p2[0] - 1.0 - 3 ** 0.5 / 2) < 1e-12 and abs(p2[1] - 2.5) < 1e-12
+    window.view._plot_guides.append(Guide(kind="vertical", x=-3.0))
+    p1, p2 = viewer_side.drawn_line(window)
+    assert abs(p2[0] - p1[0]) < 1e-12 and abs(p2[1] - p1[1] - 1.0) < 1e-12
+
+
+def test_workbench_link_answers_with_its_token():
+    import json
+    import os
+    import socket
+    import threading
+    import time
+    from beamtime_assistant.ui.workbench_link import ENV, WorkbenchServer
+    q = app()
+    server = WorkbenchServer(lambda r: {"echo": r["action"]})
+    host, port, token = os.environ[ENV].split(":", 2)
+    replies = []
+
+    def send(tok):
+        with socket.create_connection((host, int(port)), timeout=10) as s:
+            s.sendall(json.dumps({"action": "status", "token": tok}).encode() + b"\n")
+            data = b""
+            while b"\n" not in data:
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+        replies.append(json.loads(data))
+    for tok in (token, "wrong"):
+        t = threading.Thread(target=send, args=(tok,))
+        t.start()
+        end = time.time() + 10
+        while t.is_alive() and time.time() < end:
+            q.processEvents()
+            time.sleep(0.01)
+    server.close()
+    assert replies[0] == {"echo": "status", "ok": True}
+    assert replies[1]["ok"] is False and "token" in replies[1]["error"]
 
 
 def test_main_chamber_on_the_file_backend(make_assistant):
@@ -75,4 +146,38 @@ def test_main_chamber_on_the_file_backend(make_assistant):
     while time.time() < end:
         q.processEvents()
         time.sleep(0.05)
+    status = dock.handle({"action": "status"})
+    assert status["twin"] and "beamtime-assistant" in status["mcp"] and "status()" in status["prompt"]
+    with pytest.raises(ValueError):
+        dock.handle({"action": "twin"})                 # no next positions yet
+    window.hide()
+
+
+def test_dock_answers_arpes_viewer_buttons(twin_l2):
+    """ARPES viewer's buttons (viewer_side.py) -> the workbench's dock: the next positions, written into Main
+    Chamber Positions; then the twin goes there."""
+    import time
+    from beamtime_assistant.ui.chamber import open_operation
+    from beamtime_assistant.ui.viewer_link import ViewerLink
+    q = app()
+    a = twin_l2
+    for step in ("setup_demo", "start", "go_to_target", "spem_rough", "correct_and_go", "spem_fine", "map"):
+        a.exp.run(step)
+    chamber, window, dock = open_operation(a, ViewerLink(a.settings))
+    spem, cube = a.data.latest("spem"), a.data.latest("map")
+    r = dock.handle({"action": "goto", "path": spem.path, "x": 210.0, "y": 60.0})
+    assert r["html"] and "set-point" in r["summary"] and dock.last["from"] == "SPEM"
+    assert dock.last["target_positions"]["pix"] == 150.0
+    r = dock.handle({"action": "direction", "path": cube.path, "p1": [0.0, 0.0], "p2": [5.0, 0.0], "across": False})
+    assert abs(abs(dock.last["delta_srn"]) - 90.0) < 1e-3
+    r = dock.handle({"action": "axis", "path": cube.path, "cursor": [3.0, -2.0]})
+    assert dock.last["from"] == "map point"
+    with pytest.raises(ValueError):
+        dock.handle({"action": "goto", "path": "", "x": 0, "y": 0})
+    assert "moving" in dock.handle({"action": "twin", "job": None})["summary"]
+    end = time.time() + 30
+    while "moving" in dock.status.text() and time.time() < end:
+        q.processEvents()
+        time.sleep(0.05)
+    assert "moved" in dock.status.text()
     window.hide()

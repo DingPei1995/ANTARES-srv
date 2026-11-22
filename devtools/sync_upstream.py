@@ -74,6 +74,18 @@ TREES = [("viewer", "arpes_viewer", f"{APPS}/arpes_viewer"),
             "widgets")]]
 SKIP = ("__pycache__", ".pyc", "agent_bridge.json")
 
+# ARPES viewer's modules left out of the experiment version (viewer_app.py): only the tools it does not offer use
+# them (crystal, calculated bands, tight binding, Fermi pocket, ridge detection, cut arithmetic, detector
+# corrections) and the readers of other beamlines (ANTARES files only; cassiopee.py stays, the SES text reader
+# needs it). They are only imported inside the functions that open those tools.
+VIEWER_LEFT_OUT = tuple(f"{APPS}/arpes_viewer/{p}" for p in (
+    *(f"ui/panels/{n}.py" for n in ("bandfinder", "bands", "bz3d", "crystal", "cutops", "detector", "fsview",
+                                    "pocket", "ridge", "tightbinding")),
+    *(f"tools/crystal/{n}.py" for n in ("bandfiles", "bands", "compare", "fermisurface", "planecut", "tightbinding")),
+    "tools/spectra/pocket.py", "tools/processing/ridge.py", "tools/processing/detector.py",
+    *(f"loader/beamlines/{n}.py" for n in ("alba", "ape", "bessy", "cassiopee_spin", "diamond", "i09", "maestro",
+                                           "maxiv", "sgm4", "solaris"))))
+
 REWRITES = [
     (re.compile(r"\barpes_viewer\.loader\b"), f"{PKG}.arpes_viewer.loader"),
     (re.compile(r"^(\s*)from tango_access\b", re.M), rf"\1from {PKG}.antares_control.tango_access"),
@@ -137,8 +149,10 @@ def plan(roots: dict) -> list[tuple[Path, Path, bool]]:
             out.append((path, ROOT / dst / path.name, False))
     for key, src, dst in TREES:
         for path in sorted((roots[key] / src).rglob("*")):
-            if path.is_file() and not any(x in str(path) for x in SKIP):
-                out.append((path, ROOT / dst / path.relative_to(roots[key] / src), None))
+            target = ROOT / dst / path.relative_to(roots[key] / src)
+            if (path.is_file() and not any(x in str(path) for x in SKIP)
+                    and target.relative_to(ROOT).as_posix() not in VIEWER_LEFT_OUT):
+                out.append((path, target, None))
     return out
 
 
@@ -219,10 +233,14 @@ def main(argv=None) -> int:
             continue
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_text(text, encoding="utf-8", newline="\n")
+    left_out = [rel for rel in VIEWER_LEFT_OUT if (ROOT / rel).exists()]
     if args.check:
+        differ += [f"{rel} (left out of the experiment version)" for rel in left_out]
         for path in differ:
             print(f"differs from upstream: {path}")
         return 1 if differ else 0
+    for rel in left_out:
+        (ROOT / rel).unlink()
     import json
     with open(ROOT / "configs" / "beamline_panels.json", "w", encoding="utf-8", newline="\n") as fh:
         json.dump(panel_snapshot(roots["control"]), fh, indent=1, ensure_ascii=False)
@@ -241,7 +259,10 @@ def main(argv=None) -> int:
     for key, name in NAMES.items():
         lines.append(f"| {DEFAULTS[key]} | {name} | {commit(roots[key])} |")
     lines += ["", "Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;",
-              "stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files).", ""]
+              "stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);",
+              "ARPES viewer's modules that only its tools left out of the experiment version use (VIEWER_LEFT_OUT:",
+              "crystal, bands, tight binding, pocket, ridge, cut arithmetic, detector corrections, other beamlines)",
+              "are not copied.", ""]
     (ROOT / "UPSTREAM.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(f"copied {len(plan(roots))} files; UPSTREAM.md written")
     return 0

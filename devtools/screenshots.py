@@ -3,8 +3,10 @@ bundled experiment version) started through its agent bridge as the program does
 
     QT_QPA_PLATFORM=offscreen python devtools/screenshots.py
 
-Each step is driven as a person would: QuickAlignment's start and Samples tab, the first position, the twin's
-scans opened in ARPES viewer, the red target / the sample rotation set there, the ANTARES dock's answers."""
+Each step is driven as a person would: the start dialog (plate, optic, data folder) and the Samples tab, the
+first position, the twin's scans opened in ARPES viewer, the red target set there and its "Go to the red target"
+button pressed, a line drawn with Plot tools on the map and "Line -> SRn" pressed, the AI assistant panel, the
+agent's window."""
 import os
 import shutil
 import sys
@@ -33,13 +35,30 @@ def shot(widget, name, app):
     print("saved", name)
 
 
-def viewer_shot(link, title_part, name):
+def viewer_shot(link, title_part, name, attr=None):
+    """A window of ARPES viewer (the newest visible one whose title holds title_part); with attr, that attribute
+    of it (e.g. its "next positions" dialog)."""
     path = os.path.join(OUT, name)
-    link.python_code(
+    out = link.python_code(
         "w = [x for x in QtWidgets.QApplication.topLevelWidgets() if x.isVisible() and "
         f"{title_part!r} in x.windowTitle()]\n"
-        f"w[-1].grab().save({path!r}) if w else print('no window {title_part}')\n")
-    print("saved", name)
+        f"w = getattr(w[-1], {attr!r}, None) if w and {attr!r} else (w[-1] if w else None)\n"
+        f"w.grab().save({path!r}) if w is not None else print('no window {title_part} {attr}')\n")
+    print("saved", name, out.strip())
+
+
+def viewer_later(link, code, app, wait=None, timeout=60):
+    """Run code in ARPES viewer once the bridge request has returned (a button that asks the workbench must not
+    be pressed while the workbench waits for the bridge), then let the workbench answer."""
+    body = "\n".join("    " + ln for ln in code.strip().splitlines())
+    link.python_code("from PyQt5 import QtCore\n"
+                     f"def _later():\n{body}\n"
+                     "QtCore.QTimer.singleShot(300, _later)\n")
+    end = time.time() + timeout
+    pump(app, 0.6)
+    while wait is not None and not wait() and time.time() < end:
+        pump(app, 0.2)
+    pump(app, 1.0)
 
 
 def wait_dock(dock, app, timeout=120):
@@ -47,49 +66,50 @@ def wait_dock(dock, app, timeout=120):
     pump(app, 0.3)
     while time.time() < end and "moving" in dock.status.text():
         pump(app, 0.2)
-    pump(app, 1.0)
+    pump(app, 1.5)
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
+    for old in os.listdir(OUT):
+        if old.endswith(".png"):
+            os.remove(os.path.join(OUT, old))
     data = tempfile.mkdtemp(prefix="bta_guide_")
     app = QtWidgets.QApplication([])
     from beamtime_assistant.assistant import Assistant
     from beamtime_assistant.ui import workbench
     from beamtime_assistant._vendor.quickalignment.core.geometry import STANDARD_PLATE
     from beamtime_assistant._vendor.quickalignment.core.session import Session
-    from beamtime_assistant._vendor.quickalignment.ui.plate_choice import PlateChoiceDialog
     from beamtime_assistant.ui.monitor import MonitorWindow
     a = Assistant(overrides={"data_folder": data, "autonomy": "L1"})
     info = a.world.write_inputs()
-    # 1. QuickAlignment's start dialog
-    dlg = PlateChoiceDialog(STANDARD_PLATE, None, "capillary")
+    # 1. the start: plate, optic and data folder
+    dlg = workbench.setup_dialog("standard", "capillary", os.path.join(os.path.expanduser("~"), "beamtime_2026_11"))
     dlg.show()
-    shot(dlg, "01_plate_and_optic.png", app)
+    shot(dlg, "01_setup.png", app)
     dlg.close()
-    # 2. the Samples tab (the twin's plate as a person would have marked it)
-    state = workbench.run_beamtime(a, STANDARD_PLATE, "capillary", data, show=False)
+    # 2. the Samples tab (the twin's plate as a person would have marked it); heights accurate
+    state = workbench.run_beamtime(a, STANDARD_PLATE, "capillary", data, show=False, heights=True)
     qa = state["samples"]
     qa.set_session(Session.load(info["session"]))
     qa.resize(1500, 900)
     qa.show()
     shot(qa, "02_samples.png", app)
-    done = [b for b in qa.statusBar().findChildren(QtWidgets.QPushButton) if "done" in b.text()][0]
-    done.click()
+    qa.done_button.click()
     pump(app, 1.0)
     window, dock, link = state["window"], state["dock"], state["link"]
     window.resize(1750, 950)
     window.show()
     dock.open_viewer()
     pump(app, 1.0)
-    # 3. the first position of FlakeA (H known)
+    viewer_shot(link, "experiment version", "03_arpes_viewer.png")
+    # 3. the first position of FlakeA (heights accurate)
     dock.target.setCurrentText("FlakeA")
-    dock.first_position(known=True)
-    shot(window, "03_first_position.png", app)
-    # 4. the twin there + a coarse SPEM, opened in ARPES viewer; the red target on the brightest flake
+    dock.first_position()
+    shot(window, "04_first_position.png", app)
+    # 4. the twin there + a coarse SPEM, opened in ARPES viewer; the red target on the brightest flake, Go to
     dock.twin_do("rough")
     wait_dock(dock, app)
-    viewer_shot(link, "ARPES viewer v", "04_arpes_viewer.png")
     pick = ("import numpy as np\n"
             "from arpes_viewer.ui.viewers.windows import SpatialScanWindow\n"
             "w = [x for x in QtWidgets.QApplication.topLevelWidgets() if isinstance(x, SpatialScanWindow) "
@@ -106,41 +126,58 @@ def main():
             "gy, gx = np.gradient(gaussian_filter(img, 1.0)); g = np.hypot(gx, gy)\n"
             "g[:2] = g[-2:] = 0; g[:, :2] = g[:, -2:] = 0\n"
             "r, c = np.unravel_index(int(np.argmax(g)), g.shape)")
+    press_goto = ("from arpes_viewer.ui.viewers.windows import SpatialScanWindow\n"
+                  "w = [x for x in QtWidgets.QApplication.topLevelWidgets() if isinstance(x, SpatialScanWindow) "
+                  "and x.isVisible()][-1]\n"
+                  "[b for b in w.findChildren(QtWidgets.QPushButton) if 'red target' in b.text()][0].click()\n")
+
+    def answered(before):
+        return lambda: dock.last is not before and dock.last is not None
+
     out = link.python_code(pick.format(select=brightest))
     if out.strip():
         print(out[-400:])
-    pump(app, 0.5)
-    viewer_shot(link, "spatial map", "05_viewer_coarse_spem_target.png")
-    dock.read()
-    dock.compute("goto")
-    shot(window, "06_goto_from_coarse_spem.png", app)
-    # 5. there + a piezo SPEM; the red target on an edge
+    before = dock.last
+    viewer_later(link, press_goto, app, answered(before))
+    viewer_shot(link, "spatial map", "05_viewer_spem_goto.png")
+    viewer_shot(link, "spatial map", "06_viewer_next_positions.png", "_bta_result")
+    shot(window, "07_goto_in_main_chamber.png", app)
+    # 5. there + a piezo SPEM; the red target on an edge, Go to
     dock.twin_do("fine")
     wait_dock(dock, app)
-    dock.read()
     link.python_code(pick.format(select=edge))
-    pump(app, 0.5)
-    viewer_shot(link, "spatial map", "07_viewer_fine_spem_target.png")
-    dock.read()
-    dock.compute("goto")
-    shot(window, "08_goto_from_fine_spem.png", app)
-    # 6. there + a map; ARPES viewer's k conversion with a sample rotation (as Set rotation from contour gives)
+    before = dock.last
+    viewer_later(link, press_goto, app, answered(before))
+    viewer_shot(link, "spatial map", "08_viewer_fine_spem_goto.png")
+    shot(window, "09_goto_from_fine_spem.png", app)
+    # 6. there + a map; a line drawn with Plot tools along a direction of the contour, Line -> SRn
     dock.twin_do("map")
     wait_dock(dock, app)
     link.python_code(
         "from arpes_viewer.ui.viewers.windows import ContourWindow\n"
+        "from arpes_viewer.ui.viewers.plot_tools import Guide, open_plot_tools\n"
         "w = [x for x in QtWidgets.QApplication.topLevelWidgets() if isinstance(x, ContourWindow) "
         "and x.isVisible()][-1]\n"
-        "w.open_k_conversion()\n"
-        "QtWidgets.QApplication.processEvents()\n"
-        "w._kconv_dialog.azimuth_box.setValue(-17.0)\n")
+        "d = open_plot_tools(w)\n"
+        "d.add(Guide(kind='angled', x=0.0, y=0.0, angle=73.0, color='#ff3b30', width=2.0, style='solid'))\n"
+        "d.move(w.x() + w.width() + 10, w.y())\n")
     pump(app, 0.5)
-    viewer_shot(link, "[map]", "09_viewer_map.png")
-    viewer_shot(link, "Convert map to momentum", "10_viewer_k_conversion.png")
-    dock.read()
-    dock.compute("rotation")
-    shot(window, "11_rotation_to_srn.png", app)
-    # 7. the agent's window
+    viewer_shot(link, "[map]", "10_viewer_map_line.png")
+    viewer_shot(link, "Plot tools", "11_viewer_plot_tools.png")
+    before = dock.last
+    viewer_later(link,
+                 "from arpes_viewer.ui.viewers.windows import ContourWindow\n"
+                 "w = [x for x in QtWidgets.QApplication.topLevelWidgets() if isinstance(x, ContourWindow) "
+                 "and x.isVisible()][-1]\n"
+                 "b = [b for b in w.findChildren(QtWidgets.QToolButton) if 'SRn' in b.text()][0]\n"
+                 "b.menu().actions()[0].trigger()\n", app, answered(before))
+    viewer_shot(link, "[map]", "12_viewer_line_to_srn.png", "_bta_result")
+    shot(window, "13_rotation_in_main_chamber.png", app)
+    # 7. ARPES viewer's AI assistant: the Beamtime Assistant's panel
+    viewer_later(link, "import arpes_viewer.app as A\nA.ui.AssistantButton.click()\n", app, None)
+    pump(app, 2.0)
+    viewer_shot(link, "AI assistant", "14_ai_assistant.png")
+    # 8. the agent's window
     m = MonitorWindow(a)
     m.resize(1500, 950)
     m.show()
@@ -152,7 +189,7 @@ def main():
     m._say("agent", "FlakeA: I move to its predicted position (ST, SZ, SN on the analyser focus, piezo centred, "
                     "optic in focus). Waiting for your approval.")
     pump(app, 0.5)
-    shot(m, "12_agent_window.png", app)
+    shot(m, "15_agent_window.png", app)
     m.close()
     link.close()
     shutil.rmtree(data, ignore_errors=True)

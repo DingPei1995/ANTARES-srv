@@ -14,4 +14,7 @@ parts of ANTARES Python Control that its panels need, copied unchanged:
 | ANTARES-Python-Control | DingPei1995/ANTARES-Python-Control | 73182f8 2026-11-12 Add files via upload |
 
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;
-stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files).
+stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);
+ARPES viewer's modules that only its tools left out of the experiment version use (VIEWER_LEFT_OUT:
+crystal, bands, tight binding, pocket, ridge, cut arithmetic, detector corrections, other beamlines)
+are not copied.

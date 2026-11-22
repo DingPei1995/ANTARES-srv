@@ -136,13 +136,23 @@ RULES:
  "symmetry": "hexagonal",
  "arpes_viewer": {
   "path": "",
-  "tools": {
-   "Basic": "all",
-   "Advanced": [
-    "edcfit",
-    "mdcfit"
-   ]
-  }
+  "tools": [
+   "fermi",
+   "fscorr",
+   "degrid",
+   "smooth",
+   "derivative",
+   "curvature",
+   "kcut",
+   "corelevel",
+   "stack",
+   "edcfit",
+   "mdcfit",
+   "kmap",
+   "kzalign",
+   "kzconv",
+   "bz"
+  ]
  },
  "python_control": {
   "path": ""
