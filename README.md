@@ -20,8 +20,9 @@ sent to the beamline.
    plate and closes it.
 3. **ARPES viewer**, experimental version: Quick add (with Rename, Save, Remove beside it), one *Tools* column (no
    filters or stack plots, no detector corrections, no background subtraction, no figure / crystal / band tools),
-   and the Beamtime Assistant's buttons in its windows:
-   - SPEM window, *Go to the red target*: the point under the red target at PIX = PIY = 150 µm, in focus;
+   no auto-saved copies (closing it asks first and ends the assistance), and the Beamtime Assistant's buttons
+   on a row of their own in its windows:
+   - SPEM window, *Go to the cursor*: the point under the cursor at PIX = PIY = 150 µm, in focus;
    - map window, *Line → SRn*: a line drawn with *Plot tools* (along a high-symmetry direction) turned along or
      across the slit, and the positions after the turn;
    - map window, *Cursor → lens axis*: SRz (or SRn and SRz) bringing the point under the cursor to the lens axis;

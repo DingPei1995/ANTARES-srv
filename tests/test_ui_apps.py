@@ -190,3 +190,39 @@ def test_dock_answers_arpes_viewer_buttons(twin_l2):
         time.sleep(0.05)
     assert "moved" in twin.status.text()
     window.hide()
+
+
+def test_experimental_viewer_keeps_no_autosaves_and_asks_before_closing(monkeypatch):
+    import types
+    from beamtime_assistant import viewer_side
+    app()
+    asked, sent = [], []
+    module = types.SimpleNamespace(autosave=lambda d, n: "file", offer_recovery=lambda: "offer",
+                                   confirm_close=lambda: True, win=None)
+    viewer_side.experiment_session(module, None)
+    assert module.autosave(object(), "x") is None and module.offer_recovery() is None
+    monkeypatch.setattr(viewer_side, "ask", lambda action, **kw: sent.append(action) or {"ok": True})
+    for answer in (qt.QtWidgets.QMessageBox.No, qt.QtWidgets.QMessageBox.Yes):
+        monkeypatch.setattr(qt.QtWidgets.QMessageBox, "question",
+                            staticmethod(lambda *a, answer=answer, **k: asked.append(a[2]) or answer))
+        closed = module.confirm_close()
+        assert closed is (answer == qt.QtWidgets.QMessageBox.Yes)
+    assert "stops this experiment's assistance" in asked[0] and sent == ["quit"]
+
+
+def test_workbench_ends_when_arpes_viewer_closes(make_assistant, monkeypatch):
+    import time
+    from beamtime_assistant.ui.chamber import open_operation
+    from beamtime_assistant.ui.viewer_link import ViewerLink
+    q = app()
+    quits = []
+    monkeypatch.setattr(qt.QtWidgets.QApplication, "quit", staticmethod(lambda: quits.append(1)))
+    a = make_assistant()
+    chamber, window, positions = open_operation(a, ViewerLink(a.settings))
+    positions.handle({"action": "quit"})
+    end = time.time() + 2
+    while not quits and time.time() < end:
+        q.processEvents()
+        time.sleep(0.02)
+    assert quits
+    window.hide()

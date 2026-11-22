@@ -7,7 +7,7 @@
    (else SN is estimated from the SN set by eye), saves the plate to the data folder and closes it.
 3. ARPES viewer (bundled, experimental version), Python Control's Motor positions (bundled, with the
    Undulator / Beamline optics buttons) and the Beamtime Assistant's own window (target, first position, next
-   positions; ui/chamber.py). The next positions are asked from ARPES viewer's own windows: Go to the red target
+   positions; ui/chamber.py). The next positions are asked from ARPES viewer's own windows: Go to the cursor
    (SPEM), Line -> SRn and Cursor -> lens axis (map); the agent from its AI assistant (viewer_side.py). The
    digital twin has its own program (twin_app.py).
 

@@ -8,7 +8,7 @@ Beamline optics panels (read from the same source).
 
 Beside it, apart from the hardware panel, the Beamtime Assistant's own window (`PositionsWindow`): the target and
 its first position, and the answers to the Beamtime Assistant's buttons of ARPES viewer's windows (viewer_side.py,
-through workbench_link.py): the red target of a SPEM window, a line drawn with Plot tools on a map, or a map's
+through workbench_link.py): the cursor of a SPEM window, a line drawn with Plot tools on a map, or a map's
 cursor -> the next positions (stage/navigate.py). They are also written into the panel's set-point fields ("new
 value"), ready for Set once writing is allowed; now Set is refused (read only).
 """
@@ -191,7 +191,7 @@ class PositionsWindow(QtWidgets.QWidget):
         self.about.setWordWrap(True)
         hint = QtWidgets.QLabel(
             "<b>Next:</b> measure, look at the file in ARPES viewer, and ask from its windows: "
-            "<b>Go to the red target</b> (SPEM window), <b>Line → SRn</b> (a line drawn with Plot tools on a map), "
+            "<b>Go to the cursor</b> (SPEM window), <b>Line → SRn</b> (a line drawn with Plot tools on a map), "
             "<b>Cursor → lens axis</b> (map). The positions appear here and in the set-point fields of Main "
             "Chamber Positions. The agent: ARPES viewer's <b>AI assistant…</b>.")
         hint.setWordWrap(True)
@@ -252,6 +252,10 @@ class PositionsWindow(QtWidgets.QWidget):
         if action == "agent":
             self.open_agent()
             return {"summary": "The agent's window is open."}
+        if action == "quit":                        # ARPES viewer was closed: the experiment's assistance ends
+            self.a.journal.add("end", reason="ARPES viewer closed")
+            QtCore.QTimer.singleShot(300, QtWidgets.QApplication.quit)
+            return {"summary": "The Beamtime Assistant closes."}
         if action == "show":
             which = request.get("window")
             w = {"chamber": self.chamber.window, "positions": self}.get(which)
@@ -275,7 +279,7 @@ class PositionsWindow(QtWidgets.QWidget):
                 "prompt": prompt(self.a)}
 
     def compute(self, what: str, request: dict) -> dict:
-        """The next positions from a SPEM's red target (goto), a line drawn on a map (direction) or a map's cursor
+        """The next positions from a SPEM's cursor (goto), a line drawn on a map (direction) or a map's cursor
         (axis); written into Motor positions and shown here."""
         from .results import result_html
         path = request.get("path")

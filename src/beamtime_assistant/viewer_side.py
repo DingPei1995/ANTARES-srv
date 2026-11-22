@@ -4,8 +4,11 @@ Nothing of ARPES viewer is edited; after its modules are imported and before its
 
 * the launcher: no "Load data..." (Quick add, with Rename, Save and Remove beside it), one Tools column
   (viewer_app.py trims its table), the foot only "ARPES viewer — experimental version";
-* the SPEM window (spatial map) gets "Go to the red target", the map window (constant-energy contour) "Line →
-  SRn" (a line drawn with Plot tools, along or across the slit) and "Cursor → lens axis";
+* the SPEM window (spatial map) gets "Go to the cursor", the map window (constant-energy contour) "Line →
+  SRn" (a line drawn with Plot tools, along or across the slit) and "Cursor → lens axis", on a row of their own
+  above ARPES viewer's top row;
+* no auto-saved copies of computed datasets (no session folder, no recovery offered); closing ARPES viewer asks
+  first, and ends the experiment's assistance (the workbench closes with it);
 * under "AI assistant...", two grey buttons bring up the workbench's windows: Motor positions and the
   Beamtime Assistant's window (targets and next positions);
 * "AI assistant..." opens the Beamtime Assistant's panel: the agent's window, the prompt / MCP settings for an AI
@@ -99,15 +102,15 @@ def _entry(window):
 
 
 # --------------------------------------------------------------------------------------------- SPEM window
-def red_target(window) -> tuple[float, float]:
-    """The SPEM window's red target, (x, y) in the scan's coordinates."""
+def cursor_position(window) -> tuple[float, float]:
+    """The SPEM window's cursor (the readout cursor of the spatial map), (x, y) in the scan's coordinates."""
     s = window.data.scan
     row, col = window._pixel
     return float(s.x[col]), float(s.y[row])
 
 
-def goto_red_target(window):
-    x, y = red_target(window)
+def goto_cursor(window):
+    x, y = cursor_position(window)
     return show_reply(window, ask("goto", path=_path(window), entry=_entry(window), x=x, y=y))
 
 
@@ -150,14 +153,14 @@ def cursor_to_axis(window):
 
 
 def beamline_buttons(window, windows_module) -> list:
-    """The Beamtime Assistant's buttons for a viewer window's top row (none for other windows)."""
+    """The Beamtime Assistant's buttons of a viewer window (none for other windows)."""
     style = "font-weight: bold; color: #8a4b00;"
     if type(window) is windows_module.SpatialScanWindow:
-        b = QtWidgets.QPushButton("Go to the red target ▶")
+        b = QtWidgets.QPushButton("Go to the cursor ▶")
         b.setStyleSheet(style)
-        b.setToolTip("Beamtime Assistant: the point under the red target at PIX = PIY = 150 µm, in focus. The "
+        b.setToolTip("Beamtime Assistant: the point under the cursor at PIX = PIY = 150 µm, in focus. The "
                      "positions are written into Motor positions.")
-        b.clicked.connect(lambda *_: goto_red_target(window))
+        b.clicked.connect(lambda *_: goto_cursor(window))
         return [b]
     if isinstance(window, windows_module.ContourWindow):
         line = QtWidgets.QToolButton()
@@ -346,6 +349,7 @@ def adapt_launcher(ui, window):
     """The launcher, once built: Quick add (with Rename, Save, Remove beside it), one Tools column, a short foot."""
     window.setWindowTitle(TITLE)
     ui.LoadDataButton.hide()
+    ui.OpenAutosaveButton.hide()                      # no auto-saved copies in this version
     row = _layout_of(ui.PickFilesButton, ui.MainPanel.layout())
     if row is not None:
         at = row.indexOf(ui.ClearListButton)
@@ -375,5 +379,43 @@ def install(main_window_module, app_module, windows_module):
     build = windows_module.ViewerWindow.build_toolbar
 
     def build_toolbar(self, extra_widgets=()):
-        return build(self, tuple(extra_widgets) + tuple(beamline_buttons(self, windows_module)))
+        out = build(self, extra_widgets)
+        buttons = beamline_buttons(self, windows_module)
+        if buttons:                                   # a row of their own, above ARPES viewer's top row
+            row = QtWidgets.QWidget()
+            row.setObjectName("BeamtimeRow")
+            lay = QtWidgets.QHBoxLayout(row)
+            lay.setContentsMargins(0, 0, 0, 2)
+            lay.addWidget(QtWidgets.QLabel("<b>Beamtime Assistant:</b>"))
+            for b in buttons:
+                lay.addWidget(b)
+            lay.addStretch(1)
+            self.root.insertWidget(0, row)
+            self.beamtime_buttons = buttons
+        return out
     windows_module.ViewerWindow.build_toolbar = build_toolbar
+    experiment_session(app_module, main_window_module)
+
+
+CLOSE_TEXT = ("Closing ARPES viewer stops this experiment's assistance: the Beamtime Assistant (Motor positions, "
+              "Targets & positions, the agent) closes with it.\n\nClose ARPES viewer?")
+
+
+def experiment_session(app_module, main_window_module):
+    """This version keeps no auto-saved copies (nothing is written to a session folder, no recovery is offered),
+    and closing it ends the experiment's assistance (asked first; then the workbench is told to close)."""
+    app_module.autosave = lambda data, name: None
+    app_module.offer_recovery = lambda: None
+    confirm = app_module.confirm_close
+
+    def confirm_close() -> bool:
+        answer = QtWidgets.QMessageBox.question(
+            getattr(app_module, "win", None), "Close ARPES viewer", CLOSE_TEXT,
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No)
+        if answer != QtWidgets.QMessageBox.Yes:
+            return False
+        if not confirm():                             # computed datasets not saved: ARPES viewer's own question
+            return False
+        ask("quit", timeout=5)
+        return True
+    app_module.confirm_close = confirm_close

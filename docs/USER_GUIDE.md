@@ -88,8 +88,12 @@ Three windows stay open for the rest of the beamtime.
   the core-level check, EDC / MDC fits, kz, the Brillouin zone overlay. Not here: smoothing, second derivative,
   curvature, stack plots, detector corrections, background subtraction, the 3-D views, the figure composer, the
   crystal and band tools (set in `configs/assistant.json`, section 11).
-- Its windows carry the **Beamtime Assistant's buttons** (in brown, at the left of their top row): *Go to the red
+- Its windows carry the **Beamtime Assistant's buttons** (in brown, on a row of their own at the top): *Go to the red
   target* in a SPEM window (section 6), *Line → SRn* and *Cursor → lens axis* in a map window (section 7).
+- **No auto-saved copies**: a dataset computed here (a k conversion, a fit …) stays in the list until ARPES viewer
+  closes; use **Save** to keep it.
+- **Closing ARPES viewer ends the assistance**: it asks first, then the Beamtime Assistant (Motor positions,
+  Targets & positions, the agent) closes with it.
 - **AI assistant…** opens the Beamtime Assistant's panel: the agent, an AI app, and the agent's steps (section 9).
 - Under it, two grey buttons bring up the other two windows: **Motor positions…** and **Targets & positions…**.
 
@@ -125,10 +129,10 @@ The answer is the order of the moves: **1** SN and the optic (ZPS / CPS), **2** 
 
 ## 6. SPEM → Go to
 
-Open the SPEM in ARPES viewer, put the **red target** (the readout cursor of the spatial map) on the point you
-want and press **Go to the red target ▶** at the left of the window's top row.
+Open the SPEM in ARPES viewer, put the **cursor** of the spatial map on the point you want and press **Go to
+the cursor ▶**, on the *Beamtime Assistant* row at the top of the window.
 
-![Go to the red target in ARPES viewer's SPEM window](images/05_viewer_spem_goto.png)
+![Go to the cursor in ARPES viewer's SPEM window](images/05_viewer_spem_goto.png)
 
 The answer opens beside the window, in the Beamtime Assistant's window, and in the set-point fields of Main
 Chamber Positions. It puts that point **on the beam
@@ -153,9 +157,9 @@ can sit 0–2 mm off in SZ), **Go to**, then a piezo SPEM, **Go to** the feature
 
 **A direction along (or across) the slit.** Open the map in ARPES viewer. With **Plot tools** (its top row) draw
 a **Line at an angle** — or a vertical / horizontal line — along the high-symmetry direction you want, e.g. Γ-K
-through two spots of the constant-energy contour (drag the line to adjust it). Then press **Line → SRn** and
-choose *Turn the line along the slit* or *Turn the line across the slit*. The line selected in Plot tools is
-used, else the last one drawn. No k conversion is needed.
+through two spots of the constant-energy contour (drag the line to adjust it). Then press **Line → SRn** (on the
+*Beamtime Assistant* row at the top) and choose *Turn the line along the slit* or *Turn the line across the
+slit*. The line selected in Plot tools is used, else the last one drawn. No k conversion is needed.
 
 ![A line drawn with Plot tools on the map](images/10_viewer_map_line.png)
 

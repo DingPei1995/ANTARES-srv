@@ -4,7 +4,7 @@ bundled experimental version) started through its agent bridge as the program do
     QT_QPA_PLATFORM=offscreen python devtools/screenshots.py
 
 Each step is driven as a person would: the start dialog (plate, optic, data folder) and the Samples tab, the
-first position, the twin's scans opened in ARPES viewer, the red target set there and its "Go to the red target"
+first position, the twin's scans opened in ARPES viewer, the cursor set there and its "Go to the cursor"
 button pressed, a line drawn with Plot tools on the map and "Line -> SRn" pressed, the AI assistant panel, the
 agent's window, the twin's own window."""
 import os
@@ -110,7 +110,7 @@ def main():
     dock.target.setCurrentText("FlakeA")
     dock.first_position()
     shot(dock, "04_first_position.png", app)
-    # 4. the twin there + a coarse SPEM, opened in ARPES viewer; the red target on the brightest flake, Go to
+    # 4. the twin there + a coarse SPEM, opened in ARPES viewer; the cursor on the brightest flake, Go to
     twin.twin_do("rough")
     wait_twin(twin, app)
     pick = ("import numpy as np\n"
@@ -132,7 +132,7 @@ def main():
     press_goto = ("from arpes_viewer.ui.viewers.windows import SpatialScanWindow\n"
                   "w = [x for x in QtWidgets.QApplication.topLevelWidgets() if isinstance(x, SpatialScanWindow) "
                   "and x.isVisible()][-1]\n"
-                  "[b for b in w.findChildren(QtWidgets.QPushButton) if 'red target' in b.text()][0].click()\n")
+                  "[b for b in w.findChildren(QtWidgets.QPushButton) if 'Go to the cursor' in b.text()][0].click()\n")
 
     def answered(before):
         return lambda: dock.last is not before and dock.last is not None
@@ -145,7 +145,7 @@ def main():
     viewer_shot(link, "spatial map", "05_viewer_spem_goto.png")
     viewer_shot(link, "spatial map", "06_viewer_next_positions.png", "_bta_result")
     shot(window, "07_motor_positions.png", app)
-    # 5. there + a piezo SPEM; the red target on an edge, Go to
+    # 5. there + a piezo SPEM; the cursor on an edge, Go to
     twin.twin_do("fine")
     wait_twin(twin, app)
     link.python_code(pick.format(select=edge))
