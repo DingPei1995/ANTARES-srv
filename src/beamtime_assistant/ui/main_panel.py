@@ -9,8 +9,9 @@ Every card opens one window, a child of the main panel:
 
 * Samples & devices: QuickAlignment's plate and optic dialog, then its window with the Samples tab only (ui/workbench.py);
 * ARPES viewer: the experimental version, a program of its own (viewer_app.py), started and listed with the data
-  folder; the AI assistant is a window of that program, opened from its own card here (it starts ARPES viewer if
-  needed);
+  folder;
+* AI assistant: a window of the main panel (ui/assistant_window.py), apart from ARPES viewer, that monitors all the
+  cards: the prompt for an AI app, the agent's steps, what waits for approval, the journal;
 * Motor positions: Python Control's Main Chamber Positions (ui/chamber.py);
 * Targets & positions: the Beamtime Assistant's own window (ui/chamber.py).
 
@@ -96,6 +97,7 @@ class MainPanel(QtWidgets.QMainWindow):
             assistant.stage.start(self.plate_key, self.optic)
         self._set_optic(self.optic)
         self.samples = None
+        self.assistant = None
         self.extra = {spec["key"]: spec for spec in extra}
         self.extra_windows: dict = {}
         self.link = ViewerLink(st)
@@ -157,8 +159,8 @@ class MainPanel(QtWidgets.QMainWindow):
              "SPEM images, maps and cuts (experimental version), with the Beamtime Assistant's buttons. A program "
              "of its own; it lists the data folder.", self.open_viewer),
             ("assistant", "AI assistant",
-             "The prompt for an AI app and the agent's steps, with the motors each one moved. A window of ARPES "
-             "viewer: it starts it if needed.", self.open_assistant),
+             "Monitors all the cards: the prompt for an AI app, the agent's steps with the motors each one moved, "
+             "what waits for approval, the journal. Independent of ARPES viewer.", self.open_assistant),
             ("motors", "Motor positions",
              "Python Control's Main Chamber Positions, read only: the positions of the file in ARPES viewer, the "
              "next ones in its set-point fields.", self.open_motors),
@@ -198,7 +200,9 @@ class MainPanel(QtWidgets.QMainWindow):
         c["samples"].set_facts(f"{self.plate_key} · {self.optic}" + (f" · {n} samples" if self.placed else ""))
         up = "starting …" if self._viewer_busy else "open" if self.viewer_up else "not started"
         c["viewer"].set_facts(up)
-        c["assistant"].set_facts("window of ARPES viewer")
+        agent = "paused" if self.positions.agent.paused else "ready"
+        waiting = len(self.a.proposals.pending())
+        c["assistant"].set_facts(f"agent {agent}" + (f" · {waiting} waiting" if waiting else ""))
         c["motors"].set_facts("read only")
         c["positions"].set_facts(f"{len(self.a.stage.target_names())} targets")
         for key, spec in self.extra.items():
@@ -206,7 +210,7 @@ class MainPanel(QtWidgets.QMainWindow):
         self.statusBar().showMessage(f"Open windows: {self.open_count()}")
 
     def open_count(self) -> int:
-        n = 1 + sum(1 for w in (self.samples, self.positions, *self.extra_windows.values())
+        n = 1 + sum(1 for w in (self.samples, self.assistant, self.positions, *self.extra_windows.values())
                     if w is not None and w.isVisible())
         n += sum(1 for w in self.chamber.ctx.windows.values() if w is not None)
         return n + (1 if self.viewer_up else 0)
@@ -358,7 +362,14 @@ class MainPanel(QtWidgets.QMainWindow):
             self.start_viewer()
 
     def open_assistant(self):
-        self.start_viewer(lambda: self._async(lambda: self.link.python_code("A.open_assistant()")))
+        """The AI assistant window: a window of the main panel, not of ARPES viewer."""
+        if self.assistant is None or not self.assistant.isVisible():
+            from .assistant_window import AssistantWindow
+            w = AssistantWindow(self)
+            w.setAttribute(QtCore.Qt.WA_DeleteOnClose)
+            w.destroyed.connect(lambda *_, x=w: self.assistant is x and setattr(self, "assistant", None))
+            self.assistant = w
+        return self.raise_window(self.assistant)
 
     # ------------------------------------------------------------------ the other windows
     def open_motors(self):
@@ -400,13 +411,13 @@ class MainPanel(QtWidgets.QMainWindow):
             return
         self._closing = True
         self.timer.stop()
-        for w in [self.samples, *self.extra_windows.values()]:
+        for w in [self.samples, self.assistant, *self.extra_windows.values()]:
             if w is not None:
                 try:
                     w.close()
                 except RuntimeError:                        # already deleted
                     pass
-        self.samples, self.extra_windows = None, {}
+        self.samples, self.assistant, self.extra_windows = None, None, {}
         self.chamber.close_all()                           # Motor positions and the panels opened from it
         self.positions.shutdown()
         self.server.close()

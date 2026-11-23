@@ -9,10 +9,8 @@ Nothing of ARPES viewer is edited; after its modules are imported and before its
   above ARPES viewer's top row;
 * no auto-saved copies of computed datasets (no session folder, no recovery offered); closing ARPES viewer asks
   first and tells the main panel (the other windows stay open; the main panel's closing closes ARPES viewer);
-* under "AI assistant...", two grey buttons bring up the workbench's windows: Motor positions and the
-  Beamtime Assistant's window (targets and next positions);
-* "AI assistant..." opens the Beamtime Assistant's panel: the prompt for an AI app (with options: experiment log,
-  experiment update, ask before each target), and the agent's steps with the motors each one moved.
+* no "AI assistant...", "Motor positions..." and "Targets & positions..." buttons: they are cards of the main panel
+  (the AI assistant is a window of the main panel, ui/assistant_window.py, not of ARPES viewer).
 
 A button sends one request to the workbench (ui/workbench_link.py), which holds the plate, the stage model and
 Motor positions; the answer (the next positions) is shown here and written into Motor positions.
@@ -41,7 +39,7 @@ def ask(action: str, timeout: float = TIMEOUT_S, **fields) -> dict:
         port = int(port)
     except ValueError:
         return {"ok": False, "error": "Not connected to the Beamtime Assistant: start ARPES viewer from the "
-                                      "workbench (Open ARPES viewer)."}
+                                      "main panel (ARPES viewer card)."}
     request = dict(fields, action=action, token=token)
     QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
     try:
@@ -55,7 +53,7 @@ def ask(action: str, timeout: float = TIMEOUT_S, **fields) -> dict:
                 data += chunk
         return json.loads(data.split(b"\n", 1)[0].decode("utf-8"))
     except (OSError, ValueError) as exc:
-        return {"ok": False, "error": f"The Beamtime Assistant did not answer ({exc}). Is the workbench open?"}
+        return {"ok": False, "error": f"The Beamtime Assistant did not answer ({exc}). Is the main panel open?"}
     finally:
         QtWidgets.QApplication.restoreOverrideCursor()
 
@@ -182,214 +180,6 @@ def beamline_buttons(window, windows_module) -> list:
     return []
 
 
-# --------------------------------------------------------------------------------------------- AI assistant
-class AssistantPanel(QtWidgets.QDialog):
-    """The Beamtime Assistant's AI assistant. Left: the prompt for the AI app (with options) and where the MCP
-    settings are (set once). Right: the agent's steps as the workbench runs them, each with the motors it moved;
-    Pause / Resume, STOP."""
-
-    def __init__(self, app_module=None, parent=None):
-        super().__init__(parent, QtCore.Qt.Window)
-        self.setWindowTitle("AI assistant — Beamtime Assistant")
-        self.resize(1180, 760)
-        self.seen = 0
-        self.steps = []
-
-        # -- left: the prompt -----------------------------------------------------
-        intro = QtWidgets.QLabel(
-            "Tick what you want, <b>Copy the prompt</b> and paste it into your AI app (Claude, LM Studio with a "
-            "local model …). The agent then works on this experiment through the Beamtime Assistant's MCP server; "
-            "every move waits for your approval in the agent window, which comes up by itself.")
-        intro.setWordWrap(True)
-        self.option_box = QtWidgets.QGroupBox("Options")
-        self.option_layout = QtWidgets.QVBoxLayout(self.option_box)
-        self.checks = {}
-        self.prompt = QtWidgets.QPlainTextEdit()
-        b_prompt = QtWidgets.QPushButton("Copy the prompt")
-        b_prompt.setStyleSheet("font-weight: bold; padding: 6px 14px;")
-        b_prompt.clicked.connect(lambda: self._copy(self.prompt.toPlainText()))
-        self.mcp_note = QtWidgets.QLabel()
-        self.mcp_note.setWordWrap(True)
-        self.mcp_note.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
-        self.mcp_note.setStyleSheet("color: #666;")
-        self.status = QtWidgets.QLabel()
-        self.status.setWordWrap(True)
-        left = QtWidgets.QWidget()
-        box = QtWidgets.QVBoxLayout(left)
-        box.setContentsMargins(0, 0, 0, 0)
-        box.addWidget(intro)
-        box.addWidget(self.option_box)
-        box.addWidget(QtWidgets.QLabel("Prompt:"))
-        box.addWidget(self.prompt, 1)
-        box.addWidget(b_prompt)
-        box.addWidget(self.mcp_note)
-        box.addWidget(self.status)
-
-        # -- right: the agent's steps ------------------------------------------------
-        watch = QtWidgets.QGroupBox("The agent's steps")
-        wl = QtWidgets.QVBoxLayout(watch)
-        row = QtWidgets.QHBoxLayout()
-        self.state = QtWidgets.QLabel("No step yet.")
-        self.state.setWordWrap(True)
-        self.pause_button = QtWidgets.QPushButton("Pause the agent")
-        self.pause_button.setToolTip("Hold the agent's moves and scans (it may still read) to work by hand; "
-                                     "Resume lets them through again.")
-        self.pause_button.clicked.connect(self.toggle_pause)
-        stop = QtWidgets.QPushButton("STOP")
-        stop.setStyleSheet("font-weight: bold; color: white; background: #c62828; padding: 4px 14px;")
-        stop.setToolTip("Stop the running scan and every axis now; what waits for approval is rejected.")
-        stop.clicked.connect(lambda: self._do("stop"))
-        row.addWidget(self.state, 1)
-        row.addWidget(self.pause_button)
-        row.addWidget(stop)
-        wl.addLayout(row)
-        split = QtWidgets.QSplitter(QtCore.Qt.Vertical)
-        self.table = QtWidgets.QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["time", "step", "target", "motors moved", "result"])
-        self.table.verticalHeader().setVisible(False)
-        self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
-        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
-        header = self.table.horizontalHeader()
-        for col in (0, 1, 2):
-            header.setSectionResizeMode(col, QtWidgets.QHeaderView.ResizeToContents)
-        header.setSectionResizeMode(3, QtWidgets.QHeaderView.Interactive)
-        header.setSectionResizeMode(4, QtWidgets.QHeaderView.Stretch)
-        self.table.setColumnWidth(3, 250)
-        self.table.setWordWrap(True)
-        self.table.currentCellChanged.connect(lambda r, *_: self._show_step(r))
-        self.detail = QtWidgets.QTextBrowser()
-        split.addWidget(self.table)
-        split.addWidget(self.detail)
-        split.setSizes([460, 200])
-        wl.addWidget(split, 1)
-
-        columns = QtWidgets.QHBoxLayout(self)
-        columns.addWidget(left, 4)
-        columns.addWidget(watch, 6)
-        self.timer = QtCore.QTimer(self)
-        self.timer.timeout.connect(self.poll)
-
-    # -- left ------------------------------------------------------------------------
-    def options(self) -> list:
-        return [k for k, c in self.checks.items() if c.isChecked()]
-
-    def refresh(self):
-        r = ask("status", timeout=10)
-        if not r.get("ok"):
-            self.status.setText(f"<span style='color:#c00'>{r.get('error')}</span>")
-            return r
-        if not self.checks:
-            for o in r.get("options") or []:
-                c = QtWidgets.QCheckBox(o["label"])
-                c.setChecked(bool(o["on"]))
-                c.toggled.connect(lambda _on, key=o["key"]: self._option_changed(key))
-                self.option_layout.addWidget(c)
-                self.checks[o["key"]] = c
-        self.prompt.setPlainText(r.get("prompt", ""))
-        self._update_prompt()
-        self.mcp_note.setText("MCP settings of the AI app (set once): " + str(r.get("mcp_file", "")))
-        self.status.setText(f"Beamtime Assistant: {r.get('backend', '')}, data folder {r.get('data_folder', '')}.")
-        return r
-
-    def _option_changed(self, key):
-        self._update_prompt()
-
-    def _update_prompt(self):
-        r = ask("prompt", options=self.options(), timeout=10)
-        if r.get("ok"):
-            self.prompt.setPlainText(r["prompt"])
-        if "log" in self.checks:
-            ask("log", on=self.checks["log"].isChecked(), timeout=10)
-
-    def _copy(self, text):
-        QtWidgets.QApplication.clipboard().setText(text)
-        self.status.setText("The prompt is on the clipboard: paste it into the AI app.")
-
-    # -- right -----------------------------------------------------------------------
-    def poll(self):
-        r = ask("steps", since=self.seen, timeout=5)
-        if not r.get("ok"):
-            self.state.setText(f"<span style='color:#c00'>{r.get('error')}</span>")
-            return
-        for step in r.get("steps") or []:
-            self._add_row(step)
-        self.seen = r.get("count", self.seen)
-        paused = bool(r.get("paused"))
-        self.pause_button.setText("Resume the agent" if paused else "Pause the agent")
-        last = self.steps[-1] if self.steps else None
-        words = "Paused: the agent's moves wait." if paused else "Running." if last else "No step yet."
-        if last:
-            words += f" Last: {last['time']} {last['action'] or last['tool']}."
-        if r.get("log"):
-            words += f" Log: {r.get('log_path')}"
-        self.state.setText(words)
-
-    def _add_row(self, step):
-        self.steps.append(step)
-        row = self.table.rowCount()
-        self.table.insertRow(row)
-        motors = "\n".join(f"{k} {b:.4f} → {a:.4f}" for k, (b, a) in (step.get("moved") or {}).items())
-        cells = (step["time"], step.get("action") or step["tool"], step.get("target") or "", motors or "–",
-                 ("✓ " if step.get("ok") else "✗ ") + str(step.get("summary", "")))
-        for col, text in enumerate(cells):
-            item = QtWidgets.QTableWidgetItem(text)
-            if col == 3 and motors:
-                item.setForeground(QtCore.Qt.darkBlue)
-            if col == 4 and not step.get("ok"):
-                item.setForeground(QtCore.Qt.red)
-            self.table.setItem(row, col, item)
-        self.table.resizeRowToContents(row)
-        self.table.scrollToBottom()
-
-    def _show_step(self, row):
-        if not 0 <= row < len(self.steps):
-            return
-        s = self.steps[row]
-        motors = "".join(f"<tr><td>{k}</td><td align=right>{b:.4f}</td><td align=right>{a:.4f}</td>"
-                         f"<td align=right>{a - b:+.4f}</td></tr>" for k, (b, a) in (s.get("moved") or {}).items())
-        table = ("<table border=1 cellspacing=0 cellpadding=3><tr><th>motor</th><th>before</th><th>after</th>"
-                 f"<th>change</th></tr>{motors}</table>" if motors else "No motor moved.")
-        self.detail.setHtml(f"<b>{s['time']} — {s.get('action') or s['tool']}</b> ({s.get('seconds', 0)} s)<br>"
-                            f"Arguments: <code>{json.dumps(s.get('args'), default=str)}</code><br>"
-                            f"Result: {s.get('summary')}<br>State: {s.get('state')}, target {s.get('target')}"
-                            f"<br><br>{table}")
-
-    def toggle_pause(self):
-        paused = self.pause_button.text().startswith("Pause")
-        self._do("pause", paused=paused)
-        self.poll()
-
-    def _do(self, action, **fields):
-        r = ask(action, **fields)
-        self.status.setText(r.get("summary", "done") if r.get("ok") else
-                            f"<span style='color:#c00'>{r.get('error')}</span>")
-        return r
-
-    def showEvent(self, event):
-        super().showEvent(event)
-        self.refresh()
-        self.poll()
-        self.timer.start(1500)
-
-    def hideEvent(self, event):
-        self.timer.stop()
-        super().hideEvent(event)
-
-
-_PANEL = []
-
-
-def open_assistant(app_module=None):
-    if not _PANEL:
-        _PANEL.append(AssistantPanel(app_module, getattr(app_module, "win", None)))
-    panel = _PANEL[0]
-    panel.show()
-    panel.raise_()
-    panel.activateWindow()
-    return panel
-
-
 # --------------------------------------------------------------------------------------------- the launcher
 def _layout_of(widget, layout):
     """The layout (inside `layout`) that holds `widget`."""
@@ -403,35 +193,6 @@ def _layout_of(widget, layout):
         if found is not None:
             return found
     return None
-
-
-WINDOWS = (("chamber", "Motor positions...",
-            "Python Control's Motor positions (read only): the positions of the file, and the next ones in "
-            "its set-point fields."),
-           ("positions", "Targets && positions...",
-            "The Beamtime Assistant's window: the target and its first position, what to do next, the last answer."))
-
-
-def add_window_buttons(ui):
-    """Under AI assistant..., in its format but always grey: the workbench's two windows."""
-    from arpes_viewer.ui.common.assistant import light_style
-    layout = ui.ToolPanel.layout()
-    at = layout.indexOf(ui.AssistantButton)
-    ui.WorkbenchButtons = {}
-    for i, (which, text, tip) in enumerate(WINDOWS):
-        b = QtWidgets.QPushButton(text, ui.ToolPanel)
-        b.setStyleSheet(light_style("idle"))
-        b.setToolTip(tip)
-        b.clicked.connect(lambda _=False, w=which, button=b: show_workbench_window(w, button))
-        layout.insertWidget(at + 1 + i, b)
-        ui.WorkbenchButtons[which] = b
-
-
-def show_workbench_window(which: str, button=None):
-    r = ask("show", window=which, timeout=10)
-    if not r.get("ok") and button is not None:
-        QtWidgets.QMessageBox.information(button.window(), "Beamtime Assistant", r.get("error", "failed"))
-    return r
 
 
 def adapt_launcher(ui, window):
@@ -449,39 +210,7 @@ def adapt_launcher(ui, window):
     ui.AboutLabel.setToolTip("")
     if ui.ToolTabs.count() == 1:
         ui.ToolTabs.tabBar().hide()
-    add_window_buttons(ui)
-    ui.AssistantButton.setText("AI assistant...")
-    ui.AssistantButton.setToolTip("The prompt for an AI app (the Beamtime Assistant's agent) and the agent's "
-                                  "steps, with the motors each one moved.")
-
-
-class AgentLight:
-    """The AI assistant button's colour, from the Beamtime agent's steps (ARPES viewer's own light followed its own
-    agent): grey no step for 2 minutes, green working, yellow paused, red its last step failed."""
-
-    def __init__(self, button):
-        from arpes_viewer.ui.common.assistant import light_style
-        self.button, self.style, self.state = button, light_style, None
-        self.timer = QtCore.QTimer(button)
-        self.timer.timeout.connect(self.update)
-        self.timer.start(2000)
-        self.update()
-
-    def update(self):
-        r = ask("steps", since=10 ** 9, timeout=3) if os.environ.get(ENV) else {}
-        state, words = "idle", "the agent has not run a step for a while"
-        if r.get("ok"):
-            last = r.get("last") or {}
-            if r.get("paused"):
-                state, words = "paused", "paused: its moves wait, you work by hand"
-            elif last and last.get("age_s", 1e9) < 120:
-                state, words = ("running", "working") if last.get("ok") else ("error", "its last step failed")
-        if state != self.state:
-            self.button.setStyleSheet(self.style(state))
-            self.state = state
-        self.button.setToolTip("The prompt for an AI app and the agent's steps, with the motors each one moved."
-                               f"\n\nThe agent: {words}.")
-        return state
+    ui.AssistantButton.hide()                         # the AI assistant is a window of the main panel
 
 
 def install(main_window_module, app_module, windows_module):
@@ -492,9 +221,8 @@ def install(main_window_module, app_module, windows_module):
         setup(self, window)
         adapt_launcher(self, window)
     main_window_module.Ui_MainWindow.setupUi = setupUi
-    app_module.open_assistant = lambda *_: open_assistant(app_module)
     from arpes_viewer.ui.common import assistant as viewer_assistant
-    viewer_assistant.install_status_light = lambda app, button: setattr(app, "_status_light", AgentLight(button))
+    viewer_assistant.install_status_light = lambda app, button: None     # its AI assistant button is hidden
 
     build = windows_module.ViewerWindow.build_toolbar
 

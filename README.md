@@ -29,7 +29,8 @@ frees their memory. Only one main panel is open: starting the program again brin
    - map window, *Line → SRn*: a line drawn with *Plot tools* (along a high-symmetry direction) turned along or
      across the slit, and the positions after the turn;
    - map window, *Cursor → lens axis*: SRz (or SRn and SRz) bringing the point under the cursor to the lens axis;
-   - *AI assistant…* (also a card of the main panel, which starts ARPES viewer if needed): the prompt for the AI app (options: experiment log written automatically, experiment
+   - (no *AI assistant…*, *Motor positions…* or *Targets & positions…* button here: they are cards of the main panel.)
+   - ARPES viewer does not hold the AI assistant any more; the main panel's **AI assistant** card opens it: the prompt for the AI app (options: experiment log written automatically, experiment
      update, ask before each target) and the agent's steps with the motors each one moved; the MCP settings are
      in `mcp_settings.txt`, set once.
    - under it, *Motor positions…* and *Targets & positions…*: bring up the two windows below.
@@ -58,7 +59,7 @@ Nothing of them is edited here. `devtools/sync_upstream.py` copies them and reco
 | Copied | Where | Used for |
 |---|---|---|
 | QuickAlignment (ANTARES-stage-alignment): stage model, rotations, photon energy, its windows | `src/beamtime_assistant/_vendor/quickalignment` | the start dialog and Samples tab; every position computed |
-| ARPES viewer: the whole program | `src/beamtime_assistant/_apps/arpes_viewer` | started as its own program with its agent bridge; `beamtime_assistant.viewer_app` / `viewer_side.py` simplify it before its window is built (one Tools column, Quick add only, the beamline buttons, the AI assistant); the modules only its left-out tools use are not copied |
+| ARPES viewer: the whole program | `src/beamtime_assistant/_apps/arpes_viewer` | started as its own program with its agent bridge; `beamtime_assistant.viewer_app` / `viewer_side.py` simplify it before its window is built (one Tools column, Quick add only, the beamline buttons); the modules only its left-out tools use are not copied |
 | ARPES viewer: the ANTARES reader, the native file writer, the MCP protocol, the bridge client | `src/beamtime_assistant/_vendor/arpes_viewer`, `agent/protocol.py` | reading the data; writing every scan as an ARPES viewer `.nxs` with the stage positions |
 | ANTARES Python Control: panels, widgets, configuration | `src/beamtime_assistant/_apps/antares_control` | Motor positions, Undulator, Beamline optics (opened in this program on a read-only gateway fed by the file's experiment info) |
 | ANTARES Python Control: gateway and scan engine | `src/beamtime_assistant/_vendor/antares_control` | the agent's moves and scans (twin; the beamline later) |

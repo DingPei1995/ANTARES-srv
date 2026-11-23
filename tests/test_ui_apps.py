@@ -335,3 +335,32 @@ def test_closing_arpes_viewer_leaves_the_main_panel_open(make_assistant):
     assert r["ok"] if "ok" in r else True
     assert panel.viewer_up is False and not panel._closing
     panel.close()
+
+
+def test_ai_assistant_is_a_window_of_the_main_panel_and_monitors_the_cards(make_assistant):
+    from PyQt5 import sip
+    from beamtime_assistant.ui.main_panel import MainPanel
+    q = app()
+    a = make_assistant()
+    panel = MainPanel(a, confirm=False, guard=None)
+    w = panel.open_assistant()
+    assert w.isVisible() and panel.open_assistant() is w and not panel.viewer_up     # no ARPES viewer needed
+    assert not panel._viewer_busy and panel.link.proc is None
+    assert w.checks and "status()" in w.prompt.toPlainText()                         # options and prompt
+    a.journal.add("note", text="hello")
+    _pump(q)
+    assert "hello" in w.journal.toPlainText()
+    assert a.data.path in w.monitor["data"].text() and "not started" in w.monitor["viewer"].text()
+    assert "not done yet" in w.monitor["samples"].text()
+    w.toggle_pause()
+    assert panel.positions.agent.paused
+    panel.refresh()
+    assert "paused" in panel.cards["assistant"].facts.text()
+    panel.close()
+    _pump(q)
+    assert sip.isdeleted(w) or not w.isVisible()
+
+
+def test_arpes_viewer_has_no_buttons_of_the_main_panel_any_more():
+    from beamtime_assistant import viewer_side
+    assert not hasattr(viewer_side, "AssistantPanel") and not hasattr(viewer_side, "add_window_buttons")

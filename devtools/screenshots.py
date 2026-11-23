@@ -198,13 +198,11 @@ def main():
     svc.call("wait_approval", {"proposal": pid})
     svc.call("run_step", {"action": "spem_rough", "why": "find FlakeA on a coarse SPEM"})
     pump(app, 1.0)
-    # 8. ARPES viewer's AI assistant: the prompt, and the agent's steps with the motors moved
-    viewer_later(link, "import arpes_viewer.app as A\nA.ui.AssistantButton.click()\n", app, None)
-    pump(app, 8.0)                       # the panel asks the workbench (status, prompt, steps): let it answer
-    viewer_later(link, "from beamtime_assistant import viewer_side as V\np = V._PANEL[0]\np.poll()\n"
-                       "p.table.selectRow(5)\n", app, None)
-    pump(app, 1.5)
-    viewer_shot(link, "AI assistant", "14_ai_assistant.png")
+    # 8. the AI assistant: a window of the main panel, monitoring the cards; the agent's steps with the motors moved
+    w = panel.open_assistant()
+    w.resize(1300, 900)
+    w.table.selectRow(5)
+    shot(w, "14_ai_assistant.png", app)
     # 9. the agent window, come up by itself: the coarse SPEM waits for approval
     m = dock._approvals
     m.resize(1500, 950)

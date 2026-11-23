@@ -12,7 +12,7 @@ already know:
 | read the stage, the optics, the undulator and the beamline optics | Motor positions, Undulator, Beamline optics | ANTARES Python Control |
 | get the next motor positions from what you see | the Beamtime Assistant's buttons in ARPES viewer's windows, the Beamtime Assistant's window | the assistant |
 | start and find everything, set the data folder | the main panel | the assistant |
-| let a local model or an AI app run the routine loop (optional) | ARPES viewer's **AI assistant**, the agent window | the assistant |
+| let a local model or an AI app run the routine loop (optional) | the main panel's **AI assistant**, the agent window | the assistant |
 
 **This version only shows.** Motor positions is read only and takes its values from the experiment
 info of the file you are looking at; the next positions are numbers you set by hand (Python Control / COOX). It
@@ -53,13 +53,13 @@ part of the Beamtime Assistant.
 |---|---|
 | **Samples & devices** | QuickAlignment's plate and optic dialog, then its Samples tab (section 3) |
 | **ARPES viewer** | the experimental version, with the data folder listed (section 4) |
-| **AI assistant** | ARPES viewer's AI assistant window (section 9); it starts ARPES viewer first if needed |
+| **AI assistant** | its own window, apart from ARPES viewer: monitors all the cards, the prompt and steps of the agent (section 9) |
 | **Motor positions** | Python Control's Main Chamber Positions, read only (section 4) |
 | **Targets & positions** | the Beamtime Assistant's own window (sections 4 and 5) |
 
 Every window is a child of the main panel:
 
-- **Closing the main panel closes all of them**, ARPES viewer (with its AI assistant) included, stops what they
+- **Closing the main panel closes all of them**, ARPES viewer included, stops what they
   read and frees their memory. It asks first when something is open; it sends nothing to the beamline. Datasets
   computed in ARPES viewer and not saved, and samples not saved to the plate file, are lost.
 - **Only one main panel exists.** Double-clicking `BeamtimeAssistant.pyw` again, while it is open, brings the open
@@ -122,11 +122,8 @@ Three windows are used for the rest of the beamtime, each opened from its card o
   target* in a SPEM window (section 6), *Line → SRn* and *Cursor → lens axis* in a map window (section 7).
 - **No auto-saved copies**: a dataset computed here (a k conversion, a fit …) stays in the list until ARPES viewer
   closes; use **Save** to keep it.
-- **Closing ARPES viewer** asks first (computed datasets not saved are lost) and closes its windows, the AI
-  assistant included; the main panel and the other windows stay open, and its card starts it again.
-- **AI assistant…** opens the Beamtime Assistant's panel: the prompt for the AI app, and the agent's steps with
-  the motors each one moved (section 9).
-- Under it, two grey buttons bring up the other two windows: **Motor positions…** and **Targets & positions…** (also cards of the main panel).
+- **Closing ARPES viewer** asks first (computed datasets not saved are lost) and closes its windows; the main panel and the other windows stay open, and its card starts it again.
+- It has no *AI assistant*, *Motor positions* or *Targets & positions* button: those are cards of the main panel.
 
 **Motor positions**: Python Control's *Main Chamber Positions* panel as it is (only its title renamed), with two more buttons beside its title, **Undulator** and
 **Beamline optics**.
@@ -235,9 +232,13 @@ invent; the panels, QuickAlignment's computations and the data folder stay yours
 (written when the program starts; Claude desktop: *Settings → Developer → Edit config*; LM Studio: *mcp.json*).
 It does not change from one beamtime to the next: the server works on the Beamtime Assistant open on screen.
 
-**Each beamtime**: **AI assistant…** in ARPES viewer's tool panel.
+**Each beamtime**: the **AI assistant** card of the main panel. Its window is the main panel's, not ARPES viewer's: it stays open whether ARPES viewer is open or not, and it monitors every card.
 
-![The AI assistant panel](images/14_ai_assistant.png)
+![The AI assistant window](images/14_ai_assistant.png)
+
+- **Top**: one line per card — data folder, Samples & devices (plate, optic, samples done, heights), ARPES viewer
+  (open or not), Motor positions, Targets & positions (last answer), the agent (paused, last step) — and a yellow
+  button when a move, a scan or a question waits for approval.
 
 - **Left**: tick the options and press **Copy the prompt**, then paste it into the AI app.
   - *Experiment log, written automatically*: every step goes to `experiment_log.md` in the data folder (time,
@@ -247,8 +248,9 @@ It does not change from one beamtime to the next: the server works on the Beamti
   - *Ask me before starting each target*.
 - **Right**: **the agent's steps**, as they run: time, step, target, **motors moved** (before → after) and the
   result; click a step for its arguments and a table motor / before / after / change. **Pause the agent** holds
-  its moves and scans (it may still read) while you work by hand; **STOP** stops the scan and every axis. The
-  *AI assistant…* button is the agent's light: grey idle, green working, yellow paused, red last step failed.
+  its moves and scans (it may still read) while you work by hand; **STOP** stops the scan and every axis. Beside
+  the steps, a **Journal** tab shows everything that happens as it happens. The *AI assistant* card of the main
+  panel says *agent ready / paused* and how many approvals wait.
 
 When a move or a scan, or a question, waits for you, the **agent window** comes up by itself: approve or reject
 there (only there).
