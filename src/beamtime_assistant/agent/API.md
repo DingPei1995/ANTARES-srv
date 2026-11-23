@@ -143,7 +143,8 @@ RULES:
   ]
  },
  "python_control": {
-  "path": ""
+  "path": "",
+  "positions_from": "file"
  },
  "llm": {
   "base_url": "http://127.0.0.1:8080/v1",

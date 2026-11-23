@@ -1,6 +1,6 @@
 """Start the Beamtime Assistant.
 
-    python -m beamtime_assistant [--settings FILE] [--data-folder DIR] [--twin | --tango] [--agent [--no-model]]
+    python -m beamtime_assistant [--settings FILE] [--data-folder DIR] [--twin | --tango] [--motors file|tango] [--agent [--no-model]]
 
 Default: the main panel, one card per window: Samples & devices (QuickAlignment), ARPES viewer (experimental
 version: Go to, rotations and the AI assistant in its windows), AI assistant, Motor positions (Python Control) and
@@ -22,6 +22,8 @@ def main(argv=None) -> int:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--twin", action="store_true")
     group.add_argument("--tango", action="store_true")
+    parser.add_argument("--motors", choices=("file", "tango"),
+                        help="where Motor positions reads: the file in ARPES viewer, or the beamline through PyTango")
     parser.add_argument("--agent", action="store_true", help="the agent's window instead of the main panel")
     parser.add_argument("--no-model", action="store_true", help="with --agent: no local model")
     args = parser.parse_args(argv)
@@ -38,6 +40,8 @@ def main(argv=None) -> int:
         overrides["data_folder"] = args.data_folder
     if args.twin or args.tango:
         overrides["backend"] = "twin" if args.twin else "tango"
+    if args.motors:
+        overrides["python_control"] = {"positions_from": args.motors}
     st = settings_module.load(args.settings, overrides)
     from .assistant import Assistant
     if args.agent:

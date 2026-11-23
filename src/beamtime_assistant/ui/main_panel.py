@@ -115,6 +115,8 @@ class MainPanel(QtWidgets.QMainWindow):
             self.guard = single_instance.Guard(guard, self)
             self.guard.show_requested.connect(self.bring_to_front)
         self._build()
+        if self.chamber.note:
+            self.say(f"<span style='color:#c00'>{self.chamber.note}</span>")
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(1000)
@@ -162,8 +164,8 @@ class MainPanel(QtWidgets.QMainWindow):
              "Monitors all the cards: the prompt for an AI app, the agent's steps with the motors each one moved, "
              "what waits for approval, the journal. Independent of ARPES viewer.", self.open_assistant),
             ("motors", "Motor positions",
-             "Python Control's Main Chamber Positions, read only: the positions of the file in ARPES viewer, the "
-             "next ones in its set-point fields.", self.open_motors),
+             "Python Control's Main Chamber Positions, read only: the beamline through PyTango, or the file in ARPES "
+             "viewer (settings); the next positions in its set-point fields.", self.open_motors),
             ("positions", "Targets & positions",
              "The target and its first position, what to do next, the answers to the Beamtime Assistant's buttons "
              "of ARPES viewer.", self.open_positions),
@@ -203,7 +205,7 @@ class MainPanel(QtWidgets.QMainWindow):
         agent = "paused" if self.positions.agent.paused else "ready"
         waiting = len(self.a.proposals.pending())
         c["assistant"].set_facts(f"agent {agent}" + (f" · {waiting} waiting" if waiting else ""))
-        c["motors"].set_facts("read only")
+        c["motors"].set_facts("read only · " + ("Tango" if self.chamber.source == "tango" else "file"))
         c["positions"].set_facts(f"{len(self.a.stage.target_names())} targets")
         for key, spec in self.extra.items():
             c[key].set_facts(spec.get("facts", ""))

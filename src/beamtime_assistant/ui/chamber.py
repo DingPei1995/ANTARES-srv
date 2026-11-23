@@ -1,9 +1,16 @@
 """Motor positions: ANTARES Python Control's Main Chamber Positions panel (renamed), beside ARPES viewer.
 
 Python Control's own panel (bundled in _apps/antares_control, unchanged), opened in this process on a gateway that
-is forced read only. Until Python Control's writing is tested on the beamline the values do not come from Tango
-but from the experiment info of the file shown in ARPES viewer (`FileInfoBackend`): the stage, the piezo, the
-optic and the photon energy recorded with it. Two buttons beside the title open Python Control's Undulator and
+is forced read only. The values come from one of two sources (configs/assistant.json, "python_control":
+{"positions_from": ...}, or `--motors file|tango`):
+
+* "file" (default): the experiment info of the file shown in ARPES viewer (`FileInfoBackend`): the stage, the
+  piezo, the optic and the photon energy recorded with it;
+* "tango": the beamline itself, read through PyTango with Python Control's own backend (needs pytango and
+  TANGO_HOST, or "tango.tango_host"). Reading only: the gateway is read only whatever the other settings say, so no
+  write or command can leave this window.
+
+Two buttons beside the title open Python Control's Undulator and
 Beamline optics panels (read from the same source).
 
 Beside it, apart from the hardware panel, the Beamtime Assistant's own window (`PositionsWindow`): the target and
@@ -96,12 +103,20 @@ class FileInfoBackend:
         return 0
 
 
+def positions_source(settings: dict) -> str:
+    """Where Motor positions reads: "file" (experiment info of the file in ARPES viewer) or "tango"."""
+    source = str((settings.get("python_control") or {}).get("positions_from") or "file").lower()
+    if source not in ("file", "tango"):
+        raise ValueError(f"python_control.positions_from must be 'file' or 'tango', not {source!r}")
+    return source
+
+
 def control_path(settings: dict) -> str:
     return (settings.get("python_control") or {}).get("path") or APPS
 
 
 class Chamber:
-    """Python Control's context on the file backend, and its Motor positions window."""
+    """Python Control's context on the file backend or on Tango (read only), and its Motor positions window."""
 
     def __init__(self, assistant):
         self.a = assistant
@@ -122,7 +137,27 @@ class Chamber:
         settings.update(read_only=True, allow_unlock_in_ui=False, agent_control_enabled=False, api_enabled=False)
         with open(os.path.join(path, "config", "acquisition.json"), "r", encoding="utf-8") as fh:
             acquisition = json.load(fh)
-        self.backend = FileInfoBackend(acquisition, assistant.beamline.optic_axis)
+        self.map = {}                                    # (device, attribute) -> axis key, from acquisition.json
+        for axis, spec in acquisition["motors"]["axes"].items():
+            if AXIS_KEYS.get(axis):
+                self.map[(spec["device"].lower(), spec["attribute"].lower())] = AXIS_KEYS[axis]
+        pe = acquisition.get("photon_energy") or {}
+        if pe.get("device"):
+            self.map[(pe["device"].lower(), pe["attribute"].lower())] = "hv"
+        self.optic_key = "cps" if assistant.beamline.optic_axis == "CAP S" else "zps"
+        self.note = ""                                   # why Tango could not be used, if so
+        self.source = positions_source(assistant.settings)
+        self.backend = None
+        if self.source == "tango":
+            try:
+                from tango_access.backend_tango import TangoBackend
+                t = assistant.settings["tango"]
+                self.backend = TangoBackend(t.get("tango_host") or None, int(t.get("timeout_ms", 3000)))
+            except Exception as exc:                     # noqa: BLE001 (no pytango, no TANGO_HOST ...)
+                self.note = f"Motor positions: Tango not available ({exc}); showing the experiment info of the file."
+                self.source = "file"
+        if self.backend is None:
+            self.backend = FileInfoBackend(acquisition, assistant.beamline.optic_axis)
         gateway = Gateway(self.backend, read_only=True, allow_unlock=False)
         gateway.interlock = Interlock(layout_config.load_layout_file().get("exclusive", {}),
                                       state_file=str(settings_module.CONFIGS / "state.json"))
@@ -172,19 +207,40 @@ class Chamber:
 
     def set_optic(self, axis: str):
         """The optic of the plate dialog: its axis (CAP S or ZP S) is the one shown as the optic."""
-        self.backend.optic_key = "cps" if axis == "CAP S" else "zps"
+        self.optic_key = "cps" if axis == "CAP S" else "zps"
+        if self.source == "file":
+            self.backend.optic_key = self.optic_key
+
+    def current(self) -> dict:
+        """The positions now: the values of the file shown (file source), or read from Tango (read only)."""
+        if self.source == "file":
+            return dict(self.backend.values)
+        out = {}
+        by_key = {v: k for k, v in self.map.items()}
+        for key in ("st", "sz", "sn", "srn", "srz", "pix", "piy", "hv", self.optic_key):
+            dev_attr = by_key.get(key)
+            if dev_attr is None:
+                continue
+            try:
+                value = self.backend.read_attribute(*dev_attr)["value"]
+            except Exception:                            # noqa: BLE001
+                value = None
+            if value is not None:
+                out["optic" if key == self.optic_key else key] = float(value)
+        return out
 
     def show_file(self, motors: dict, source: str):
-        self.backend.show(motors, source)
+        if self.source == "file":                       # with Tango the panel shows the beamline, not the file
+            self.backend.show(motors, source)
 
     def fill_setpoints(self, target: dict) -> list[str]:
         """Write positions into the panel's set-point fields (highlighted); returns what was filled."""
         from widgets.controls import SetEntry
-        by_key = {v: k for k, v in self.backend.map.items()}
+        by_key = {v: k for k, v in self.map.items()}
         filled = []
         windows = [w for w in self.ctx.windows.values() if w is not None]
         for key, value in target.items():
-            k = self.backend.optic_key if key == "optic" else key
+            k = self.optic_key if key == "optic" else key
             dev_attr = by_key.get(k)
             if dev_attr is None or value is None:
                 continue
@@ -405,7 +461,7 @@ class PositionsWindow(QtWidgets.QWidget):
             sn_by_eye = value
         if known:
             sample.sn_checked = None
-        pos = {k: v for k, v in self.chamber.backend.values.items() if k in ("st", "sz", "sn", "srn", "srz", "pix",
+        pos = {k: v for k, v in self.chamber.current().items() if k in ("st", "sz", "sn", "srn", "srz", "pix",
                                                                            "piy", "optic", "hv")}
         if any(pos.get(k) is None for k in ("st", "sz", "sn", "srn", "srz")):
             m = stage.session._base_motors()

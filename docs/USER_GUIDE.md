@@ -130,7 +130,14 @@ Three windows are used for the rest of the beamtime, each opened from its card o
 
 ![Motor positions](images/07_motor_positions.png)
 
-- Its readings are those of the file the last answer came from (its experiment info: the stage, the piezo, the
+- **Where it reads** (`python_control.positions_from` in `configs/assistant.json`, or `--motors file|tango` on the command line):
+  `"file"` (default) or `"tango"`. With **`tango`** the panel reads the beamline itself through PyTango
+  (Python Control's own backend; `pytango` installed and `TANGO_HOST` set, or `tango.tango_host`): the pill says
+  *Tango: host:port*. It only **reads**: the gateway is read only whatever else is set, so no *Set*, command or scan
+  can leave this window. If PyTango or the database is not available the panel falls back to the file and the main
+  panel says why. With Tango, the readings are the beamline's, not the file's; the next positions still go into the
+  *New value* fields.
+- With `file`, its readings are those of the file the last answer came from (its experiment info: the stage, the piezo, the
   optic, the photon energy when it was measured). The pill says *Tango: experiment info of the file …*; values
   the file does not hold show `-----`.
 - It is **read only**: the *Set* buttons are greyed out; *STOP ALL MOTORS* and *CLOSE FRONT END* send nothing.
@@ -296,6 +303,7 @@ ARPES viewer. The twin's plate photo and session are in `<data folder>/twin/`: o
 | `arpes_viewer.tools` | the one Tools column: a list of ARPES viewer's tool ids, e.g. `["fermi", "kmap", "edcfit"]` (grouped as ARPES viewer groups them) |
 | `arpes_viewer.path` | another ARPES viewer than the bundled one (its folder) |
 | `python_control.path` | another Python Control than the bundled one (its folder) |
+| `python_control.positions_from` | `"file"` (default) or `"tango"`: where Motor positions reads (reading only) |
 | `stage_configs` | QuickAlignment's calibration configurations |
 | `autonomy`, `envelope`, `criteria`, `scan_templates`, `llm` | the agent |
 

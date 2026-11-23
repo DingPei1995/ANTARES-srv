@@ -34,7 +34,8 @@ frees their memory. Only one main panel is open: starting the program again brin
      update, ask before each target) and the agent's steps with the motors each one moved; the MCP settings are
      in `mcp_settings.txt`, set once.
    - under it, *Motor positions…* and *Targets & positions…*: bring up the two windows below.
-3. **Motor positions**: Python Control's *Main Chamber Positions*, as it is (**Undulator**, **Beamline optics**
+3. **Motor positions**: Python Control's *Main Chamber Positions*, as it is (read only; it reads the experiment info of
+   the file, or the beamline through PyTango with `--motors tango`) (**Undulator**, **Beamline optics**
    beside its title): the positions go into its set-point fields.
 4. **Targets & positions**, the Beamtime Assistant's window: the target, *First position…*, what to do next, the last answer.
 

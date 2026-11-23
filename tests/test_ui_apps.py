@@ -364,3 +364,49 @@ def test_ai_assistant_is_a_window_of_the_main_panel_and_monitors_the_cards(make_
 def test_arpes_viewer_has_no_buttons_of_the_main_panel_any_more():
     from beamtime_assistant import viewer_side
     assert not hasattr(viewer_side, "AssistantPanel") and not hasattr(viewer_side, "add_window_buttons")
+
+
+def test_motor_positions_read_tango_when_asked_and_never_write(make_assistant, monkeypatch):
+    import json
+    from beamtime_assistant.ui import chamber as chamber_module
+    from beamtime_assistant.ui.main_panel import MainPanel
+    app()
+    assert chamber_module.positions_source({}) == "file"
+    with pytest.raises(ValueError):
+        chamber_module.positions_source({"python_control": {"positions_from": "usb"}})
+    # without PyTango (or TANGO_HOST) it falls back to the file, and says so
+    a = make_assistant(python_control={"positions_from": "tango"}, tango={"tango_host": ""})
+    monkeypatch.delenv("TANGO_HOST", raising=False)
+    panel = MainPanel(a, confirm=False, guard=None)
+    assert panel.chamber.source == "file" and "Tango not available" in panel.chamber.note
+    panel.close()
+    # with a Tango backend: read through it, nothing written
+    path = chamber_module.control_path(a.settings)
+    with open(path + "/config/acquisition.json", encoding="utf-8") as fh:
+        acquisition = json.load(fh)
+
+    class FakeTango(chamber_module.FileInfoBackend):
+        name = "tango"
+
+        def __init__(self, host, timeout):
+            super().__init__(acquisition, "CAP S")
+            self.host = "fake:10000"
+            self.values = {"st": 1.5, "sz": 39.0, "optic": 61.5, "cps": 61.5, "hv": 100.0}
+
+    import sys
+    sys.path.append(path)
+    import tango_access.backend_tango as bt
+    monkeypatch.setattr(bt, "TangoBackend", FakeTango)
+    a = make_assistant(python_control={"positions_from": "tango"})
+    panel = MainPanel(a, confirm=False, guard=None)
+    ch = panel.chamber
+    assert ch.source == "tango" and not ch.note and ch.ctx.gateway.read_only
+    assert ch.current() == {"st": 1.5, "sz": 39.0, "hv": 100.0, "optic": 61.5}
+    ch.show_file({"st": 9.0}, "/data/x.nxs")             # a file does not change what the beamline says
+    assert ch.current()["st"] == 1.5
+    with pytest.raises(Exception):
+        ch.ctx.gateway.write_attribute("i12-m-cx1/ex/sample-mt_st", "position", 1.0)
+    assert "Tango" in panel.cards["motors"].facts.text() or panel.refresh() is None
+    panel.refresh()
+    assert "Tango" in panel.cards["motors"].facts.text()
+    panel.close()
