@@ -1,15 +1,15 @@
-"""The Beamtime Assistant as the person uses it.
+"""The Beamtime Assistant's Samples & devices window and its helpers; the main panel (main_panel.py) opens it.
 
-1. QuickAlignment's own start, with the data folder added: which plate, which focusing optic, where the data are
-   written (`setup_dialog`).
+1. QuickAlignment's plate and optic dialog (`setup_dialog`; the data folder is set in the main panel).
 2. QuickAlignment's window with its Samples tab only: the samples and devices of the plate (photo, boxes, heights,
    Set SN by eye). "Samples and devices done", in the Set SN by eye box, asks whether the heights H are accurate
    (else SN is estimated from the SN set by eye), saves the plate to the data folder and closes it.
-3. ARPES viewer (bundled, experimental version), Python Control's Motor positions (bundled, with the
-   Undulator / Beamline optics buttons) and the Beamtime Assistant's own window (target, first position, next
-   positions; ui/chamber.py). The next positions are asked from ARPES viewer's own windows: Go to the cursor
-   (SPEM), Line -> SRn and Cursor -> lens axis (map); the agent from its AI assistant (viewer_side.py). The
-   digital twin has its own program (twin_app.py).
+
+ARPES viewer, Motor positions (Python Control, with the Undulator / Beamline optics buttons) and the Beamtime
+Assistant's own window (target, first position, next positions; ui/chamber.py) are the other cards of the main
+panel. The next positions are asked from ARPES viewer's own windows: Go to the cursor (SPEM), Line -> SRn and
+Cursor -> lens axis (map); the agent from its AI assistant (viewer_side.py). The digital twin has its own program
+(twin_app.py).
 
 This version only shows (Motor positions read only, values from the file's experiment info); it becomes
 the operating version once Python Control's writing is tested on the beamline.
@@ -28,36 +28,20 @@ from .. import settings as settings_module
 DONE = "Samples and devices done ▶"
 
 
-def setup_dialog(plate="standard", optic=OPTIC_TYPES[0], folder: str = "", parent=None):
-    """QuickAlignment's plate and optic dialog (unchanged code) with a Data folder box above its buttons."""
+def setup_dialog(plate="standard", optic=OPTIC_TYPES[0], parent=None):
+    """QuickAlignment's plate and optic dialog (unchanged code). The data folder is set in the main panel."""
     from .._vendor.quickalignment.ui.plate_choice import PlateChoiceDialog
     dlg = PlateChoiceDialog(plate, parent, optic)
-    dlg.setWindowTitle("Sample plate, focusing optic and data folder")
-    box = QtWidgets.QGroupBox("Data folder (SPEM, maps, focus scans; the plate and the journal are saved there)")
-    dlg.folder_edit = QtWidgets.QLineEdit(folder)
-    dlg.folder_edit.setPlaceholderText("Folder of the beamtime's data")
-    browse = QtWidgets.QPushButton("Browse…")
-
-    def choose():
-        path = QtWidgets.QFileDialog.getExistingDirectory(dlg, "Data folder", dlg.folder_edit.text() or folder)
-        if path:
-            dlg.folder_edit.setText(path)
-    browse.clicked.connect(choose)
-    row = QtWidgets.QHBoxLayout(box)
-    row.addWidget(dlg.folder_edit, 1)
-    row.addWidget(browse)
-    layout = dlg.layout()
-    layout.insertWidget(layout.count() - 1, box)           # above OK / Cancel
-    dlg.setMinimumSize(dlg.sizeHint())
+    dlg.setWindowTitle("Sample plate and focusing optic")
     return dlg
 
 
-def ask_setup(plate="standard", optic=OPTIC_TYPES[0], folder: str = ""):
-    """(plate, optic, data folder), or None if cancelled."""
-    dlg = setup_dialog(plate, optic, folder)
+def ask_setup(plate="standard", optic=OPTIC_TYPES[0], parent=None):
+    """(plate, optic), or None if cancelled."""
+    dlg = setup_dialog(plate, optic, parent)
     if not dlg.exec_():
         return None
-    return dlg.plate(), dlg.optic(), dlg.folder_edit.text().strip() or folder
+    return dlg.plate(), dlg.optic()
 
 
 def heights_question(qa) -> bool | None:
@@ -103,8 +87,7 @@ def samples_window(assistant, plate, optic, on_done, ask=heights_question):
     done = QtWidgets.QPushButton(DONE)
     done.setStyleSheet("font-weight: bold; padding: 4px 14px;")
     done.setToolTip("All samples and devices marked: asks whether the heights H are accurate (else SN is estimated "
-                    "from Set SN by eye), saves the plate to the data folder and opens ARPES viewer and Main "
-                    "Chamber Positions.")
+                    "from Set SN by eye), saves the plate to the data folder and closes this window.")
 
     def finish():
         layout = qa.editor.layout_model
@@ -138,52 +121,10 @@ def samples_window(assistant, plate, optic, on_done, ask=heights_question):
     return qa
 
 
-def run_beamtime(assistant, plate=None, optic=None, folder=None, show=True, heights=None, on_operation=None):
-    """The whole start: plate, optic and data folder, samples, then ARPES viewer, Motor positions and the
-    Beamtime Assistant's window. `heights` (True / False): the answer to "are the heights accurate?" without asking
-    (screenshots, tests). `on_operation(state)`: called once those windows are open (the twin's program)."""
-    from .chamber import open_operation
-    from .viewer_link import ViewerLink
+def main_window_app(assistant, extra=(), guard="main") -> int:
+    """The main panel, until it is closed (closing it closes everything opened from it)."""
+    from .main_panel import MainPanel
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    if plate is None:
-        start = assistant.stage.optic if assistant.stage.optic in OPTIC_TYPES else OPTIC_TYPES[0]
-        out = ask_setup("standard", start, folder or assistant.data.path)   # QuickAlignment's start + data folder
-        if out is None:
-            return None
-        plate, optic, folder = out
-    if folder:
-        os.makedirs(folder, exist_ok=True)
-        assistant.data.set(folder)
-    assistant.stage.start(plate.key if plate.key != "custom" else "standard", optic)
-    assistant.beamline.optic_axis = "CAP S" if "capillary" in optic else "ZP S"
-    state = {}
-
-    def operation():
-        link = ViewerLink(assistant.settings)
-        from .assistant_prompt import write_settings_file
-        write_settings_file()                                   # mcp_settings.txt, for the AI app (set once)
-        chamber, window, positions = open_operation(assistant, link)
-        state.update(chamber=chamber, window=window, positions=positions, link=link)
-        if show:
-            window.show()
-            positions.show()
-            QtCore.QTimer.singleShot(100, positions.open_viewer)  # ARPES viewer, with the data folder listed
-        if on_operation is not None:
-            on_operation(state)
-    qa = samples_window(assistant, plate, optic, operation,
-                        heights_question if heights is None else (lambda _qa: heights))
-    state["samples"] = qa
-    if show:
-        qa.show()
-    return state
-
-
-def main_window_app(assistant) -> int:
-    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    state = run_beamtime(assistant)
-    if state is None:
-        return 0
-    code = app.exec_()
-    if state.get("link"):
-        state["link"].close()
-    return code
+    panel = MainPanel(assistant, extra=extra, guard=guard)
+    panel.show()
+    return app.exec_()

@@ -2,8 +2,8 @@
 
     python -m beamtime_assistant.twin_app        (or double-click BeamtimeTwin.pyw)
 
-The workbench as at the beamtime (start, Samples tab, ARPES viewer, Motor positions, the Beamtime
-Assistant's window), always on the digital twin, plus this window: it moves the twin to the last next positions (a
+The main panel as at the beamtime (Samples & devices, ARPES viewer, AI assistant, Motor positions, Targets &
+positions), always on the digital twin, plus a Digital twin card; its window moves the twin to the last next positions (a
 button of a SPEM or map window of ARPES viewer, or First position…) and measures there; the new file opens in
 ARPES viewer. The twin's plate photo and session are in <data folder>/twin/ (open the session in the Samples tab).
 """
@@ -217,34 +217,30 @@ class TwinWindow(QtWidgets.QWidget):
                 self.status.setText(f"Twin: measured, but ARPES viewer: {exc}")
 
 
+TWIN_CARD = {"key": "twin", "title": "Digital twin",
+             "text": "For training the agent, nothing real moves: moves the twin to the last next positions and "
+                     "measures there; the new file opens in ARPES viewer.",
+             "facts": "separate from the experiment", "open": lambda panel: TwinWindow(panel.a, panel.positions)}
+
+
 def main(argv=None) -> int:
     from . import settings as settings_module
-    from .assistant import Assistant
-    from .ui.workbench import run_beamtime
     import argparse
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--settings")
     parser.add_argument("--data-folder")
     args = parser.parse_args(argv)
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+    from .ui import single_instance
+    if single_instance.show_running("twin"):             # its main panel is open already: it comes to the front
+        return 0
+    from .assistant import Assistant
+    from .ui.workbench import main_window_app
     overrides = {"backend": "twin"}
     if args.data_folder:
         overrides["data_folder"] = args.data_folder
     a = Assistant(settings_module.load(args.settings, overrides))
-    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    state = run_beamtime(a, on_operation=lambda st: open_twin(a, st))
-    if state is None:
-        return 0
-    code = app.exec_()
-    if state.get("link"):
-        state["link"].close()
-    return code
-
-
-def open_twin(assistant, state) -> TwinWindow:
-    w = TwinWindow(assistant, state["positions"])
-    state["twin"] = w
-    w.show()
-    return w
+    return main_window_app(a, extra=[TWIN_CARD], guard="twin")
 
 
 if __name__ == "__main__":

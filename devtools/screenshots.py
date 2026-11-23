@@ -3,7 +3,7 @@ bundled experimental version) started through its agent bridge as the program do
 
     QT_QPA_PLATFORM=offscreen python devtools/screenshots.py
 
-Each step is driven as a person would: the start dialog (plate, optic, data folder) and the Samples tab, the
+Each step is driven as a person would: the main panel, the plate and optic dialog and the Samples tab, the
 first position, the twin's scans opened in ARPES viewer, the cursor set there and its "Go to the cursor"
 button pressed, a line drawn with Plot tools on the map and "Line -> SRn" pressed, the AI assistant panel, the
 agent's window, the twin's own window."""
@@ -78,31 +78,37 @@ def main():
     app = QtWidgets.QApplication([])
     from beamtime_assistant.assistant import Assistant
     from beamtime_assistant.ui import workbench
+    from beamtime_assistant.ui.main_panel import MainPanel
+    from beamtime_assistant.twin_app import TWIN_CARD
     from beamtime_assistant._vendor.quickalignment.core.geometry import STANDARD_PLATE
     from beamtime_assistant._vendor.quickalignment.core.session import Session
     a = Assistant(overrides={"data_folder": data, "autonomy": "L1"})
     info = a.world.write_inputs()
-    # 1. the start: plate, optic and data folder
-    dlg = workbench.setup_dialog("standard", "capillary", os.path.join(os.path.expanduser("~"), "beamtime_2026_11"))
+    # 0. the main panel (the data folder is set there)
+    panel = MainPanel(a, extra=[TWIN_CARD], heights=True, confirm=False, guard=None)
+    panel.ask_setup = lambda *args, **kw: (STANDARD_PLATE, "capillary")
+    panel.resize(1100, 600)
+    panel.show()
+    shot(panel, "00_main_panel.png", app)
+    # 1. Samples & devices: the plate and optic dialog
+    dlg = workbench.setup_dialog("standard", "capillary")
     dlg.show()
     shot(dlg, "01_setup.png", app)
     dlg.close()
     # 2. the Samples tab (the twin's plate as a person would have marked it); heights accurate
-    state = workbench.run_beamtime(a, STANDARD_PLATE, "capillary", data, show=False, heights=True)
-    qa = state["samples"]
+    qa = panel.open_samples()
     qa.set_session(Session.load(info["session"]))
     qa.resize(1500, 900)
-    qa.show()
     shot(qa, "02_samples.png", app)
     qa.done_button.click()
     pump(app, 1.0)
-    window, dock, link = state["window"], state["positions"], state["link"]
-    from beamtime_assistant.twin_app import open_twin
-    twin = open_twin(a, state)
+    window, dock, link = panel.chamber.show(), panel.positions, panel.link
+    twin = panel.open_extra("twin")
     window.resize(1500, 950)
-    window.show()
     dock.show()
-    dock.open_viewer()
+    panel.start_viewer()
+    while not panel.viewer_up:
+        pump(app, 0.5)
     pump(app, 1.0)
     viewer_shot(link, "experimental version", "03_arpes_viewer.png")
     # 3. the first position of FlakeA (heights accurate)

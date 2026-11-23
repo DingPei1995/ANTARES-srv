@@ -41,11 +41,12 @@ def test_bundled_arpes_viewer_tool_table_is_merged_without_editing_it():
     assert not {"detcorr", "background", "figure", "smooth", "derivative", "curvature", "stack"} & set(tools)
 
 
-def test_setup_dialog_has_the_data_folder(tmp_path):
+def test_setup_dialog_has_no_data_folder_any_more():
+    """The data folder is set in the main panel, not in QuickAlignment's start dialog."""
     from beamtime_assistant.ui import workbench
     app()
-    dlg = workbench.setup_dialog("standard", "capillary", str(tmp_path))
-    assert dlg.folder_edit.text() == str(tmp_path)
+    dlg = workbench.setup_dialog("standard", "capillary")
+    assert not hasattr(dlg, "folder_edit")
     assert dlg.plate().key == "standard" and dlg.optic() == "capillary"
 
 
@@ -125,12 +126,12 @@ def test_workbench_link_answers_with_its_token():
 
 def test_main_chamber_on_the_file_backend(make_assistant):
     import time
-    from beamtime_assistant.ui.chamber import Chamber
-    from beamtime_assistant.ui.viewer_link import ViewerLink
-    from beamtime_assistant.ui.chamber import open_operation
+    from beamtime_assistant.ui.main_panel import MainPanel
     q = app()
     a = make_assistant()
-    chamber, window, dock = open_operation(a, ViewerLink(a.settings))
+    panel = MainPanel(a, confirm=False, guard=None)
+    chamber, dock = panel.chamber, panel.positions
+    window = chamber.show()
     chamber.show_file({"st": 1.25, "sz": 39.5, "sn": -0.4, "srn": 120.0, "srz": 0.0, "pix": 150.0, "piy": 150.0,
                        "optic": 61.5, "hv": 100.0}, "/data/x.nxs")
     assert chamber.backend.read_attribute("i12-m-cx1/ex/sample-mt_st", "position")["value"] == 1.25
@@ -157,23 +158,26 @@ def test_main_chamber_on_the_file_backend(make_assistant):
     assert dock.isVisible()
     dock.handle({"action": "show", "window": "chamber"})
     assert window.isVisible()
-    dock.hide()
+    window.force_close = True
+    window.close()                                       # closed by the person: "show" opens it again
+    q.processEvents()
+    assert dock.handle({"action": "show", "window": "chamber"})["summary"].startswith("Motor positions")
     with pytest.raises(ValueError):
         dock.handle({"action": "twin"})                 # the twin is not part of the experiment's windows
-    window.hide()
+    panel.close()
 
 
 def test_dock_answers_arpes_viewer_buttons(twin_l2):
     """ARPES viewer's buttons (viewer_side.py) -> the Beamtime Assistant's window: the next positions, written into
     Main Chamber Positions; then the twin's own window moves the twin there."""
     import time
-    from beamtime_assistant.ui.chamber import open_operation
-    from beamtime_assistant.ui.viewer_link import ViewerLink
+    from beamtime_assistant.ui.main_panel import MainPanel
     q = app()
     a = twin_l2
     for step in ("setup_demo", "start", "go_to_target", "spem_rough", "correct_and_go", "spem_fine", "map"):
         a.exp.run(step)
-    chamber, window, dock = open_operation(a, ViewerLink(a.settings))
+    panel = MainPanel(a, confirm=False, guard=None)
+    chamber, dock = panel.chamber, panel.positions
     spem, cube = a.data.latest("spem"), a.data.latest("map")
     r = dock.handle({"action": "goto", "path": spem.path, "x": 210.0, "y": 60.0})
     assert r["html"] and "set-point" in r["summary"] and dock.last["from"] == "SPEM"
@@ -193,7 +197,8 @@ def test_dock_answers_arpes_viewer_buttons(twin_l2):
         q.processEvents()
         time.sleep(0.05)
     assert "moved" in twin.status.text()
-    window.hide()
+    twin.close()
+    panel.close()
 
 
 def test_experimental_viewer_keeps_no_autosaves_and_asks_before_closing(monkeypatch):
@@ -211,22 +216,122 @@ def test_experimental_viewer_keeps_no_autosaves_and_asks_before_closing(monkeypa
                             staticmethod(lambda *a, answer=answer, **k: asked.append(a[2]) or answer))
         closed = module.confirm_close()
         assert closed is (answer == qt.QtWidgets.QMessageBox.Yes)
-    assert "stops this experiment's assistance" in asked[0] and sent == ["quit"]
+    assert "main panel" in asked[0] and "stay open" in asked[0] and sent == ["viewer_closed"]
 
 
-def test_workbench_ends_when_arpes_viewer_closes(make_assistant, monkeypatch):
+def _pump(q, seconds=0.3):
     import time
-    from beamtime_assistant.ui.chamber import open_operation
-    from beamtime_assistant.ui.viewer_link import ViewerLink
-    q = app()
-    quits = []
-    monkeypatch.setattr(qt.QtWidgets.QApplication, "quit", staticmethod(lambda: quits.append(1)))
-    a = make_assistant()
-    chamber, window, positions = open_operation(a, ViewerLink(a.settings))
-    positions.handle({"action": "quit"})
-    end = time.time() + 2
-    while not quits and time.time() < end:
+    end = time.time() + seconds
+    while time.time() < end:
         q.processEvents()
         time.sleep(0.02)
-    assert quits
-    window.hide()
+
+
+def test_main_panel_cards_open_their_windows_and_closing_it_closes_them_all(make_assistant, tmp_path):
+    from beamtime_assistant._vendor.quickalignment.core.geometry import STANDARD_PLATE
+    from beamtime_assistant.ui.main_panel import MainPanel
+    q = app()
+    a = make_assistant()
+    panel = MainPanel(a, confirm=False, guard=None)
+    panel.ask_setup = lambda *args, **kw: (STANDARD_PLATE, "capillary")
+    panel.show()
+    assert list(panel.cards) == ["samples", "viewer", "assistant", "motors", "positions"]
+    assert [panel.cards[k].button.text() for k in panel.cards] == ["Open"] * 5
+    # the data folder is set in the panel (not in the plate dialog): made if missing, journal entry, no ARPES viewer yet
+    folder = tmp_path / "beamtime" / "day1"
+    assert panel.set_data_folder(str(folder)) and a.data.path == str(folder) and folder.is_dir()
+    assert panel.folder_edit.text() == str(folder)
+    assert not panel.set_data_folder("") and panel.folder_edit.text() == str(folder)
+    assert any(e["type"] == "data_folder" for e in a.journal.entries)
+    # the children
+    qa = panel.open_samples()
+    assert qa.isVisible() and panel.samples is qa and panel.open_samples() is qa     # one window, raised again
+    motors, positions = panel.open_motors(), panel.open_positions()
+    assert motors.isVisible() and positions.isVisible()
+    assert panel.chamber.ctx.windows and panel.open_count() >= 4
+    qa.close()                                           # a child closed alone: the card opens it again
+    _pump(q)
+    assert not qa.isVisible()
+    assert panel.open_samples() is not qa
+    # closing the main panel closes every child and ends the program's windows
+    panel.close()
+    _pump(q)
+    from PyQt5 import sip
+    assert sip.isdeleted(motors) or not motors.isVisible()          # Motor positions deletes itself when closed
+    assert sip.isdeleted(positions) or not positions.isVisible()
+    assert not panel.chamber.ctx.windows and not (panel.samples is not None and panel.samples.isVisible())
+    assert a.journal.recent(1)[0]["type"] == "end"
+
+
+def test_main_panel_asks_before_closing_what_is_open(make_assistant, monkeypatch):
+    from beamtime_assistant.ui.main_panel import MainPanel
+    q = app()
+    panel = MainPanel(make_assistant(), guard=None)
+    panel.show()
+    panel.open_motors()
+    answers = [qt.QtWidgets.QMessageBox.No, qt.QtWidgets.QMessageBox.Yes]
+    monkeypatch.setattr(qt.QtWidgets.QMessageBox, "question", lambda *args, **kw: answers.pop(0))
+    panel.close()
+    assert panel.isVisible() and not panel._closing and panel.chamber.ctx.windows       # No: everything stays
+    panel.close()
+    _pump(q)
+    assert not panel.isVisible() and not panel.chamber.ctx.windows and not answers
+
+
+def test_samples_done_fills_the_targets_of_the_positions_window(make_assistant):
+    from beamtime_assistant._vendor.quickalignment.core.geometry import STANDARD_PLATE
+    from beamtime_assistant._vendor.quickalignment.core.session import Session
+    from beamtime_assistant.ui.main_panel import MainPanel
+    app()
+    a = make_assistant()
+    info = a.world.write_inputs()
+    panel = MainPanel(a, heights=True, confirm=False, guard=None)
+    panel.ask_setup = lambda *args, **kw: (STANDARD_PLATE, "capillary")
+    assert panel.positions.target.count() == 0
+    qa = panel.open_samples()
+    qa.set_session(Session.load(info["session"]))
+    qa.done_button.click()
+    assert a.heights_exact is True and panel.placed
+    assert panel.positions.target.count() >= 2 and panel.positions.target.itemText(0) == "FlakeA"
+    panel.refresh()
+    assert "samples" in panel.cards["samples"].facts.text()
+    assert not qa.isVisible()                            # done closes the window; the card opens it again
+    panel.close()
+
+
+def test_a_second_start_brings_the_open_main_panel_to_the_front(make_assistant):
+    from beamtime_assistant.ui import single_instance
+    from beamtime_assistant.ui.main_panel import MainPanel
+    q = app()
+    key = "test-" + str(id(make_assistant))
+    assert not single_instance.show_running(key)         # nothing open yet
+    panel = MainPanel(make_assistant(), confirm=False, guard=key)
+    asked = []
+    panel.guard.show_requested.connect(lambda: asked.append(1))
+    panel.show()
+    panel.showMinimized()
+    import threading
+    out = []
+    t = threading.Thread(target=lambda: out.append(single_instance.show_running(key)))
+    t.start()
+    end = __import__("time").time() + 10
+    while t.is_alive() and __import__("time").time() < end:
+        q.processEvents()
+    t.join()
+    _pump(q)
+    assert out == [True] and asked == [1]
+    assert not panel.isMinimized()
+    panel.close()
+    _pump(q)
+    assert not single_instance.show_running(key)         # closed: the next start opens a new panel
+
+
+def test_closing_arpes_viewer_leaves_the_main_panel_open(make_assistant):
+    from beamtime_assistant.ui.main_panel import MainPanel
+    app()
+    panel = MainPanel(make_assistant(), confirm=False, guard=None)
+    panel.viewer_up = True
+    r = panel.positions.handle({"action": "viewer_closed"})
+    assert r["ok"] if "ok" in r else True
+    assert panel.viewer_up is False and not panel._closing
+    panel.close()

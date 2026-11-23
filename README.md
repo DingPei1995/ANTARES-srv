@@ -14,25 +14,28 @@ sent to the beamline.
 
 ## What you see
 
-1. **QuickAlignment's start dialog**: plate, focusing optic and the **data folder**, in one dialog.
-2. **QuickAlignment's Samples tab** (samples, devices, heights, Set SN by eye). *Samples and devices done*, in the
-   Set SN by eye box, asks whether the heights are accurate (else SN is estimated from Set SN by eye), saves the
-   plate and closes it.
-3. **ARPES viewer**, experimental version: Quick add (with Rename, Save, Remove beside it), one *Tools* column (no
+The program opens one window, the **main panel**: a card for each part, and the **data folder** (set there once for
+the whole beamtime). Each card opens a window; closing the main panel closes them all (ARPES viewer included) and
+frees their memory. Only one main panel is open: starting the program again brings it to the front.
+
+1. **Samples & devices**: QuickAlignment's plate and optic dialog, then its **Samples tab** (samples, devices,
+   heights, Set SN by eye). *Samples and devices done*, in the Set SN by eye box, asks whether the heights are
+   accurate (else SN is estimated from Set SN by eye), saves the plate and closes it.
+2. **ARPES viewer**, experimental version: Quick add (with Rename, Save, Remove beside it), one *Tools* column (no
    filters or stack plots, no detector corrections, no background subtraction, no figure / crystal / band tools),
-   no auto-saved copies (closing it asks first and ends the assistance), and the Beamtime Assistant's buttons
+   no auto-saved copies (closing it asks first; the main panel and its other windows stay open), and the Beamtime Assistant's buttons
    on a row of their own in its windows:
    - SPEM window, *Go to the cursor*: the point under the cursor at PIX = PIY = 150 µm, in focus;
    - map window, *Line → SRn*: a line drawn with *Plot tools* (along a high-symmetry direction) turned along or
      across the slit, and the positions after the turn;
    - map window, *Cursor → lens axis*: SRz (or SRn and SRz) bringing the point under the cursor to the lens axis;
-   - *AI assistant…*: the prompt for the AI app (options: experiment log written automatically, experiment
+   - *AI assistant…* (also a card of the main panel, which starts ARPES viewer if needed): the prompt for the AI app (options: experiment log written automatically, experiment
      update, ask before each target) and the agent's steps with the motors each one moved; the MCP settings are
      in `mcp_settings.txt`, set once.
    - under it, *Motor positions…* and *Targets & positions…*: bring up the two windows below.
-4. **Motor positions**: Python Control's *Main Chamber Positions*, as it is (**Undulator**, **Beamline optics**
+3. **Motor positions**: Python Control's *Main Chamber Positions*, as it is (**Undulator**, **Beamline optics**
    beside its title): the positions go into its set-point fields.
-5. **The Beamtime Assistant's window**: the target, *First position…*, what to do next, the last answer.
+4. **Targets & positions**, the Beamtime Assistant's window: the target, *First position…*, what to do next, the last answer.
 
 The digital twin (training the agent) has its own program: `python -m beamtime_assistant.twin_app`
 (`BeamtimeTwin.pyw`).
@@ -83,7 +86,7 @@ and asks the person what is theirs.
 
 ```
 src/beamtime_assistant/
-  ui/         workbench (start, Samples tab), chamber (Motor positions + the Beamtime Assistant's window), viewer_link
+  ui/         main_panel (the cards, the data folder, closing, one instance: single_instance), workbench (Samples window), chamber (Motor positions + the Beamtime Assistant's window), viewer_link
               (ARPES viewer's bridge), workbench_link (ARPES viewer's buttons -> the workbench), monitor (the
               agent window), results, assistant_prompt
   viewer_app.py, viewer_side.py  ARPES viewer, experimental version (run in ARPES viewer's process)

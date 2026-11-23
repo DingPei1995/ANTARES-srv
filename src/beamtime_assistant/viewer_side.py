@@ -8,7 +8,7 @@ Nothing of ARPES viewer is edited; after its modules are imported and before its
   SRn" (a line drawn with Plot tools, along or across the slit) and "Cursor → lens axis", on a row of their own
   above ARPES viewer's top row;
 * no auto-saved copies of computed datasets (no session folder, no recovery offered); closing ARPES viewer asks
-  first, and ends the experiment's assistance (the workbench closes with it);
+  first and tells the main panel (the other windows stay open; the main panel's closing closes ARPES viewer);
 * under "AI assistant...", two grey buttons bring up the workbench's windows: Motor positions and the
   Beamtime Assistant's window (targets and next positions);
 * "AI assistant..." opens the Beamtime Assistant's panel: the prompt for an AI app (with options: experiment log,
@@ -517,13 +517,13 @@ def install(main_window_module, app_module, windows_module):
     experiment_session(app_module, main_window_module)
 
 
-CLOSE_TEXT = ("Closing ARPES viewer stops this experiment's assistance: the Beamtime Assistant (Motor positions, "
-              "Targets & positions, the agent) closes with it.\n\nClose ARPES viewer?")
+CLOSE_TEXT = ("Closing ARPES viewer closes its windows and the AI assistant. The main panel, Motor positions and "
+              "Targets & positions stay open (ARPES viewer opens again from the main panel).\n\nClose ARPES viewer?")
 
 
 def experiment_session(app_module, main_window_module):
     """This version keeps no auto-saved copies (nothing is written to a session folder, no recovery is offered),
-    and closing it ends the experiment's assistance (asked first; then the workbench is told to close)."""
+    and closing it is asked first (then the main panel is told)."""
     app_module.autosave = lambda data, name: None
     app_module.offer_recovery = lambda: None
     confirm = app_module.confirm_close
@@ -536,6 +536,6 @@ def experiment_session(app_module, main_window_module):
             return False
         if not confirm():                             # computed datasets not saved: ARPES viewer's own question
             return False
-        ask("quit", timeout=5)
+        ask("viewer_closed", timeout=5)
         return True
     app_module.confirm_close = confirm_close

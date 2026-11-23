@@ -144,6 +144,36 @@ class Chamber:
             self.window.header.add_beside_title(b)
         return self.window
 
+    def show(self):
+        """Motor positions, raised if open, else opened again."""
+        w = self.ctx.windows.get("panel:chamber")
+        if w is None:
+            return self.open()
+        w.showNormal() if w.isMinimized() else w.show()
+        w.raise_()
+        w.activateWindow()
+        return w
+
+    def ensure_open(self):
+        """Motor positions open (not raised if it is): the next positions are written into its fields."""
+        if self.ctx.windows.get("panel:chamber") is None:
+            self.open()
+
+    def close_all(self):
+        """Close Motor positions and every panel opened from it, and stop the readings."""
+        for w in list(self.ctx.windows.values()):
+            try:
+                w.force_close = True
+                w.close()
+            except RuntimeError:                             # already deleted
+                pass
+        self.window = None
+        self.ctx.poller.stop()
+
+    def set_optic(self, axis: str):
+        """The optic of the plate dialog: its axis (CAP S or ZP S) is the one shown as the optic."""
+        self.backend.optic_key = "cps" if axis == "CAP S" else "zps"
+
     def show_file(self, motors: dict, source: str):
         self.backend.show(motors, source)
 
@@ -181,6 +211,8 @@ class PositionsWindow(QtWidgets.QWidget):
         self.setWindowTitle("Beamtime Assistant — targets and next positions")
         self.a, self.chamber, self.link = assistant, chamber, link
         self.last = None
+        self.on_viewer_closed = None                        # called when ARPES viewer was closed (main panel)
+        self._closed = False
         from .agent_service import AgentService
         self.agent = AgentService(assistant)                # the AI app's tools, through the MCP server
         self._approvals = None
@@ -193,6 +225,7 @@ class PositionsWindow(QtWidgets.QWidget):
         self.status.setStyleSheet("color: #555;")
         self.target = QtWidgets.QComboBox()
         self.target.addItems(assistant.stage.target_names())
+        self.setAttribute(QtCore.Qt.WA_QuitOnClose, False)    # the main panel ends the program
         self.target.currentTextChanged.connect(lambda _t: self.show_target())
         b_first = QtWidgets.QPushButton("First position…")
         b_first.setToolTip("SN and the optic first, then ST / SZ (piezo centred), then a PIX × PIY SPEM: SN from H "
@@ -237,23 +270,25 @@ class PositionsWindow(QtWidgets.QWidget):
             sn = "SN by eye: asked at First position…"
         self.about.setText(f"{sample.name}: H = {sample.height:.3f} mm; {sn}.")
 
-    # ------------------------------------------------------------------ ARPES viewer
-    def open_viewer(self):
-        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
-        try:
-            self.status.setText(self.link.start())
-            self.add_folder()
-        except Exception as exc:                                 # noqa: BLE001
-            self.status.setText(f"<span style='color:#c00'>{exc}</span>")
-        finally:
-            QtWidgets.QApplication.restoreOverrideCursor()
+    def refresh_targets(self):
+        """The targets of the plate as marked in Samples & devices."""
+        current = self.target.currentText()
+        self.target.blockSignals(True)
+        self.target.clear()
+        self.target.addItems(self.a.stage.target_names())
+        if current:
+            self.target.setCurrentText(current)
+        self.target.blockSignals(False)
+        self.show_target()
 
-    def add_folder(self):
-        try:
-            self.link.add([self.a.data.path])
-            self.status.setText(f"ARPES viewer: {self.a.data.path} listed")
-        except Exception as exc:                                 # noqa: BLE001
-            self.status.setText(f"<span style='color:#c00'>{exc}</span>")
+    def shutdown(self):
+        """The main panel closes: this window, the agent's window and the link with ARPES viewer end."""
+        self._closed = True
+        if self._approvals is not None:
+            self._approvals.close()
+            self._approvals = None
+        self.close()
+        self.deleteLater()
 
     # ------------------------------------------------------------------ ARPES viewer's requests (workbench_link)
     def handle(self, request: dict) -> dict:
@@ -281,18 +316,22 @@ class PositionsWindow(QtWidgets.QWidget):
             return {"summary": f"Experiment log {'on' if self.agent.log else 'off'}: {self.agent.log_path()}"}
         if action == "stop":
             return {"summary": "STOP sent.", "stop": self.a.stop()}
-        if action == "quit":                        # ARPES viewer was closed: the experiment's assistance ends
-            self.a.journal.add("end", reason="ARPES viewer closed")
-            QtCore.QTimer.singleShot(300, QtWidgets.QApplication.quit)
-            return {"summary": "The Beamtime Assistant closes."}
+        if action == "viewer_closed":               # ARPES viewer was closed: the other windows stay open
+            self.a.journal.add("viewer_closed")
+            if self.on_viewer_closed is not None:
+                self.on_viewer_closed()
+            return {"summary": "ARPES viewer closed; the main panel stays open."}
         if action == "show":
             which = request.get("window")
-            w = {"chamber": self.chamber.window, "positions": self}.get(which)
-            if w is None:
+            if which not in ("chamber", "positions"):
                 raise ValueError(f"no window {which!r}")
-            w.showNormal() if w.isMinimized() else w.show()
-            w.raise_()
-            w.activateWindow()
+            if which == "chamber":
+                w = self.chamber.show()
+            else:
+                w = self
+                w.showNormal() if w.isMinimized() else w.show()
+                w.raise_()
+                w.activateWindow()
             return {"summary": f"{w.windowTitle()} shown."}
         if action in ("goto", "direction", "axis"):
             return self.compute(action, request)
@@ -326,6 +365,7 @@ class PositionsWindow(QtWidgets.QWidget):
         else:
             r = nav.map_point_to_centre(stage, d, *map(float, request["cursor"]))
         self.last = r
+        self.chamber.ensure_open()
         filled = self.chamber.fill_setpoints(r["target_positions"])
         html = result_html(r)
         summary = (f"From {os.path.basename(path)}. Written into the set-point fields of Motor positions "
@@ -377,6 +417,7 @@ class PositionsWindow(QtWidgets.QWidget):
             return
         r["from"] = "start plan"
         self.last = r
+        self.chamber.ensure_open()
         self.chamber.fill_setpoints(r["target_positions"])
         self.result.setHtml("<i>Written into the set-point fields (highlighted).</i><br>" + result_html(r))
         self.a.journal.add("navigation", **{k: v for k, v in r.items() if k in ("from", "target", "target_positions",
@@ -385,7 +426,7 @@ class PositionsWindow(QtWidgets.QWidget):
     def show_approvals(self):
         """The agent's window (no model of its own): where its moves and questions wait for the person. It comes up
         by itself when something waits; only there can a move be approved."""
-        if not (self.a.proposals.pending() or self.a.pending_question()):
+        if self._closed or not (self.a.proposals.pending() or self.a.pending_question()):
             return
         from .monitor import MonitorWindow
         if self._approvals is None:
@@ -393,14 +434,3 @@ class PositionsWindow(QtWidgets.QWidget):
         self._approvals.show()
         self._approvals.raise_()
         self._approvals.activateWindow()
-
-
-def open_operation(assistant, link):
-    """Motor positions (Python Control, as it is) and the Beamtime Assistant's own window beside it, which
-    answers ARPES viewer's buttons."""
-    from .workbench_link import WorkbenchServer
-    chamber = Chamber(assistant)
-    window = chamber.open()
-    positions = PositionsWindow(assistant, chamber, link)
-    positions.server = WorkbenchServer(positions.handle, positions)
-    return chamber, window, positions

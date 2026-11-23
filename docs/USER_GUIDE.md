@@ -7,24 +7,25 @@ already know:
 
 | You do | With | Comes from |
 |---|---|---|
-| choose the plate and the optic, mark the samples and devices | QuickAlignment's start dialog and Samples tab | ANTARES-stage-alignment |
+| choose the plate and the optic, mark the samples and devices | QuickAlignment's plate dialog and Samples tab | ANTARES-stage-alignment |
 | look at SPEM images, maps, cuts | ARPES viewer (experimental version) | ARPES viewer |
 | read the stage, the optics, the undulator and the beamline optics | Motor positions, Undulator, Beamline optics | ANTARES Python Control |
 | get the next motor positions from what you see | the Beamtime Assistant's buttons in ARPES viewer's windows, the Beamtime Assistant's window | the assistant |
+| start and find everything, set the data folder | the main panel | the assistant |
 | let a local model or an AI app run the routine loop (optional) | ARPES viewer's **AI assistant**, the agent window | the assistant |
 
 **This version only shows.** Motor positions is read only and takes its values from the experiment
 info of the file you are looking at; the next positions are numbers you set by hand (Python Control / COOX). It
 becomes the operating version once Python Control's writing has been tested on the beamline.
 
-Contents: [Start](#1-start) · [Plate, optic and data folder](#2-plate-optic-and-data-folder) ·
+Contents: [Start: the main panel](#1-start-the-main-panel) · [Data folder, plate and optic](#2-data-folder-plate-and-optic) ·
 [Samples and devices](#3-samples-and-devices) · [The beamtime screens](#4-the-beamtime-screens) ·
 [First position](#5-the-first-position-of-a-target) · [SPEM → Go to](#6-spem-go-to) ·
 [Map → rotation](#7-map-rotation) · [Undulator and beamline optics](#8-undulator-and-beamline-optics) ·
 [The AI assistant and the agent](#9-the-ai-assistant-and-the-agent-optional) · [The digital twin](#10-the-digital-twin) ·
 [Settings](#11-settings) · [When something goes wrong](#12-when-something-goes-wrong)
 
-## 1. Start
+## 1. Start: the main panel
 
 Once:
 
@@ -41,14 +42,42 @@ python -m beamtime_assistant
 (from `src/`, or after `pip install -e .`). `--tango` reads the beamline (read only); the digital twin has its own
 program (section 10).
 
-## 2. Plate, optic and data folder
+The program opens **one window, the main panel**: the same cards as Python Control's main panel, one for each
+part of the Beamtime Assistant.
 
-QuickAlignment's own start dialog, with one box added: which sample plate is mounted (standard, gating, custom),
-which focusing optic (capillary or zone plate + OSA) — the newest calibration configuration of that optic is used
-— and the **data folder** (*Browse…*): where the SPEM images, maps and focus scans of this beamtime are written.
-The assistant reads them there, ARPES viewer lists them, and the plate and the journal are saved there.
+![The main panel](images/00_main_panel.png)
 
-![Plate, optic and data folder](images/01_setup.png)
+(The screenshot is the digital twin's program, which adds the **Digital twin** card, section 10.)
+
+| Card | Opens |
+|---|---|
+| **Samples & devices** | QuickAlignment's plate and optic dialog, then its Samples tab (section 3) |
+| **ARPES viewer** | the experimental version, with the data folder listed (section 4) |
+| **AI assistant** | ARPES viewer's AI assistant window (section 9); it starts ARPES viewer first if needed |
+| **Motor positions** | Python Control's Main Chamber Positions, read only (section 4) |
+| **Targets & positions** | the Beamtime Assistant's own window (sections 4 and 5) |
+
+Every window is a child of the main panel:
+
+- **Closing the main panel closes all of them**, ARPES viewer (with its AI assistant) included, stops what they
+  read and frees their memory. It asks first when something is open; it sends nothing to the beamline. Datasets
+  computed in ARPES viewer and not saved, and samples not saved to the plate file, are lost.
+- **Only one main panel exists.** Double-clicking `BeamtimeAssistant.pyw` again, while it is open, brings the open
+  one to the front instead of starting a second program.
+- Closing a single window (Samples & devices, ARPES viewer, Motor positions …) leaves the others open; its card
+  opens it again.
+
+## 2. Data folder, plate and optic
+
+The **data folder** (*Browse…*, or type the path and press Enter) is set at the top of the main panel, once for
+the beamtime: where the SPEM images, maps and focus scans are written. The assistant reads them there, ARPES viewer
+lists them, and the plate and the journal are saved there. A folder that does not exist is made.
+
+The plate and the optic are asked by **Samples & devices**: QuickAlignment's own dialog, which sample plate is
+mounted (standard, gating, custom) and which focusing optic (capillary or zone plate + OSA) — the newest
+calibration configuration of that optic is used.
+
+![Plate and optic](images/01_setup.png)
 
 ## 3. Samples and devices
 
@@ -61,7 +90,7 @@ the heights H.
 If a height is not known exactly, use the **Set SN by eye** box: at SRn 120°, SRz 0°, drive the sample's top
 surface onto the camera reference line, enter the SN read there and press *Set SN by eye*.
 
-Then press **Samples and devices done**, at the bottom of the same box. It asks whether the sample heights are
+Open it from the **Samples & devices** card. Then press **Samples and devices done**, at the bottom of the same box. It asks whether the sample heights are
 accurate:
 
 - **Yes** (e.g. wafers of known thickness): the start positions take SN from H, so the sample is on the analyser
@@ -72,17 +101,18 @@ accurate:
 
 (An SN typed but not set is asked about first, as QuickAlignment does.) The plate is saved as
 `plate_session.json` in the data folder (QuickAlignment opens it again with *Open…*) and the window closes: from
-now on the assistant works with these samples.
+now on the assistant works with these samples, and **Targets & positions** lists them. Opening the card again
+with the same plate and optic brings the saved plate back.
 
 ## 4. The beamtime screens
 
-Three windows stay open for the rest of the beamtime.
+Three windows are used for the rest of the beamtime, each opened from its card of the main panel.
 
 **ARPES viewer**, the experimental version: the program you know, simplified for the beamtime.
 
 ![ARPES viewer, experimental version](images/03_arpes_viewer.png)
 
-- Files come in with **Quick add…** (the data folder is listed at the start); **Rename**, **Save** and
+- Files come in with **Quick add…** (the data folder is listed when it starts, and when you change it in the main panel); **Rename**, **Save** and
   **Remove** sit beside it. Double-click a file to open it.
 - **One *Tools* column**: E_F (Fermi edge fit, Fermi surface correction), the detector grid, the k conversions,
   the core-level check, EDC / MDC fits, kz, the Brillouin zone overlay. Not here: smoothing, second derivative,
@@ -92,11 +122,11 @@ Three windows stay open for the rest of the beamtime.
   target* in a SPEM window (section 6), *Line → SRn* and *Cursor → lens axis* in a map window (section 7).
 - **No auto-saved copies**: a dataset computed here (a k conversion, a fit …) stays in the list until ARPES viewer
   closes; use **Save** to keep it.
-- **Closing ARPES viewer ends the assistance**: it asks first, then the Beamtime Assistant (Motor positions,
-  Targets & positions, the agent) closes with it.
+- **Closing ARPES viewer** asks first (computed datasets not saved are lost) and closes its windows, the AI
+  assistant included; the main panel and the other windows stay open, and its card starts it again.
 - **AI assistant…** opens the Beamtime Assistant's panel: the prompt for the AI app, and the agent's steps with
   the motors each one moved (section 9).
-- Under it, two grey buttons bring up the other two windows: **Motor positions…** and **Targets & positions…**.
+- Under it, two grey buttons bring up the other two windows: **Motor positions…** and **Targets & positions…** (also cards of the main panel).
 
 **Motor positions**: Python Control's *Main Chamber Positions* panel as it is (only its title renamed), with two more buttons beside its title, **Undulator** and
 **Beamline optics**.
@@ -241,9 +271,9 @@ program:
 python -m beamtime_assistant.twin_app
 ```
 
-(or double-click `BeamtimeTwin.pyw`). It opens the same windows as at the beamtime, always on the twin — a fake
+(or double-click `BeamtimeTwin.pyw`). It opens the same main panel as at the beamtime, always on the twin — a fake
 end station with hidden errors (the plate 0.6 mm higher than configured, samples shifted from their marks,
-heights and the optic slightly off, crystals turned in-plane) — plus the **Digital twin** window:
+heights and the optic slightly off, crystals turned in-plane) — plus a **Digital twin** card, whose window is:
 
 ![The digital twin](images/16_twin_window.png)
 
@@ -271,10 +301,11 @@ ARPES viewer. The twin's plate photo and session are in `<data folder>/twin/`: o
 
 - **ARPES viewer does not start**: the bundled copy needs `pyqtgraph` and `scipy`
   (`pip install -r requirements.txt`). Its settings and bridge file are in `~/.antares_beamtime_assistant/arpes_viewer`.
-- **ARPES viewer was closed by mistake**: start the Beamtime Assistant again (the plate is in
-  `plate_session.json` of the data folder: *Open…* in the Samples tab).
+- **ARPES viewer was closed by mistake**: its card in the main panel starts it again. **The main panel was closed by
+  mistake**: start the Beamtime Assistant again (the plate is in `plate_session.json` of the data folder: *Open…* in
+  the Samples tab).
 - **"Not connected to the Beamtime Assistant"** or **"did not answer"** in ARPES viewer: it was not started by
-  the workbench, or the workbench was closed; start the Beamtime Assistant again.
+  the Beamtime Assistant's main panel, or the main panel was closed; start the Beamtime Assistant again.
 - **"This window's data have no file"**: the buttons work on measured files; open the file itself, not a
   computed dataset.
 - **Readings `-----`**: the file does not record that device (only the stage, the piezo, the optic and the photon
