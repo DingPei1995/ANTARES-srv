@@ -10,7 +10,7 @@ approving every move.
 **ANTARES Beamtime Advisor: the manual-mode version.** Set up for a PC that reaches neither Tango nor the data
 acquisition (`"backend": "manual"`): the positions come from the files of the (network) data folder, every move and
 scan is an instruction the person carries out on the beamline PC, and after a scan the agent asks whether the new
-data are in the folder before reading it. User guide, section 9.2.
+data are in the folder before reading it. User guide, section 9.2. With the opencode CLI and Qwen: `opencode_settings.txt`.
 
 **Status (2026-11-24): version 0.5, display only.** Tested on the digital twin. Motor positions and Data
 acquisition are read only on the beamline; Motor positions and shows the experiment info of the file looked at; the next positions are numbers to set by hand. It

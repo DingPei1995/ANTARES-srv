@@ -410,7 +410,8 @@ llama-server -m Qwen3.8-27B-Q4_K_M.gguf --jinja -c 32768 --port 8080
 2. Start the Beamtime Assistant (double-click `BeamtimeAssistant.pyw`), set the data folder, do step 1 in
    **Samples & devices** (plate, photos, samples and heights). If the model server is not on this PC, set
    `llm.base_url` in `configs/assistant.json`.
-3. Start the agent with its own runner for that model:
+3. Start the agent, either with the opencode CLI (`opencode_settings.txt` in this folder: the Beamtime Assistant
+   writes `opencode.json` here at start; run `opencode` in this folder), or with its own runner for that model:
 
 ```bash
 python -m beamtime_assistant --agent

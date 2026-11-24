@@ -7,3 +7,5 @@ __pycache__/
 mcp_settings.txt
 /src/beamtime_assistant/_apps/antares_control/scan_results/
 /src/beamtime_assistant/_apps/antares_control/logs/
+opencode.json
+agent_workflow.md

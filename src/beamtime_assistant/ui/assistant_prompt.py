@@ -15,6 +15,8 @@ import sys
 SRC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ROOT = os.path.dirname(SRC)
 SETTINGS_FILE = os.path.join(ROOT, "mcp_settings.txt")
+OPENCODE_FILE = os.path.join(ROOT, "opencode.json")              # opencode CLI: run `opencode` in ROOT
+WORKFLOW_FILE = os.path.join(ROOT, "agent_workflow.md")         # the server's instructions, for opencode
 
 #: (key, label in the panel, ticked at first, what the prompt then says)
 OPTIONS = (
@@ -35,6 +37,47 @@ def mcp_entry() -> dict:
     python = sys.executable.replace("pythonw.exe", "python.exe")
     return {"mcpServers": {"beamtime-assistant": {"command": python, "args": ["-m", "beamtime_assistant.agent"],
                                                   "env": {"PYTHONPATH": SRC}}}}
+
+
+def opencode_config(llm: dict | None = None) -> dict:
+    """opencode's project configuration (opencode.json): the local model served by llama.cpp as an
+    OpenAI-compatible provider, the Beamtime Assistant's MCP server, the workflow as instructions, and opencode's
+    own file and shell tools off (the agent only needs the server's tools)."""
+    llm = llm or {}
+    base = llm.get("base_url") or "http://127.0.0.1:8080/v1"
+    model = llm.get("model") or "qwen3.8-27b"
+    python = sys.executable.replace("pythonw.exe", "python.exe")
+    return {
+        "$schema": "https://opencode.ai/config.json",
+        "provider": {"llama.cpp": {"npm": "@ai-sdk/openai-compatible", "name": "llama.cpp (local)",
+                                   "options": {"baseURL": base},
+                                   "models": {model: {"name": model}}}},
+        "model": f"llama.cpp/{model}",
+        "instructions": [os.path.basename(WORKFLOW_FILE)],
+        "mcp": {"beamtime-assistant": {"type": "local", "command": [python, "-m", "beamtime_assistant.agent"],
+                                       "environment": {"PYTHONPATH": SRC}, "enabled": True, "timeout": 30000}},
+        "tools": {"bash": False, "edit": False, "write": False, "patch": False, "webfetch": False},
+    }
+
+
+def write_opencode_files(llm: dict | None = None) -> str:
+    """opencode.json and agent_workflow.md in the repository folder (written when missing or out of date)."""
+    from ..agent.workflow import INSTRUCTIONS
+    for path, text in ((OPENCODE_FILE, json.dumps(opencode_config(llm), indent=2) + "\n"),
+                       (WORKFLOW_FILE, "# Beamtime Assistant: how to work (the MCP server's instructions)\n\n"
+                                       + INSTRUCTIONS)):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                if fh.read() == text:
+                    continue
+        except OSError:
+            pass
+        try:
+            with open(path, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(text)
+        except OSError:
+            return ""
+    return OPENCODE_FILE
 
 
 def settings_text() -> str:

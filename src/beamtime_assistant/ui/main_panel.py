@@ -114,8 +114,9 @@ class MainPanel(QtWidgets.QMainWindow):
         self.acquisition = Acquisition(assistant)           # Python Control's Data acquisition, built when opened
         self.positions.on_viewer_closed = self._viewer_closed
         self.server = WorkbenchServer(self.positions.handle, self.positions)   # ARPES viewer's buttons, the agent
-        from .assistant_prompt import write_settings_file
+        from .assistant_prompt import write_opencode_files, write_settings_file
         write_settings_file()                               # mcp_settings.txt, for the AI app (set once)
+        write_opencode_files(assistant.settings.get("llm"))   # opencode.json + agent_workflow.md (opencode CLI)
         self.guard = None
         if guard:
             self.guard = single_instance.Guard(guard, self)
