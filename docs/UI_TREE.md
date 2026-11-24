@@ -111,7 +111,7 @@ MAIN CHAMBER POSITIONS
         . Theta S-Rz               i12-m-cx1/ex/sample-mt_srz               set: position
         . Phi S-Rn                 i12-m-cx1/ex/sample-mt_srn               set: position
     - Piezo stage (PI)  (1)
-        . Piezo PI                 i12-m-cx1/ex/pi                          set: X, Y, Z | read: Xmao, Ymao, Zmao
+        . Piezo PI                 i12-m-cx1/ex/pi                          set: X, Y, Z
     - Sample temperature  (2)
         . Cryocon (Ch A / Ch B)    i12-m-cx1/dt/cryocon22c                  read: channelBTemperature, channelATemperature
         . Sample temp.             i12-m-cx1/ex/tc.2                        read: temperature

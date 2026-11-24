@@ -198,8 +198,9 @@ def main():
         if pid == "chamber":
             fields = {f.attribute: f for f in w.page.findChildren(_VF) if f.device == "i12-m-cx1/ex/pi"}
             sets = {e.field.attribute for e in w.page.findChildren(SetEntry) if e.field.device == "i12-m-cx1/ex/pi"}
-            check("piezo stage: X/Y/Z with Set, Xmao/Ymao/Zmao read only",
-                  {"X", "Y", "Z", "Xmao", "Ymao", "Zmao"} <= set(fields) and sets == {"X", "Y", "Z"}, (sorted(fields), sets))
+            check("piezo stage: X/Y/Z with Set, no Xmao/Ymao/Zmao",
+                  {"X", "Y", "Z"} <= set(fields) and not {"Xmao", "Ymao", "Zmao"} & set(fields)
+                  and sets == {"X", "Y", "Z"}, (sorted(fields), sets))
         if pid in ("optics", "chamber", "source"):
             widths = {f.width() for f in w.page.findChildren(_VF) if f.isVisible()}
             aligned = all(f.alignment() & Qt.AlignRight for f in w.page.findChildren(_VF))

@@ -82,8 +82,8 @@ the standard Tango panel). Every read value box has the same width (120 px) and 
 right-aligned, numbers and texts alike. **ATK sits right after the other buttons of its line**
 (the free space is after it), so it stays visible when the window is narrowed. The `Init`
 command is not a button anywhere except in Homing (`hide_commands_everywhere` in
-`config/layout.json`; Init stays available in ATK). Piezo stage: X, Y, Z with Set; Xmao,
-Ymao, Zmao read only. Names are
+`config/layout.json`; Init stays available in ATK). Piezo stage: X, Y, Z with Set
+(Xmao, Ymao, Zmao not shown). Names are
 those of the COOX screens where they exist ("V slits gap", "M1A", "M3 / M3Z"); the Tango
 name is in the tooltip. State composers and attribute-list writers are not displayed.
 
