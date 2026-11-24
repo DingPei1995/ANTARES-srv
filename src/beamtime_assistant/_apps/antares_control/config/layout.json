@@ -511,17 +511,14 @@
             "i12-m-cx1/ex/pi": [
               "X",
               "Y",
-              "Z",
-              "Xmao",
-              "Ymao",
-              "Zmao"
+              "Z"
             ]
           },
           "devices": [
             "i12-m-cx1/ex/pi"
           ],
           "table": true,
-          "note": "X, Y, Z: set-points (COOX 'Go' writes X/Y/Z). Xmao, Ymao, Zmao: read only."
+          "note": "X, Y, Z: set-points (COOX 'Go' writes X/Y/Z)."
         },
         {
           "id": "temperature",

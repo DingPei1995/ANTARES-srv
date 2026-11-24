@@ -11,7 +11,7 @@ parts of ANTARES Python Control that its panels and Data acquisition need, copie
 |---|---|---|
 | ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 8beddb3 2026-11-22 Photon energy: the focusing optic at energies other than 95 eV |
 | ARPES-viewer | DingPei1995/ARPES-viewer | a1efb54 2026-11-16 Merge: a focus scan stopped half-way opens |
-| ANTARES-Python-Control | DingPei1995/ANTARES-Python-Control | 9487410 2026-11-24 Data viewer: an old dry run left in the live file is no longer replayed when a scan card opens |
+| ANTARES-Python-Control | DingPei1995/ANTARES-Python-Control | b7dd341 2026-11-24 Main Chamber Positions: Xmao, Ymao, Zmao removed from the piezo stage (X, Y, Z only) |
 
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;
 stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);

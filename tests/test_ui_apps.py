@@ -134,6 +134,8 @@ def test_main_chamber_on_the_file_backend(make_assistant):
     panel = MainPanel(a, confirm=False, guard=None)
     chamber, dock = panel.chamber, panel.positions
     window = chamber.show()
+    from widgets import style
+    assert window.styleSheet() == style.SHEET                 # Python Control's look, as in its own program
     chamber.show_file({"st": 1.25, "sz": 39.5, "sn": -0.4, "srn": 120.0, "srz": 0.0, "pix": 150.0, "piy": 150.0,
                        "optic": 61.5, "hv": 100.0}, "/data/x.nxs")
     assert chamber.backend.read_attribute("i12-m-cx1/ex/sample-mt_st", "position")["value"] == 1.25
@@ -291,6 +293,8 @@ def test_data_acquisition_card_opens_python_controls_windows_and_runs_nothing(ma
     assert acq.backend == "simulation" and acq.ctx is None                  # built when the card is first opened
     launcher = panel.open_acquisition()
     assert launcher.isVisible() and "simulation" in launcher.windowTitle() and not acq.read_only
+    from widgets import style
+    assert launcher.styleSheet() == style.SHEET                             # Python Control's cards, as there
     assert panel.open_acquisition() is launcher                             # one launcher, raised again
     # Python Control's own cards, unchanged; opening each sends nothing and starts no scan nor dry run
     assert launcher.keys[:2] == ["@analyser", "map_cut"] and "@recording" in launcher.keys
@@ -298,6 +302,7 @@ def test_data_acquisition_card_opens_python_controls_windows_and_runs_nothing(ma
         assert launcher.open_key(key) is not None
         _pump(q, 0.2)
     assert not started and acq.ctx.scans.status()["state"] == "idle"
+    assert all(w.styleSheet() == style.SHEET for w in acq.ctx.windows.values())
     assert not os.path.exists(os.path.join(engine.RESULTS, "_dry_run"))
     assert panel.open_count() >= 3
     panel.refresh()

@@ -21,7 +21,7 @@ import json
 import os
 import sys
 
-from .chamber import control_path
+from .chamber import control_path, styled
 
 TITLE = "Data acquisition"
 
@@ -72,7 +72,7 @@ class Acquisition:
             raise RuntimeError("Data acquisition on Tango must be read only")
         poller = Poller(gateway, settings["poll_period_s"], settings["max_workers"],
                         settings["retry_failed_after_s"], settings.get("release_connections_after_s", 60))
-        ctx = AppContext(settings, data, gateway, poller, ScanManager(gateway))
+        ctx = styled(AppContext(settings, data, gateway, poller, ScanManager(gateway)))
         atk.SETTINGS = settings
         return ctx
 
@@ -91,7 +91,9 @@ class Acquisition:
             self.ctx = self._context()
         self.ctx.bind_viewer = self.bind_viewer
         from ui.acquisition import AcquisitionWindow
+        from widgets import style
         w = AcquisitionWindow(self.ctx)
+        w.setStyleSheet(style.SHEET)                    # Python Control's look (cards, red STOP), this window only
         w.setWindowTitle(f"{TITLE} — Python Control ({'Tango, read only' if self.read_only else 'simulation'})")
         self.ctx.main = w
         w.destroyed.connect(lambda *_: setattr(self, "window", None))

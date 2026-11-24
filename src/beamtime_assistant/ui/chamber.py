@@ -115,6 +115,21 @@ def control_path(settings: dict) -> str:
     return (settings.get("python_control") or {}).get("path") or APPS
 
 
+def styled(ctx):
+    """Python Control's look (its style sheet, which its own programs set for the whole application) on every
+    window opened from `ctx`, and only on those: the other windows of the assistant keep theirs."""
+    from widgets import style
+    opened = ctx.open_window
+
+    def open_window(*args, **kwargs):
+        window = opened(*args, **kwargs)
+        if window is not None and not window.styleSheet():
+            window.setStyleSheet(style.SHEET)
+        return window
+    ctx.open_window = open_window
+    return ctx
+
+
 class Chamber:
     """Python Control's context on the file backend or on Tango (read only), and its Motor positions window."""
 
@@ -163,7 +178,7 @@ class Chamber:
                                       state_file=str(settings_module.CONFIGS / "state.json"))
         gateway.add_rule(gateway.interlock.blocked_reason)
         poller = Poller(gateway, 1.0, 4, 5.0, 60.0)
-        self.ctx = AppContext(settings, _load_data(), gateway, poller, None)
+        self.ctx = styled(AppContext(settings, _load_data(), gateway, poller, None))
         self.window = None
 
     def open(self):
