@@ -53,14 +53,21 @@
       "what": "Vertical slits"
     },
     {
-      "device": "i12-m-c04/op/fent_v.1",
+      "device": "i12-m-c04/op/fent_v.1-mt_ec",
       "command": "Stop",
-      "what": "Vertical slits (gap/pos)"
+      "what": "Vertical slits gap",
+      "_note": "2026-11-25: was i12-m-c04/op/fent_v.1, not in the Tango database (tests of 2026-11-12 and 2026-11-24); its motors are fent_v.1-mt_ec and fent_v.1-mt_tx.1, as in the slits group of layout.json"
     },
     {
-      "device": "i12-m-c05/op/fent_h.1",
+      "device": "i12-m-c04/op/fent_v.1-mt_tx.1",
       "command": "Stop",
-      "what": "Horizontal slit"
+      "what": "Vertical slits position"
+    },
+    {
+      "device": "i12-m-c05/op/fent_h.1-mt_ec",
+      "command": "Stop",
+      "what": "Horizontal slit gap",
+      "_note": "2026-11-25: was i12-m-c05/op/fent_h.1, not in the Tango database"
     },
     {
       "device": "i12-m-c08/op/wolt-statecomposer",
