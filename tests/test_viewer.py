@@ -12,6 +12,7 @@ and a saved result must open again with its cuts (.npz).
 
     python tests/test_viewer.py            add --shots to write docs/screenshots/3*_viewer_*.png
 """
+import json
 import os
 import sys
 import tempfile
@@ -56,6 +57,13 @@ def main():
     app.setStyleSheet(style.SHEET)
     gw = gateway_module.make_gateway(settings, app_module._load_data())
     scans = engine.ScanManager(gw)
+    os.makedirs(live_dir)                               # an old dry run left in the live file (older versions
+    with open(engine.LIVE_FILE, "w", encoding="utf-8") as fh:  # wrote them there): opening a card starts the
+        for record in ({"type": "start", "scan": "map_cut", "title": "Map/Cut Scan", "dry_run": True,  # viewer
+                        "view": "map", "total": 2, "started": "2026-11-24 14:55:53"},
+                       {"type": "log", "line": "[dry run] set analyser DeflX to -1"},
+                       {"x": -1.0, "total": 0.0}, {"type": "end", "state": "finished"}):
+            fh.write(json.dumps(record) + "\n")
     win = viewer_module.ViewerWindow()
     win.resize(1360, 900)
     win.show()
@@ -65,6 +73,11 @@ def main():
         while time.time() < end:
             app.processEvents()
             time.sleep(0.01)
+
+    pump(1.2)
+    check("an old dry run left in the live file is not shown (no scan, no point, no log, no 'dry run' state)",
+          not win.points and "Map/Cut" not in win.header.text() and "dry" not in win.log.toPlainText().lower()
+          and "DRY" not in win.state.text().upper(), (win.header.text(), win.state.text(), len(win.points)))
 
     def run(scan_id, params, shot=None):
         frames = []

@@ -71,6 +71,7 @@ class ViewerWindow(QMainWindow):
         super(ViewerWindow, self).__init__()
         self.setWindowTitle("ANTARES - Data viewer")
         self.points, self.offset, self.rest, self.head = [], 0, b"", b""
+        self._skip_dry = False                          # inside an old dry run of the live file: not shown
         self.view, self.npz, self.cache = "curve", None, {}
         self.frame_point = None                         # number of the point whose full-size frame is shown
         self.owners = []                                # ids of the scan windows that opened this viewer
@@ -753,6 +754,10 @@ class ViewerWindow(QMainWindow):
             except ValueError:
                 continue
             kind = record.pop("type", "point")
+            if kind == "start":                         # an old dry run left in the live file (older versions
+                self._skip_dry = bool(record.get("dry_run"))    # wrote them here) is not shown: it is no scan
+            if self._skip_dry:
+                continue
             if kind == "frame":
                 frame = record                          # only the newest frame of this batch is drawn
                 continue
@@ -773,17 +778,13 @@ class ViewerWindow(QMainWindow):
                 self.log.clear()
                 self.progress.setMaximum(max(1, int(record.get("total") or 1)))
                 self.progress.setValue(0)
-            self._set_state("running" + (" (dry run)" if record.get("dry_run") else ""),
-                            "This is a dry run (an old one: dry runs no longer come here): it has no data. To see "
-                            "the scan running on the beamline, tick 'Follow the beamline scan (COOX)'."
-                            if record.get("dry_run") else "")
+            self._set_state("running", "")
             self._clear()
             self._set_view(record.get("view") or "curve")
             self.last.setChecked(True)                  # a new scan: follow its running point
-            self.header.setText("%s%s      started %s      %s%s" % (
-                record.get("title", ""), "  (DRY RUN: no data)" if record.get("dry_run") else "",
-                record.get("started", ""), "RUNNING",
-                "" if record.get("saved") or record.get("dry_run") else
+            self.header.setText("%s      started %s      %s%s" % (
+                record.get("title", ""), record.get("started", ""), "RUNNING",
+                "" if record.get("saved") else
                 "      (followed from the beamline, read only: the data are saved by COOX / the ScanServer, not "
                 "here)" if record.get("followed") else
                 "      (read-only monitor: nothing saved here)" if record.get("scan") == "monitor"

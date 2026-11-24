@@ -115,18 +115,13 @@ Data_Acquisition.pyw ─ ScanManager ─ ScanContext ─┬─ 分析器：Tango
 
 ## 3. 需要你评估 / 在束线上单独测试的清单
 
-按风险从低到高。**T = 第一步（tango），D = 第二步（direct）**。只读项可以随时做，不影响 COOX。
+按风险从低到高。**T = 第一步（tango），D = 第二步（direct）**。只读项可以随时做，不影响 COOX。已完成的 T1–T4、D1、R1、R4 的结果见 2b 节，已从清单删除。
 
 ### 只读（不改任何东西）
 
 | # | 测什么 | 怎么测 | 为什么要测 / 影响 |
 |---|---|---|---|
-| T1 | ScanServer 可写属性的名字和类型（`actuators`、`sensors`、`timebases`、`trajectories` 是不是二维、`integrationTimes`、`runName`、`actuatorsDelay`、`recordData`），命令 `Start` / `Abort` 是否存在 | `Tests_done\Run_Beamline_Check.bat` | `points_by = scanserver` 按 SOLEIL ScanServer 文档写，没在 scan.1 上读过；不对就改 `scanserver.attributes` |
-| T2 | COOX 每张 cut 之后让 RecordingManager 记录的是哪个命令（`RecordDefaultList`？其他 Record… 命令？还是 ScanServer 触发） | COOX 跑 Photon Energy 扫描时运行 probe（看 log 末尾 "Handle action …"），或 `Run_Acquisition_Monitor.bat` | 决定 `recording.per_point.command`；用错会多一个空 entry 或不记录图像 |
-| T3 | `recordingDevices` 里的 `I12-M-CX1/EX/MBS` 记录的是哪些属性（`@mbsdata` 配置里有没有 Image32） | probe 列出设备；在 COOX 的 Data Storage 窗口或 NeXus 文件里看一个 `Phd_000N` entry 的内容 | per-point 方式能否把 cut 写进 NeXus 的前提 |
-| T4 | ScanServer 运行时 `pointNumber` 的含义（当前点从 1 还是 0 开始，结束时等于点数还是点数+1） | COOX 跑短 Map 时用 monitor 看 `pointNumber` 变化 | `scanserver.py` 用"运行中已完成 = pointNumber − 1"，差一会让 Data viewer 的点错位（NeXus 数据不受影响） |
-| D1 | **GenAcqTE.vi 是否由 `*TangoInstance EPICS` 切到 TCP 接口**；Tango 模式下 1234 端口是否也开着（两个接口能否同时存在） | `Tests_done\Run_Beamline_Check.bat`（只看本机 netstat，不连接）；D2–D5 等没人测量时用 `tools/mbs_tcp_probe.py` | 这是第二步的入口。**如果 Tango 模式下端口已经开着，第二步不需要改 A1Soft 文件、也不需要重启 VI**（那时 COOX 和本程序可同时连，需要另定规则谁能写） |
-| D2 | JSON 命令的键是 `"cmd"`（testClient.py）还是 `"command"`（VI 注释）；回复的格式 | D1 之后 probe 的 GET \*（失败时加 `--key command`） | 改 `direct.command_key`；回复解析已做成多种格式都接受 |
+| D2 | （D1 结论：要先改 HardwareDefinitions.txt 并重启 VI）JSON 命令的键是 `"cmd"`（testClient.py）还是 `"command"`（VI 注释）；回复的格式 | D1 之后 probe 的 GET \*（失败时加 `--key command`） | 改 `direct.command_key`；回复解析已做成多种格式都接受 |
 | D3 | `state` 参数的值（0/1/2 还是文字）；START 后多久变 RUNNING；NoScans 次结束后是否自动回 STANDBY（和 Tango 一样） | probe 的 GET \* 看 `state`；D6 的短采集 | `direct.state_values`；采集结束判断依赖它 |
 | D4 | Data socket 的头布局；图像行列（height = slices、width = 能量步？）；像素类型（无符号 32 位？） | probe `--image`（GET_IMAGE 只复制当前图，不启动采集） | 自动识别失败时把打印出的布局写进 `direct.data_header`；行列反了要转置 |
 | D5 | Live socket 是否必须连接；不读它会不会堵住 VI | probe 时看 VI 是否正常；可设 `use_live_socket: false` 再试 | 默认连接并在后台丢弃 |
@@ -136,8 +131,8 @@ Data_Acquisition.pyw ─ ScanManager ─ ScanContext ─┬─ 分析器：Tango
 | # | 测什么 | 怎么测 | 备注 |
 |---|---|---|---|
 | T5 | tango 模式 test run（不录制）：写设置、Start、Image32、Data viewer | Map/Cut 窗口的 "Start test"，Frames 小、NoScans 1 | 和以前计划的"MBS 第一次由本程序采集"相同 |
-| T6 | tango 模式逐点录制：一个 3 点的 DeflX cut，录制开关打开 | 看 NeXus 文件里是否 3 个 entry、每个有 cut；RecordingManager 日志 | 依赖 T2、T3 |
-| T7 | （可选）ScanServer 方式：同样 3 点，`points_by = scanserver` | 先 Dry run 看列出的写入，再真跑；和 COOX 同样参数的 NeXus 文件对比 | 依赖 T1、T4；不需要的话可以一直用 python 方式 |
+| T6 | tango 模式逐点录制（Photon Energy / SPEM / Focus）：3 个点，录制开关打开 | 看 NeXus 文件里是否 3 个 entry、每个有 cut；RecordingManager 日志 | T2、T3 已确认前提 |
+| T7 | Map/Cut 的 ScanServer 方式（现在的默认）：3 点 | 先 Dry run 看列出的写入，再真跑；和 COOX 同样参数的 NeXus 文件对比 | T1、T4 已确认前提 |
 | D6 | direct 模式第一次：SET 一个无害参数（numScans）、START 一次短 Fixed 采集、GET_IMAGE | 改 A1 文件 + 重启 VI（若 D1 需要），`acquisition_mode = direct`，test run | 看 actions.log、`local_data` 里的文件 |
 | D7 | direct 模式 Map/Cut 3 点、SPEM 2×2 | 正常扫描 | 本机文件能否被你们的分析程序读（npy 还是 hdf5 更合适？） |
 | D8 | 模式切回：A1 改回 `I12-M`、重启 VI、COOX 能否正常控制 | COOX 跑一次 test | 保证第二步测试后不影响用户 |
@@ -146,10 +141,8 @@ Data_Acquisition.pyw ─ ScanManager ─ ScanContext ─┬─ 分析器：Tango
 
 | # | 测什么 | 怎么测 |
 |---|---|---|
-| R1 | Analyser 页面每个读数和 GenAcqTE.vi 前面板一致（名字、数值、单位、精度） | COOX 正常运行时，Data acquisition → Analyser，按 "Save readings"，同时截 LabVIEW 前面板，逐项对比（`logs\analyser_readings\analyser_<时间>.txt`） |
 | R2 | 页面打开时 GenAcqTE.vi 是否变慢（页面每秒读约 60 个属性 + 1 张图，都经过 VI 的 Tango 事件循环） | 页面开着时看 LabVIEW 是否卡顿、COOX 的 MBS 读数是否延迟；有问题就把 `analyser_page.image_period_s` 调大或关掉 Live |
 | R3 | E vs K 图的方向和坐标：横轴角度（LScale = XScale*）、纵轴能量（EScale*），和 LabVIEW 的图是否同向 | 和 LabVIEW 的图并排看；反了告诉我改 |
-| R4 | `AddFMS`、`CKE`、`NoESteps`、`SpinOffs`、`VoltStep`、`U485OPEN`、`Continue` 等前面板上没有直接对应的值是否有意义；前面板上有但页面没有的项 | 对比时记下来，改 `analyser_page.sections` |
 
 ---
 
@@ -166,7 +159,7 @@ Data_Acquisition.pyw ─ ScanManager ─ ScanContext ─┬─ 分析器：Tango
 
 ### 需要你决定的
 
-1. 第一步默认用哪种走点：python + 逐点录制（现在的默认）还是 ScanServer（和 COOX 的 NeXus 结构完全一样，但要先过 T1、T4）。
-2. 本机数据格式：npy 文件夹（只需 numpy）还是 hdf5（一个文件，本机已有 h5py，操作电脑上没确认）；保存路径 `local_storage.folder`。
-3. 如果 D1 发现两个接口可以同时开：direct 模式下是否允许 COOX 同时连着（建议不允许同时写）。
-4. 修改 `HardwareDefinitions.txt` 由人手做（本程序只读不写），还是要一个带确认的切换按钮。
+1. 本机数据格式：npy 文件夹（只需 numpy）还是 hdf5（一个文件，本机已有 h5py，操作电脑上没确认）；保存路径 `local_storage.folder`。
+2. 修改 `HardwareDefinitions.txt` 由人手做（本程序只读不写），还是要一个带确认的切换按钮。
+
+已决定：Map/Cut 用 ScanServer 走点（2026-11-25）；D1 证明两个接口不能同时开。

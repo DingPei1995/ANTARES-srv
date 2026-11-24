@@ -247,5 +247,5 @@ The full list is in the developer notes (`_internal/`, not delivered) and in sec
 2. **ScanServer**: COOX makes the points of Map and SPEM with the ScanServer and records them through it; this program steps the axes itself. Decide before switching the recording on (technical document, section 8).
 3. **Windows were only rendered off-screen** in this folder's tests; on the operation PC the old version was opened. Look at the new Data viewer during a COOX measurement (`Tests_done\Run_Acquisition_Monitor.bat`).
 4. **Emergency list and group STOP commands**: the commands exist (read-only test); never sent.
-5. **Pressure limits** are starting values. What was removed from the interface on request, and how to bring it back, is listed in the developer notes (`_internal/会话交接文档.md`, section 7.0).
+5. **Pressure limits** are starting values. What was removed from the interface on request, and how to bring it back, is listed in the developer notes (`_internal/会话交接文档.md`, section 5).
 6. **MCP** was not tried with a real MCP client.

@@ -39,12 +39,12 @@ Every folder has its own `README.md`; every file is described in `PythonVersion-
 | `requirements.txt` | PyQt5, numpy, pytango (matplotlib for the stage drawing) | yes |
 | `Setup_Python.bat` | One-time set-up on a PC where `python` is not on the PATH | yes |
 | `README.md`, `PythonVersion-File-Guide-EN.md`, `FOLDERS_AND_UPLOAD.md` | Documentation | yes |
-| `.gitignore` | Same exclusions as this table, for a Git repository | yes |
+| `.gitignore` | The byte-code caches and scan results | yes |
 | `python_path.txt` | Path of python.exe on the operation PC (written by `Setup_Python.bat`) | **no** |
 
 ## Notes
 
-- `.gitignore` lists exactly the items marked **no**, so `git add .` in this folder delivers the right set.
+- `.gitignore` lists only the byte-code caches, `scan_results/` and `config/trends/`; the other items marked **no** stay in the repository (test reports, developer notes, files of the operation PC).
 - The read-only test reports in `logs/tango_test/`, `logs/atk_test/`, `logs/acquisition_test/` are evidence of the
   tests of 12 Nov 2026. They are not delivered by default; send them separately if the IT department asks.
 - `config/settings.json` is delivered as it is: `read_only: true`, `allow_unlock_in_ui: false`,

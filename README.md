@@ -123,7 +123,7 @@ every move (current → target) → Yes starts.
   beamline scientist). **Go to Carroussel first asks to confirm that the manual valve is
   open.** Targets are the texts of the COOX screen, not yet checked (`"verified": false`).
 - Only the PREVAC positions exist. The sample and ZP/OSA one-key positions were removed
-  (their values are kept in the developer notes `_internal/会话交接文档.md`, section 7.0, not part of the delivery).
+  (their values are kept in the developer notes `_internal/会话交接文档.md`, section 5, not part of the delivery).
 
 ## Trend
 
@@ -154,21 +154,24 @@ refuses commands and set-points for the other one (`config/state.json` keeps the
 ## Data acquisition
 
 `Data_Acquisition.pyw`, a separate program (the button of the main panel only starts it).
-Its window has seven cards; each Open button opens its own window (closing the launcher closes
-them; the parameters typed in a scan window are kept while the program runs).
+Its window has eight cards; each Open button opens its own window (closing the launcher closes
+them; the parameters typed in a scan window are kept while the program runs). Opening a card sends
+nothing and runs nothing: a scan, a dry run or a test run only starts from its own button.
 **Only one of the four analyser measurements (Map/Cut, Photon Energy, SPEM, Focus) can be
 open at a time**, so that two forms never send different settings to the analyser: opening
 another one closes the first, and is refused while the first one is scanning.
 
 | Button | Content |
 |---|---|
+| Analyser (GenAcqTE.vi) | The MBS analyser as on the front panel of GenAcqTE.vi (see "Analyser page" below) |
 | Map/Cut Scan | For each sample position and energy region: step DeflX (from = to: one cut; a range: a map). Live sample position with "Add the current position to the table"; current DeflX |
 | Photon Energy Scan | Steps the beamline energy (same device as the Undulator panel); shows the current beamline and mono energy; "hv initial = current energy" |
 | SPEM | Image with the analyser in fixed mode. Rough: X (slow) = S-T, Y (fast) = S-Z. Fine: X = PI X, Y = PI Y |
 | Focus Scan | Zone plate: X (slow) = ZP S. Capillary: X = CAP-MT-TS. Y (fast): S-Z, PI X or PI Y |
 | Beamline Alignment | M1 motors and photodiodes (readings, positions, Set, ATK); scan: M1A to the start, then both diodes read at each M1A position and drawn. Tango only, no analyser |
 | Custom scan (user) | A list of measurements run in order. "Add …" opens the window of one of the four measurements; set it up there and press **Add these settings to the custom scan list**: it is recorded as the next step. Also a step "photon energy / polarisation". Move, remove, save / load the list |
-| Scan server and data recording | Project login, project directory, sample comment, recording on/off, scan server and recording manager |
+| Data storage | The SOLEIL RecordingManager: paths, sub directory, file names, counters, experimental frame; NeXus recording switch |
+| Data viewer | Starts `Data_Viewer.pyw` (a separate program, see below) |
 
 The four analyser scan windows have the same layout, from top to bottom:
 
@@ -177,10 +180,8 @@ The four analyser scan windows have the same layout, from top to bottom:
    belongs to the test phase: always present with the simulation backend, otherwise only when
    `config/settings.json` has `"show_dry_run": true` (set it to `false` for normal use).
 
-1. **Analyser now** (the same panel in all four): state, mode (`Acquisition`), lens mode, pass
-   energy, Frames, NoScans... read live; **Deflector** (DeflX, DeflY) and **Detector** (X min /
-   max, Y min / max, Slices), each with the read value above and new value + Set below. The
-   detector accepts whole numbers only. The scans do not change the detector window.
+1. **Analyser now**: one read-only line (state, mode, lens mode, pass energy, Frames, NoScans...)
+   and "Open the Analyser page" (deflectors and detector window are set there).
 2. **Analyser Setting**, filled by the user and sent by the scan: Mode (Fixed / Swept), Lens mode
    and Pass energy are drop-downs (lists read from the analyser: `LMList`, `PEList`). The cells the
    chosen mode does not use are grey and locked. In Map/Cut every region names its **Sample
@@ -192,7 +193,9 @@ The four analyser scan windows have the same layout, from top to bottom:
 **No data, progress or log in the control windows.** Every scan window opens its own **Data
 viewer** (`Data_Viewer.pyw`) when it opens and closes it when it closes. The viewer is a separate
 program with its own memory that never talks to Tango; it follows `scan_results/_live/` (the
-records in `live.jsonl`, the 2D cuts as `.npy` files) and can open a saved result:
+records in `live.jsonl`, the 2D cuts as `.npy` files) and can open a saved result. Dry runs never go
+there (they write `scan_results/_dry_run/`); an old dry run left in `live.jsonl` by an older version
+is not shown. "Follow the beamline scan (COOX)" follows a scan of the ScanServer instead:
 
 | Part | Shows |
 |---|---|
@@ -215,22 +218,20 @@ on the cut**: the integrated EDC (the cut summed over all angles) instead of the
 are first sent to 150. Fine: X = PI X, Y = PI Y (0 .. 300 um). These ranges are the motor limits
 (`config/acquisition.json`, `motors.axes.<axis>.limits`); a value outside is refused.
 
-**Data storage** (was "Scan server and data recording"): the RecordingManager
-`storage/management/recordingmanager.1`, as the Data Storage window of the COOX main screen.
+**Data storage**: the RecordingManager `storage/management/recordingmanager.1`, as the Data Storage
+window of the COOX main screen.
 
 **One copy of each program**: starting the main panel, Data acquisition, the Data viewer or a
 panel of the `apps` folder a second time only brings the running one to the front (Trend excepted).
 
 The Scienta analyser, cameras and fluorescence detector were removed.
 
-- **Dry run** lists every action and sends nothing; it works in read-only mode.
-- The scans are Python step scans. Their parameters are those of the COOX screens. The recording
-  order follows `SPEM.moml` / `Multi_ARPES_DeflX.moml` (expName, acqName, rootNode, StartRecording;
-  per region NewFile, settings, mbsRegion, RecordDefaultList; RecordPostAcqList, EndRecording).
-  **Difference left:** in COOX the points are made by the ScanServer `i12-m-c00/ex/scan.1` with a
-  pre-configured scan (`root/GS/FS/LineScan_FS_MBS_DeflX`, `root/GS/Microscopy/Img/Scan2D_MBS_vs_PIX_PIY`)
-  and recorded through it; here the scan steps DeflX / the motors itself, so with the recording on the
-  NeXus file would not hold every cut. Keep the recording off until this is changed.
+- **Dry run** (button "Dry run", test phase only) lists every action and sends nothing; it works in
+  read-only mode. The list is in `scan_results/_dry_run/actions.txt` ("Dry-run list").
+- Map/Cut is stepped by the ScanServer `i12-m-c00/ex/scan.1` as in COOX (tango mode, real system;
+  `scanserver.scans.map_cut.points_by`); Photon Energy, SPEM and Focus are Python step scans, recorded
+  one NeXus entry per cut. Recording order as `SPEM.moml` / `Multi_ARPES_DeflX.moml`. Not yet run on
+  the beamline (test T7 of `docs/ACQUISITION_MODES_CN.md`).
 - Every name used is in `config/acquisition.json`, each block marked `"verified": false`:
   MBS attributes and start command, motor attributes (the piezo is written through
   `X / Y / Z` of `i12-m-cx1/ex/pi`), diodes, photon energy, polarisation command.
@@ -373,7 +374,7 @@ marks the acting tools. 34 tools (`get_scan_cut`, `list_panels`, `get_tango_tool
 
 ## Connecting to the real Tango system
 
-Read-only use on the ANTARES system: done (2026-11-12). Writing: not yet.
+Read-only use on the ANTARES system: done (2026-11-12, 2026-11-24). Writing: not yet.
 
 **Where the address comes from.** The `TangoSetting` folder (copy of
 `\\deviceservers\tango-root`) holds the SOLEIL Java tools (Jive, Astor, ATK). It contains
@@ -474,7 +475,7 @@ Only this step needs the COOX project.
 - **Valve positions** come from the COOX vacuum synoptic. `C06_Valve_Vu7` (`vs.9`) is not
   in it (drawn inside C06), and four CX1 valves have no text in the COOX valve screen.
 - **Not available**: the automatic homings and every Passerelle sequence other than the
-  scans above; relative moves (step buttons); scans driven by the ScanServer; COOX user access levels.
+  scans above; relative moves (step buttons); COOX user access levels.
 - **Set-points**: the COOX "input + Go" fields are set-points here. Check that none of
   them should stay read-only.
 - The COOX file format is undocumented; 161 widgets have no device name in the files.
