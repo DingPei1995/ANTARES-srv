@@ -8,7 +8,7 @@ Checks of the windows, in simulation, without a screen (QT_QPA_PLATFORM=offscree
 - closing a parent window closes its child windows;
 - opening and closing every panel many times does not grow the memory;
 - trend: two axes, unit rule, config file round trip, CSV data;
-- Data acquisition: seven push buttons, one window each, dry runs of the
+- Data acquisition: eight push buttons (Analyser page first), one window each, dry runs of the
   five scans and of a scan list, and a real (simulated) beamline alignment.
 
     python tests/test_ui_panels.py            add --shots to write docs/screenshots/*.png
@@ -21,6 +21,7 @@ import tempfile
 import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["ANTARES_SIM_SNAPSHOT"] = "off"          # the tests use the invented values, not data/sim_snapshot.json
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
@@ -57,6 +58,11 @@ def main():
     os.makedirs(os.path.join(tmp, "logs"))
     gateway_module.ROOT = tmp
     interlock.STATE_FILE = os.path.join(tmp, "state.json")
+    from acquisition import engine as engine_module      # the scans of this test never touch the real
+    engine_module.RESULTS = os.path.join(tmp, "scan_results")    # scan_results/ (live file of the viewer)
+    engine_module.LIVE_DIR = os.path.join(engine_module.RESULTS, "_live")
+    real_live = os.path.join(ROOT, "scan_results", "_live", "live.jsonl")
+    real_before = os.path.getmtime(real_live) if os.path.exists(real_live) else None
     QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.Yes)       # no box can wait for an answer
     QMessageBox.information = staticmethod(lambda *a, **k: QMessageBox.Ok)
     QMessageBox.warning = staticmethod(lambda *a, **k: QMessageBox.Yes)
@@ -339,7 +345,8 @@ def main():
     # ---- emergency buttons in the title bar ---------------------------------------------
     results = []
     ctx.emergency.listen(results.append)
-    ctx._emergency_done = lambda result: None
+    ctx.bridge.emergency.disconnect()                    # no result box in the tests (the signal is bound
+    ctx.bridge.emergency.connect(lambda result: None)    # to the method at start-up: replacing it is not enough)
     main_panel.header.front_end.click()
     main_panel.header.stop_all.click()
     for _ in range(40):
@@ -360,9 +367,10 @@ def main():
     acq.show()
     pump(0.5)
     titles = [acq.titles_by_key[k] for k in acq.keys]
-    check("seven push buttons", titles == ["Map/Cut Scan", "Photon Energy Scan", "SPEM", "Focus Scan",
-                                           "Beamline Alignment", "Custom scan (user)", "Data storage"], titles)
-    check("an eighth card starts the Data viewer program", "@viewer" in acq.buttons and "@viewer" not in acq.keys)
+    check("eight push buttons, the Analyser page first", titles == [
+        "Analyser (GenAcqTE.vi)", "Map/Cut Scan", "Photon Energy Scan", "SPEM", "Focus Scan",
+        "Beamline Alignment", "Custom scan (user)", "Data storage"], titles)
+    check("a ninth card starts the Data viewer program", "@viewer" in acq.buttons and "@viewer" not in acq.keys)
     check("the launcher reads nothing by itself", poller.counts()[0] == 0 and not ctx.windows, poller.counts())
     if SHOTS:
         acq.grab().save(os.path.join(SHOTS, "20_acquisition.png"))
@@ -440,9 +448,34 @@ def main():
     check("Map/Cut: lens mode is a drop-down with the five lens modes, default L4Ang0d8",
           table.cellWidget(0, columns.index("lens_mode")).currentText() == "L4Ang0d8"
           and table.cellWidget(0, columns.index("lens_mode")).count() == 5)
-    check("every analyser scan window starts with the same analyser panel",
-          all(acq.ensure_page(k).analyser_panel is not None for k in ("map_cut", "photon_energy", "spem", "focus"))
+    from widgets.controls import SetEntry as _SetEntry
+    strips = [acq.ensure_page(k).analyser_panel for k in ("map_cut", "photon_energy", "spem", "focus")]
+    check("every analyser scan window starts with the same read-only analyser line (no Set: on the Analyser page)",
+          all(s is not None and not s.findChildren(_SetEntry) for s in strips)
           and acq.ensure_page("beamline_alignment").analyser_panel is None)
+    acq.ensure_page("map_cut").analyser_panel.open_button.click()
+    end = time.time() + 5
+    while time.time() < end and not ("acq:@analyser" in ctx.windows
+                                     and ctx.windows["acq:@analyser"].page.image.data is not None):
+        pump(0.1)
+    opened = ctx.windows.get("acq:@analyser")
+    check("the button of the analyser line opens the Analyser page (image shown, simulated)",
+          opened is not None and opened.page.image.data is not None,
+          (list(ctx.windows), opened is not None and opened.page.image_info.text()))
+    page_before = opened.page
+    opened.showMinimized()
+    pump(0.2)
+    again = [acq.open_key("@analyser"), acq.ensure_page("spem") and None,
+             acq.ensure_page("spem").analyser_panel.open_button.click() or ctx.windows.get("acq:@analyser"),
+             acq.open_key("@analyser")]
+    pump(0.3)
+    analyser_windows = [k for k in ctx.windows if k.startswith("acq:@analyser")]
+    check("the Analyser page opens only once: every second open (card, scan-window button) points to it",
+          again[0] is opened and again[2] is opened and again[3] is opened and opened.page is page_before
+          and analyser_windows == ["acq:@analyser"] and not opened.isMinimized(),
+          (analyser_windows, opened.isMinimized()))
+    ctx.windows["acq:@analyser"].close()
+    pump(0.1)
     status = run_and_wait(lambda: scans.start("analyser_test", {"fix_energy": 95}))
     check("analyser test run: one acquisition, nothing saved", status["state"] == "finished"
           and not status["result_file"] and len(scans.points) == 1, status["message"])
@@ -486,6 +519,37 @@ def main():
     status = run_and_wait(lambda: scans.start_queue(queue.items, dry_run=True))
     check("custom scan list: three steps in order (dry run)", status["state"] == "finished"
           and status["queue"]["index"] == 3 and "3 steps done" in status["message"], status["message"])
+
+    # a scan runs: only its window and the settings can be opened; the other measurement cards are grey
+    for key in [k for k in list(ctx.windows) if k.startswith("acq:")]:
+        ctx.windows[key].close()
+    pump(0.2)
+    long_map = {"regions": [{"enabled": True, "mode": "Fixed", "fix_energy": 95.0, "step_time_ms": 100, "n_scans": 1,
+                             "position": "All", "deflx_from": -10.0, "deflx_to": 10.0, "deflx_step": 0.01}],
+                "positions": [{"enabled": True}]}
+    scans.start("map_cut", long_map)
+    pump(0.4)
+    locked = sorted(k for k, card in acq.cards.items() if not card.isEnabled())
+    open_ = sorted(k for k, card in acq.cards.items() if card.isEnabled())
+    check("scan running: only Map/Cut and the settings (Analyser, Data storage, Data viewer) can be opened",
+          open_ == sorted(["map_cut", "@analyser", "@recording", "@viewer"])
+          and locked == sorted(["photon_energy", "spem", "focus", "beamline_alignment", "@custom"]), (open_, locked))
+    refused_window = acq.open_key("spem")
+    allowed_window = acq.open_key("@analyser")
+    pump(0.3)
+    check("scan running: opening a locked card (also from code) is refused with a message; settings still open",
+          refused_window is None and "acq:spem" not in ctx.windows and allowed_window is not None
+          and "cannot be opened now" in acq.statusBar().currentMessage(), acq.statusBar().currentMessage())
+    if SHOTS:
+        acq.grab().save(os.path.join(SHOTS, "29_acquisition_locked.png"))
+    scans.stop()
+    end = time.time() + 10
+    while scans.is_busy() and time.time() < end:
+        pump(0.05)
+    pump(0.2)
+    check("scan ended: every card can be opened again", all(card.isEnabled() for card in acq.cards.values()))
+    acq.open_key("@custom")                             # windows open for the closing check below
+    pump(0.2)
     gw.set_read_only(True)
     from tango_access.gateway import ReadOnlyError
     try:
@@ -501,6 +565,15 @@ def main():
     check("closing Data acquisition closes its %d windows and ends every reading" % children,
           children >= 2 and poller.counts() == (0, 0, 0) and not ctx.windows, (children, poller.counts()))
     poller.stop()
+    real_after = os.path.getmtime(real_live) if os.path.exists(real_live) else None
+    check("the scans and dry runs of this test did not touch the real live file of the Data viewer",
+          real_after == real_before, (real_before, real_after))
+    dry = os.path.join(engine_module.RESULTS, "_dry_run")
+    live = os.path.join(engine_module.LIVE_DIR, "live.jsonl")
+    live_text = open(live, encoding="utf-8").read() if os.path.exists(live) else ""
+    check("dry runs write their own file (with the list of actions); the viewer's live file never shows a dry run",
+          os.path.isfile(os.path.join(dry, "actions.txt")) and '"dry_run": true' not in live_text,
+          (os.listdir(dry) if os.path.isdir(dry) else None, live_text[:200]))
     failed = CHECKS.count(False)
     print("\n%s" % ("ALL %d CHECKS PASSED" % len(CHECKS) if not failed else "%d of %d CHECKS FAILED" % (failed, len(CHECKS))))
     return 1 if failed else 0

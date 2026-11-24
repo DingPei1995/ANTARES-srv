@@ -21,6 +21,7 @@ import threading
 import time
 
 from .errors import ReadOnlyError, TangoAccessError
+from .units import clean_unit
 
 _NO_UNIT = ("No unit", "Not specified", "No display unit", "")
 ENCODING_FIX = "2026-11-12b"        # printed by the read-only test: shows which version runs on the PC
@@ -299,7 +300,7 @@ class TangoBackend(object):
         value = self._plain(value)
         w_value = getattr(data, "w_value", None)
         w_value = None if hasattr(w_value, "__len__") and not isinstance(w_value, str) else self._plain(w_value)
-        unit = "" if cfg.unit in _NO_UNIT else cfg.unit
+        unit = "" if cfg.unit in _NO_UNIT else clean_unit(cfg.unit, attribute)
         fmt = cfg.format if "%" in (cfg.format or "") else ""
         out = {
             "value": value,
@@ -385,7 +386,7 @@ class TangoBackend(object):
                 "type": self._type_name(cfg.data_type),
                 "data_format": str(cfg.data_format).split(".")[-1],
                 "writable": cfg.writable != tango.AttrWriteType.READ,
-                "unit": "" if cfg.unit in _NO_UNIT else cfg.unit,
+                "unit": "" if cfg.unit in _NO_UNIT else clean_unit(cfg.unit, cfg.name),
                 "min_value": cfg.min_value, "max_value": cfg.max_value,
                 "config_note": getattr(cfg, "encoding_note", ""),
             }

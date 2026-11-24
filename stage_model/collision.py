@@ -5,7 +5,7 @@ Simple solid models, in the lab frame of stage.py (origin = analyzer focus,
 
 * analyzer (MBS A1 lens): a truncated cone on the analyzer axis (-n, the
   normal of the analyzer focal plane through the focus); its front face is
-  `distance` = 30 mm from the focus, the cone widens away from it;
+  `distance` = 35 mm from the focus, the cone widens away from it;
 * focusing optic, on the beam axis upstream of the optic focus. Zone plate:
   two thin square plates across the beam, the zone plate, which moves with the
   zone plate motor (upstream of the focus for the optic position in use), and
@@ -125,9 +125,9 @@ class SheetBody:
         return list(zip(pts[:-1], pts[1:]))
 
 
-# MBS A1: front face 30 mm from the focal plane (beamline). The front opening has to pass the ±15° lens acceptance
-# (r >= 30 tan 15° = 8 mm), so the outer radius is taken as 10 mm; the 35° cone angle is an estimate.
-ANALYZER_A1 = SolidBody("analyzer (MBS A1)", distance=30.0, tip_radius=10.0, half_angle=35.0, length=150.0)
+# MBS A1: front face 35 mm from the focal plane (beamline, 2026-11-17; was 30). The front opening has to pass the ±15°
+# lens acceptance (r >= 35 tan 15° = 9.4 mm), so the outer radius is taken as 10 mm; the 35° cone angle is an estimate.
+ANALYZER_A1 = SolidBody("analyzer (MBS A1)", distance=35.0, tip_radius=10.0, half_angle=35.0, length=150.0)
 
 # The working distances can be entered in the Stage & Optics tab.
 # Zone plate and OSA: thin plates across the beam. Zone plate (10 × 10 mm, 0.5 mm: placeholder): working
