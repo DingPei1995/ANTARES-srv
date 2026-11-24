@@ -74,7 +74,9 @@ The loop per target: GOTO → LOCATE_ROUGH (coarse SPEM against the plate photo)
 FOCUS (focus scan across the sharpest edge) → ORIENT (symmetry axes of the map; the person chooses the direction
 along the slit; SRn) → MEASURE (the person's plan, including photon-energy series with the optic following hv).
 Three judgments give numbers and a figure; the model chooses the next step among the state machine's suggestions
-and asks the person what is theirs.
+and asks the person what is theirs. Every result ends with `routine` (which of the 8 steps of the user guide,
+section 9.1) and `next_call`, the exact next call to copy, so that a small local model (Qwen 27B) can follow it;
+`tests/test_routine.py` drives the whole routine that way.
 
 - **Safety**: moves axis by axis, away from the analyser / optic first; Python Control's and QuickAlignment's
   limits; QuickAlignment's anti-collision model after every step; an approval queue (L0 advise, L1 approve each,

@@ -34,6 +34,10 @@
     "reset_context_per_target": true,
     "image_max_px": 768
   },
+  "routine": {
+    "coarse_spem": true,
+    "spem_after_focus": true
+  },
   "envelope": {
     "max_step": {
       "st": 1.0,

@@ -24,7 +24,8 @@ Contents: [Start: the main panel](#1-start-the-main-panel) · [Data folder, plat
 [First position](#5-the-first-position-of-a-target) · [SPEM → Go to](#6-spem-go-to) ·
 [Map → rotation](#7-map-rotation) · [Undulator and beamline optics](#8-undulator-and-beamline-optics) ·
 [Data acquisition](#8b-data-acquisition) ·
-[The AI assistant and the agent](#9-the-ai-assistant-and-the-agent-optional) · [The digital twin](#10-the-digital-twin) ·
+[The AI assistant and the agent](#9-the-ai-assistant-and-the-agent-optional) ·
+[Example: the routine with a local model](#91-example-the-routine-of-a-target-with-a-small-local-model) · [The digital twin](#10-the-digital-twin) ·
 [Settings](#11-settings) · [When something goes wrong](#12-when-something-goes-wrong)
 
 ## 1. Start: the main panel
@@ -303,6 +304,80 @@ only acts once `tango.read_only` is false and `tango.agent_control_enabled` is t
 Without an AI app, `python -m beamtime_assistant --agent` opens the agent window with its own runner for a model
 served by llama.cpp (`llama-server -m Qwen3.8-27B-Q4_K_M.gguf --jinja -c 32768 --port 8080`).
 
+### 9.1 Example: the routine of a target with a small local model
+
+The routine of a target has 8 steps. The program walks them: it measures, computes and judges. The model only
+makes the next call and asks you what is yours to decide. This is what lets a 27B model such as Qwen 3.8 27B do
+it:
+
+- **Every result says where you are and what comes next**, in the same order: `routine` (which of the 8 steps),
+  `status`, `verdict` and `why` (of a judgment), `state_now`, and `next_call`: the exact next tool call with all
+  its arguments filled in. The model copies `next_call`; it never has to build positions or scan ranges.
+- **Step names cannot be misspelt**: `run_step`'s action is a fixed list (an enum), so llama.cpp can only write
+  an existing step.
+- **`run_step` waits for your approval itself** (up to 10 minutes): there is no second call to forget.
+- **The judgments come as numbers**; the figures are only sent when you ask the model to look at one.
+
+| Step | What happens | Who |
+|---|---|---|
+| 1 | The plate model: plate photo, microscope photos, samples and devices with their heights (**Samples & devices**, section 3) | you |
+| 2 | Height → SN, go to the device (PIX = PIY = 150), coarse SPEM if needed, PIX / PIY SPEM: the device found | program; you approve |
+| 3 | Focus scan across an edge of the device: ZPS / CPS | program; you approve |
+| 4 | The optic's working distance is fixed: the optic and the sample height corrected, the device back at PIX = PIY = 150, SPEM again | program; you approve |
+| 5 | Deflector scan: a map | program; you approve |
+| 6 | Symmetry of the constant-energy contour → SRn and the positions after the turn | **you choose family A or B** |
+| 7 | Turn SRn, PIX / PIY SPEM | program; you approve |
+| 8 | Corrected again (back at PIX = PIY = 150, ZPS / CPS), map: the chosen axis along the slit | program; you approve |
+
+**What you do.** Finish step 1 in Samples & devices, open the **AI assistant**, copy the prompt into the AI app
+(or start the built-in runner) and write, for example:
+
+> Measure FlakeA and FlakeB: on each, one map at E_F after the orientation. Start.
+
+The model asks which targets and what to measure if you did not say it. Then you approve each move and scan in the
+agent window and answer its one question per target (family A or B).
+
+**What the model does** (a run on the digital twin, FlakeA; `→` the call the model copies, `←` the essential part
+of the result):
+
+```
+→ run_step  go_to_target          ← 2/8 coarse SPEM (S-T / S-Z): where is the sample on the plate · done
+→ run_step  spem_rough            ← found_offset: the sample is 601 µm from where the model puts it
+→ run_step  correct_and_go        ← 2/8 PIX / PIY SPEM: find the device · done
+→ run_step  spem_fine             ← in_place: off by 7 µm ≤ 20            → 3/8 focus scan on the device: ZPS/CPS
+→ run_step  focus_scan            ← in_focus: the optic is within 30 µm of the best focus
+                                    (when the result is "refocus": apply_focus → 4/8 back at PIX = PIY = 150, SPEM again)
+→ run_step  map                   ← ok: 6-fold symmetry found (score 0.98)  → 6/8 symmetry -> SRn
+→ ask_user  "Which direction should lie along the slit? Family A or B …"   ← you answer: A
+→ run_step  set_orientation_goal {"family": "A"}
+→ run_step  rotate_to_goal        ← 7/8 PIX / PIY SPEM after the rotation · done
+→ run_step  spem_fine             ← found_offset: 32 µm off
+→ run_step  correct_and_go        ← done
+→ run_step  spem_fine             ← in_place: off by 3 µm                  → 8/8 focus scan after the rotation
+→ run_step  focus_scan            ← in_focus                               → 8/8 map: is the chosen axis along the slit?
+→ run_step  map                   ← aligned: the chosen axis is 0.00° from the slit
+→ run_step  measure               ← target done
+→ run_step  next_target           ← FlakeB: 2/8 …
+```
+
+Before each call the model says one sentence, e.g. *"Step 2: FlakeA is 601 µm from the model; I correct the plate
+offset and move onto it."* The same lines appear in the AI assistant window and, with the log option, in
+`experiment_log.md`.
+
+**When something does not fit**:
+
+- *The height is not known exactly*: tell the model the SN you set by eye; it calls `set_sn_by_eye` and
+  `go_to_target` keeps that SN.
+- *The piezo SPEM finds nothing to match* (a uniform sample): the program makes a small coarse SPEM, then offers to
+  keep the coarse location (`accept_coarse`).
+- *A step does not converge after 3 tries*: the model asks you (continue, skip, stop).
+- *Straight to the PIX / PIY SPEM* (step 2 without the coarse SPEM), when the plate model is good:
+  `"routine": {"coarse_spem": false}` in `configs/assistant.json`. The coarse SPEM then only runs when the piezo
+  SPEM finds nothing.
+
+`tests/test_routine.py` checks that a model that only copies `next_call` finishes the routine of both targets of
+the twin.
+
 ## 10. The digital twin
 
 The digital twin is for training and testing the agent, not part of the beamtime's windows. It has its own
@@ -337,6 +412,8 @@ ARPES viewer. The twin's plate photo and session are in `<data folder>/twin/`: o
 | `python_control.path` | another Python Control than the bundled one (its folder) |
 | `python_control.positions_from` | `"file"` (default) or `"tango"`: where Motor positions reads (reading only) |
 | `stage_configs` | QuickAlignment's calibration configurations |
+| `routine.coarse_spem` | `true` (default): a coarse S-T / S-Z SPEM before the PIX / PIY SPEM; `false`: straight to the PIX / PIY SPEM (section 9.1) |
+| `routine.spem_after_focus` | `true` (default): after the focus correction, back at PIX = PIY = 150 and a SPEM again (step 4); `false`: a finer focus scan instead |
 | `autonomy`, `envelope`, `criteria`, `scan_templates`, `llm` | the agent |
 
 ## 12. When something goes wrong

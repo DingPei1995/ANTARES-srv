@@ -47,6 +47,11 @@ DEFAULTS = {
     "envelope": {"max_step": {"st": 1.0, "sz": 2.5, "sn": 0.5, "srn": 45.0, "srz": 10.0, "pix": 300.0,
                               "piy": 300.0, "optic": 0.5, "hv": 0.0},
                  "max_scan_points": 2500, "max_scan_minutes": 30.0},
+    # the routine of a target (the 8 steps of the user guide, section 9): "coarse_spem": a coarse S-T / S-Z SPEM
+    # before the piezo SPEM (false: straight to the piezo SPEM, the coarse one only when the piezo SPEM finds
+    # nothing); "spem_after_focus": after the focus correction, the device back at PIX = PIY = 150 and a piezo SPEM
+    # again before the map (false: a second, finer focus scan instead)
+    "routine": {"coarse_spem": True, "spem_after_focus": True},
     # when a judgment is good enough (the state machine's exit criteria)
     "criteria": {"locate_rough_mm": 0.10, "locate_fine_um": 20.0, "min_match_score": 0.35,
                  "min_peak_ratio": 1.15, "focus_um": 30.0, "orient_deg": 0.5, "min_symmetry_score": 0.5,

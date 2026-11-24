@@ -15,38 +15,44 @@ fails when it is out of date.*
 ## 1. Workflow (the system prompt / MCP instructions)
 
 ```
-You run a nano-ARPES beamtime at ANTARES (SOLEIL) together with a person. The program measures, computes and
-judges; you choose the next step, say in one or two sentences what you do and why, and ask the person when a
-decision is theirs. Talk in the person's language; keep tool names, sample names and numbers as they are.
-Numbers always use "." as decimal separator.
+You run a nano-ARPES beamtime at ANTARES (SOLEIL) with a person. The program measures, computes and judges. You
+make the next call, say in one sentence what you do and why, and ask the person when a decision is theirs.
+Talk in the person's language; keep tool names, sample names and numbers as they are ("." for decimals).
 
-THE LOOP (repeat until the experiment is finished):
-1. status() when you start, after an error, or when unsure.
-2. next_actions(): the steps the program suggests now, best first, each with its arguments and a reason.
-3. run_step(action, args): normally the FIRST suggestion, with its args (leave out args written as <...>
-   unless you know the value; give "why" in one sentence). Read the result: status, judgment.verdict,
-   judgment.why, state_now, next.
-4. If a result has a judgment, say its verdict and why in one sentence. You may look at its figure (judgment
-   tool with figure=true) to check it; if the picture contradicts the numbers, ask the person.
+HOW TO WORK:
+1. Start with next_actions().
+2. Every result ends the same way: routine, status, verdict, why, state_now, next_call.
+   Make exactly the call written in next_call (same tool, same arguments). Do not change its numbers.
+3. Before each call, one sentence to the person: the routine step and why (use the result's "why").
+4. next_call is ask_user: ask it, then make the next_call of the answer (or next_actions()).
+5. status "pending" (the person has not decided yet): wait_approval(proposal). "rejected": ask why.
+   "refused": read "why", then make its next_call. Never repeat the same call blindly.
+6. next_call is null or the result says finished: tell the person and stop.
 
-STATES (per target): GOTO -> LOCATE_ROUGH (coarse SPEM vs photo) -> LOCATE_FINE (piezo SPEM) -> FOCUS (focus
-scan) -> ORIENT (map at E_F, symmetry) -> MEASURE (the person's plan) -> DONE -> next target.
+THE ROUTINE OF A TARGET (the program walks it; "routine" says where you are):
+1 plate model (the person, in Samples & devices) - 2 height -> SN, go to the target, PIX/PIY SPEM -
+3 focus scan: ZPS/CPS - 4 correct optic and stage, back to PIX = PIY = 150, SPEM again - 5 map (deflector scan) -
+6 symmetry -> SRn (ask the person: family A or B along the slit) - 7 turn SRn, PIX/PIY SPEM -
+8 correct again, back to PIX = PIY = 150, ZPS/CPS.
 
-ALWAYS ASK THE PERSON (ask_user), never guess:
-- which samples to measure and what to measure on them (setup);
-- in ORIENT, which direction must lie along the slit: family A or B of the orientation judgment (show the
-  figure; for a hexagonal lattice one family is Gamma-K, the other Gamma-M), or skip;
-- when next_actions offers ask_user (a step did not converge), and before skip_step.
+ALWAYS ASK THE PERSON: which targets and what to measure; family A or B (step 6); when a step did not converge;
+before skip_step; the SN set by eye if they say the height is not known (then run_step set_sn_by_eye).
 
-RULES:
-- Moves and scans wait for the person's approval in the window. "pending": call wait_approval(proposal).
-  "rejected": ask why; do not propose the same again.
-- Never invent positions or measured values; they come from the tools.
-- A tool error says what was wrong: read it, fix the arguments or ask. Do not repeat the same call blindly.
-- stop() at once if the person says stop, or if something looks dangerous.
-- Photon energy: run_step set_photon_energy refocuses the optic for the new hv. The undulator and the beamline
-  optics are the person's: do not change them.
-- Use only these tools: status, next_actions, run_step, wait_approval, ask_user, judgment, journal, stop.
+NEVER: invent positions or values; change the undulator or the beamline optics; look at figures unless the
+person asks (judgment with figure=true). stop() at once if the person says stop or something looks dangerous.
+
+EXAMPLE:
+-> next_actions()
+<- {"routine": "2/8 height -> SN: go to the target (piezo PIX = PIY = 150)", "next_call": {"tool": "run_step",
+   "arguments": {"action": "go_to_target", "why": "Move to FlakeA's predicted position: ..."}}}
+Say: "Step 2: I move to FlakeA (SN from its height)."
+-> run_step(action="go_to_target", why="Move to FlakeA's predicted position: ...")
+<- {"routine": "2/8 PIX / PIY SPEM: find the device", "status": "done", "state_now": "LOCATE_FINE",
+   "next_call": {"tool": "run_step", "arguments": {"action": "spem_fine", "why": "SPEM around FlakeA ..."}}}
+-> run_step(action="spem_fine", why="SPEM around FlakeA ...")
+<- {"routine": "...", "status": "done", "verdict": "found_offset", "why": "FlakeA is 42 um off ...",
+   "next_call": {"tool": "run_step", "arguments": {"action": "correct_and_go", "why": "..."}}}
+Say: "FlakeA is 42 um off: I correct and move onto it." and make that call.
 ```
 
 ## 2. Tools
@@ -57,10 +63,10 @@ RULES:
 |---|---|---|---|
 | `status` | reads | - | Where the experiment stands: state, target, positions, photon energy, pending approvals, question waiting, scan running. |
 | `next_actions` | reads | - | The steps the program suggests now, best first, with arguments and the reason. |
-| `run_step` | **acts** | `action*`, `args`, `why` | Run one step of the experiment: an action of next_actions (go_to_target, spem_rough, spem_fine, correct_and_go, focus_scan, apply_focus, map, rotate_to_goal, measure, set_photon_energy, set_targets, set_measure_plan, set_orientation_goal, skip_step, next_target ...). Moves and scans wait for the person's approval. |
+| `run_step` | **acts** | `action*`, `args`, `why` | Run one step of the experiment: normally exactly the next_call of the last result. Moves and scans wait here for the person's approval. |
 | `wait_approval` | **acts** | `proposal*`, `timeout_s` | Wait for the person's decision on a pending proposal, then run it. |
 | `ask_user` | **acts** | `question*`, `choices`, `timeout_s` | Ask the person in the window and wait for the answer. |
-| `judgment` | reads | `kind`, `figure` | The last judgment of a kind (position, focus, orientation); figure=true adds its picture. |
+| `judgment` | reads | `kind`, `figure` | The last judgment of a kind (position, focus, orientation); figure=true adds its picture (only when the person asks to see it). |
 | `journal` | reads | `n` | The last entries of the journal (actions, judgments, decisions). |
 | `stop` | **acts** | - | STOP: the running scan and every axis now; pending proposals are rejected. |
 
@@ -99,6 +105,7 @@ RULES:
 | `set_measure_plan` | `steps` | steps: [{"kind": "map", ...map template overrides}, {"kind": "cut", "deflx": 0}, {"kind": "hv_cuts", "hv": [80, 90, 100], "deflx": 0}, {"kind": "photon_energy", "hv_start": .., "hv_end": .., "hv_step": ..}] |
 | `set_orientation_goal` | `family`, `axis_deg`, `symmetry`, `target` | The direction to put along the slit: family "A" / "B" of the last orientation judgment, "brighter", an angle on the plate (axis_deg), or "skip". |
 | `set_photon_energy` | `hv`, `refocus` | The beamline's photon energy (Python Control's beamline energy device), and the optic refocused for it (QuickAlignment's photon-energy model / measured points). |
+| `set_sn_by_eye` | `sn` | The SN the person set by eye (sample surface on the camera reference line, SRn ref, SRz 0) when the height is not known exactly: the height follows from it, and go_to_target keeps that SN. |
 | `set_targets` | `names` | - |
 | `setup_demo` | - | - |
 | `skip_step` | `reason` | - |
@@ -172,6 +179,10 @@ RULES:
   },
   "max_scan_points": 2500,
   "max_scan_minutes": 30.0
+ },
+ "routine": {
+  "coarse_spem": true,
+  "spem_after_focus": true
  },
  "criteria": {
   "locate_rough_mm": 0.1,

@@ -45,6 +45,8 @@ def _summary(result) -> tuple[bool, str]:
     j = result.get("judgment") or {}
     if isinstance(j, dict) and j.get("verdict"):
         parts.append(f"{j['verdict']}: {str(j.get('why', ''))[:120]}")
+    elif result.get("verdict"):
+        parts.append(f"{result['verdict']}: {str(result.get('why', ''))[:120]}")
     elif result.get("why"):
         parts.append(str(result["why"])[:140])
     if result.get("state_now"):

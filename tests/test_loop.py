@@ -7,28 +7,7 @@ import pytest
 from beamtime_assistant.loop.experiment import StepError
 
 
-def drive(a, steps=80):
-    for _ in range(steps):
-        act = a.exp.next_actions()[0]
-        if act["action"] == "finish":
-            return True
-        if act["action"] == "ask_user":
-            assert a.exp.state == "ORIENT", act
-            a.exp.run("set_orientation_goal", family="brighter")
-            continue
-        a.exp.run(act["action"], **{k: v for k, v in act["args"].items() if not str(v).startswith("<")})
-    return False
-
-
-def test_two_targets_end_to_end(twin_l2):
-    a = twin_l2
-    a.exp.run("setup_demo")
-    a.exp.run("start")
-    assert drive(a)
-    for t in a.stage.targets:
-        assert a.exp.done[t] == ["GOTO", "LOCATE_ROUGH", "LOCATE_FINE", "FOCUS", "ORIENT", "MEASURE"]
-    oj = a.exp.judgments["orientation"]
-    assert oj["verdict"] == "aligned" and oj["off_goal_deg"] <= 0.5
+# the whole loop on the twin, two targets: tests/test_routine.py (driven through the agent's tools, as a model does)
 
 
 def test_l0_only_advises(make_assistant):

@@ -71,6 +71,9 @@ class Experiment:
         self.done: dict = {}                  # target -> list of states passed
         self.last_figure: str | None = None
         self.session_loaded = False
+        self.focused: set = set()             # targets whose optic and height were corrected by a focus scan
+        self.rotated: set = set()             # targets turned (SRn) by rotate_to_goal
+        self.sn_by_eye: dict = {}             # target -> SN set by eye (the height not known exactly)
         self._jid = 0
 
     # ================================================================== state
@@ -117,10 +120,53 @@ class Experiment:
         self.stage.set_position(pos)
         return pos
 
+    def routine(self) -> str:
+        """Where the target is in the routine of the user guide (8 steps), in its words."""
+        s, t = self.state, self.target
+        turned, focused = t in self.rotated, t in self.focused
+        oj = self.judgments.get("orientation")
+        mapped = bool(oj and oj.get("target") == t and oj["id"] not in self.applied)
+        return {
+            "SETUP": "1/8 the plate model: plate photo, samples and devices (QuickAlignment), targets, plan",
+            "GOTO": "2/8 height -> SN: go to the target (piezo PIX = PIY = 150)",
+            "LOCATE_ROUGH": "2/8 coarse SPEM (S-T / S-Z): where is the sample on the plate",
+            "LOCATE_FINE": ("8/8 back at PIX = PIY = 150 after the rotation, ZPS/CPS corrected: SPEM check" if turned
+                            and focused else "7/8 PIX / PIY SPEM after the rotation" if turned else
+                            "4/8 back at PIX = PIY = 150, ZPS/CPS corrected: SPEM again" if focused else
+                            "2/8 PIX / PIY SPEM: find the device"),
+            "FOCUS": ("8/8 focus scan after the rotation: ZPS/CPS and the stage corrected" if turned else
+                      "3/8 focus scan on the device: ZPS/CPS"),
+            "ORIENT": ("8/8 map: is the chosen axis along the slit?" if turned else
+                       "6/8 symmetry of the map -> SRn and the positions after the turn" if mapped else
+                       "5/8 deflector scan: a map"),
+            "MEASURE": "done: the measurement plan",
+            "DONE": "target done",
+        }[s]
+
+    def next_call(self, acts: list | None = None) -> dict | None:
+        """The first suggestion as the exact tool call to make: copy it. A suggestion whose arguments the program
+        cannot fill (written <...>) becomes a question to the person."""
+        acts = self.next_actions() if acts is None else acts
+        if not acts:
+            return None
+        act = acts[0]
+        args = {k: v for k, v in act["args"].items() if not (isinstance(v, str) and v.startswith("<"))}
+        missing = [k for k in act["args"] if k not in args]
+        if act["action"] == "ask_user":
+            return {"tool": "ask_user", "arguments": {k: v for k, v in args.items() if k in ("question", "choices")}}
+        if missing:
+            return {"tool": "ask_user", "arguments": {
+                "question": f"{act['why']} Please give: {', '.join(missing)}."}}
+        call = {"action": act["action"], "why": act["why"]}
+        if args:
+            call["args"] = args
+        return {"tool": "run_step", "arguments": call}
+
     def snapshot(self) -> dict:
         last = {k: {kk: v for kk, v in j.items() if kk in ("verdict", "why", "file", "target", "id")}
                 for k, j in self.judgments.items()}
-        return {"state": self.state, "state_means": STATE_TEXT[self.state], "target": self.target,
+        return {"routine": self.routine(), "state": self.state, "state_means": STATE_TEXT[self.state],
+                "target": self.target,
                 "targets": list(self.stage.targets), "target_number": self.target_index + 1 if self.target else None,
                 "tries_in_this_state": self._tries(), "max_tries": self.settings["criteria"]["max_iterations"],
                 "plate_located": self.plate_located, "orientation_goal": self.goals.get(self.target),
@@ -171,7 +217,11 @@ class Experiment:
             return acts
         j = self.judgments
         if s == "GOTO":
-            add("go_to_target", f"Move to {t}'s predicted position (ST, SZ, SN, piezo centred, optic in focus).")
+            sn = self.sn_by_eye.get(t)
+            add("go_to_target", f"Move to {t}'s predicted position: SN " + (f"set by eye ({sn:.3f})" if sn is not None
+                else "from the sample height of the plate model") + ", piezo centred, optic in focus.")
+            add("set_sn_by_eye", "Only if the person says the height is not known: the SN they set by eye (the "
+                                 "surface on the camera reference line).", sn="<SN in mm>")
         elif s in ("LOCATE_ROUGH", "LOCATE_FINE"):
             kind = "spem_rough" if s == "LOCATE_ROUGH" else "spem_fine"
             pj = j.get("position")
@@ -467,25 +517,46 @@ class Experiment:
     def do_go_to_target(self, correct_sn: bool = True) -> dict:
         t = self._need_target()
         pos = self.positions()
+        by_eye = self.sn_by_eye.get(t)
+        if by_eye is not None:                          # QuickAlignment keeps the SN of the height check
+            pos = {k: v for k, v in pos.items() if k != "sn"}
+            correct_sn = False
         r = self.stage.bring_to_beam(t, pos, correct_sn=correct_sn)
         target = dict(r["stage"], optic=r.get("optic_position_for_focus"))
         if r.get("out_of_range"):
             raise StepError(f"{t} is out of range: {r['out_of_range']}")
+        coarse = bool(self.settings.get("routine", {}).get("coarse_spem", True))
 
         def after(_):
-            self._set_state("LOCATE_ROUGH", "at the predicted position")
+            self._set_state("LOCATE_ROUGH" if coarse else "LOCATE_FINE", "at the predicted position")
             return {"at": {k: _r(v) for k, v in target.items()}}
         out = self._move(f"Go to {t}", target, after)
+        sample = self.stage.sample_of(t)
+        out["sn"] = {"height_mm": _r(getattr(sample, "height", None)), "sn": _r(target.get("sn")),
+                     "from": f"set by eye ({by_eye:.3f})" if by_eye is not None else "the height of the plate model"}
         out["prediction"] = {k: r.get(k) for k in ("beam_lands_on", "distance_from_analyzer_focus_um",
                                                    "optic_position_for_focus", "collisions")}
         return out
+
+    def do_set_sn_by_eye(self, sn: float) -> dict:
+        """The SN the person set by eye (sample surface on the camera reference line, SRn ref, SRz 0) when the height
+        is not known exactly: the height follows from it, and go_to_target keeps that SN."""
+        t = self._need_target()
+        sample = self.stage.sample_of(t)
+        self.stage.session.check_height(sample.name, float(sn))
+        self.sn_by_eye[t] = float(sn)
+        return {"sn_by_eye": float(sn), "height_mm": _r(self.stage.sample_of(t).height)}
+
+    def _after_located(self) -> str:
+        """Where a located target goes: the focus scan, or (focus already corrected: step 4 / 8) the map."""
+        return "ORIENT" if self.target in self.focused else "FOCUS"
 
     def do_accept_coarse(self) -> dict:
         pj = self.judgments.get("position")
         if self.state != "LOCATE_FINE" or not pj or pj["verdict"] not in ("no_structure", "not_found"):
             raise StepError("Only after a fine SPEM that found nothing to match.")
         self.applied.add(pj["id"])
-        self._set_state("FOCUS", "fine SPEM uniform: coarse location kept")
+        self._set_state(self._after_located(), "fine SPEM uniform: coarse location kept")
         return {"kept": "coarse location"}
 
     def do_back_to_rough(self) -> dict:
@@ -552,7 +623,7 @@ class Experiment:
                 self.plate_located = True
                 self._set_state("LOCATE_FINE", pub["why"])
             elif self.state == "LOCATE_FINE":
-                self._set_state("FOCUS", pub["why"])
+                self._set_state(self._after_located(), pub["why"])
         return {"judgment": pub}
 
     def do_correct_and_go(self) -> dict:
@@ -649,6 +720,7 @@ class Experiment:
         j["focus_point"] = {k: round(float(v), 4) for k, v in at.items() if motor_name(k) or k == "optic"}
         pub = self._judgment(j, "focus")
         if pub["verdict"] == "in_focus":
+            self.focused.add(self.target)
             self._set_state("ORIENT", pub["why"])
         return {"judgment": pub}
 
@@ -662,7 +734,15 @@ class Experiment:
         self.applied.add(fj["id"])
         r = self.stage.bring_to_beam(t, self.positions(), correct_sn=True)
         target = dict(r["stage"], optic=r.get("optic_position_for_focus"))
-        out = self._move(f"{t} in focus: SN to the analyser focus, optic", target)
+        again = bool(self.settings.get("routine", {}).get("spem_after_focus", True))
+
+        def after(_):
+            self.focused.add(t)
+            if again:                                   # step 4 / 8: back at PIX = PIY = 150, a SPEM again
+                self._set_state("LOCATE_FINE", "optic and height corrected (working distance): SPEM again at "
+                                               "PIX = PIY = 150")
+            return {}
+        out = self._move(f"{t} in focus: ZPS/CPS, SN to the analyser focus, piezo at 150 / 150", target, after)
         out["correction"] = corr.get("shift_mm")
         return out
 
@@ -731,6 +811,8 @@ class Experiment:
 
         def after(_):
             self.iterations[(t, "back")] = 0
+            self.rotated.add(t)
+            self.focused.discard(t)                     # step 8: the focus is corrected again after the turn
             self._set_state("LOCATE_FINE", f"turned SRn to {srn:.3f}: locate the target again, then map")
             return {"turned_to_srn": srn}
         out = self._move(f"Turn {t}: SRn {pos['srn']:.3f} -> {srn:.3f}", target, after)
