@@ -28,7 +28,7 @@ echo.
 "%ANTARES_PY%" -c "import matplotlib; print('matplotlib OK', matplotlib.__version__)" || echo matplotlib missing (only the live stage schematic of Main Chamber Positions uses it)
 echo.
 if not exist Shortcuts mkdir Shortcuts
-for %%F in (ANTARES ANTARES_Tango_ReadOnly Data_Acquisition) do call :shortcut "%~dp0%%F.pyw" "%~dp0Shortcuts\%%F.lnk"
+for %%F in (ANTARES ANTARES_Tango_ReadOnly Data_Acquisition Data_Acquisition_Tango_ReadOnly) do call :shortcut "%~dp0%%F.pyw" "%~dp0Shortcuts\%%F.lnk"
 for %%F in ("%~dp0apps\*.pyw") do call :shortcut "%%~fF" "%~dp0Shortcuts\%%~nF.lnk"
 echo Shortcuts created in the folder Shortcuts (they start %ANTARES_PYW%, no console window).
 echo.

@@ -123,7 +123,7 @@ every move (current → target) → Yes starts.
   beamline scientist). **Go to Carroussel first asks to confirm that the manual valve is
   open.** Targets are the texts of the COOX screen, not yet checked (`"verified": false`).
 - Only the PREVAC positions exist. The sample and ZP/OSA one-key positions were removed
-  (their values are kept in `会话交接文档.md`, section 7.0).
+  (their values are kept in the developer notes `_internal/会话交接文档.md`, section 7.0, not part of the delivery).
 
 ## Trend
 
@@ -238,15 +238,48 @@ The Scienta analyser, cameras and fluorescence detector were removed.
   the SOLEIL RecordingManager commands are also sent so that the DataRecorder writes the
   NeXus file in the project directory (not verified).
 
-### Analyser interface (the LabVIEW program is a Tango device)
+### Acquisition modes: Tango (as COOX) or direct link to the LabVIEW program
+
+`config/acquisition.json` → `"acquisition_mode"` (restart `Data_Acquisition.pyw` after a change).
+Full explanation, the structure of `GenAcqTE.vi` and the list of things to test on the beamline:
+**`docs/ACQUISITION_MODES_CN.md`**.
+
+| Mode | Analyser | Data |
+|---|---|---|
+| `tango` (step 1, default) | `GenAcqTE.vi` as the Tango device `i12-m-cx1/ex/mbs` (as COOX) | NeXus on the server through the RecordingManager (switch on the page Data storage). Map/Cut: the ScanServer makes and records the points, as COOX (`scanserver.scans.map_cut.points_by = scanserver`, chosen 2026-11-25; not in simulation); other scans: one entry per cut (`recording.per_point`) |
+| `direct` (step 2) | the TCP server inside `GenAcqTE.vi` (`acquisition/mbs_tcp.py`; GenAcqTE.vi started with `*TangoInstance EPICS`), no Tango for the analyser | files on this PC, `local_storage.folder` (`.npy` per cut or one `.h5`) |
+
+Motors and photon energy are Tango devices in both modes. The direct link is shown to the
+rest of the program as a pseudo device with the Tango attribute names
+(`tango_access/backend_route.py`), so the scans, panels, read-only switch and API are the same.
+To compare the Analyser page with LabVIEW on the beamline: `Data_Acquisition_Tango_ReadOnly.pyw`
+(real Tango, read-only forced, whatever `config/settings.json` says).
+Read-only check on the beamline, safe during a measurement: `Tests_done/Run_Beamline_Check.bat`
+(`tools/beamline_check.py`, one zip in `logs/beamline_check/`: report + a snapshot of the real readings of
+the whole interface; `python tools/use_snapshot.py <zip>` makes the simulation show those real values). More detailed probes for later, when
+nobody measures: `tools/mbs_tcp_probe.py` (talks to the TCP server), `tools/scanserver_probe.py`. HTTP `GET /api/scans/mode`,
+MCP `get_acquisition_mode`.
+
+### Analyser page (GenAcqTE.vi as on its front panel)
+
+First card of Data acquisition, `ui/analyser_page.py`: every value of GenAcqTE.vi grouped as on its
+front panel (RegionParam, deflectors, detector window, DetectorPar, scales, lists), shown in full for a
+digit-by-digit comparison with LabVIEW; Set for the region, deflectors and detector window; Start / Stop /
+Start LD / Detector off; the image E vs K (Image32, energy vertical, angle horizontal) read every second
+while the window is open; **Save readings** to `logs/analyser_readings/`. The scan windows only show one
+read-only line of the analyser and a button to this page. Items: `acquisition/analyser_readout.py`
+(override in `config/acquisition.json`, `analyser_page`). API `GET /api/analyser?image=1`, MCP
+`read_analyser`. Nothing is sent from this page while a scan runs (except Stop).
+
+### Analyser interface
 
 The scans only call the five methods of `Analyser` in `acquisition/analyser.py`:
-`configure`, `set_deflector_x`, `acquire`, `abort`, `describe`. Three implementations:
+`configure`, `set_deflector_x`, `acquire`, `abort`, `describe`. The type follows the mode:
 
-| `"analyser": {"type": ...}` | Meaning |
+| type | Meaning |
 |---|---|
-| `tango_mbs` | The MBS analyser through its Tango device `i12-m-cx1/ex/mbs` (default). Interface definition: `..\POGO\MBSAcquisition.xmi`. **This is the LabVIEW program**: `C:\A1Soft\GenAcqTE.vi` is a Tango device server (`MBSAcquisition/I12-M`, built with the SOLEIL Tango binding for LabVIEW 2015) and the device exists only while that VI runs. Names checked read-only on 2026-11-12; writing, `Start` and the end-of-acquisition test are not verified. See section 2.4f of `会话交接文档.md` |
-| `labview` | Not needed (kept as a spare): a TCP / JSON client for a protocol that was only a proposal. The real LabVIEW program speaks Tango, see `tango_mbs` |
+| `tango_mbs` | Mode `tango`. The MBS analyser through its Tango device `i12-m-cx1/ex/mbs`. Interface definition: `..\POGO\MBSAcquisition.xmi`. `C:\A1Soft\GenAcqTE.vi` is a Tango device server (`MBSAcquisition/I12-M`, SOLEIL Tango binding for LabVIEW 2015); the device exists only while that VI runs. Names checked read-only on 2026-11-12; writing, `Start` and the end-of-acquisition test are not verified |
+| `direct_mbs` | Mode `direct`. Same code as `tango_mbs`, through the pseudo device `direct/mbs/genacqte` served by the TCP server of the VI. Not verified |
 | `simulated` | Fake spectra; used automatically with the simulation backend |
 
 MBS settings sent by a scan (`config/acquisition.json`, block `analyser`): `Acquisition`

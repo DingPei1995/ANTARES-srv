@@ -2,7 +2,7 @@
 
 This guide describes every file of `D:\AntaresSupervision\PythonVersion`, the Python
 interface that replaces the COOX project (`..\COOXVersion`). Read it with
-`会话交接文档.md` (handover) and `README.md` (how to use the program).
+`README.md` (how to use the program), the technical document in `docs/technical/` (PDF, English and French) and the `README.md` of each folder. Developer notes and report tools are in `_internal/`, which is not part of the delivery.
 
 **How to read it**
 
@@ -60,7 +60,9 @@ About 15,000 lines of Python in 73 files (launchers and empty `__init__.py` incl
 | `Tests_done\Run_Encoding_Probe.bat`, `tools/encoding_probe.py` | Read-only probe: which PyTango call fails on the latin-1 units, with and without `ORBnativeCharCodeSet=UTF-8` | Supporting | Operation PC, 2026-11-12 |
 | `Setup_Python.bat` | Run once where `python` is not on the PATH: finds python.exe (or asks), writes `python_path.txt`, checks PyQt5 / PyTango / numpy, creates `Shortcuts\*.lnk`, optional per-user `.pyw` association | Supporting | Operation PC |
 | `tools/find_python.bat` | Sets `ANTARES_PY` / `ANTARES_PYW`; used by the `Run_*.bat` of `Tests_done\` | Supporting | Operation PC |
-| `README.md`, `会话交接文档.md`, `PythonVersion-File-Guide-EN.md` | User documentation, handover, this file | Supporting | – |
+| `README.md`, `PythonVersion-File-Guide-EN.md`, `FOLDERS_AND_UPLOAD.md` | User documentation, this file, folder map and what to upload | Supporting | – |
+| `docs/technical/*.pdf` | Technical document for the SOLEIL IT department (English, French) | Supporting | – |
+| `_internal/` | Developer notes (handover in Chinese) and the tools that build the technical document. **Not delivered** | – | – |
 | `requirements.txt` | `PyQt5`, `numpy` (Data viewer), and `pytango` for the real connection | Supporting | – |
 
 ---
@@ -125,7 +127,12 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 | `engine.py` | `ScanManager`: one scan or one **list of scans** at a time (start, pause, resume, stop, log, result files + `.npz` of the cuts); writes the live file and the cuts for the Data viewer; `ScanContext`: what a scan may do | Important | Simulation |
 | `livedata.py` | The 2D cuts between the programs: Image32 -> float32 array, binning, axes `[first, step, n]`, atomic `.npy` writes in `scan_results/_live/` | Important | Simulation |
 | `presets.py` | `PresetManager`: plan and run of a one-key position, one axis at a time | Important | Simulation |
-| `analyser.py` | `Analyser` interface: `TangoMbsAnalyser` (the real link: the LabVIEW program `GenAcqTE.vi` is the Tango device `i12-m-cx1/ex/mbs`; names checked read-only, acquisition never sent; returns the 2D image and its axes, sends the growing image during the acquisition), `LabviewAnalyser` (unused spare, proposed TCP protocol), `SimulatedAnalyser` (fake ARPES cuts) | Important | Simulated only |
+| `analyser.py` | `Analyser` interface: `TangoMbsAnalyser` (the real link: the LabVIEW program `GenAcqTE.vi` is the Tango device `i12-m-cx1/ex/mbs`; names checked read-only, acquisition never sent; returns the 2D image and its axes, sends the growing image during the acquisition), `DirectMbsAnalyser` (direct mode: the same through the TCP server of `GenAcqTE.vi`), `SimulatedAnalyser` (fake ARPES cuts) | Important | Simulated only |
+| `analyser_readout.py` | The items of the Analyser page, grouped as the front panel of `GenAcqTE.vi`; `read_all` for the API / MCP; image summary | Important | Fake server only |
+| `modes.py` | The acquisition mode `tango` / `direct` (`acquisition_mode` in `config/acquisition.json`): analyser device, storage, check of the A1Soft `HardwareDefinitions.txt` | Important | Simulated + fake server |
+| `mbs_tcp.py` | Client of the TCP server inside `GenAcqTE.vi` (command / data / live sockets, JSON GET / SET / ACTION, binary image header) and the pseudo device with Tango names | Important | Fake server only |
+| `storage.py` | Where the data go: `ServerStorage` (RecordingManager commands, per region or per cut) and `LocalStorage` (files on this PC: `.npy` per cut or `.h5`) | Important | Fake server only |
+| `scanserver.py` | Optional: Map/Cut points made by the ScanServer `scan.1` as COOX (`scanserver.points_by`) | Optional | Dry run only |
 
 ### 3.7 `widgets/` — building blocks
 
@@ -150,7 +157,8 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 | `panels.py` | `ExclusiveBar` (undulator in use), `PresetPanel`, `InstructionPanel` | Important |
 | `trend.py` | `TrendWindow`, `TrendPlot`, `TrendSampler` (reader thread), add-curve dialog, config and CSV files | Important |
 | `acquisition.py` | `AcquisitionWindow` (seven cards; only one of the four analyser measurements open at a time; holds the custom scan list), `QueuePage`, `RecordingPage` | Important |
-| `scan_page.py` | `ScanPage`, `ScanForm` (built from the scan schema), `RunPanel`, `Monitor` (live read-backs), `PlotWidget` | Important |
+| `scan_page.py` | `ScanPage`, `ScanForm` (built from the scan schema), `RunPanel`, `AnalyserStrip` (one read-only analyser line + button to the Analyser page), `Monitor` (live read-backs), `PlotWidget` | Important |
+| `analyser_page.py` | The Analyser page: GenAcqTE.vi as on its front panel (values in full, Set, Start / Stop), image E vs K, Save readings | Important |
 
 ### 3.9 `api/`, `mcp_server/`, `runtime/`, `tools/`, `tests/`, `docs/`
 
@@ -169,6 +177,11 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 | `runtime/crash_guard.py`, `runtime/launcher.py` | Logs and hooks that keep the program alive; used by the `.pyw` files | Critical / Supporting | Yes |
 | `tools/readonly_test.py` | **Read-only test of the Tango connection**; also checks that the commands of the STOP and emergency buttons exist | Critical | Simulation, local Tango devices |
 | `tools/atk_test.py` | **ATK connection test**: TANGO_HOST, TangoRoot jars, Java version, database TCP port, PyTango check of a test device, then ATKPanel `-ro`, Jive `-r`, Astor `-db_ro` started with the interface's own command lines, Java output captured | Important | Run in a Linux VM without display (Java starts, classes load, headless error detected); not on Windows |
+| `tools/beamline_check.py` (`Run_Beamline_Check.bat` in the root) | **One read-only check for the acquisition update**, safe during a measurement (no write, no command, no connection to GenAcqTE.vi's TCP server, image read once, spaced reads, 5 min passive watch) + a snapshot of the real readings of the whole interface; one zip `logs/beamline_check/beamline_check_<time>.zip` | Important | Simulation only |
+| `Data_Acquisition_Tango_ReadOnly.pyw` | Data acquisition on the REAL Tango system, forced read-only (whatever settings.json says): to compare the Analyser page with LabVIEW | Supporting | Not yet opened |
+| `tango_access/units.py` | Units as shown: a unit stored broken in a device configuration ('ï¿½') becomes '°' for an angle, else '?' | Supporting | Simulation (snapshot of 2026-11-24) |
+| `tools/use_snapshot.py` | Installs the snapshot of a beamline check as `data/sim_snapshot.json`: the simulation then shows the real readings (`--remove` to undo) | Supporting | Simulation |
+| `tools/mbs_tcp_probe.py`, `tools/scanserver_probe.py` | Detailed probes of the TCP server of GenAcqTE.vi (sends GET) and of the ScanServer / RecordingManager; for when nobody measures | Supporting | Simulation / fake server |
 | `tools/acquisition_monitor.py` | Read-only monitor of the measurement running now (COOX or this program): changes of the analyser, ScanServer, RecordingManager, storage chain; the analyser image about once a second to the Data viewer (map against DeflX) | Important | Operation PC, 2026-11-12 (1D version); 2D part in simulation |
 | `tools/print_tree.py` | Writes `docs/UI_TREE.md` | Supporting | Yes |
 | `tests/test_catalog.py` | 10 checks: API.md up to date, protocol and answers as ARPES viewer | Important | Passes |
@@ -200,7 +213,7 @@ scan, emptied at each start), `trend_data/` (CSV saved from a trend).
 | Change colours, button looks | `widgets/style.py` |
 | Add or change a scan, its axes, the analyser names | `acquisition/scans.py`; `config/acquisition.json` |
 | Change what the Data viewer shows, the colour tables, the size of the kept cuts | `ui/viewer.py`, `ui/imageview.py`; `live_data` in `config/acquisition.json` |
-| Connect the analyser's LabVIEW program | It is the Tango device `i12-m-cx1/ex/mbs`: `acquisition/analyser.py` (`TangoMbsAnalyser`), `config/acquisition.json` (`analyser` block); handover doc section 2.4f |
+| Connect the analyser's LabVIEW program | Two modes, `acquisition_mode` in `config/acquisition.json`: `tango` (Tango device `i12-m-cx1/ex/mbs`, NeXus on the server) or `direct` (TCP server of `GenAcqTE.vi`, files on this PC); `docs/ACQUISITION_MODES_CN.md` |
 | Fix how Tango is called | `tango_access/backend_tango.py`, then `tests/test_tango_backend.py` |
 | Fix a name reported by the read-only test | `extract/` rules then rebuild, or `config/*.json` |
 | Add something agents can do | `api/service.py`, then `api/http_server.py` **and** `mcp_server/server.py` (a tool that acts: add it to `ACTING`), then `python -m mcp_server.catalog --write` |
@@ -210,7 +223,7 @@ scan, emptied at each start), `trend_data/` (CSV saved from a trend).
 
 ## 5. COOX functions not ported
 
-The full list is in `会话交接文档.md`, section 6. In short:
+The full list is in the developer notes (`_internal/`, not delivered) and in section 12 of the technical document. In short:
 
 | Not ported | Size | Likely needed later |
 |---|---|---|
@@ -230,9 +243,9 @@ The full list is in `会话交接文档.md`, section 6. In short:
 
 ## 6. Open points
 
-1. **Nothing written or sent to the beamline yet.** Next: writes and commands step by step (handover doc, section 2.5), then the first MBS acquisition started by this program.
-2. **ScanServer**: COOX makes the points of Map and SPEM with the ScanServer and records them through it; this program steps the axes itself. Decide before switching the recording on (handover doc, section 2.3).
+1. **Nothing written or sent to the beamline yet.** Next: writes and commands step by step (technical document, section 14), then the first MBS acquisition started by this program.
+2. **ScanServer**: COOX makes the points of Map and SPEM with the ScanServer and records them through it; this program steps the axes itself. Decide before switching the recording on (technical document, section 8).
 3. **Windows were only rendered off-screen** in this folder's tests; on the operation PC the old version was opened. Look at the new Data viewer during a COOX measurement (`Tests_done\Run_Acquisition_Monitor.bat`).
 4. **Emergency list and group STOP commands**: the commands exist (read-only test); never sent.
-5. **Pressure limits** are starting values. What was removed from the interface on request, and how to bring it back, is listed in `会话交接文档.md`, section 7.0.
+5. **Pressure limits** are starting values. What was removed from the interface on request, and how to bring it back, is listed in the developer notes (`_internal/会话交接文档.md`, section 7.0).
 6. **MCP** was not tried with a real MCP client.
