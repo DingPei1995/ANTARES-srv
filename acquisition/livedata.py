@@ -126,6 +126,73 @@ def load_array(path):
         return None
 
 
+OWNER_FILE = "owner.json"
+
+
+def pid_alive(pid):
+    """True if the process exists. Never sends anything to it (on Windows os.kill would TERMINATE it)."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        kernel = ctypes.windll.kernel32
+        handle = kernel.OpenProcess(0x1000, False, pid)          # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if not kernel.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == 259                              # STILL_ACTIVE
+        finally:
+            kernel.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def claim(folder, info):
+    """Mark the live folder as written by this process (a scan of the Data acquisition program). The beamline
+    follower (acquisition/follower.py) writes nothing while such a mark of a living process is there."""
+    try:
+        import json
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, OWNER_FILE), "w", encoding="utf-8") as fh:
+            json.dump(dict(info, pid=os.getpid()), fh)
+    except OSError:
+        pass
+
+
+def release(folder):
+    try:
+        path = os.path.join(folder, OWNER_FILE)
+        with open(path, "r", encoding="utf-8") as fh:
+            import json
+            mine = json.load(fh).get("pid") == os.getpid()
+        if mine:
+            os.remove(path)
+    except (OSError, ValueError):
+        pass
+
+
+def owner(folder):
+    """The mark of the process that writes the live folder now ({"by", "scan", "pid"...}), or None when nobody
+    (or a process that has ended) holds it."""
+    try:
+        import json
+        with open(os.path.join(folder, OWNER_FILE), "r", encoding="utf-8") as fh:
+            info = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return info if pid_alive(info.get("pid")) else None
+
+
 def purge(folder):
     """Remove the .npy files of the previous scan from the live folder."""
     try:
