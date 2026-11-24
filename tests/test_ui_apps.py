@@ -1,5 +1,7 @@
 """The windows of the beamtime: QuickAlignment's Samples tab, Python Control's Main Chamber Positions on the
 file backend, ARPES viewer's experiment tool panel."""
+import os
+
 import pytest
 
 qt = pytest.importorskip("beamtime_assistant.ui._qt")
@@ -235,8 +237,8 @@ def test_main_panel_cards_open_their_windows_and_closing_it_closes_them_all(make
     panel = MainPanel(a, confirm=False, guard=None)
     panel.ask_setup = lambda *args, **kw: (STANDARD_PLATE, "capillary")
     panel.show()
-    assert list(panel.cards) == ["samples", "viewer", "assistant", "motors", "positions"]
-    assert [panel.cards[k].button.text() for k in panel.cards] == ["Open"] * 5
+    assert list(panel.cards) == ["samples", "viewer", "assistant", "motors", "positions", "acquisition"]
+    assert [panel.cards[k].button.text() for k in panel.cards] == ["Open"] * 6
     # the data folder is set in the panel (not in the plate dialog): made if missing, journal entry, no ARPES viewer yet
     folder = tmp_path / "beamtime" / "day1"
     assert panel.set_data_folder(str(folder)) and a.data.path == str(folder) and folder.is_dir()
@@ -261,6 +263,73 @@ def test_main_panel_cards_open_their_windows_and_closing_it_closes_them_all(make
     assert sip.isdeleted(positions) or not positions.isVisible()
     assert not panel.chamber.ctx.windows and not (panel.samples is not None and panel.samples.isVisible())
     assert a.journal.recent(1)[0]["type"] == "end"
+
+
+def _acquisition_in(tmp_path, monkeypatch):
+    """Python Control's scan engine writing into tmp_path (never into the copy's scan_results/)."""
+    import sys
+    from beamtime_assistant.ui.chamber import APPS
+    if APPS not in sys.path:
+        sys.path.append(APPS)
+    from acquisition import engine
+    results = str(tmp_path / "scan_results")
+    monkeypatch.setattr(engine, "RESULTS", results)
+    monkeypatch.setattr(engine, "LIVE_DIR", str(tmp_path / "scan_results" / "_live"))
+    return engine
+
+
+def test_data_acquisition_card_opens_python_controls_windows_and_runs_nothing(make_assistant, tmp_path, monkeypatch):
+    from beamtime_assistant.ui.main_panel import MainPanel
+    engine = _acquisition_in(tmp_path, monkeypatch)
+    started = []
+    monkeypatch.setattr(engine.ScanManager, "start_queue", lambda self, *a, **k: started.append((a, k)))
+    q = app()
+    panel = MainPanel(make_assistant(), confirm=False, guard=None)
+    panel.acquisition.bind_viewer = False
+    panel.show()
+    acq = panel.acquisition
+    assert acq.backend == "simulation" and acq.ctx is None                  # built when the card is first opened
+    launcher = panel.open_acquisition()
+    assert launcher.isVisible() and "simulation" in launcher.windowTitle() and not acq.read_only
+    assert panel.open_acquisition() is launcher                             # one launcher, raised again
+    # Python Control's own cards, unchanged; opening each sends nothing and starts no scan nor dry run
+    assert launcher.keys[:2] == ["@analyser", "map_cut"] and "@recording" in launcher.keys
+    for key in ("map_cut", "spem", "beamline_alignment", "@custom", "@recording"):
+        assert launcher.open_key(key) is not None
+        _pump(q, 0.2)
+    assert not started and acq.ctx.scans.status()["state"] == "idle"
+    assert not os.path.exists(os.path.join(engine.RESULTS, "_dry_run"))
+    assert panel.open_count() >= 3
+    panel.refresh()
+    assert panel.cards["acquisition"].facts.text() == "simulation"
+    panel.close()
+    _pump(q)
+    assert acq.window is None and not acq.ctx.windows
+
+
+def test_data_acquisition_on_tango_is_read_only(make_assistant, tmp_path, monkeypatch):
+    from beamtime_assistant.ui.acquisition import Acquisition, acquisition_backend
+    _acquisition_in(tmp_path, monkeypatch)
+    assert acquisition_backend({"backend": "twin"}) == "simulation"
+    assert acquisition_backend({"backend": "tango"}) == "tango"
+    from tango_access import gateway as gw_module
+    from tango_access.backend_sim import SimBackend
+    real = gw_module.make_gateway
+
+    def fake(settings, data):                       # no Tango here: the simulated devices, with the tango settings
+        assert settings["read_only"] is True and settings["allow_unlock_in_ui"] is False
+        return real(dict(settings, backend="simulation"), data)
+    monkeypatch.setattr(gw_module, "make_gateway", fake)
+    app()
+    acq = Acquisition(make_assistant())
+    acq.backend = "tango"                                    # as with "backend": "tango" in configs/assistant.json
+    acq.bind_viewer = False
+    w = acq.open()
+    assert acq.read_only and acq.ctx.gateway.read_only and "read only" in w.windowTitle()
+    with pytest.raises(Exception):
+        acq.ctx.scans.start("map_cut", {})                   # a real scan is refused while read only
+    acq.close_all()
+    assert isinstance(acq.ctx.gateway.backend, SimBackend)
 
 
 def test_main_panel_asks_before_closing_what_is_open(make_assistant, monkeypatch):

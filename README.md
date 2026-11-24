@@ -7,8 +7,8 @@ approving every move.
 
 **User guide, with screenshots: [docs/USER_GUIDE.md](docs/USER_GUIDE.md).**
 
-**Status (2026-11-22): version 0.4, display only.** Tested on the digital twin. Motor positions is read
-only and shows the experiment info of the file looked at; the next positions are numbers to set by hand. It
+**Status (2026-11-24): version 0.5, display only.** Tested on the digital twin. Motor positions and Data
+acquisition are read only on the beamline; Motor positions and shows the experiment info of the file looked at; the next positions are numbers to set by hand. It
 becomes the operating version once Python Control's writing has been tested on the beamline. Nothing has been
 sent to the beamline.
 
@@ -38,6 +38,9 @@ frees their memory. Only one main panel is open: starting the program again brin
    the file, or the beamline through PyTango with `--motors tango`) (**Undulator**, **Beamline optics**
    beside its title): the positions go into its set-point fields.
 4. **Targets & positions**, the Beamtime Assistant's window: the target, *First position…*, what to do next, the last answer.
+5. **Data acquisition**: Python Control's Data acquisition program, its own windows as they are (Analyser, Map/Cut,
+   Photon Energy, SPEM, Focus, Beamline Alignment, Custom scan, Data storage, and its Data viewer). Opening a card
+   runs nothing. Read only on Tango (dry runs and readings only); Python Control's simulated devices on the twin.
 
 The digital twin (training the agent) has its own program: `python -m beamtime_assistant.twin_app`
 (`BeamtimeTwin.pyw`).
@@ -62,7 +65,7 @@ Nothing of them is edited here. `devtools/sync_upstream.py` copies them and reco
 | QuickAlignment (ANTARES-stage-alignment): stage model, rotations, photon energy, its windows | `src/beamtime_assistant/_vendor/quickalignment` | the start dialog and Samples tab; every position computed |
 | ARPES viewer: the whole program | `src/beamtime_assistant/_apps/arpes_viewer` | started as its own program with its agent bridge; `beamtime_assistant.viewer_app` / `viewer_side.py` simplify it before its window is built (one Tools column, Quick add only, the beamline buttons); the modules only its left-out tools use are not copied |
 | ARPES viewer: the ANTARES reader, the native file writer, the MCP protocol, the bridge client | `src/beamtime_assistant/_vendor/arpes_viewer`, `agent/protocol.py` | reading the data; writing every scan as an ARPES viewer `.nxs` with the stage positions |
-| ANTARES Python Control: panels, widgets, configuration | `src/beamtime_assistant/_apps/antares_control` | Motor positions, Undulator, Beamline optics (opened in this program on a read-only gateway fed by the file's experiment info) |
+| ANTARES Python Control: panels, widgets, configuration | `src/beamtime_assistant/_apps/antares_control` | Motor positions, Undulator, Beamline optics (opened in this program on a read-only gateway fed by the file's experiment info); Data acquisition with its Data viewer (`ui/acquisition.py`: read only on Tango, simulated devices on the twin) |
 | ANTARES Python Control: gateway and scan engine | `src/beamtime_assistant/_vendor/antares_control` | the agent's moves and scans (twin; the beamline later) |
 
 ## The agent (optional)
@@ -88,7 +91,7 @@ and asks the person what is theirs.
 
 ```
 src/beamtime_assistant/
-  ui/         main_panel (the cards, the data folder, closing, one instance: single_instance), workbench (Samples window), chamber (Motor positions + the Beamtime Assistant's window), viewer_link
+  ui/         main_panel (the cards, the data folder, closing, one instance: single_instance), workbench (Samples window), chamber (Motor positions + the Beamtime Assistant's window), acquisition (Python Control's Data acquisition), viewer_link
               (ARPES viewer's bridge), workbench_link (ARPES viewer's buttons -> the workbench), monitor (the
               agent window), results, assistant_prompt
   viewer_app.py, viewer_side.py  ARPES viewer, experimental version (run in ARPES viewer's process)
@@ -107,7 +110,7 @@ tests/        python -m pytest
 
 ## Not done yet / to check at the beamline
 
-- Writing: Motor positions read only; the agent's moves and scans only on the twin.
+- Writing: Motor positions and Data acquisition (on Tango) read only; the agent's moves and scans only on the twin.
 - NeXus files of COOX: read with ARPES viewer's reader; check the stage positions read from real files.
 - The SPEM ↔ photo match of the agent searches translations only.
 - Γ–K / Γ–M are not told apart by the symmetry: the person chooses.

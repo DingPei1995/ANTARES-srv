@@ -5,3 +5,5 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 mcp_settings.txt
+/src/beamtime_assistant/_apps/antares_control/scan_results/
+/src/beamtime_assistant/_apps/antares_control/logs/

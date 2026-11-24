@@ -13,6 +13,11 @@ always allowed.
 
 Stopping a scan stops the loop and asks the analyser to abort. It does not
 move anything back: axes stay where they are.
+
+The acquisition mode (config/acquisition.json "acquisition_mode", acquisition/modes.py) decides
+how the analyser is reached (Tango device, or the TCP server of GenAcqTE.vi) and where the data go
+(acquisition/storage.py: RecordingManager on the server, or files on this PC). The scans do not
+know the mode: they call the same context methods.
 """
 import json
 import logging
@@ -22,7 +27,7 @@ import time
 
 from tango_access.gateway import ReadOnlyError
 
-from . import livedata
+from . import livedata, modes, scanserver, storage
 from .analyser import AnalyserError, make_analyser, region_mode
 
 log = logging.getLogger("antares.scan")
@@ -47,14 +52,27 @@ def check_axis_value(config, axis, value, what=""):
             what + ": " if what else "", axis, float(value), axis, low, high, spec.get("unit", "")))
 
 
+def dry_run_dir():
+    """Where dry runs write (never into the viewer's live folder): scan_results/_dry_run/."""
+    return os.path.join(RESULTS, "_dry_run")
+
+
 class LiveFile(object):
     """What the running scan produces, one JSON object per line, for the Data viewer (a separate
     program: it follows this file, so that large data never slows the control windows down).
     A scratch file: it is emptied at the start of every scan or test run, and the 2D cuts of the
-    previous scan (.npy next to it, see livedata.py) are removed. Errors are ignored."""
+    previous scan (.npy next to it, see livedata.py) are removed. Errors are ignored.
+    The folder is taken when the file is opened (LIVE_DIR, or dry_run_dir() for dry runs), so that a
+    program or a test that moves LIVE_DIR moves the file too."""
 
-    def __init__(self, path=None):
-        self.path, self._fh, self._lock = path or LIVE_FILE, None, threading.Lock()
+    def __init__(self, path=None, dry=False):
+        self._path, self.dry, self._fh, self._lock = path, dry, None, threading.Lock()
+
+    @property
+    def path(self):
+        if self._path:
+            return self._path
+        return os.path.join(dry_run_dir() if self.dry else LIVE_DIR, "live.jsonl")
 
     def write(self, kind, record, new=False):
         with self._lock:
@@ -65,7 +83,7 @@ class LiveFile(object):
             if new or self._fh is None:
                 self.close()
                 os.makedirs(os.path.dirname(self.path), exist_ok=True)
-                if new:
+                if new and not self.dry:
                     livedata.purge(os.path.dirname(self.path))
                 self._fh = open(self.path, "w" if new else "a", encoding="utf-8")
             self._fh.write(json.dumps(dict(record, type=kind)) + "\n")
@@ -91,8 +109,9 @@ class ScanError(Exception):
 
 
 def load_config():
+    """config/acquisition.json, with the parts that depend on the acquisition mode filled in."""
     with open(os.path.join(ROOT, "config", "acquisition.json"), "r", encoding="utf-8") as fh:
-        return json.load(fh)
+        return modes.apply_mode(json.load(fh))
 
 
 class ScanContext(object):
@@ -101,6 +120,46 @@ class ScanContext(object):
         self.positions = {}                 # axis name -> last value set by the scan
         self.photon_energy = None
         self.actions = 0
+        self.scan_id = None
+        self.server = storage.ServerStorage(self)       # RecordingManager commands (tango mode)
+        self.store = storage.NoStorage()                # where the points of the current step are written
+        self._acquired = False                          # the next point() follows an analyser acquisition
+
+    # ---- the storage of one scan step ---------------------------------------
+    @property
+    def points_by_scanserver(self):
+        """The ScanServer makes the points of this scan (scanserver.scans.<id>.points_by, tango mode). Not in
+        simulation: the ScanServer is not simulated, so the scan is stepped by this program there."""
+        if not scanserver.uses_scanserver(self.config, self.scan_id):
+            return False
+        if self.gateway.backend.name == "simulation":
+            if not getattr(self, "_said_sim_scanserver", False):
+                self._said_sim_scanserver = True
+                self.say("simulation: the points are stepped by this program (on the beamline the ScanServer "
+                         "makes them)")
+            return False
+        return True
+
+    def begin_scan(self, scan, params):
+        """Called by the manager before each scan step."""
+        self.scan_id = scan.id
+        self.store = storage.NoStorage()
+        if self.config.get("_mode", {}).get("storage") == "local" and scan.save_result:
+            if self.dry:
+                self.say("[dry run] data would be saved on this PC in %s" % modes.local_folder(self.config))
+            else:
+                self.store = storage.LocalStorage(self.config, self.config["_mode"].get("label", "direct"))
+                self.store.begin(scan, params)
+                self.say("data saved on this PC: %s" % self.store.where)
+        return self.store
+
+    def end_scan(self, state, message):
+        try:
+            self.store.end(state, message)
+        except Exception as exc:                        # the scan is over: report, never raise
+            self.say("local data: closing failed (%s)" % exc)
+        where, self.store = self.store.where, storage.NoStorage()
+        return where
 
     @property
     def analyser(self):
@@ -127,6 +186,20 @@ class ScanContext(object):
         return not self.dry
 
     def point(self, record, done, total):
+        """One finished point. First the storage of the mode gets it (full image), then the Data viewer
+        and the result (binned cut)."""
+        acquired, self._acquired = self._acquired, False
+        record = dict(record)
+        record.setdefault("positions", dict(self.positions))
+        if self.photon_energy is not None:
+            record.setdefault("photon_energy", self.photon_energy)
+        if acquired:                                    # RecordingManager, per point (a dry run lists it)
+            self.server.point(done, dict(record, _analyser=True))
+        if not self.dry:
+            try:
+                self.store.point(done, record)
+            except Exception as exc:                    # a full disk must not leave the analyser running
+                raise ScanError("local data of point %d not written: %s" % (done, exc))
         self.manager._point(record, done, total)
 
     # ---- motion ----------------------------------------------------------
@@ -198,6 +271,7 @@ class ScanContext(object):
     def acquire(self, dwell_s=None, x=None, y=None):
         self.checkpoint()
         self.actions += 1
+        self._acquired = True
         if self.dry:
             return {"spectrum": [], "axis": [], "total": 0.0}
         result = self.analyser.acquire(dwell_s, {"photon_energy": self.photon_energy, "x": x, "y": y,
@@ -239,50 +313,39 @@ class ScanContext(object):
                     self.say("counter %s not read: %s" % (name, str(exc).splitlines()[0]))
         return out
 
-    # ---- recording -------------------------------------------------------
+    # ---- recording (server storage, tango mode; acquisition/storage.py) -------------
     def record(self, command):
         """One RecordingManager command (StartRecording, NewFile...), if recording is enabled."""
-        spec = self.config.get("recording", {})
-        if not spec.get("enabled"):
-            return
-        if self._act("recording: %s   (%s)" % (command, spec["device"])):
-            self.gateway.command(spec["device"], command)
+        self.server.command(command)
 
     def record_write(self, attribute, value):
         """Write one RecordingManager attribute (expName, acqName, rootNode, mbsRegion), if recording is enabled."""
-        spec = self.config.get("recording", {})
-        if not spec.get("enabled") or value is None:
-            return
-        if self._act("recording: %s = %r   (%s)" % (attribute, value, spec["device"])):
-            self.gateway.write_attribute(spec["device"], attribute, value)
+        self.server.write(attribute, value)
 
     def start_recording(self, scan_id):
         """As the COOX sequences (.moml, 2026-11-12): expName, acqName, rootNode, then StartRecording."""
-        names = (self.config.get("recording", {}).get("names") or {}).get(scan_id) or {}
-        for attribute in ("expName", "acqName", "rootNode"):
-            self.record_write(attribute, names.get(attribute))
-        self.record("StartRecording")
+        self.server.start(scan_id)
 
-    def start_region(self, region_number):
+    def new_entry(self):
+        """Before the analyser settings of a region: NewFile (made after every point instead when each
+        point is recorded on its own, recording.per_point)."""
+        self.server.new_entry()
+
+    def start_region(self, region_number, region=None):
         """Before the points of one region, as Multi_ARPES_DeflX.moml: mbsRegion, RecordDefaultList,
-        then wait until the RecordingManager is STANDBY again (10 s at most)."""
-        spec = self.config.get("recording", {})
-        self.record_write("mbsRegion", int(region_number))
-        self.record("RecordDefaultList")
-        if spec.get("enabled") and not self.dry:
-            deadline = time.time() + 10.0
-            while time.time() < deadline:
-                self.checkpoint()
-                try:
-                    if self.gateway.read_state(spec["device"])[0] == "STANDBY":
-                        break
-                except Exception:
-                    break
-                time.sleep(0.2)
+        then wait until the RecordingManager is STANDBY again (10 s at most). Local storage: the region
+        settings go to scan.json."""
+        self.server.start_region(region_number)
+        if not self.dry:
+            self.store.region(region_number, region)
 
     def end_recording(self):
-        self.record("RecordPostAcqList")
-        self.record("EndRecording")
+        self.server.finish()
+
+    # ---- points made by the ScanServer (scanserver.py, optional, tango mode) ------
+    def scanserver_line(self, values, integration_s, on_point):
+        """One line of points made by the ScanServer for the current scan (see scanserver.py)."""
+        return scanserver.run_line(self, self.scan_id, values, integration_s, on_point)
 
 
 class ScanManager(object):
@@ -292,6 +355,8 @@ class ScanManager(object):
         from . import scans
         self.gateway = gateway
         self.config = config or load_config()
+        if "_mode" not in self.config:
+            modes.apply_mode(self.config)
         self.scans = {s.id: s for s in scans.ALL}
         self._lock = threading.RLock()
         self._stop, self._resume = threading.Event(), threading.Event()
@@ -302,7 +367,49 @@ class ScanManager(object):
                         "message": "", "result_file": None, "started": None, "log": [],
                         "queue": None}             # queue: {"index", "count", "title"} while a scan list runs
         self.points = []                    # records of the current / last scan
-        self.live = LiveFile()              # the same records, for the Data viewer program
+        self._live_real = LiveFile()        # the same records, for the Data viewer program
+        self._live_dry = LiveFile(dry=True)  # a dry run: its own file, the viewer's data stay as they are
+        self._dry = False
+        self._actions = None                # the list of the actions of a dry run (text file)
+
+    @property
+    def live(self):
+        """Where the records of the scan in progress go: the viewer's live file, or, for a dry run, the
+        dry-run folder (a dry run measures nothing: it must never replace what the viewer shows)."""
+        return self._live_dry if self._dry else self._live_real
+
+    def beamline_scan(self):
+        """Is the ScanServer running a scan that this program did not start (COOX)? Reads its state only.
+        Simulation: never (the ScanServer is not simulated)."""
+        device = (self.config.get("scanserver") or {}).get("device", "i12-m-c00/ex/scan.1")
+        if self.gateway.backend.name == "simulation":
+            return {"device": device, "busy": False, "state": "not simulated"}
+        try:
+            state, status = self.gateway.read_state(device)
+        except Exception as exc:
+            return {"device": device, "busy": False, "state": "NO ANSWER", "error": " ".join(str(exc).split())[:200]}
+        out = {"device": device, "state": state, "status": " ".join(str(status).split())[:200],
+               "busy": state in ("MOVING", "RUNNING") and not self.is_busy()}
+        if out["busy"]:
+            try:
+                out["run_name"] = self.gateway.read_attribute(device, "runName")["value"]
+            except Exception:
+                pass
+        return out
+
+    def dry_run_actions(self, last=None):
+        """The lines of the last dry run (every action it would do), or []."""
+        path = self.dry_run_list()
+        if not path:
+            return []
+        with open(path, "r", encoding="utf-8") as fh:
+            lines = [l.rstrip("\n") for l in fh]
+        return lines[-int(last):] if last else lines
+
+    def dry_run_list(self):
+        """The text file listing every action of the last dry run, or None."""
+        path = os.path.join(dry_run_dir(), "actions.txt")
+        return path if os.path.isfile(path) else None
 
     # ---- public ----------------------------------------------------------
     def listen(self, callback):
@@ -314,11 +421,20 @@ class ScanManager(object):
         return [s.schema(self.config) for s in self.scans.values() if include_queue_only or not s.queue_only]
 
     def set_recording(self, flag):
-        """NeXus recording through the RecordingManager for the next scans (not written to the file)."""
+        """NeXus recording through the RecordingManager for the next scans (not written to the file).
+        Only in the tango mode: in the direct mode the data are saved on this PC (returns False)."""
+        if self.mode()["storage"] != "server":
+            self.config.setdefault("recording", {})["enabled"] = False
+            return False
         self.config.setdefault("recording", {})["enabled"] = bool(flag)
+        return True
 
     def recording_enabled(self):
         return bool(self.config.get("recording", {}).get("enabled"))
+
+    def mode(self):
+        """The acquisition mode (tango / direct), where the data go, and what GenAcqTE.vi is set to."""
+        return modes.describe(self.config)
 
     def status(self):
         with self._lock:
@@ -360,6 +476,12 @@ class ScanManager(object):
             raise ScanError("%d points: more than max_points (%s)" % (total, self.config.get("max_points")))
         if not dry_run and self.gateway.read_only:
             raise ReadOnlyError("Read-only mode: the scan was NOT started. A dry run is possible.")
+        if not dry_run:
+            beamline = self.beamline_scan()
+            if beamline.get("busy"):
+                raise ScanError("A scan runs on the beamline (ScanServer %s, %s), not started by this program: "
+                                "the scan was NOT started. Wait for its end (follow it in the Data viewer)."
+                                % (beamline.get("state"), beamline.get("run_name") or "?"))
         with self._lock:
             if self.is_busy():
                 raise ScanError("A scan is already running")
@@ -401,6 +523,30 @@ class ScanManager(object):
     def _run(self, plan, dry, single):
         ctx = ScanContext(self, self.gateway, self.config, None, dry)
         self._dry = dry
+        if dry:                                         # the full list of actions, as a text file
+            try:
+                os.makedirs(dry_run_dir(), exist_ok=True)
+                self._actions = open(os.path.join(dry_run_dir(), "actions.txt"), "w", encoding="utf-8")
+                self._actions.write("DRY RUN started %s: nothing is sent; every action it would do:\n"
+                                    % time.strftime("%Y-%m-%d %H:%M:%S"))
+            except OSError:
+                self._actions = None
+        else:                                           # the viewer's live folder belongs to this scan now
+            livedata.claim(LIVE_DIR, {"by": "Data acquisition", "scan": plan[0][0].id if single else "custom",
+                                      "started": time.strftime("%Y-%m-%d %H:%M:%S")})
+        try:
+            self._run_plan(ctx, plan, dry, single)
+        finally:
+            if dry and self._actions is not None:
+                try:
+                    self._actions.close()
+                except OSError:
+                    pass
+                self._actions = None
+            if not dry:
+                livedata.release(LIVE_DIR)
+
+    def _run_plan(self, ctx, plan, dry, single):
         state, message, result_file, done_before = "finished", "", None, 0
         grand_total = sum(c for _, _, c in plan)
         for number, (scan, params, count) in enumerate(plan, 1):
@@ -411,6 +557,7 @@ class ScanManager(object):
                                       "steps": len(plan), "saved": bool(scan.save_result and not dry),
                                       "started": time.strftime("%Y-%m-%d %H:%M:%S"),
                                       "backend": self.gateway.backend.name, "total": grand_total,
+                                      "mode": self.config.get("_mode", {}).get("mode"),
                                       "parameters": {k: v for k, v in params.items() if not k.startswith("_")}},
                             new=number == 1)
             if not single:
@@ -421,6 +568,7 @@ class ScanManager(object):
             self._offset = done_before
             first_point = len(self.points)
             try:
+                ctx.begin_scan(scan, params)                # local storage (direct mode): folder of this step
                 summary = scan.run(ctx, params)             # a scan may return a one-line result
                 state, message = "finished", "%d points" % (len(self.points) - first_point)
                 if summary:
@@ -437,6 +585,9 @@ class ScanManager(object):
                                                       if str(exc).strip() else "")
             if state != "finished" and ctx._analyser is not None and not dry:
                 ctx._analyser.abort()
+            self._data_folder = ctx.end_scan(state, message)
+            if self._data_folder:
+                self._log("data on this PC: %s" % self._data_folder)
             if not dry and len(self.points) > first_point and not scan.save_result:
                 self._log("test run: nothing saved")
             elif not dry and len(self.points) > first_point:
@@ -457,9 +608,11 @@ class ScanManager(object):
         if not single and state == "finished":
             message = "%d steps done, %d points" % (len(plan), len(self.points))
         if dry:
-            message += "  -  dry run: %d actions listed, nothing sent" % ctx.actions
+            message += "  -  dry run: %d actions listed, nothing sent (button 'Dry-run list', or %s)" % (
+                ctx.actions, os.path.join("scan_results", "_dry_run", "actions.txt"))
         self._log("%s: %s" % (state.upper(), message))
-        self._set(state=state, message=message, result_file=result_file)
+        self._set(state=state, message=message, result_file=result_file,
+                  data_folder=getattr(self, "_data_folder", None), mode=self.config.get("_mode", {}).get("mode"))
         self.live.write("status", {"state": state, "message": message, "final": True})
 
     def _save(self, scan, params, state, points):
@@ -470,6 +623,9 @@ class ScanManager(object):
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"scan": scan.id, "title": scan.title, "view": scan.view, "state": state,
                        "backend": self.gateway.backend.name,
+                       "mode": self.config.get("_mode", {}).get("mode"),
+                       "data_folder": getattr(self, "_data_folder", None),
+                       "recorded_on_server": bool(self.recording_enabled()),
                        "started": self._status["started"], "finished": time.strftime("%Y-%m-%d %H:%M:%S"),
                        "parameters": {k: v for k, v in params.items() if not k.startswith("_")},
                        "cuts_file": cuts_file, "points": points}, fh)
@@ -508,6 +664,11 @@ class ScanManager(object):
             del self._status["log"][:-500]
         log.info(text)
         self.live.write("log", {"line": line})
+        if self._actions is not None:
+            try:
+                self._actions.write(line + "\n")
+            except OSError:
+                pass
         self._emit("status", self.status())
 
     def _set(self, **changes):

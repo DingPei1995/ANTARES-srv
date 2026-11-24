@@ -1,12 +1,42 @@
 {
   "_comment": [
     "Device and attribute names used by the scans of the Data acquisition program (acquisition/).",
-    "The names come from the COOX screens and from the Passerelle sequences SPEM.moml and Multi_ARPES_DeflX.moml (read 2026-11-12, see the handover doc).",
+    "The names come from the COOX screens and from the Passerelle sequences SPEM.moml and Multi_ARPES_DeflX.moml (read 2026-11-12, see section 8 of docs/technical).",
     "Every block marked verified=false must be checked on the beamline before the first real scan."
   ],
+  "acquisition_mode": "tango",
+  "_acquisition_mode": [
+    "HOW THE ANALYSER IS DRIVEN AND WHERE THE DATA GO. Change it here, then restart Data_Acquisition.pyw (and GenAcqTE.vi, see a1soft below).",
+    "tango  = step 1, as COOX: GenAcqTE.vi through its Tango device i12-m-cx1/ex/mbs; data recorded on the server (RecordingManager -> NeXus, spool -> ruche) when recording is switched on.",
+    "direct = step 2: Python talks to the TCP server inside GenAcqTE.vi (block 'direct'), no Tango for the analyser; data saved on this PC (block 'local_storage'). Motors and photon energy stay Tango devices.",
+    "Explained, with the list of things to test: docs/ACQUISITION_MODES_CN.md"
+  ],
+  "modes": {
+    "tango": {
+      "label": "Tango (as COOX): GenAcqTE.vi = Tango device i12-m-cx1/ex/mbs, data -> NeXus on the server",
+      "analyser_device": "i12-m-cx1/ex/mbs",
+      "analyser_type": "tango_mbs",
+      "storage": "server",
+      "a1soft_interface": "TANGO",
+      "verified": false
+    },
+    "direct": {
+      "label": "Direct: TCP server of GenAcqTE.vi (no Tango for the analyser), data -> this PC",
+      "analyser_device": "direct/mbs/genacqte",
+      "analyser_type": "direct_mbs",
+      "storage": "local",
+      "a1soft_interface": "EPICS",
+      "verified": false,
+      "_analyser_device": "Pseudo device name: the Gateway sends it to the TCP link (tango_access/backend_route.py) and the panels show it like the Tango device."
+    }
+  },
+  "a1soft": {
+    "folder": "C:\\A1Soft",
+    "_comment": "Read only, never written by this program: <folder>\\GeneralUse\\CalibFolder.txt names the calibration folder; its INSTR\\HardwareDefinitions.txt has *TangoInstance. I12-M -> GenAcqTE.vi starts its Tango device server (tango mode); EPICS -> its TCP server (direct mode). Read from the VI, NOT verified. The Data acquisition window warns when it does not match acquisition_mode."
+  },
   "analyser": {
     "type": "tango_mbs",
-    "_types": "tango_mbs | simulated   (simulated is forced when the backend is simulation; 'labview' is an unused spare)",
+    "_types": "Set from acquisition_mode (modes.<mode>.analyser_type): tango_mbs | direct_mbs. 'simulated' is forced with the simulation backend. 'device' below is also replaced by modes.<mode>.analyser_device.",
     "_comment": [
       "The MBS analyser. Its LabVIEW program C:\\A1Soft\\GenAcqTE.vi IS this Tango device (server MBSAcquisition/I12-M on antares-pc6); it exists only while the VI runs. Interface: ..\\POGO\\MBSAcquisition.xmi.",
       "step_time -> Frames = COOX 'Step time' in ms (how long one cut is exposed); n_scans -> NoScans = COOX 'Nb Scan' (repeats of the cut). One cut lasts Frames x NoScans ms. Confirmed by the beamline scientist 2026-11-12.",
@@ -83,20 +113,7 @@
       "End KE": "EndKE",
       "Step": "StepSize"
     },
-    "_status_row": "Row 'Analyser now' of every scan window: label -> attribute, read live.",
-    "detector_row": {
-      "Detector X min": "StartX",
-      "Detector X max": "EndX",
-      "Detector Y min": "StartY",
-      "Detector Y max": "EndY",
-      "Slices": "NoSlices"
-    },
-    "_detector_row": "Detector window and slices: read value above, new value + Set below. Whole numbers only. Written directly to the analyser; they are not parameters of the scans.",
-    "deflector_row": {
-      "DeflX": "DeflX",
-      "DeflY": "DeflY"
-    },
-    "_deflector_row": "Deflector: read value, new value + Set. Shown in the analyser panel of every scan window.",
+    "_status_row": "Line 'Analyser now' of every scan window (read only): label -> attribute. Everything else of the analyser (deflectors, detector window, Set, image) is on the Analyser page, block 'analyser_page'.",
     "start_command": "Start",
     "stop_command": "Stop",
     "_commands": "Start / Stop are also write-only Boolean attributes of the device; the COOX screens use the commands, so do the scans.",
@@ -112,11 +129,95 @@
     "mode_switch_settle_s": 5.0,
     "acquire_timeout_s": 3600
   },
-  "labview": {
-    "_comment": "Unused spare (TCP / JSON client for a protocol that was only a proposal). The real LabVIEW program is the Tango device of the 'analyser' block.",
+  "analyser_page": {
+    "_comment": [
+      "The Analyser page of Data acquisition (ui/analyser_page.py): GenAcqTE.vi as on its front panel, to compare with LabVIEW, Set, Start / Stop, and the image E vs K.",
+      "The items and their order are DEFAULT_SECTIONS of acquisition/analyser_readout.py. To change them without code, add here \"sections\": [{\"title\": ..., \"key\": ..., \"fields\": [[front-panel caption, Tango attribute, kind, settable], ...]}, ...] (kind: number | int | string | bool | list | choice).",
+      "settable=false (default for DetectorPar, scales, status): shown only, change it in GenAcqTE.vi. choices: the drop-down of a 'choice' item (a list, or the name of the list attribute)."
+    ],
+    "image_period_s": 1.0,
+    "_image_period_s": "Image32 is read again every this many seconds while the page is open and 'Live' is on (reading only).",
+    "choices": {
+      "Acquisition": ["Fixed", "Swept", "FixedTrigd", "Dither"],
+      "LensMode": "LMList",
+      "PASSENERGY": "PEList"
+    },
+    "commands": [["Start", "Start"], ["Stop", "Stop"], ["StartLD", "Start LD"], ["DetectorOff", "Detector off"]]
+  },
+  "direct": {
+    "_comment": [
+      "Direct mode: the TCP server inside GenAcqTE.vi (same protocol as A1Soft\\EpicsServer\\mbsServer\\testClient.py), client acquisition/mbs_tcp.py.",
+      "Ports: <CALIB>\\EPICS\\EpicsPar.txt of A1Soft (Command / Data / Live View socket); 1234 / 1235 / 1236 when that file is missing (EpicsServer\\mbsServer\\data\\parameters.ini).",
+      "NOT VERIFIED: command_key ('cmd' in testClient.py, the VI comment says 'command'), the replies, the data header (null = found automatically from the marker 0xF0F0 and the two width/height/length triples), pixel_type, the state values. tools/mbs_tcp_probe.py checks them (read only)."
+    ],
+    "verified": false,
     "host": "127.0.0.1",
-    "port": 6340,
-    "timeout_s": 10
+    "ports": {
+      "command": 1234,
+      "data": 1235,
+      "live": 1236
+    },
+    "timeout_s": 5.0,
+    "command_key": "cmd",
+    "use_data_socket": true,
+    "use_live_socket": true,
+    "data_header": null,
+    "_data_header": "null, or the names of the 4-byte words of the header in order, e.g. [\"marker\", \"msg_id\", \"index\", \"act_scans\", \"width\", \"height\", \"length\", \"live_width\", \"live_height\", \"live_length\"]",
+    "pixel_type": ">u4",
+    "state_parameter": "state",
+    "state_values": {
+      "0": "STANDBY",
+      "1": "RUNNING",
+      "2": "MOVING"
+    },
+    "_state_values": "GetState.vi of A1Soft: RUNNING == 1, STANDBY == 0, MOVING == 2. Text states (RUNNING...) are taken as they are.",
+    "cache_s": 0.3,
+    "parameters": {},
+    "_parameters": "Tango attribute name -> TCP parameter name, only to change a default of acquisition/mbs_tcp.py (DEFAULT_PARAMETERS: Acquisition->acqMode, LensMode->lensMode, PASSENERGY->passEnergy, StartKE->startKe, EndKE->endKe, CenterKE->centreKe, StepSize->stepSize, Frames->frames, NoScans->numScans, ActScans->actScans, NoSlices->numSlice, StartX/EndX/StartY/EndY->startX/endX/startY/endY, DeflX->deflX, DeflY->deflY, LMList, PEList, EScale*, XScale*...). Image32 -> ACTION GET_IMAGE + data socket.",
+    "actions": {},
+    "_actions": "Tango command -> TCP action, defaults Start->START, Stop->STOP, StartLD->STARTLD, DetectorOff->DET_OFF."
+  },
+  "local_storage": {
+    "_comment": "Direct mode: where the data are written on this PC (acquisition/storage.py). A relative folder is inside PythonVersion. format: npy (one .npy per cut + scan.json + points.jsonl, needs only numpy) or hdf5 (one scan.h5, needs h5py; falls back to npy).",
+    "folder": "local_data",
+    "format": "npy"
+  },
+  "scanserver": {
+    "_comment": [
+      "Tango mode only. points_by = python: this program steps DeflX itself and starts the analyser for every point (default). points_by = scanserver: the Map/Cut lines are made by the SOLEIL ScanServer as COOX does (acquisition/scanserver.py); the NeXus file then has the cut of every point exactly as with COOX.",
+      "The configuration below is what was read on scan.1 while COOX measured a Map (2026-11-12 and 2026-11-24). Checked read-only 2026-11-24 (Run_Beamline_Check.bat): all these attributes exist and are writable with the expected types; COOX writes integrationTimes = 1.0 per point; pointNumber = points done (+1 when the MBS cut ends); the RecordingManager does nothing per point during such a scan. NOT VERIFIED: a scan started by this program.",
+      "points_by: here for all scans, or per scan in scans.<id>.points_by (the per-scan value wins)."
+    ],
+    "verified": false,
+    "points_by": "python",
+    "device": "i12-m-c00/ex/scan.1",
+    "scans": {
+      "map_cut": {
+        "points_by": "scanserver",
+        "_points_by": "scanserver = exactly as COOX Map (chosen by the user 2026-11-25 after the check of 2026-11-24); python = this program steps DeflX and records one entry per cut. The ScanServer is used only in the tango acquisition mode on the real system; in the direct mode and in simulation Map/Cut is stepped by this program.",
+        "integration_time_s": 1.0,
+        "_integration_time_s": "integrationTimes written for every point, as COOX (1.0): the MBS timebase acquires Frames x NoScans by itself.",
+        "run_name": "root.GS.FS.LineScan_FS_MBS_DeflX",
+        "actuators": [
+          "i12-m-cx1/ex/mbs/deflx"
+        ],
+        "sensors": [
+          "i12-m-cx1/ex/mbs/escalemin",
+          "i12-m-cx1/ex/mbs/escalemult",
+          "i12-m-cx1/ex/mbs/escalemax",
+          "i12-m-cx1/ex/mbs/xscalemin",
+          "i12-m-cx1/ex/mbs/xscalemult",
+          "i12-m-cx1/ex/mbs/xscalemax",
+          "i12-m-cx1/ex/mbs-parser/escale",
+          "i12-m-cx1/ex/mbs-parser/xscale",
+          "i12-m-cx1/ex/mbs/image32"
+        ],
+        "timebases": [
+          "i12-m-cx1/ex/mbs"
+        ],
+        "actuators_delay": 2.0
+      }
+    }
   },
   "motors": {
     "verified": false,
@@ -252,11 +353,17 @@
       "NeXus recording through the SOLEIL RecordingManager. Off by default: results are always saved as JSON files in scan_results/.",
       "Observed with COOX (2026-11-12): StartRecording once (the file name = root file name + that time); after each acquisition the devices of the recording configuration are recorded as a new entry (rootNode, e.g. Phd_0004) of the SAME file, then NewFile prepares the next entry; EndRecording at the end.",
       "Order now taken from the COOX sequences (.moml, 2026-11-12): write expName, acqName, rootNode -> StartRecording; for every region: NewFile -> configure the analyser -> write mbsRegion = region number -> RecordDefaultList -> wait STANDBY (10 s) -> the points; at the end RecordPostAcqList -> EndRecording. NOT yet run on the beamline.",
-      "Important difference (not solved): in COOX the points themselves are made by the ScanServer i12-m-c00/ex/scan.1 with a pre-configured scan (Map: root/GS/FS/LineScan_FS_MBS_DeflX, SPEM: root/GS/Microscopy/Img/Scan2D_MBS_vs_PIX_PIY), and the RecordingManager records the ScanServer data. This program steps DeflX / the motors itself, so the recorded file would hold the metadata but not the cut of every point. See the handover doc before switching the recording on."
+      "The cut of every point reaches the NeXus file in one of two ways (2026-11-24): per_point below (this program records each cut through the RecordingManager, as the COOX photon energy scan), or the ScanServer makes the Map/Cut points (block 'scanserver', points_by), as the COOX Map. Only in the tango mode; the direct mode writes local files instead. See docs/ACQUISITION_MODES_CN.md."
     ],
     "enabled": false,
     "verified": false,
     "device": "storage/management/recordingmanager.1",
+    "per_point": {
+      "enabled": true,
+      "command": "RecordDefaultList",
+      "wait_s": 30,
+      "_comment": "Tango mode with points_by = python: after every cut, <command> makes the RecordingManager record its devices (I12-M-CX1/EX/MBS is one of the 39: checked 2026-11-24) as one entry of the NeXus file, then NewFile prepares the next entry - what was seen during a COOX photon energy scan (2026-11-12: 'Recording devices associated with context default' after each cut = RecordDefaultList, then NewFile). RecordDefaultList exists on the RecordingManager (2026-11-24). During a COOX Map the RecordingManager does nothing per point: the ScanServer records them (scanserver.points_by)."
+    },
     "names": {
       "_comment": "Attributes written before StartRecording, per scan, copied from the .moml constants. [fc] is left to the RecordingManager (file counter). Scans without an entry write nothing.",
       "map_cut": {

@@ -66,6 +66,11 @@ class Beamline:
             self.agent_control = True
             engine.time = _FastTime()
             self.config.setdefault("recording", {})["enabled"] = False
+            # the twin has no ScanServer: every scan (Map/Cut included) is stepped by the engine itself
+            ss = self.config.setdefault("scanserver", {})
+            ss["points_by"] = "python"
+            for spec in (ss.get("scans") or {}).values():
+                spec["points_by"] = "python"
         else:
             from .._vendor.antares_control.tango_access.backend_tango import TangoBackend
             t = settings["tango"]

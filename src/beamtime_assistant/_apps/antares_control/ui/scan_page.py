@@ -6,11 +6,11 @@ RunPanel     the control bar: Start / Pause / Resume / STOP and one line of stat
              the settings and asks whether they are complete. "Dry run" only in the test phase.
              Data, progress and log are shown by the Data viewer, a separate program (ui/viewer.py)
              that opens with the scan window and closes with it
-AnalyserPanel  the analyser as it is now, the same in every analyser scan window: state and
-             settings read live, deflector and detector with read value / new value + Set
+AnalyserStrip  one read-only line with the analyser state and main settings, and a button to the
+             Analyser page (ui/analyser_page.py), where everything of GenAcqTE.vi is shown and set
 ScanForm     the parameter form of one scan, built from its schema
              (acquisition/scans.py): a new parameter there appears here
-ScanPage     one window, from top to bottom: the control bar; AnalyserPanel; the box "Analyser
+ScanPage     one window, from top to bottom: the control bar; AnalyserStrip; the box "Analyser
              Setting" (what the scan will send, and the test run); the stage as it is now; the
              stage / scan range part of the form
 """
@@ -86,6 +86,22 @@ def close_viewer(ident):
         pass
 
 
+def data_destination(manager):
+    """One or two lines for the Start confirmation: the acquisition mode and where the data go."""
+    mode = manager.mode()
+    if mode["storage"] == "local":
+        return ("Acquisition mode DIRECT (GenAcqTE.vi through its TCP server, no Tango for the analyser).\n"
+                "Data saved on this PC: %s (one full cut per point)" % mode["local_storage"]["folder"])
+    text = "Acquisition mode TANGO (as COOX). "
+    if manager.recording_enabled():
+        rec = mode.get("recording", {})
+        how = ("Map/Cut: the ScanServer makes the points and records them, as COOX; other scans: one NeXus "
+               "entry per cut" if rec.get("points_by") == "scanserver"
+               else "one NeXus entry per cut" if rec.get("per_point") else "metadata per region only")
+        return text + "NeXus recording on the server through the RecordingManager: ON (%s)" % how
+    return text + "NeXus recording: off (result saved as a JSON file in scan_results/)"
+
+
 def show_dry_run(ctx):
     """The button "Dry run" belongs to the test phase: shown with the simulation backend, or when
     config/settings.json says "show_dry_run": true."""
@@ -129,12 +145,18 @@ class RunPanel(QFrame):
         self.state.setTextInteractionFlags(Qt.TextSelectableByMouse)
         row.addWidget(self.state, 1)
         self.row = row
-        self.dry = None
+        self.dry = self.dry_list = None
         if show_dry_run(ctx):                           # test phase only
             self.dry = QPushButton("Dry run")
-            self.dry.setToolTip("Test: lists every action in the log of the Data viewer. Nothing is sent.")
+            self.dry.setToolTip("Test: lists every action this scan would do. Nothing is sent, and the Data viewer "
+                                "keeps showing the last real scan.")
             self.dry.clicked.connect(lambda: self._launch(True))
             row.addWidget(self.dry)
+            self.dry_list = QPushButton("Dry-run list")
+            self.dry_list.setToolTip("Opens the list of every action of the last dry run "
+                                     "(scan_results/_dry_run/actions.txt)")
+            self.dry_list.clicked.connect(self._open_dry_list)
+            row.addWidget(self.dry_list)
         self.viewer = QPushButton("Data viewer")
         self.viewer.setToolTip("Brings the Data viewer of this window to the front (data, progress and log of "
                                "the scan). It is a separate program with its own memory.")
@@ -142,6 +164,16 @@ class RunPanel(QFrame):
         row.addWidget(self.viewer)
         ctx.bridge.event.connect(self._on_event)
         self.show_status(self.manager.status())
+
+    def _open_dry_list(self):
+        path = self.manager.dry_run_list()
+        if not path:
+            QMessageBox.information(self, "Dry-run list", "No dry run has been made yet.")
+            return
+        try:
+            os.startfile(path)                          # the text editor of Windows
+        except (AttributeError, OSError) as exc:
+            QMessageBox.information(self, "Dry-run list", "The list is in\n%s\n(%s)" % (path, exc))
 
     def add(self, widget):
         """One more widget in the bar, after STOP and before the state line (e.g. the output name)."""
@@ -183,6 +215,7 @@ class RunPanel(QFrame):
         busy = status["state"] in ("running", "paused", "stopping")
         if self.dry is not None:
             self.dry.setEnabled(not busy)
+            self.dry_list.setEnabled(not (busy and status.get("dry_run")) and self.manager.dry_run_list() is not None)
         self.start.setEnabled(not busy and not self.ctx.gateway.read_only)
         self.pause.setEnabled(busy and mine and status["state"] == "running")
         self.resume.setEnabled(busy and mine and status["state"] == "paused")
@@ -579,33 +612,34 @@ class Monitor(QFrame):
         return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
-class AnalyserPanel(QFrame):
-    """The analyser as it is now. The same panel at the top of every analyser scan window:
-    line 1-2  state and the settings on the device (mode, lens mode, pass energy, Frames...), read only
-    left      deflector: read value, new value + Set
-    right     detector window and slices: read value, new value + Set (whole numbers)
-    What is shown comes from config/acquisition.json, block "analyser": status_row, deflector_row,
-    detector_row."""
+class AnalyserStrip(QFrame):
+    """One line at the top of every analyser scan window: the analyser state and its main settings, read
+    only (analyser.status_row of config/acquisition.json), and a button to the Analyser page, where
+    everything of GenAcqTE.vi is shown and set (ui/analyser_page.py). Nothing can be changed here."""
 
-    def __init__(self, config, scope):
-        super(AnalyserPanel, self).__init__()
+    def __init__(self, config, scope, open_page=None):
+        super(AnalyserStrip, self).__init__()
         self.setObjectName("card")
         cfg = config.get("analyser", {})
         device = cfg.get("device", "")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(12, 5, 12, 6)
         outer.setSpacing(4)
-
         head = QHBoxLayout()
         head.addWidget(label("Analyser now", "cardTitle", device))
         chip = StateChip(device, scope)
         chip.setMinimumWidth(90)
         head.addWidget(chip)
-        head.addWidget(label("MBS, LabVIEW program GenAcqTE.vi  (%s)" % device, "muted"))
+        head.addWidget(label("read only here; settings, detector, deflectors and the E vs K image: Analyser page",
+                             "muted"))
         head.addStretch(1)
-        head.addWidget(AtkButton(device, scope))
+        self.open_button = QPushButton("Open the Analyser page")
+        self.open_button.setToolTip("GenAcqTE.vi as on its front panel: every value, Set, Start / Stop, image")
+        self.open_button.setEnabled(open_page is not None)
+        if open_page is not None:
+            self.open_button.clicked.connect(open_page)
+        head.addWidget(self.open_button)
         outer.addLayout(head)
-
         entries = list(cfg.get("status_row", {}).items())
         if entries:
             now = QGridLayout()
@@ -622,45 +656,11 @@ class AnalyserPanel(QFrame):
             now.setColumnStretch(2 * per_line, 1)
             outer.addLayout(now)
 
-        rule = QFrame()
-        rule.setFrameShape(QFrame.HLine)
-        rule.setStyleSheet("color:%s;" % style.BORDER)
-        outer.addWidget(rule)
-
-        blocks = QHBoxLayout()
-        blocks.setSpacing(28)
-        for title, key, whole, note in (
-                ("Deflector", "deflector_row", False, ""),
-                ("Detector", "detector_row", True, "whole numbers")):
-            entries = list(cfg.get(key, {}).items())
-            if not entries:
-                continue
-            grid = QGridLayout()
-            grid.setHorizontalSpacing(6)
-            grid.setVerticalSpacing(2)
-            grid.addWidget(label(title, "cardTitle"), 0, 0)
-            grid.addWidget(label("Now", "rowName"), 1, 0)
-            grid.addWidget(label("New value", "rowName"), 2, 0)
-            for col, (caption, attribute) in enumerate(entries, 1):
-                name = label(caption, "rowName", "%s / %s" % (device, attribute))
-                name.setAlignment(Qt.AlignHCenter | Qt.AlignVCenter)
-                grid.addWidget(name, 0, col)
-                field = ValueField(device, attribute, scope, "number")
-                field.integer = whole                   # Set refuses a value that is not a whole number
-                grid.addWidget(field, 1, col)
-                grid.addWidget(set_control(field, scope), 2, col)
-            if note:
-                grid.addWidget(label(note, "muted"), 2, len(entries) + 1)
-            blocks.addLayout(grid)
-        blocks.addStretch(1)
-        outer.addLayout(blocks)
-        outer.addWidget(label("Set writes the value to the analyser at once, after confirmation. The scans do not "
-                              "change the detector window; Map/Cut steps DeflX itself.", "muted"))
-
 
 class ScanPage(QWidget):
-    def __init__(self, schema, ctx, navigator, on_add=None):
-        """on_add(scan id, values): called by the button "Add to the custom scan list"."""
+    def __init__(self, schema, ctx, navigator, on_add=None, open_analyser=None):
+        """on_add(scan id, values): called by the button "Add to the custom scan list".
+        open_analyser(): opens the Analyser page (button of the analyser line)."""
         super(ScanPage, self).__init__()
         self.setObjectName("page")
         self.schema, self.ctx, self.manager = schema, ctx, ctx.scans
@@ -671,9 +671,9 @@ class ScanPage(QWidget):
         sub = label(schema["description"], "pageSub")
         sub.setWordWrap(True)
         body.addWidget(sub)
-        note = QLabel("Rebuilt from the COOX screen %s as a Python step scan; not yet compared with the Passerelle "
-                      "sequence nor run on the beamline. Use Dry run first: it lists every action and sends nothing."
-                      % schema["coox_screen"])
+        note = QLabel("Rebuilt from the COOX screen %s as a Python step scan (order of the Passerelle sequence where "
+                      "it was available); not yet run on the beamline. Use Dry run first: it lists every action and "
+                      "sends nothing." % schema["coox_screen"])
         note.setObjectName("note")
         note.setWordWrap(True)
         body.addWidget(note)
@@ -686,7 +686,14 @@ class ScanPage(QWidget):
         #    data storage gives to the NeXus file: root file name (sample) + start time of the measurement.
         #    It cannot be changed here.
         recorder = self.manager.config.get("recording", {}).get("device")
-        if recorder:
+        mode = self.manager.mode()
+        if mode["storage"] == "local":                  # direct mode: no RecordingManager, files on this PC
+            folder = mode["local_storage"]["folder"]
+            self.run.add(label("Data on this PC", "rowName", "acquisition_mode = direct: every cut is written in "
+                               "full to %s\\<date>\\<scan>_<time>\\ (config/acquisition.json, local_storage)"
+                               % folder))
+            self.run.add(label(folder, "muted", folder))
+        elif recorder:
             tip = ("Read from %s. The name is fixed: root file name (the sample, set with the project in "
                    "'Data storage') followed by the start time of the measurement." % recorder)
             self.run.add(label("NeXus file", "rowName", tip))
@@ -697,7 +704,7 @@ class ScanPage(QWidget):
         # 1. the analyser as it is now (the same panel in every analyser scan window)
         self.analyser_panel = None
         if analyser:
-            self.analyser_panel = AnalyserPanel(self.manager.config, self.scope)
+            self.analyser_panel = AnalyserStrip(self.manager.config, self.scope, open_analyser)
             body.addWidget(self.analyser_panel)
         # 2. what the scan will send to the analyser (filled by the user), and the test run
         if ANALYSER in self.form.boxes:
@@ -725,12 +732,9 @@ class ScanPage(QWidget):
 
     def _summary(self):
         text = settings_text(self.schema, self.form.values())
-        if self.manager.recording_enabled():
-            text += "\nNeXus recording through the RecordingManager: ON"
-        else:
-            text += "\nNeXus recording: off (result saved as a JSON file in scan_results/)"
+        text += "\n" + data_destination(self.manager)
         if self.schema.get("uses_analyser"):
-            text += "\nDetector window and slices: as they are now on the analyser (panel 'Analyser now')."
+            text += "\nDetector window, slices, DeflY: as they are now on the analyser (Analyser page)."
         return text
 
     # ---- the box "Analyser Setting": what the scan sends ---------------------

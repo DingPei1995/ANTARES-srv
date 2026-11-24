@@ -15,7 +15,8 @@ shown, read and written as `1234.5`:
 `_vendor/` holds parts of ANTARES-stage-alignment (QuickAlignment, with its windows), ARPES viewer (ANTARES
 reader, native writer, bridge client) and ANTARES Python Control (gateway, scans), imports rewritten; `_apps/`
 holds whole programs unchanged: ARPES viewer (run by `viewer_app.py`) and Python Control's panels (run by
-`ui/chamber.py`). Also copied: `agent/protocol.py`, `configs/acquisition.json`, `configs/beamline_panels.json`
+`ui/chamber.py`) and Data acquisition with its Data viewer (run by `ui/acquisition.py`). One upstream program alone:
+`--only control`. Also copied: `agent/protocol.py`, `configs/acquisition.json`, `configs/beamline_panels.json`
 and `configs/stage_alignment/`. Change them upstream, then `python devtools/sync_upstream.py` (UPSTREAM.md
 records the commits; `tests/test_vendor.py` checks the copies). Adapt them from the assistant's own modules
 (e.g. ARPES viewer's tool panel is trimmed by replacing its table before its window is built), never by editing

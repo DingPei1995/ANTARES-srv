@@ -220,6 +220,7 @@ def make_gateway(settings, project):
     else:
         from .backend_sim import SimBackend
         backend = SimBackend(project)
+    backend = _route_direct_analyser(backend)
     gateway = Gateway(backend, settings["read_only"], settings["allow_unlock_in_ui"],
                       settings.get("log_read_errors", True))
     from config.layout import load_layout_file
@@ -229,6 +230,27 @@ def make_gateway(settings, project):
     gateway.interlock.on_change(lambda group, option: (
         gateway.log_action("EXCLUSIVE %s set to %s" % (group, option)), gateway.rules_changed()))
     return gateway
+
+
+def _route_direct_analyser(backend):
+    """Acquisition mode "direct" (config/acquisition.json): the analyser pseudo device is served by the
+    TCP server of GenAcqTE.vi (acquisition/mbs_tcp.py), the rest by `backend`. The connection is only
+    opened when something reads the analyser. Simulation: unchanged (the simulated analyser is used).
+    Any problem with the acquisition configuration leaves the backend as it is."""
+    if backend.name == "simulation":
+        return backend
+    try:
+        from acquisition import engine, modes
+        config = engine.load_config()
+        device = modes.direct_device(config)
+        if not device:
+            return backend
+        from acquisition.mbs_tcp import MbsTcpBackend
+        from .backend_route import RoutingBackend
+        return RoutingBackend(backend, {device: MbsTcpBackend(config.get("direct", {}))})
+    except Exception as exc:                    # never stop the main panel for the acquisition settings
+        logging.getLogger("antares").warning("direct analyser link not installed: %s", exc)
+        return backend
 
 
 def now():

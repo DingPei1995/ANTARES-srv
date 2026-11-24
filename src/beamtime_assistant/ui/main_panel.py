@@ -3,7 +3,8 @@
     Data folder  [..........................................] [Browse…]
 
     Panels
-    [Samples & devices]  [ARPES viewer]  [AI assistant]  [Motor positions]  [Targets & positions]  ([Digital twin])
+    [Samples & devices]  [ARPES viewer]  [AI assistant]  [Motor positions]  [Targets & positions]
+    [Data acquisition]  ([Digital twin])
 
 Every card opens one window, a child of the main panel:
 
@@ -13,7 +14,9 @@ Every card opens one window, a child of the main panel:
 * AI assistant: a window of the main panel (ui/assistant_window.py), apart from ARPES viewer, that monitors all the
   cards: the prompt for an AI app, the agent's steps, what waits for approval, the journal;
 * Motor positions: Python Control's Main Chamber Positions (ui/chamber.py);
-* Targets & positions: the Beamtime Assistant's own window (ui/chamber.py).
+* Targets & positions: the Beamtime Assistant's own window (ui/chamber.py);
+* Data acquisition: Python Control's Data acquisition program, its own windows (ui/acquisition.py): read only on
+  Tango, simulated devices otherwise.
 
 Closing the main panel closes all of them (ARPES viewer's process included), stops what they read and ends the
 program. There is only one main panel: starting the program again brings the open one to the front
@@ -34,7 +37,8 @@ from .workbench import ask_setup, heights_question, samples_window
 TITLE = "ANTARES Beamtime Assistant — main panel"
 CLOSE_TEXT = ("Closing the main panel closes everything opened from it: Samples & devices (marks not saved to the "
               "plate file are lost), ARPES viewer with the AI assistant (datasets computed there and not saved are "
-              "lost), Motor positions and Targets & positions.\n\nIt sends nothing to the beamline.\n\n"
+              "lost), Motor positions, Targets & positions and Data acquisition (a running scan is stopped).\n\n"
+              "It sends nothing to the beamline.\n\n"
               "Close the main panel?")
 RAISE_VIEWER = ("w = A.win\n"
                 "w.showNormal() if w.isMinimized() else w.show()\n"
@@ -82,6 +86,7 @@ class MainPanel(QtWidgets.QMainWindow):
 
     def __init__(self, assistant, extra=(), heights=None, confirm=True, guard="main"):
         super().__init__()
+        from .acquisition import Acquisition
         from .chamber import Chamber, PositionsWindow
         from .viewer_link import ViewerLink
         from .workbench_link import WorkbenchServer
@@ -106,6 +111,7 @@ class MainPanel(QtWidgets.QMainWindow):
         self.bus.done.connect(self._finished)
         self.chamber = Chamber(assistant)                   # Python Control's context, on the experiment info
         self.positions = PositionsWindow(assistant, self.chamber, self.link)
+        self.acquisition = Acquisition(assistant)           # Python Control's Data acquisition, built when opened
         self.positions.on_viewer_closed = self._viewer_closed
         self.server = WorkbenchServer(self.positions.handle, self.positions)   # ARPES viewer's buttons, the agent
         from .assistant_prompt import write_settings_file
@@ -169,6 +175,9 @@ class MainPanel(QtWidgets.QMainWindow):
             ("positions", "Targets & positions",
              "The target and its first position, what to do next, the answers to the Beamtime Assistant's buttons "
              "of ARPES viewer.", self.open_positions),
+            ("acquisition", "Data acquisition",
+             "Python Control's Data acquisition: Analyser, Map/Cut, Photon energy, SPEM, Focus, Beamline alignment, "
+             "Custom scan, Data storage, Data viewer. Read only on Tango.", self.open_acquisition),
         ]
         for spec in self.extra.values():
             specs.append((spec["key"], spec["title"], spec["text"], lambda k=spec["key"]: self.open_extra(k)))
@@ -207,6 +216,9 @@ class MainPanel(QtWidgets.QMainWindow):
         c["assistant"].set_facts(f"agent {agent}" + (f" · {waiting} waiting" if waiting else ""))
         c["motors"].set_facts("read only · " + ("Tango" if self.chamber.source == "tango" else "file"))
         c["positions"].set_facts(f"{len(self.a.stage.target_names())} targets")
+        acq = self.acquisition
+        c["acquisition"].set_facts(("read only · Tango" if acq.backend == "tango" else "simulation")
+                                   + (" · scan running" if acq.busy() else ""))
         for key, spec in self.extra.items():
             c[key].set_facts(spec.get("facts", ""))
         self.statusBar().showMessage(f"Open windows: {self.open_count()}")
@@ -215,6 +227,7 @@ class MainPanel(QtWidgets.QMainWindow):
         n = 1 + sum(1 for w in (self.samples, self.assistant, self.positions, *self.extra_windows.values())
                     if w is not None and w.isVisible())
         n += sum(1 for w in self.chamber.ctx.windows.values() if w is not None)
+        n += self.acquisition.open_count()
         return n + (1 if self.viewer_up else 0)
 
     def bring_to_front(self):
@@ -380,6 +393,13 @@ class MainPanel(QtWidgets.QMainWindow):
     def open_positions(self):
         return self.raise_window(self.positions)
 
+    def open_acquisition(self):
+        try:
+            return self.acquisition.open()
+        except Exception as exc:                            # noqa: BLE001 (no pytango, no TANGO_HOST ...)
+            self.say(f"<span style='color:#c00'>Data acquisition: {exc}</span>")
+            return None
+
     def open_extra(self, key):
         w = self.extra_windows.get(key)
         if w is None or not w.isVisible():
@@ -421,6 +441,7 @@ class MainPanel(QtWidgets.QMainWindow):
                     pass
         self.samples, self.assistant, self.extra_windows = None, None, {}
         self.chamber.close_all()                           # Motor positions and the panels opened from it
+        self.acquisition.close_all()                       # Data acquisition: scan stopped, windows closed
         self.positions.shutdown()
         self.server.close()
         self.link.close()                                  # ARPES viewer's process, with its AI assistant

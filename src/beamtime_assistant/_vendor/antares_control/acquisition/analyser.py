@@ -5,10 +5,13 @@ The electron analyser, behind one interface.
 The scans only use the `Analyser` methods below. Which implementation is
 used is chosen in config/acquisition.json ("analyser": {"type": ...}):
 
-    tango_mbs   the MBS analyser: its LabVIEW program (GenAcqTE.vi) is the Tango device
-                i12-m-cx1/ex/mbs. This is the real link.
-    labview     unused spare: TCP / JSON client for a protocol that was only a proposal
+    tango_mbs   "tango" mode (step 1, as COOX): the LabVIEW program GenAcqTE.vi is the Tango
+                device i12-m-cx1/ex/mbs.
+    direct_mbs  "direct" mode (step 2): the TCP server inside GenAcqTE.vi (acquisition/mbs_tcp.py),
+                seen through the Gateway as the pseudo device of modes.direct.analyser_device, with
+                the same attribute names: the same code as tango_mbs drives it.
     simulated   fake spectra, used automatically with the simulation backend
+The type follows "acquisition_mode" (acquisition/modes.py); it is not set by hand any more.
 
 To connect another analyser program: write a class with these five methods
 and add it to `make_analyser`.
@@ -23,9 +26,7 @@ A *region* is a dict:
                                       one cut lasts step_time_ms x n_scans
 A *detector window* is a dict: first_x, last_x, first_y, last_y, slices.
 """
-import json
 import math
-import socket
 import time
 
 from . import livedata
@@ -116,9 +117,10 @@ class TangoMbsAnalyser(Analyser):
     # ---- reading ---------------------------------------------------------
     def state(self):
         try:
-            return self.gateway.read_state(self.device)[0]
+            state, self._status = self.gateway.read_state(self.device)
         except Exception as exc:
             raise AnalyserError(self.NOT_RUNNING % (str(exc).splitlines()[0][:120], self.device))
+        return state
 
     def _read(self, key, default=None):
         """Value of a read-back or a setting; `default` if it cannot be read."""
@@ -145,7 +147,9 @@ class TangoMbsAnalyser(Analyser):
         if state in set(self.cfg.get("busy_states", ["RUNNING"])):
             raise AnalyserError("The analyser is acquiring (state %s): %s refused. Stop it first." % (state, what))
         if state in ("FAULT", "UNKNOWN"):
-            raise AnalyserError("Analyser state is %s: %s refused" % (state, what))
+            status = str(getattr(self, "_status", "") or "").strip().splitlines()
+            raise AnalyserError("Analyser state is %s: %s refused%s" % (state, what, " (%s)" % status[0][:300]
+                                                                       if status else ""))
 
     # ---- writing ---------------------------------------------------------
     def _write(self, key, value):
@@ -290,68 +294,22 @@ def _reduce(image):
 
 
 # --------------------------------------------------------------------------
-class LabviewAnalyser(Analyser):
-    """Direct link to the analyser's LabVIEW program.
-
-    INTERFACE ONLY. Nothing exists yet on the LabVIEW side. The client below
-    speaks a simple PROPOSED protocol, to be agreed with whoever maintains the
-    LabVIEW code: TCP, one JSON object per line, one reply per request.
-
-        -> {"cmd": "configure", "region": {...}, "detector": {...}}     <- {"ok": true}
-        -> {"cmd": "set_deflector_x", "value": 1.5}                      <- {"ok": true}
-        -> {"cmd": "acquire", "dwell_s": 0.5}       <- {"ok": true, "spectrum": [...], "axis": [...]}
-        -> {"cmd": "abort"}                                              <- {"ok": true}
-        on error                                                         <- {"ok": false, "error": "text"}
-
-    If the LabVIEW program uses another protocol, only `_request` has to change.
-    """
-    name = "labview"
-
-    def __init__(self, cfg):
-        self.host, self.port = cfg.get("host", "127.0.0.1"), int(cfg.get("port", 6340))
-        self.timeout = float(cfg.get("timeout_s", 10))
-        self._sock, self._file = None, None
+class DirectMbsAnalyser(TangoMbsAnalyser):
+    """The MBS analyser through the TCP server of GenAcqTE.vi (no Tango). The Gateway routes the pseudo
+    device (modes.direct.analyser_device) to acquisition/mbs_tcp.MbsTcpBackend, which answers with the
+    attribute names of the Tango device; so the settings, Start / Stop, the state and the image go
+    exactly as in TangoMbsAnalyser. Difference: GenAcqTE.vi itself refuses a SET while it acquires
+    (error 5010), which this class refuses earlier anyway.
+    NOT VERIFIED on the beamline (test list, docs/ACQUISITION_MODES_CN.md)."""
+    name = "direct_mbs"
+    NOT_RUNNING = ("The TCP server of GenAcqTE.vi does not answer (%s). GenAcqTE.vi must run with its TCP "
+                   "interface (*TangoInstance EPICS in HardwareDefinitions.txt, then restart the VI); "
+                   "pseudo device %s.")
 
     def describe(self):
-        return "Analyser LabVIEW program at %s:%d (proposed protocol)" % (self.host, self.port)
-
-    def _request(self, message, timeout=None):
-        try:
-            if self._sock is None:
-                self._sock = socket.create_connection((self.host, self.port), timeout=self.timeout)
-                self._file = self._sock.makefile("rwb")
-            self._sock.settimeout(timeout or self.timeout)
-            self._file.write((json.dumps(message) + "\n").encode("utf-8"))
-            self._file.flush()
-            line = self._file.readline()
-        except (OSError, socket.error) as exc:
-            self._sock = None
-            raise AnalyserError("No answer from the LabVIEW program at %s:%d (%s)" % (self.host, self.port, exc))
-        if not line:
-            self._sock = None
-            raise AnalyserError("The LabVIEW program closed the connection")
-        reply = json.loads(line.decode("utf-8"))
-        if not reply.get("ok"):
-            raise AnalyserError(reply.get("error") or "The LabVIEW program refused the request")
-        return reply
-
-    def configure(self, region, detector=None):
-        self._request({"cmd": "configure", "region": region, "detector": detector or {}})
-
-    def set_deflector_x(self, value):
-        self._request({"cmd": "set_deflector_x", "value": value})
-
-    def acquire(self, dwell_s=None, context=None):
-        reply = self._request({"cmd": "acquire", "dwell_s": dwell_s}, timeout=3600)
-        spectrum = [float(v) for v in reply.get("spectrum", [])]
-        return {"spectrum": spectrum, "axis": reply.get("axis") or list(range(len(spectrum))),
-                "total": float(sum(spectrum))}
-
-    def abort(self):
-        try:
-            self._request({"cmd": "abort"})
-        except Exception:
-            pass
+        backend = getattr(self.gateway.backend, "routed", lambda d: None)(self.device)
+        where = getattr(backend, "host", "?") if backend is not None else "?"
+        return "MBS analyser, LabVIEW program GenAcqTE.vi through its TCP server (%s, no Tango)" % where
 
 
 # --------------------------------------------------------------------------
@@ -420,8 +378,8 @@ def make_analyser(gateway, config):
     kind = cfg.get("type", "tango_mbs")
     if gateway.backend.name == "simulation" or kind == "simulated":
         return SimulatedAnalyser()
-    if kind == "labview":
-        return LabviewAnalyser(config.get("labview", {}))
+    if kind == "direct_mbs":
+        return DirectMbsAnalyser(gateway, cfg)
     if kind == "tango_mbs":
         return TangoMbsAnalyser(gateway, cfg)
     raise AnalyserError("Unknown analyser type '%s' in config/acquisition.json" % kind)

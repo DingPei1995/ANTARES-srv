@@ -10,11 +10,13 @@ The scans of the Data acquisition program:
     set_beam            photon energy / polarisation step, only for the custom scan list (queue)
 
 The PARAMETERS are those of the COOX screens. The ORDER OF OPERATIONS follows
-the description of the sequences, written as step scans in Python: Python
-moves, then asks the analyser to acquire, point by point. The Passerelle
-sequences themselves hand each line to the SOLEIL ScanServer with a Salsa
-configuration; that part is NOT reproduced here, and the .moml files were not
-available to compare. Check each scan with a dry run and a short test.
+the Passerelle sequences (.moml), written as step scans in Python: Python
+moves, then asks the analyser to acquire, point by point. The sequences
+themselves hand each Map/Cut line to the SOLEIL ScanServer; that is optional
+here (config "scanserver": "points_by", acquisition/scanserver.py, not verified).
+Where the data go depends on the acquisition mode (acquisition/modes.py,
+storage.py): NeXus on the server (tango) or files on this PC (direct).
+Check each scan with a dry run and a short test.
 
 Every analyser parameter is in the group "Analyser Setting" (energy regions +
 detector window + deflector). They reach the analyser only through
@@ -90,6 +92,27 @@ def _convert(field, value):
 def cut_of(result):
     """The 2D part of an analyser result, to put into a point record (the engine moves it to a file)."""
     return {k: result[k] for k in ("image", "energies", "angles") if result.get(k) is not None}
+
+
+def region_seconds(region):
+    """How long one cut of the region lasts: Frames (ms) x NoScans."""
+    return float(region.get("step_time_ms") or 0) * float(region.get("n_scans") or 1) / 1000.0
+
+
+def _image_point(image, energies, angles):
+    """Point fields for an image read while the ScanServer measures (total, spectrum and the cut)."""
+    from .analyser import _reduce
+    if image is None:
+        return {"total": 0.0}
+    reduced = _reduce(image)
+    out = {"total": reduced["total"], "spectrum": reduced["spectrum"], "axis": reduced["axis"], "image": image}
+    if energies:
+        from . import livedata
+        out["axis"] = livedata.axis_values(energies, len(reduced["spectrum"]))
+        out["energies"] = energies
+    if angles:
+        out["angles"] = angles
+    return out
 
 
 class Scan(object):
@@ -236,10 +259,21 @@ class MapCutScan(Scan):
             for axis in self.AXES:
                 ctx.move(axis, position.get(axis))
             for r_index, region in regions:            # order of Multi_ARPES_DeflX.moml
-                ctx.record("NewFile")
+                ctx.new_entry()
                 ctx.configure(region, self.detector(params))
-                ctx.start_region(r_index)
-                for value in frange(region["deflx_from"], region["deflx_to"], region["deflx_step"]):
+                ctx.start_region(r_index, region)
+                values = frange(region["deflx_from"], region["deflx_to"], region["deflx_step"])
+                if ctx.points_by_scanserver:           # as COOX: the ScanServer steps DeflX (scanserver.py)
+                    def on_point(k, value, image, energies, angles, p_index=p_index, r_index=r_index):
+                        record = {"position": p_index, "region": r_index, "x": value, "x_label": "DeflX (deg)",
+                                  "by": "scanserver"}
+                        record.update(_image_point(image, energies, angles))
+                        ctx.point(record, done + k + 1, total)
+                    seen = ctx.scanserver_line(values, region_seconds(region), on_point)
+                    done += seen
+                    ctx.checkpoint()
+                    continue
+                for value in values:
                     ctx.set_deflector_x(value)
                     result = ctx.acquire(dwell_s=(region["step_time_ms"] or 0) / 1000.0)
                     done += 1
@@ -285,11 +319,11 @@ class PhotonEnergyScan(Scan):
         for hv in frange(params["hv_start"], params["hv_end"], params["hv_step"]):
             ctx.set_photon_energy(hv)
             for r_index, region in enumerate(regions, 1):
-                ctx.record("NewFile")
+                ctx.new_entry()
                 if configured != r_index:               # with one region the analyser is set once
                     ctx.configure(region, self.detector(params))
                     configured = r_index
-                ctx.start_region(r_index)
+                ctx.start_region(r_index, region)
                 result = ctx.acquire(dwell_s=(region["step_time_ms"] or 0) / 1000.0)
                 done += 1
                 ctx.point(dict({"region": r_index, "x": hv, "x_label": "Photon energy (eV)", "total": result["total"],
@@ -349,13 +383,14 @@ class RasterScan(Scan):
         ctx.say("X (slow) = %s, Y (fast) = %s" % (x_axis, y_axis))
         self.before(ctx, params)
         ctx.start_recording(self.id)
-        ctx.record("NewFile")
-        ctx.configure({"mode": "Fixed", "fix_energy": params["fix_energy"], "lens_mode": params["lens_mode"],
-                       "pass_energy": params["pass_energy"], "n_scans": params["n_scans"],
-                       "step_time_ms": (params["dwell_s"] or 0) * 1000.0}, self.detector(params))
+        ctx.new_entry()
+        region = {"mode": "Fixed", "fix_energy": params["fix_energy"], "lens_mode": params["lens_mode"],
+                  "pass_energy": params["pass_energy"], "n_scans": params["n_scans"],
+                  "step_time_ms": (params["dwell_s"] or 0) * 1000.0}
+        ctx.configure(region, self.detector(params))
         if params.get("deflx") is not None:
             ctx.set_deflector_x(params["deflx"])
-        ctx.start_region(1)
+        ctx.start_region(1, region)
         for ix, x in enumerate(xs):                     # slow axis
             ctx.move(x_axis, x)
             for iy, y in enumerate(ys):                 # fast axis

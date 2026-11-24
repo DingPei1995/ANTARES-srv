@@ -1,6 +1,6 @@
 """Copy the parts of the three upstream programs that the Beamtime Assistant uses.
 
-    python devtools/sync_upstream.py [--stage DIR] [--viewer DIR] [--control DIR] [--check]
+    python devtools/sync_upstream.py [--stage DIR] [--viewer DIR] [--control DIR] [--only KEY ...] [--check]
 
 The upstream repositories default to folders next to this one:
     ../ANTARES-stage-alignment   (QuickAlignment: stage model, alignment computations, calibration configs)
@@ -12,6 +12,7 @@ Files are copied unchanged, except for one mechanical rewrite of absolute import
 copied (STUBS). The commit of each upstream repository is written to UPSTREAM.md.
 
 `--check` copies nothing: it says which vendored files differ from upstream (exit code 1 if any).
+`--only control` (or stage, viewer) copies one upstream program only; the others' lines of UPSTREAM.md are kept.
 Never edit a file under src/beamtime_assistant/_vendor by hand: change it upstream and sync again; adapt it in
 the assistant's own modules (control/beamline.py, stage/service.py, data/...) instead.
 """
@@ -56,9 +57,9 @@ FILES = [
     ("viewer", "arpes_viewer/agent/bridge.py", "src/beamtime_assistant/_vendor/arpes_viewer/bridge.py"),
     # ANTARES Python Control: the Qt-free core of the control
     *[("control", f"tango_access/{n}.py", f"src/beamtime_assistant/_vendor/antares_control/tango_access/{n}.py")
-      for n in ("errors", "gateway", "backend_sim", "backend_tango", "interlock")],
+      for n in ("errors", "gateway", "backend_sim", "backend_tango", "interlock", "units")],
     *[("control", f"acquisition/{n}.py", f"src/beamtime_assistant/_vendor/antares_control/acquisition/{n}.py")
-      for n in ("analyser", "engine", "livedata", "scans")],
+      for n in ("analyser", "engine", "livedata", "modes", "scans", "scanserver", "storage")],
     ("control", "config/acquisition.json", "configs/acquisition.json"),
 ]
 
@@ -73,6 +74,8 @@ TREES = [("viewer", "arpes_viewer", f"{APPS}/arpes_viewer"),
            ("acquisition", "assets", "config", "data", "runtime", "stage_model", "tango_access", "ui",
             "widgets")]]          # not "api": Python Control's HTTP API stays off here (api_enabled false)
 SKIP = ("__pycache__", ".pyc", "agent_bridge.json")
+# single files of a whole program, copied unchanged: Python Control's Data viewer, started by its Data acquisition
+ROOT_FILES = [("control", "Data_Viewer.pyw", f"{APPS}/antares_control/Data_Viewer.pyw")]
 
 # ARPES viewer's modules left out of the experimental version (viewer_app.py): only the tools it does not offer use
 # them (crystal, calculated bands, tight binding, Fermi pocket, ridge detection, cut arithmetic, detector
@@ -141,15 +144,34 @@ def commit(folder: Path) -> str:
         return "unknown (not a git checkout)"
 
 
+def kept(key: str) -> str:
+    """The commit UPSTREAM.md gives for an upstream program not synced this time (--only)."""
+    try:
+        for line in (ROOT / "UPSTREAM.md").read_text(encoding="utf-8").splitlines():
+            if line.startswith(f"| {DEFAULTS[key]} |"):
+                return line.rstrip(" |").split(" | ")[-1]
+    except OSError:
+        pass
+    return "unknown"
+
+
 def plan(roots: dict) -> list[tuple[Path, Path, bool]]:
-    """(source, destination, rewrite?) for every file to copy."""
+    """(source, destination, rewrite?) for every file to copy (of the upstream programs in `roots`)."""
     out = []
     for key, src, dst in FILES:
-        out.append((roots[key] / src, ROOT / dst, src.endswith(".py")))
+        if key in roots:
+            out.append((roots[key] / src, ROOT / dst, src.endswith(".py")))
     for key, src, dst, pattern in FOLDERS:
+        if key not in roots:
+            continue
         for path in sorted((roots[key] / src).glob(pattern)):
             out.append((path, ROOT / dst / path.name, False))
+    for key, src, dst in ROOT_FILES:
+        if key in roots:
+            out.append((roots[key] / src, ROOT / dst, None))
     for key, src, dst in TREES:
+        if key not in roots:
+            continue
         for path in sorted((roots[key] / src).rglob("*")):
             target = ROOT / dst / path.relative_to(roots[key] / src)
             if (path.is_file() and not any(x in str(path) for x in SKIP)
@@ -209,8 +231,9 @@ def main(argv=None) -> int:
     for key, name in DEFAULTS.items():
         parser.add_argument(f"--{key}", default=str(ROOT.parent / name), help=f"folder of {name}")
     parser.add_argument("--check", action="store_true", help="only compare, copy nothing")
+    parser.add_argument("--only", nargs="+", choices=sorted(DEFAULTS), help="sync these upstream programs only")
     args = parser.parse_args(argv)
-    roots = {key: Path(getattr(args, key)) for key in DEFAULTS}
+    roots = {key: Path(getattr(args, key)) for key in DEFAULTS if not args.only or key in args.only}
     for key, folder in roots.items():
         if not folder.is_dir():
             print(f"missing upstream folder for {key}: {folder}", file=sys.stderr)
@@ -235,7 +258,7 @@ def main(argv=None) -> int:
             continue
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_text(text, encoding="utf-8", newline="\n")
-    left_out = [rel for rel in VIEWER_LEFT_OUT if (ROOT / rel).exists()]
+    left_out = [rel for rel in VIEWER_LEFT_OUT if (ROOT / rel).exists()] if "viewer" in roots else []
     if args.check:
         differ += [f"{rel} (left out of the experimental version)" for rel in left_out]
         for path in differ:
@@ -244,9 +267,10 @@ def main(argv=None) -> int:
     for rel in left_out:
         (ROOT / rel).unlink()
     import json
-    with open(ROOT / "configs" / "beamline_panels.json", "w", encoding="utf-8", newline="\n") as fh:
-        json.dump(panel_snapshot(roots["control"]), fh, indent=1, ensure_ascii=False)
-        fh.write("\n")
+    if "control" in roots:
+        with open(ROOT / "configs" / "beamline_panels.json", "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(panel_snapshot(roots["control"]), fh, indent=1, ensure_ascii=False)
+            fh.write("\n")
     for rel, text in STUBS.items():
         path = ROOT / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -256,10 +280,10 @@ def main(argv=None) -> int:
              "The files under `src/beamtime_assistant/_vendor/`, `src/beamtime_assistant/agent/protocol.py`,",
              "`configs/acquisition.json`, `configs/beamline_panels.json` (generated) and `configs/stage_alignment/` are",
              "copies of these commits; `src/beamtime_assistant/_apps/` holds ARPES viewer (the package) and the",
-             "parts of ANTARES Python Control that its panels need, copied unchanged:", "",
+             "parts of ANTARES Python Control that its panels and Data acquisition need, copied unchanged:", "",
              "| Program | Repository | Commit |", "|---|---|---|"]
     for key, name in NAMES.items():
-        lines.append(f"| {DEFAULTS[key]} | {name} | {commit(roots[key])} |")
+        lines.append(f"| {DEFAULTS[key]} | {name} | {commit(roots[key]) if key in roots else kept(key)} |")
     lines += ["", "Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;",
               "stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);",
               "ARPES viewer's modules that only its tools left out of the experimental version use (VIEWER_LEFT_OUT:",

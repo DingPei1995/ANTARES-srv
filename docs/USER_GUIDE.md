@@ -1,6 +1,6 @@
 # ANTARES Beamtime Assistant — user guide
 
-*Version 0.4, 22 November 2026. The screenshots were taken on the digital twin (`devtools/screenshots.py`).*
+*Version 0.5, 24 November 2026. The screenshots were taken on the digital twin (`devtools/screenshots.py`).*
 
 The Beamtime Assistant puts together, for a nano-ARPES beamtime at ANTARES, the parts of three programs you
 already know:
@@ -10,11 +10,12 @@ already know:
 | choose the plate and the optic, mark the samples and devices | QuickAlignment's plate dialog and Samples tab | ANTARES-stage-alignment |
 | look at SPEM images, maps, cuts | ARPES viewer (experimental version) | ARPES viewer |
 | read the stage, the optics, the undulator and the beamline optics | Motor positions, Undulator, Beamline optics | ANTARES Python Control |
+| prepare and follow the measurements: analyser, Map/Cut, Photon energy, SPEM, Focus, Beamline alignment, custom scan list, data storage, Data viewer | Data acquisition | ANTARES Python Control |
 | get the next motor positions from what you see | the Beamtime Assistant's buttons in ARPES viewer's windows, the Beamtime Assistant's window | the assistant |
 | start and find everything, set the data folder | the main panel | the assistant |
 | let a local model or an AI app run the routine loop (optional) | the main panel's **AI assistant**, the agent window | the assistant |
 
-**This version only shows.** Motor positions is read only and takes its values from the experiment
+**This version only shows.** On the beamline, Motor positions and Data acquisition are read only; Motor positions is read only and takes its values from the experiment
 info of the file you are looking at; the next positions are numbers you set by hand (Python Control / COOX). It
 becomes the operating version once Python Control's writing has been tested on the beamline.
 
@@ -22,6 +23,7 @@ Contents: [Start: the main panel](#1-start-the-main-panel) · [Data folder, plat
 [Samples and devices](#3-samples-and-devices) · [The beamtime screens](#4-the-beamtime-screens) ·
 [First position](#5-the-first-position-of-a-target) · [SPEM → Go to](#6-spem-go-to) ·
 [Map → rotation](#7-map-rotation) · [Undulator and beamline optics](#8-undulator-and-beamline-optics) ·
+[Data acquisition](#8b-data-acquisition) ·
 [The AI assistant and the agent](#9-the-ai-assistant-and-the-agent-optional) · [The digital twin](#10-the-digital-twin) ·
 [Settings](#11-settings) · [When something goes wrong](#12-when-something-goes-wrong)
 
@@ -56,6 +58,7 @@ part of the Beamtime Assistant.
 | **AI assistant** | its own window, apart from ARPES viewer: monitors all the cards, the prompt and steps of the agent (section 9) |
 | **Motor positions** | Python Control's Main Chamber Positions, read only (section 4) |
 | **Targets & positions** | the Beamtime Assistant's own window (sections 4 and 5) |
+| **Data acquisition** | Python Control's Data acquisition program, its own windows (section 8b) |
 
 Every window is a child of the main panel:
 
@@ -64,8 +67,8 @@ Every window is a child of the main panel:
   computed in ARPES viewer and not saved, and samples not saved to the plate file, are lost.
 - **Only one main panel exists.** Double-clicking `BeamtimeAssistant.pyw` again, while it is open, brings the open
   one to the front instead of starting a second program.
-- Closing a single window (Samples & devices, ARPES viewer, Motor positions …) leaves the others open; its card
-  opens it again.
+- Closing a single window (Samples & devices, ARPES viewer, Motor positions, Data acquisition …) leaves the others
+  open; its card opens it again. Closing the main panel also stops a scan running in Data acquisition.
 
 ## 2. Data folder, plate and optic
 
@@ -226,6 +229,35 @@ in Python Control.
 The photon energy matters for the optic: the configurations hold at 95 eV and a zone plate's focal length grows
 with hv. QuickAlignment now carries the optic against photon energy (`configs/stage_alignment/optics_vs_hv.json`);
 the positions computed for a file use the photon energy recorded in it.
+
+## 8b. Data acquisition
+
+The **Data acquisition** card opens ANTARES Python Control's Data acquisition program as it is: the same launcher
+with its cards and the same windows (only its title says where it reads).
+
+![Data acquisition](images/17_data_acquisition.png)
+
+| Card | What |
+|---|---|
+| Analyser (GenAcqTE.vi) | the MBS analyser as on the LabVIEW front panel, with its E vs K image |
+| Map/Cut, Photon Energy, SPEM, Focus | the four analyser measurements (one window open at a time) |
+| Beamline Alignment | M1 and the photodiodes |
+| Custom scan (user) | a list of measurements run one after the other |
+| Data storage | the SOLEIL RecordingManager (paths, file names, NeXus recording) |
+| Data viewer | Python Control's Data viewer, a program of its own: the 2D cut of every point, the map or SPEM image |
+
+![Map/Cut](images/18_map_cut.png)
+
+- **Opening a card sends nothing and runs nothing.** A scan window starts the Data viewer beside it; a scan, a
+  test run or a dry run only starts from its own button.
+- **Where it reads**: with `"backend": "tango"`, the beamline through PyTango, **read only** whatever the settings
+  say (readings, Dry run and the Data viewer work; Start, Set and the commands are refused: a move or a scan of the
+  Beamtime Assistant goes through its safety checks and the approval of the agent window). On the digital twin,
+  Python Control's simulated devices: nothing leaves the PC and the scans can be tried.
+- It has its own readings, apart from Motor positions. The Data viewer follows the scans of this Data acquisition
+  only (Python Control's copy inside the Beamtime Assistant); the scans of the twin write there, not in the data
+  folder.
+- How each window works: Python Control's `README.md`, section *Data acquisition*.
 
 ## 9. The AI assistant and the agent (optional)
 

@@ -208,6 +208,22 @@ def main():
     m.resize(1500, 950)
     pump(app, 0.5)
     shot(m, "15_agent_window.png", app)
+    # 10. Data acquisition: Python Control's launcher and its Map/Cut window (simulated devices on the twin)
+    import sys
+    from beamtime_assistant.ui.chamber import APPS
+    if APPS not in sys.path:
+        sys.path.append(APPS)
+    from acquisition import engine
+    engine.RESULTS = os.path.join(data, "scan_results")          # not into the copy's scan_results/
+    engine.LIVE_DIR = os.path.join(engine.RESULTS, "_live")
+    panel.acquisition.bind_viewer = False
+    launcher = panel.open_acquisition()
+    launcher.resize(1100, 820)
+    shot(launcher, "17_data_acquisition.png", app)
+    mapcut = launcher.open_key("map_cut")
+    mapcut.resize(1460, 900)
+    pump(app, 1.0)
+    shot(mapcut, "18_map_cut.png", app)
     link.close()
     shutil.rmtree(data, ignore_errors=True)
     os._exit(0)                          # Python Control's panel asks before closing: leave without closing it
