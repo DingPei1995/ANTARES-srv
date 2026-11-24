@@ -62,7 +62,8 @@ class Service(object):
                 "agents_can_act": self._can_act(),
                 "equipment": len(self.data["equipment"]),
                 "panels": [p["id"] for p in self._resolved()["panels"]],
-                "scans": sorted(self.scan_manager.scans), "scan_state": self.scan_manager.status()["state"]}
+                "scans": sorted(self.scan_manager.scans), "scan_state": self.scan_manager.status()["state"],
+                "acquisition_mode": self.scan_manager.config.get("_mode", {}).get("mode")}
 
     # ---- panels (config/layout.json) -------------------------------------
     def _resolved(self):
@@ -90,6 +91,44 @@ class Service(object):
 
     def scan_status(self):
         return self.scan_manager.status()
+
+    def dry_run_actions(self, last=200):
+        """Every action of the last dry run (scan_dry_run / scan_list with dry_run), newest last. Dry runs no
+        longer go to the Data viewer: this is where their list is."""
+        lines = self.scan_manager.dry_run_actions()
+        return {"file": self.scan_manager.dry_run_list(), "count": len(lines),
+                "lines": lines[-int(last):] if last else lines}
+
+    def beamline_scan(self):
+        """What runs on the beamline: the ScanServer state (busy = a scan this program did not start, e.g. from
+        COOX; scans of this program are then refused), and the state of the Data viewer's read-only follower
+        ('Follow the beamline scan'), if it runs. Read only."""
+        out = self.scan_manager.beamline_scan()
+        from acquisition import engine, livedata
+        try:
+            import json
+            with open(os.path.join(engine.LIVE_DIR, "follower.json"), "r", encoding="utf-8") as fh:
+                follower = json.load(fh)
+            out["follower"] = follower if livedata.pid_alive(follower.get("pid")) or follower.get("state") == "error" \
+                else {"state": "not running"}
+        except (OSError, ValueError):
+            out["follower"] = {"state": "not running"}
+        return out
+
+    def analyser_readings(self, image=False):
+        """Everything the Analyser page shows, read now (reading only), grouped as on the front panel of
+        GenAcqTE.vi: acquisition, region parameters, deflectors, detector window and parameters, scales,
+        lists. image=True adds the image now: shape (slices x energy steps), axes, total, EDC."""
+        from acquisition import analyser_readout
+        return analyser_readout.read_all(self.gateway, self.scan_manager.config,
+                                         with_image=str(image).lower() in ("1", "true", "yes"))
+
+    def acquisition_mode(self):
+        """How the analyser is driven and where the data go: mode 'tango' (GenAcqTE.vi as the Tango device,
+        NeXus on the server through the RecordingManager) or 'direct' (TCP server of GenAcqTE.vi, files on
+        this PC), the recording settings, and what the A1Soft files say GenAcqTE.vi starts with. Read only;
+        the mode is changed in config/acquisition.json (acquisition_mode) and needs a restart."""
+        return self.scan_manager.mode()
 
     def scan_start(self, scan_id, parameters=None, dry_run=True):
         """dry_run=True lists the actions and sends nothing (always allowed)."""

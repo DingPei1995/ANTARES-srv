@@ -14,6 +14,10 @@ applies here. By default it listens on 127.0.0.1 only.
     GET  /api/modules            GET /api/modules/<id>      functional modules and their devices
     GET  /api/scans                                         the scans and their parameters
     GET  /api/scans/status       GET /api/scans/points?last=50
+    GET  /api/scans/mode                                    acquisition mode (tango / direct), where the data go
+    GET  /api/analyser?image=1                              every value of the Analyser page (+ image summary)
+    GET  /api/scans/dry_run_actions?last=200                the actions listed by the last dry run
+    GET  /api/scans/beamline                                ScanServer busy with a COOX scan? follower state
     GET  /api/scans/cut?point=12&energy=95.6&width=0.05     2D cut of a point: axes, EDC, MDC at an energy
     POST /api/scans/<id>/dry_run    body: {"parameters": {...}}   lists the actions, sends nothing
     POST /api/scans/<id>/start      body: {"parameters": {...}}   ACTS
@@ -126,6 +130,14 @@ def _make_handler(service, token):
                     return service.scans()
                 if p == ["scans", "status"]:
                     return service.scan_status()
+                if p == ["scans", "mode"]:
+                    return service.acquisition_mode()
+                if p == ["analyser"]:
+                    return service.analyser_readings(query.get("image", False))
+                if p == ["scans", "dry_run_actions"]:
+                    return service.dry_run_actions(query.get("last", 200))
+                if p == ["scans", "beamline"]:
+                    return service.beamline_scan()
                 if p == ["scans", "points"]:
                     return service.scan_points(query.get("last", 50))
                 if p == ["scans", "cut"]:
