@@ -27,7 +27,9 @@ HOW TO WORK:
 4. next_call is ask_user: ask it, then make the next_call of the answer (or next_actions()).
 5. status "pending" (the person has not decided yet): wait_approval(proposal). "rejected": ask why.
    "refused": read "why", then make its next_call. Never repeat the same call blindly.
-6. next_call is null or the result says finished: tell the person and stop.
+6. status "waiting_for_data" (manual mode: the person measures on the beamline PC): make its next_call, which asks
+   whether the new data are in the folder; only after "yes" look again (check_new_data).
+7. next_call is null or the result says finished: tell the person and stop.
 
 THE ROUTINE OF A TARGET (the program walks it; "routine" says where you are):
 1 plate model (the person, in Samples & devices) - 2 height -> SN, go to the target, PIX/PIY SPEM -
@@ -89,6 +91,7 @@ Say: "FlakeA is 42 um off: I correct and move onto it." and make that call.
 | `apply_focus` | - | - |
 | `ask_user` | `question`, `choices`, `timeout_s` | - |
 | `back_to_rough` | - | - |
+| `check_new_data` | - | Manual mode: after the person said the new data are in the folder, look once for the file of the scan they measured; found: read and judged as if this PC had measured it. |
 | `correct_and_go` | - | - |
 | `finish` | - | - |
 | `focus_scan` | `centre`, `axis`, `half_range_mm`, `step_mm`, `dwell_s` | - |
@@ -100,6 +103,7 @@ Say: "FlakeA is 42 um off: I correct and move onto it." and make that call.
 | `move` | `motors` | - |
 | `next_target` | - | - |
 | `photon_energy_scan` | `hv_start`, `hv_end`, `hv_step`, `deflx`, `binding_eV`, `step_time_ms` | Python Control's Photon Energy Scan (one region, the optic NOT following hv: for a zone plate prefer hv_cuts). |
+| `read_positions` | `file` | Manual mode: the positions now are those of the newest measurement in the data folder (or of `file`): its experiment info. Use it when the person moved by hand to other positions than proposed. |
 | `register_photo` | `path`, `corners_px` | - |
 | `rotate_to_goal` | - | - |
 | `set_measure_plan` | `steps` | steps: [{"kind": "map", ...map template overrides}, {"kind": "cut", "deflx": 0}, {"kind": "hv_cuts", "hv": [80, 90, 100], "deflx": 0}, {"kind": "photon_energy", "hv_start": .., "hv_end": .., "hv_step": ..}] |
@@ -119,6 +123,9 @@ Say: "FlakeA is 42 um off: I correct and move onto it." and make that call.
 ```json
 {
  "backend": "twin",
+ "manual": {
+  "approval_wait_s": 3600.0
+ },
  "tango": {
   "read_only": true,
   "agent_control_enabled": false,
@@ -128,6 +135,8 @@ Say: "FlakeA is 42 um off: I correct and move onto it." and make that call.
  },
  "autonomy": "L1",
  "data_folder": "",
+ "work_folder": "",
+ "data_cache_s": 5.0,
  "stage_configs": "configs/stage_alignment",
  "acquisition_config": "configs/acquisition.json",
  "plate": "standard",

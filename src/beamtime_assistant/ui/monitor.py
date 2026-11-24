@@ -234,13 +234,18 @@ class MonitorWindow(QtWidgets.QMainWindow):
         self.detail = QtWidgets.QTextBrowser()
         self.reason = QtWidgets.QLineEdit()
         self.reason.setPlaceholderText("reason (optional, told to the agent)")
-        approve = QtWidgets.QPushButton("Approve")
+        manual = self.a.beamline.manual
+        approve = QtWidgets.QPushButton("Done (I did it by hand)" if manual else "Approve")
+        if manual:
+            approve.setToolTip("Manual mode: press when the positions are set (or the scan is measured) on the "
+                               "beamline PC. Nothing is sent from this PC.")
         approve.setStyleSheet("background:#2a7;color:white;font-weight:bold;")
         approve.clicked.connect(lambda: self._decide(True))
-        reject = QtWidgets.QPushButton("Reject")
+        reject = QtWidgets.QPushButton("Not done (reject)" if manual else "Reject")
         reject.clicked.connect(lambda: self._decide(False))
         right = QtWidgets.QVBoxLayout()
-        right.addWidget(QtWidgets.QLabel("<b>Waiting for approval</b>"))
+        right.addWidget(QtWidgets.QLabel("<b>To do by hand, then Done</b>" if manual else
+                                         "<b>Waiting for approval</b>"))
         right.addWidget(self.pending, 1)
         right.addWidget(self.detail, 2)
         right.addWidget(self.reason)
@@ -375,7 +380,15 @@ class MonitorWindow(QtWidgets.QMainWindow):
     def _show_proposal(self, row):
         if 0 <= row < len(getattr(self, "_pending", [])):
             p = self._pending[row]
-            self.detail.setPlainText(f"{p.title}\n\n" + json.dumps(p.details, indent=1, default=str))
+            d = dict(p.details)
+            head = ""
+            if d.get("by_hand"):                        # manual mode: the instruction and the table first
+                head = d.pop("by_hand") + "\n\n"
+                tp = d.pop("target_positions", None)
+                if tp:
+                    head += "Set these positions:\n" + "\n".join(f"  {k.upper():6s} {v:.4f}" for k, v in tp.items()) \
+                        + "\n\n"
+            self.detail.setPlainText(f"{p.title}\n\n{head}" + json.dumps(d, indent=1, default=str))
 
     def _show_judgment(self, j):
         if j.get("figure") and os.path.exists(j["figure"]):

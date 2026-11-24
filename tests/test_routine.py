@@ -6,7 +6,7 @@ from beamtime_assistant.agent.tools import actions, build
 
 def follow(a, answer="A", limit=90):
     """An 'agent' that only makes the next_call of the last result; the person answers `answer`."""
-    a.ask = lambda question, choices=None, timeout_s=0: answer
+    a.ask = answer if callable(answer) else (lambda question, choices=None, timeout_s=0: answer)
     tools = {t.name: t.function for t in build(a)}
     out = tools["next_actions"]()
     calls, routines = [], []

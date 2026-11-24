@@ -14,7 +14,7 @@ def test_defaults_and_file_use_the_standard_number_format(tmp_path):
 
 def test_shipped_settings_load():
     st = settings.load()
-    assert st["backend"] in ("twin", "tango") and st["autonomy"] in ("L0", "L1", "L2")
+    assert st["backend"] in ("twin", "tango", "manual") and st["autonomy"] in ("L0", "L1", "L2")
     assert st["tango"]["read_only"] is True and st["tango"]["agent_control_enabled"] is False
 
 

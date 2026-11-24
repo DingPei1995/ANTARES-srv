@@ -99,7 +99,7 @@ def samples_window(assistant, plate, optic, on_done, ask=heights_question):
         exact = ask(qa)
         if exact is None:
             return
-        path = os.path.join(assistant.data.path, "plate_session.json")
+        path = os.path.join(assistant.work_path, "plate_session.json")
         try:
             qa.session().save(path)
         except OSError:

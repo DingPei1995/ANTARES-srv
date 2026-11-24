@@ -1,6 +1,6 @@
 {
   "_comment": "Settings of the Beamtime Assistant (defaults in src/beamtime_assistant/settings.py; every key optional). Numbers with \".\" only.",
-  "backend": "twin",
+  "backend": "manual",
   "tango": {
     "read_only": true,
     "agent_control_enabled": false,
@@ -8,6 +8,11 @@
     "tango_host": "",
     "timeout_ms": 3000
   },
+  "manual": {
+    "approval_wait_s": 3600.0
+  },
+  "work_folder": "",
+  "data_cache_s": 5.0,
   "autonomy": "L1",
   "data_folder": "",
   "stage_configs": "configs/stage_alignment",

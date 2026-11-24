@@ -106,7 +106,7 @@ class AgentService:
                 "log_path": self.log_path(), "last": last}
 
     def log_path(self) -> str:
-        return os.path.join(self.a.data.path, "experiment_log.md")
+        return os.path.join(self.a.work_path, "experiment_log.md")
 
     # ------------------------------------------------------------------ inside
     def _positions(self) -> dict:

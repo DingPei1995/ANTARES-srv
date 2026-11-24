@@ -15,8 +15,13 @@ CONFIGS = ROOT / "configs"
 SETTINGS_FILE = CONFIGS / "assistant.json"
 
 DEFAULTS = {
-    # "twin": the digital twin (no hardware; a hidden truth to find); "tango": the real beamline
+    # "twin": the digital twin (no hardware; a hidden truth to find); "tango": the real beamline; "manual": a PC
+    # without Tango and without data acquisition (test version): the positions from the files' experiment info,
+    # every move and scan made by the person on the beamline PC (control/manual.py)
     "backend": "twin",
+    # backend "manual": how long the agent waits for "Done" (moving or measuring by hand). The data folder is not
+    # watched: after a scan, the agent asks the person whether the new data are in the folder, then looks once
+    "manual": {"approval_wait_s": 3600.0},
     # only for backend "tango" (the twin can always act): both must allow before anything is sent
     "tango": {"read_only": True, "agent_control_enabled": False, "allow_unlock": False, "tango_host": "",
               "timeout_ms": 3000},
@@ -26,6 +31,11 @@ DEFAULTS = {
     # where the judgments read data (SPEM, focus scans, maps): the newest file of the kind needed, or a named one.
     # Empty: <repository>/data. The assistant's own scans are written to <data_folder>/assistant_scans
     "data_folder": "",
+    # where the assistant writes (journal, figures, experiment log, plate session). Empty: the data folder; with the
+    # backend "manual" (data folder on a network share): <repository>/data/work
+    "work_folder": "",
+    # the data folder's listing is kept this many seconds (a network share is slow to list)
+    "data_cache_s": 5.0,
     "stage_configs": "configs/stage_alignment",     # QuickAlignment calibration configurations (read only)
     "acquisition_config": "configs/acquisition.json",
     "plate": "standard",
@@ -98,11 +108,13 @@ def load(path: str | os.PathLike | None = None, overrides: dict | None = None) -
         with open(file, "r", encoding="utf-8") as fh:
             data = json.load(fh)
     out = _merge(_merge(DEFAULTS, data), overrides or {})
-    if out["backend"] not in ("twin", "tango"):
-        raise ValueError(f"backend must be 'twin' or 'tango', not {out['backend']!r}")
+    if out["backend"] not in ("twin", "tango", "manual"):
+        raise ValueError(f"backend must be 'twin', 'tango' or 'manual', not {out['backend']!r}")
     if out["autonomy"] not in ("L0", "L1", "L2"):
         raise ValueError(f"autonomy must be L0, L1 or L2, not {out['autonomy']!r}")
     out["data_folder"] = str(resolve(out["data_folder"] or "data"))
+    work = out.get("work_folder") or ("data/work" if out["backend"] == "manual" else "")
+    out["work_folder"] = str(resolve(work)) if work else ""          # "": the data folder (Assistant.work_path)
     return out
 
 

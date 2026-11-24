@@ -67,7 +67,7 @@ def prompt(assistant, options=None) -> str:
     st = assistant.settings
     chosen = [key for key, _l, on, _t in OPTIONS if on] if options is None else list(options)
     targets = ", ".join(assistant.stage.target_names()) or "none marked yet"
-    places = {"log": os.path.join(assistant.data.path, "experiment_log.md")}
+    places = {"log": os.path.join(assistant.work_path, "experiment_log.md")}
     lines = [
         "You help me run a nano-ARPES beamtime at ANTARES (SOLEIL) with the Beamtime Assistant, through its MCP "
         "server \"beamtime-assistant\" (follow the instructions it sends).",

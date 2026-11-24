@@ -49,8 +49,11 @@ class Assistant:
         # the sample heights H accurate (SN from H)? False: SN from Set SN by eye. Asked at Samples and devices done
         self.heights_exact: bool | None = None
         self.listeners = []
-        self.journal = Journal(st["data_folder"])
-        self.data = DataFolder(st["data_folder"])
+        import os
+        if st["work_folder"]:
+            os.makedirs(st["work_folder"], exist_ok=True)
+        self.journal = Journal(st["work_folder"] or st["data_folder"])     # what the assistant writes
+        self.data = DataFolder(st["data_folder"], float(st.get("data_cache_s", 5.0)))
         configs = str(settings_module.resolve(st["stage_configs"]))
         self.stage = StageService(configs, st["plate"], st["optic"])
         self.world = None
@@ -58,7 +61,9 @@ class Assistant:
             import os
             from .sim.twin import TwinWorld
             self.world = TwinWorld(st, configs, os.path.join(st["data_folder"], "twin"))
-        self.beamline = Beamline(st, self.stage.optic, self.world)
+        self.beamline = Beamline(st, self.stage.optic, self.world, data=self.data)
+        if st["backend"] == "manual":                       # moving by hand takes longer than approving
+            self.approval_wait_s = self.agent_approval_wait_s = float(st["manual"]["approval_wait_s"])
         self.panels = Panels(self.beamline)
         self.proposals = ProposalQueue(self.journal)
         self.exp = Experiment(self)
@@ -66,6 +71,12 @@ class Assistant:
         self.questions: list[Question] = []
         self.journal.add("start", backend=st["backend"], autonomy=st["autonomy"], data_folder=st["data_folder"],
                          read_only=self.beamline.gateway.read_only, agent_control=self.beamline.agent_control)
+
+    @property
+    def work_path(self) -> str:
+        """Where the assistant writes its files (experiment log, plate session): the work folder, or the data folder
+        when none is set."""
+        return self.settings.get("work_folder") or self.data.path
 
     # ------------------------------------------------------------------ events for the window
     def emit(self, kind: str, payload) -> None:

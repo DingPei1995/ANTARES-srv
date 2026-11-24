@@ -99,7 +99,8 @@ class ProposalQueue:
         self._changed(p)
         try:
             p.result = p.run() or {}
-            p.status = "done" if p.result.get("state", "finished") in ("finished", "done") else "failed"
+            # "no_new_data": manual mode, the person measured but the file is not in the folder yet (asked later)
+            p.status = "done" if p.result.get("state", "finished") in ("finished", "done", "no_new_data") else "failed"
         except Exception as exc:                           # noqa: BLE001 (the error goes back to the agent as text)
             p.result = {"error": f"{type(exc).__name__}: {exc}"}
             p.status = "failed"

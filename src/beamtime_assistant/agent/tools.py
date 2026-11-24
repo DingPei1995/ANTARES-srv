@@ -94,17 +94,26 @@ def build(a) -> list[Tool]:
         return {"routine": exp.routine(), "state": exp.state, "target": exp.target, "next_call": exp.next_call(acts),
                 "actions": acts}
 
+    def refused(action, why):
+        """A refused step. If the next call would be the same step again, ask the person instead (a small model
+        would repeat it for ever)."""
+        call = exp.next_call()
+        if call and call["tool"] == "run_step" and call["arguments"].get("action") == action:
+            call = {"tool": "ask_user", "arguments": {"question": f"{action} was refused: {why} What should I do?"}}
+        return {"routine": exp.routine(), "status": "refused", "why": why, "state_now": exp.state, "next_call": call}
+
     def run_step(action: str, args: dict | None = None, why: str = ""):
         if why:
             a.journal.add("reason", action=action, text=str(why)[:300])
         try:
             out = exp.run(action, **(args or {}))
         except StepError as exc:
-            return {"routine": exp.routine(), "status": "refused", "why": str(exc), "state_now": exp.state,
-                    "next_call": exp.next_call()}
-        except TypeError as exc:                    # an argument the step does not take
-            return {"routine": exp.routine(), "status": "refused", "why": f"wrong arguments for {action}: {exc}",
-                    "state_now": exp.state, "next_call": exp.next_call()}
+            return refused(action, str(exc))
+        except TypeError as exc:
+            text = str(exc)
+            if "argument" in text:                  # an argument the step does not take
+                return refused(action, f"wrong arguments for {action}: {text}")
+            return refused(action, f"{action} failed: {type(exc).__name__}: {text}")
         if out.get("status") == "pending":          # the person decides in the window: wait here
             out = exp.do_wait_approval(out["proposal"], getattr(a, "agent_approval_wait_s", APPROVAL_WAIT_S))
         return shaped(exp, out)
@@ -117,7 +126,13 @@ def build(a) -> list[Tool]:
         answer = str(out.get("answer") or "").strip()
         acts = exp.next_actions()
         goal = next((x for x in acts if x["action"] == "set_orientation_goal"), None)
-        if goal is not None and answer.lower() in ("a", "b", "brighter", "skip"):   # ORIENT: the family chosen
+        check = any(x["action"] == "check_new_data" for x in acts)
+        if check and answer.lower() in ("yes", "y", "oui", "是", "有"):           # manual: the new data are there
+            out["next_call"] = {"tool": "run_step", "arguments": {
+                "action": "check_new_data", "why": "the person says the new data are in the folder"}}
+        elif check:                                                          # not yet: ask again later
+            out["next_call"] = exp.next_call(acts)
+        elif goal is not None and answer.lower() in ("a", "b", "brighter", "skip"):   # ORIENT: the family chosen
             out["next_call"] = {"tool": "run_step", "arguments": {
                 "action": "set_orientation_goal", "args": {"family": answer.upper() if len(answer) == 1 else
                                                            answer.lower()}, "why": "the person's choice"}}

@@ -9,7 +9,9 @@ module adds the assistant's own gate (`agent_control_enabled` for the real beaml
 * `start_scan()` / `wait_scan()` the scans of Python Control's Data acquisition (spem, focus, map_cut ...);
 * `stop()`       stop the scan and every axis now.
 
-Backends: "twin" (sim/twin.py: nothing real, always allowed to act) and "tango" (the beamline, PyTango needed).
+Backends: "twin" (sim/twin.py: nothing real, always allowed to act), "tango" (the beamline, PyTango needed) and
+"manual" (control/manual.py: no Tango, no data acquisition; the person moves and measures on the beamline PC, the
+positions come from the files, a scan is the person's new file in the data folder).
 Result files of the scans go to <data_folder>/assistant_scans (Python Control format, plus the stage positions
 before the scan under "assistant").
 """
@@ -45,12 +47,13 @@ class ControlRefused(Exception):
 
 
 class Beamline:
-    def __init__(self, settings: dict, optic: str, world=None):
+    def __init__(self, settings: dict, optic: str, world=None, data=None):
         self.settings = settings
+        self.data = data
         with open(resolve(settings["acquisition_config"]), "r", encoding="utf-8") as fh:
             self.config = json.load(fh)
         self.optic_axis = OPTIC_AXES.get(optic, "CAP S")
-        results = os.path.join(settings["data_folder"], "assistant_scans")
+        results = os.path.join(settings["work_folder"] or settings["data_folder"], "assistant_scans")
         os.makedirs(results, exist_ok=True)
         # the engine and the gateway take their folders from module constants: point them at ours
         engine.RESULTS = results
@@ -71,6 +74,12 @@ class Beamline:
             ss["points_by"] = "python"
             for spec in (ss.get("scans") or {}).values():
                 spec["points_by"] = "python"
+        elif settings["backend"] == "manual":
+            from .manual import ManualBackend
+            backend = ManualBackend(self.config)
+            self.analyser = None
+            read_only, allow_unlock = False, True          # nothing can be sent: every action is the person's
+            self.agent_control = True
         else:
             from .._vendor.antares_control.tango_access.backend_tango import TangoBackend
             t = settings["tango"]
@@ -173,15 +182,49 @@ class Beamline:
             self.last_move = done
             self._busy.release()
 
+    @property
+    def manual(self) -> bool:
+        return self.backend_name == "manual"
+
+    def set_from_file(self, motors: dict) -> list[str]:
+        """Manual: the positions of a file's experiment info (st, sz, ..., optic, hv) become the current ones."""
+        b = self.gateway.backend
+        names = dict(STAGE_AXES, optic=self.optic_axis, hv="hv")
+        set_ = []
+        for key, value in (motors or {}).items():
+            if key in names and value is not None:
+                b.values[names[key]] = float(value)
+                set_.append(key)
+        return set_
+
+    def check_new_data(self, kind: str | None, known: dict) -> dict:
+        """Manual: one look for the person's new file (not in `known`, the folder when the scan was proposed; no
+        waiting); its positions become the current ones."""
+        from .manual import find_new_file
+        out = find_new_file(self.data, kind, known)
+        d = out.pop("dataset", None)
+        if d is not None:
+            self.set_from_file(d.motors)
+        return out
+
     def start_scan(self, scan_id: str, params: dict, dry_run: bool = False) -> dict:
         if not dry_run:
             self._check_allowed()
         self._before = self.positions()
+        if self.manual and not dry_run:                # the person measures on the beamline PC: wait for the file
+            self._stop.clear()
+            self._manual_scan = (scan_id, getattr(self, "manual_known", {}))
+            return {"state": "waiting for the file"}
         return self.scans.start(scan_id, params, dry_run=dry_run)
 
     def wait_scan(self, timeout_s: float = 600.0) -> dict:
         """Wait until the scan ends (or `timeout_s`); its status. A finished scan's result file gets the
-        positions before the scan written in, under "assistant"."""
+        positions before the scan written in, under "assistant". Manual: the person's new file in the data
+        folder, looked for once (none yet: "no_new_data"); its positions become the current ones."""
+        if self.manual:
+            from .manual import KIND_OF_SCAN
+            scan_id, known = getattr(self, "_manual_scan", (None, {}))
+            return self.check_new_data(KIND_OF_SCAN.get(scan_id), known)
         end = time.time() + float(timeout_s)
         while self.scans.is_busy() and time.time() < end:
             time.sleep(0.05)
@@ -215,6 +258,10 @@ class Beamline:
         self._stop.set()
         self.scans.stop()
         sent, failed = [], []
+        if self.manual:
+            return {"stopped": True, "stop_sent_to": [], "failed": [],
+                    "note": "Manual mode: nothing can be sent from this PC. Stop the motors and the scan on the "
+                            "beamline PC (COOX / Python Control) yourself."}
         if not self.gateway.read_only:
             devices = {self._axis_spec(a)["device"] for a in list(STAGE_AXES.values()) + [self.optic_axis]}
             for device in sorted(devices):

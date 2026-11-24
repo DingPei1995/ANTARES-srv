@@ -271,6 +271,7 @@ class Chamber:
 
 class _Bus(QtCore.QObject):
     waiting = Signal()                                     # a proposal or a question waits for the person
+    by_hand = Signal(object)                               # manual mode: a move to make by hand
 
 
 class PositionsWindow(QtWidgets.QWidget):
@@ -289,7 +290,11 @@ class PositionsWindow(QtWidgets.QWidget):
         self._approvals = None
         self._bus = _Bus()
         self._bus.waiting.connect(self.show_approvals)
+        self._bus.by_hand.connect(self.show_by_hand)
         assistant.proposals.listeners.append(lambda p: self._bus.waiting.emit())
+        if assistant.beamline.manual:                       # the positions to set by hand, shown here
+            assistant.proposals.listeners.append(
+                lambda p: getattr(p, "status", "") == "pending" and self._bus.by_hand.emit(p))
         assistant.listeners.append(lambda kind, payload: kind == "question" and self._bus.waiting.emit())
         self.status = QtWidgets.QLabel("ARPES viewer: starting …")
         self.status.setWordWrap(True)
@@ -493,6 +498,28 @@ class PositionsWindow(QtWidgets.QWidget):
         self.result.setHtml("<i>Written into the set-point fields (highlighted).</i><br>" + result_html(r))
         self.a.journal.add("navigation", **{k: v for k, v in r.items() if k in ("from", "target", "target_positions",
                                                                               "sn_source")})
+
+    def show_by_hand(self, p):
+        """Manual mode: a move waits for the person. Its target positions here and in the set-point fields of Motor
+        positions (highlighted), to be set by hand on the beamline PC."""
+        if self._closed:
+            return
+        tp = (p.details or {}).get("target_positions")
+        if not tp:
+            return
+        now = self.a.beamline.positions()
+        rows = "".join(
+            f"<tr><td>{k.upper()}</td><td align=right>{'' if now.get(k) is None else f'{now[k]:.4f}'}</td>"
+            f"<td align=right><b>{v:.4f}</b></td><td align=right>"
+            f"{'' if now.get(k) is None else f'{v - now[k]:+.4f}'}</td></tr>" for k, v in tp.items())
+        self.chamber.ensure_open()
+        self.chamber.fill_setpoints(tp)
+        self.result.setHtml(f"<b>{p.id} {p.title}</b><br>Set by hand on the beamline PC, then press <b>Done</b> in "
+                            "the agent window.<table cellpadding=3><tr><th>axis</th><th>now</th><th>set to</th>"
+                            f"<th>change</th></tr>{rows}</table>")
+        self.status.setText(f"{p.id}: positions to set by hand (also in Motor positions, highlighted)")
+        self.show()
+        self.raise_()
 
     def show_approvals(self):
         """The agent's window (no model of its own): where its moves and questions wait for the person. It comes up

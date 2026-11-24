@@ -187,6 +187,10 @@ class MainPanel(QtWidgets.QMainWindow):
             self.cards[key] = card
             flow.addWidget(card.widget)
         body.addWidget(holder)
+        if self.a.beamline.manual:                          # this PC has no data acquisition: the person measures
+            self.cards["acquisition"].button.setEnabled(False)
+            self.cards["acquisition"].button.setToolTip("Manual mode: measure on the beamline PC; this PC reads the "
+                                                        "new files of the data folder.")
         self.info = label("", "muted")
         self.info.setWordWrap(True)
         self.info.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
@@ -217,8 +221,11 @@ class MainPanel(QtWidgets.QMainWindow):
         c["motors"].set_facts("read only · " + ("Tango" if self.chamber.source == "tango" else "file"))
         c["positions"].set_facts(f"{len(self.a.stage.target_names())} targets")
         acq = self.acquisition
-        c["acquisition"].set_facts(("read only · Tango" if acq.backend == "tango" else "simulation")
-                                   + (" · scan running" if acq.busy() else ""))
+        if self.a.beamline.manual:
+            c["acquisition"].set_facts("not on this PC (manual mode)")
+        else:
+            c["acquisition"].set_facts(("read only · Tango" if acq.backend == "tango" else "simulation")
+                                       + (" · scan running" if acq.busy() else ""))
         for key, spec in self.extra.items():
             c[key].set_facts(spec.get("facts", ""))
         self.statusBar().showMessage(f"Open windows: {self.open_count()}")
@@ -290,7 +297,7 @@ class MainPanel(QtWidgets.QMainWindow):
         self._set_optic(optic)
         qa = samples_window(self.a, plate, optic, self._samples_done,
                             heights_question if self.heights is None else (lambda _qa: self.heights))
-        saved = os.path.join(self.a.data.path, "plate_session.json")
+        saved = os.path.join(self.a.work_path, "plate_session.json")
         if same and os.path.exists(saved):                  # reopened: the plate as it was saved
             from .._vendor.quickalignment.core.session import Session
             try:
@@ -394,6 +401,10 @@ class MainPanel(QtWidgets.QMainWindow):
         return self.raise_window(self.positions)
 
     def open_acquisition(self):
+        if self.a.beamline.manual:
+            self.say("Manual mode: no data acquisition on this PC. Measure on the beamline PC; the new files of the "
+                     "data folder are read here.")
+            return None
         try:
             return self.acquisition.open()
         except Exception as exc:                            # noqa: BLE001 (no pytango, no TANGO_HOST ...)

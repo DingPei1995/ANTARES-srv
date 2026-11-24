@@ -15,7 +15,9 @@ HOW TO WORK:
 4. next_call is ask_user: ask it, then make the next_call of the answer (or next_actions()).
 5. status "pending" (the person has not decided yet): wait_approval(proposal). "rejected": ask why.
    "refused": read "why", then make its next_call. Never repeat the same call blindly.
-6. next_call is null or the result says finished: tell the person and stop.
+6. status "waiting_for_data" (manual mode: the person measures on the beamline PC): make its next_call, which asks
+   whether the new data are in the folder; only after "yes" look again (check_new_data).
+7. next_call is null or the result says finished: tell the person and stop.
 
 THE ROUTINE OF A TARGET (the program walks it; "routine" says where you are):
 1 plate model (the person, in Samples & devices) - 2 height -> SN, go to the target, PIX/PIY SPEM -

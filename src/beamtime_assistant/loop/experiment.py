@@ -23,6 +23,7 @@ templates come from configs/assistant.json.
 from __future__ import annotations
 
 import os
+import time
 
 import numpy as np
 
@@ -74,6 +75,8 @@ class Experiment:
         self.focused: set = set()             # targets whose optic and height were corrected by a focus scan
         self.rotated: set = set()             # targets turned (SRn) by rotate_to_goal
         self.sn_by_eye: dict = {}             # target -> SN set by eye (the height not known exactly)
+        self.measured: dict = {}              # target -> number of steps of the measurement plan done
+        self.waiting_data: dict | None = None  # manual: a scan measured by the person whose file is not seen yet
         self._jid = 0
 
     # ================================================================== state
@@ -116,12 +119,51 @@ class Experiment:
         return self.iterations.get((self.target, self.state), 0)
 
     def positions(self) -> dict:
+        if self.beamline.manual and not self.beamline.gateway.backend.values:
+            try:                                        # manual: start from the newest measurement's positions
+                self.do_read_positions()
+            except StepError:
+                pass
         pos = self.beamline.positions()
+        if self.beamline.manual and any(pos.get(k) is None for k in ("st", "sz", "sn", "srn", "srz")):
+            base = self.stage.session._base_motors()    # nothing read yet: the plate model's start positions
+            for k in ("st", "sz", "sn", "srn", "srz", "pix", "piy"):
+                if pos.get(k) is None:
+                    pos[k] = float(getattr(base, k))
+        if self.beamline.manual and pos.get("optic") is None:     # not in a file yet: the optic in focus here
+            optic = self.stage.beam_on(pos).get("optic_position_for_focus")
+            if optic is not None:
+                pos["optic"] = float(optic)
         self.stage.set_position(pos)
         return pos
 
+    def do_read_positions(self, file: str | None = None) -> dict:
+        """Manual mode: the positions now are those of the newest measurement in the data folder (or of `file`):
+        its experiment info. Use it when the person moved by hand to other positions than proposed."""
+        if not self.beamline.manual:
+            raise StepError("read_positions is for the manual mode (no Tango): here the positions are read live.")
+        errors = []
+        for kind in ([None] if file else ["spem", "map", "focus"]):
+            try:
+                d = self.a.data.latest(kind, file) if file else self.a.data.latest(kind)
+            except ValueError as exc:
+                errors.append(str(exc))
+                continue
+            if file or d.motors:
+                set_ = self.beamline.set_from_file(d.motors)
+                self.beamline.gateway.backend.source = d.name
+                return {"from": d.name, "positions": {k: _r(d.motors[k]) for k in set_}}
+        raise StepError("No measurement with positions in the data folder yet" + (f": {errors[-1]}" if errors
+                                                                                   else "."))
+
     def routine(self) -> str:
         """Where the target is in the routine of the user guide (8 steps), in its words."""
+        text = self._routine()
+        if self.waiting_data:
+            text += " - waiting: is the new data in the folder?"
+        return text
+
+    def _routine(self) -> str:
         s, t = self.state, self.target
         turned, focused = t in self.rotated, t in self.focused
         oj = self.judgments.get("orientation")
@@ -182,6 +224,13 @@ class Experiment:
         def add(name, why, **args):
             acts.append({"action": name, "args": args, "why": why})
 
+        if self.waiting_data:                 # manual: the person's file was not in the data folder yet
+            w = self.waiting_data
+            add("ask_user", f"The file of '{w['title']}' was not in the data folder yet: ask the person.",
+                question=f"Is the new {w['kind'] or 'measurement'} data of '{w['title']}' in the data folder "
+                         f"{self.a.data.path} now? Answer yes when the file is there.", choices=["yes", "not yet"])
+            add("check_new_data", "After the person says yes: look in the data folder once more.")
+            return acts
         if s == "SETUP":
             if not self.session_loaded:
                 if self.settings["backend"] == "twin":
@@ -445,7 +494,12 @@ class Experiment:
                 out.update(after({}) or {})
             return out
         steps = [(axis, value) for axis, value, _ in plan.steps]
-        details = dict(plan.describe(), target=self.target)
+        details = dict(plan.describe(), target=self.target,
+                       target_positions={k: _r(v) for k, v in dict(pos, **target).items() if v is not None
+                                         and k in ("st", "sz", "sn", "srn", "srz", "pix", "piy", "optic")})
+        if self.beamline.manual:
+            details["by_hand"] = ("Set every position of target_positions by hand on the beamline PC (COOX / Python "
+                                  "Control), in the order of 'steps', then press Done. Nothing is sent from here.")
 
         def run():
             r = self.beamline.move(steps)
@@ -482,18 +536,59 @@ class Experiment:
             restore.append((axis, float(pos[key])))
         if restore:
             details["afterwards"] = "back: " + ", ".join(f"{a} {v:.4f}" for a, v in restore)
+        if self.beamline.manual:
+            from ..control.manual import KIND_OF_SCAN
+            details["parameters"] = params                  # all of them: the person enters them on the beamline PC
+            if pre_moves:
+                details["pre_move_positions"] = {k: _r(v) for k, v in pre_moves.items()}
+            details["by_hand"] = (f"Measure this {scan_id} scan yourself on the beamline PC with these parameters"
+                                  + (", after the pre_moves" if pre_moves else "") + ", then press Done: this PC "
+                                  f"waits for the new {KIND_OF_SCAN.get(scan_id, 'measurement')} file in "
+                                  f"{self.a.data.path}" + (f"; afterwards put back {details['afterwards'][6:]}"
+                                                            if restore else "") + ".")
+
+        known = {}
+        if self.beamline.manual:                        # the person's file may not be in the folder yet
+            from ..control.manual import KIND_OF_SCAN, snapshot
+            known = snapshot(self.a.data)               # what is in the folder before the person measures
+            judge = after
+
+            def after(r):
+                if r.get("result_file"):
+                    return judge(r) if judge else {}
+                self.waiting_data = {"kind": KIND_OF_SCAN.get(scan_id), "known": known, "after": judge,
+                                     "title": title}
+                return {"status": "waiting_for_data", "why": r.get("message")}
 
         def run():
             if pre_moves and plan.steps:
                 self.beamline.move([(a, v) for a, v, _ in plan.steps])
+            self.beamline.manual_known = known          # manual: the person's file is not in this snapshot
             self.beamline.start_scan(scan_id, params)
             status = self.beamline.wait_scan(timeout_s=max(600.0, minutes * 120.0))
-            if restore and status["state"] in ("finished", "stopped", "failed"):
+            if restore and (self.beamline.manual or status["state"] in ("finished", "stopped", "failed")):
                 self.beamline.move(restore)
             self.positions()
-            return {"state": status["state"], "message": status["message"],
-                    "result_file": os.path.basename(status["result_file"] or "") or None}
+            name = status["result_file"] or None
+            if name and not self.beamline.manual:           # manual: the person's file, wherever it is
+                name = os.path.basename(name)
+            return {"state": status["state"], "message": status["message"], "result_file": name}
         return self._propose("scan", title, details, run, outside, after)
+
+    def do_check_new_data(self) -> dict:
+        """Manual mode: after the person said the new data are in the folder, look once for the file of the scan
+        they measured; found: read and judged as if this PC had measured it."""
+        w = self.waiting_data
+        if not w:
+            raise StepError("No measurement is waiting for its data.")
+        r = self.beamline.check_new_data(w["kind"], w["known"])
+        if not r.get("result_file"):
+            return {"status": "no_new_data", "why": r["message"]}
+        self.waiting_data = None
+        result = {"state": "finished", "message": r["message"], "result_file": r["result_file"]}
+        out = {"status": "done", "result": result}
+        out.update((w["after"](result) if w["after"] else {}) or {})
+        return out
 
     def do_wait_approval(self, proposal: str, timeout_s: float = 600.0) -> dict:
         p = self.a.proposals.get(proposal)
@@ -826,7 +921,9 @@ class Experiment:
         if not self.measure_plan:
             raise StepError("No measurement plan: set_measure_plan (ask the person).")
         results = []
-        for i, step in enumerate(self.measure_plan, 1):
+        start = self.measured.get(t, 0)                 # a plan interrupted (manual: data not in the folder yet)
+        n = len(self.measure_plan)
+        for i, step in enumerate(self.measure_plan[start:], start + 1):
             kind = step["kind"]
             if kind == "map":
                 r = self.do_map(**{k: v for k, v in step.items() if k in ("binding_eV", "deflx_from", "deflx_to",
@@ -840,9 +937,21 @@ class Experiment:
             else:
                 r = self.do_photon_energy_scan(**{k: v for k, v in step.items() if k != "kind"})
             results.append({"step": i, "kind": kind, "status": r.get("status"), "proposal": r.get("proposal")})
+            if r.get("status") == "waiting_for_data" and self.waiting_data:
+                judge = self.waiting_data["after"]
+
+                def after(res, i=i, judge=judge):        # the data came in: this step of the plan is done
+                    out = judge(res) if judge else {}
+                    self.measured[t] = i
+                    if i == n:
+                        self._set_state("DONE", "measurement plan done")
+                    return out
+                self.waiting_data["after"] = after
+                return {"status": "waiting_for_data", "steps": results, "why": r.get("why")}
             if r.get("status") not in ("done", "auto"):
                 return {"status": r.get("status"), "steps": results,
                         "note": "The plan stopped here; ask the person before going on."}
+            self.measured[t] = i
         self._set_state("DONE", "measurement plan done")
         return {"status": "done", "steps": results}
 
@@ -868,6 +977,10 @@ class Experiment:
         shift = self.stage.session.energy_table.shift(cal.optic_type, hv, cal.optic_sign)
         details = {"hv": hv, "optic_follows": refocus,
                    "optic_shift_vs_95eV_mm": round(shift.shift, 4), "how": shift.source}
+        if self.beamline.manual:
+            details["by_hand"] = (f"Set the photon energy to {hv:g} eV on the beamline PC" + (", then the optic "
+                                  "as this PC computes it (target in the Targets & positions window)" if refocus
+                                  else "") + ", then press Done.")
         now = self.positions().get("hv")
         limit = float(self.settings["envelope"]["max_step"].get("hv", 0.0))
         outside = [] if now is not None and abs(hv - now) <= limit else [f"photon energy change (> {limit:g} eV)"]

@@ -22,6 +22,8 @@ def main(argv=None) -> int:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--twin", action="store_true")
     group.add_argument("--tango", action="store_true")
+    group.add_argument("--manual", action="store_true",
+                       help="no Tango, no data acquisition: positions from the files, moves and scans by hand")
     parser.add_argument("--motors", choices=("file", "tango"),
                         help="where Motor positions reads: the file in ARPES viewer, or the beamline through PyTango")
     parser.add_argument("--agent", action="store_true", help="the agent's window instead of the main panel")
@@ -38,8 +40,8 @@ def main(argv=None) -> int:
     overrides = {}
     if args.data_folder:
         overrides["data_folder"] = args.data_folder
-    if args.twin or args.tango:
-        overrides["backend"] = "twin" if args.twin else "tango"
+    if args.twin or args.tango or args.manual:
+        overrides["backend"] = "twin" if args.twin else "tango" if args.tango else "manual"
     if args.motors:
         overrides["python_control"] = {"positions_from": args.motors}
     st = settings_module.load(args.settings, overrides)

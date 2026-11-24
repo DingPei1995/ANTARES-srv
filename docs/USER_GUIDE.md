@@ -25,7 +25,8 @@ Contents: [Start: the main panel](#1-start-the-main-panel) · [Data folder, plat
 [Map → rotation](#7-map-rotation) · [Undulator and beamline optics](#8-undulator-and-beamline-optics) ·
 [Data acquisition](#8b-data-acquisition) ·
 [The AI assistant and the agent](#9-the-ai-assistant-and-the-agent-optional) ·
-[Example: the routine with a local model](#91-example-the-routine-of-a-target-with-a-small-local-model) · [The digital twin](#10-the-digital-twin) ·
+[Example: the routine with a local model](#91-example-the-routine-of-a-target-with-a-small-local-model) ·
+[Manual mode](#92-manual-mode-a-pc-without-tango-and-without-data-acquisition) · [The digital twin](#10-the-digital-twin) ·
 [Settings](#11-settings) · [When something goes wrong](#12-when-something-goes-wrong)
 
 ## 1. Start: the main panel
@@ -378,6 +379,51 @@ offset and move onto it."* The same lines appear in the AI assistant window and,
 `tests/test_routine.py` checks that a model that only copies `next_call` finishes the routine of both targets of
 the twin.
 
+### 9.2 Manual mode: a PC without Tango and without data acquisition
+
+This repository is set up for it (`"backend": "manual"` in `configs/assistant.json`; or `python -m
+beamtime_assistant --manual`). The PC reaches neither Tango nor the data acquisition; the data folder is on the
+network. Nothing is ever sent from this PC.
+
+| | How it works |
+|---|---|
+| **Positions** | From the files: the experiment info (motors) of the newest measurement in the data folder. Before the first file: the plate model's start positions. `read_positions` reads them again from the newest (or a named) file |
+| **Moves** | An instruction. The agent window shows *To do by hand, then Done* with every position to set; **Targets & positions** shows the table (now / set to / change) and the values go, highlighted, into the set-point fields of **Motor positions**. Set them on the beamline PC (COOX / Python Control), then press **Done (I did it by hand)** |
+| **Scans** | An instruction too: the scan and all its parameters. Measure on the beamline PC, then press **Done**. This PC looks **once** in the data folder for a new file of that kind (a file that was not there when the scan was proposed). Not there yet: nothing waits; the agent asks you *"Is the new … data in the data folder now?"* and looks again only after you answer **yes** (step `check_new_data`). The file found is read and judged as usual |
+| **Data acquisition card** | Off: there is no acquisition on this PC |
+| **STOP** | Sends nothing: stop the motors and the scan on the beamline PC |
+| **What the assistant writes** | Journal, figures, experiment log, plate session: `data/work/` of this repository (`work_folder`), not the network data folder |
+
+**The network data folder.** Set it in the main panel (*Data folder*, e.g. `\\server\share\beamtime\2026-12`) or
+in `configs/assistant.json` (`data_folder`, written with `\\` or `/`). Listing and reading take time there: the
+listing is kept a few seconds (`data_cache_s`) and a file is read once and kept in memory. A file still being
+written does not count until it reads as complete; answer *not yet* and then *yes* a bit later.
+
+**Running it with Qwen.**
+
+1. Start the model server (llama.cpp), on this PC or one it reaches:
+
+```bash
+llama-server -m Qwen3.8-27B-Q4_K_M.gguf --jinja -c 32768 --port 8080
+```
+
+2. Start the Beamtime Assistant (double-click `BeamtimeAssistant.pyw`), set the data folder, do step 1 in
+   **Samples & devices** (plate, photos, samples and heights). If the model server is not on this PC, set
+   `llm.base_url` in `configs/assistant.json`.
+3. Start the agent with its own runner for that model:
+
+```bash
+python -m beamtime_assistant --agent
+```
+
+4. Write, for example: *"Measure FlakeA: one map at E_F after the orientation. Start."* Then follow the agent window:
+   do each move and scan on the beamline PC, press **Done**, answer its questions (family A or B; whether the new
+   data are in the folder).
+
+`tests/test_manual.py` plays this on the digital twin: a second assistant is the beamline PC, a "person" makes each
+move and measurement there and presses Done (also before the file is written), and the manual assistant, driven by
+copying `next_call`, finishes the routine.
+
 ## 10. The digital twin
 
 The digital twin is for training and testing the agent, not part of the beamtime's windows. It has its own
@@ -404,7 +450,10 @@ ARPES viewer. The twin's plate photo and session are in `<data folder>/twin/`: o
 
 | Key | What |
 |---|---|
-| `backend` | `"twin"` or `"tango"` |
+| `backend` | `"twin"`, `"tango"` or `"manual"` (no Tango, no data acquisition: section 9.2) |
+| `work_folder` | where the assistant writes (journal, figures, log, plate session); empty: the data folder (manual: `data/work`) |
+| `data_cache_s` | how long the data folder's listing is kept (a network share is slow) |
+| `manual.approval_wait_s` | how long the agent waits for **Done** (moving and measuring by hand) |
 | `tango.read_only`, `tango.agent_control_enabled` | both must allow before anything is sent (default: read only, agent off) |
 | `data_folder` | default data folder |
 | `arpes_viewer.tools` | the one Tools column: a list of ARPES viewer's tool ids, e.g. `["fermi", "kmap", "edcfit"]` (grouped as ARPES viewer groups them) |
