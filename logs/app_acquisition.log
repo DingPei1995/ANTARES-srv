@@ -328,3 +328,44 @@
 2026-11-12 21:48:42,706 INFO antares.viewer: Data viewer not running: started (spem|SPEM)
 2026-11-12 21:48:46,668 INFO antares.viewer: scan window spem closed: its Data viewer is told
 2026-11-12 21:48:49,065 INFO antares: stop acquisition (exit code 0)
+2026-11-24 13:47:48,770 INFO antares: ---- start (pid 32560) ----
+2026-11-24 13:47:48,826 INFO antares: start acquisition: backend=simulation host=simulation (simulation) read_only=True
+2026-11-24 13:47:49,023 INFO antares.api: API listening on http://127.0.0.1:8766
+2026-11-24 13:47:55,751 INFO antares.viewer: Data viewer not running: started (map_cut|Map/Cut Scan)
+2026-11-24 13:48:13,393 INFO antares.viewer: scan window map_cut closed: its Data viewer is told
+2026-11-24 13:48:15,963 INFO antares.viewer: Data viewer not running: started (photon_energy|Photon Energy Scan)
+2026-11-24 13:48:28,831 INFO antares.viewer: scan window photon_energy closed: its Data viewer is told
+2026-11-24 13:48:29,863 INFO antares.viewer: Data viewer not running: started (spem|SPEM)
+2026-11-24 13:48:37,776 INFO antares.viewer: scan window spem closed: its Data viewer is told
+2026-11-24 13:48:39,351 INFO antares.viewer: Data viewer not running: started (focus|Focus Scan)
+2026-11-24 13:48:43,751 INFO antares.viewer: scan window focus closed: its Data viewer is told
+2026-11-24 13:48:45,261 INFO antares.viewer: Data viewer not running: started (beamline_alignment|Beamline Alignment)
+2026-11-24 13:48:49,936 INFO antares.viewer: scan window beamline_alignment closed: its Data viewer is told
+2026-11-24 13:48:57,748 INFO antares: stop acquisition (exit code 0)
+2026-11-24 13:49:27,442 INFO antares: ---- start (pid 21388) ----
+2026-11-24 13:49:27,489 INFO antares: start acquisition: backend=simulation host=simulation (simulation) read_only=True
+2026-11-24 13:49:27,616 INFO antares.api: API listening on http://127.0.0.1:8766
+2026-11-24 13:52:18,109 INFO antares: stop acquisition (exit code 0)
+2026-11-24 15:01:02,051 INFO antares: ---- start (pid 25468) ----
+2026-11-24 15:01:02,127 INFO antares: start acquisition: backend=simulation host=simulation (simulation (real readings of 2026-11-24 14:37:10)) read_only=True
+2026-11-24 15:01:02,350 INFO antares.api: API listening on http://127.0.0.1:8766
+2026-11-24 15:01:14,380 INFO antares.viewer: Data viewer not running: started (map_cut|Map/Cut Scan)
+2026-11-24 15:01:31,987 INFO antares.viewer: scan window map_cut closed: its Data viewer is told
+2026-11-24 15:01:39,447 INFO antares.viewer: Data viewer not running: started (photon_energy|Photon Energy Scan)
+2026-11-24 15:01:47,812 INFO antares.viewer: scan window photon_energy closed: its Data viewer is told
+2026-11-24 15:06:34,236 INFO antares.viewer: Data viewer not running: started (None)
+2026-11-24 15:14:12,389 INFO antares: stop acquisition (exit code 0)
+2026-11-24 15:14:39,970 INFO antares: ---- start (pid 11168) ----
+2026-11-24 15:14:40,040 INFO antares: start acquisition: backend=simulation host=simulation (simulation (real readings of 2026-11-24 14:37:10)) read_only=True
+2026-11-24 15:14:40,221 INFO antares.api: API listening on http://127.0.0.1:8766
+2026-11-24 15:15:40,437 INFO antares.viewer: Data viewer not running: started (custom|Custom scan (user))
+2026-11-24 15:16:07,576 INFO antares.viewer: Data viewer not running: started (map_cut|Map/Cut Scan)
+2026-11-24 15:17:13,864 INFO antares.viewer: scan window map_cut closed: its Data viewer is told
+2026-11-24 15:17:16,239 INFO antares.viewer: scan window custom closed: its Data viewer is told
+2026-11-24 15:17:19,190 INFO antares: stop acquisition (exit code 0)
+2026-11-24 16:27:00,260 INFO antares: ---- start (pid 2748) ----
+2026-11-24 16:27:00,307 INFO antares: start acquisition: backend=simulation host=simulation (simulation (real readings of 2026-11-24 14:37:10)) read_only=True
+2026-11-24 16:27:00,440 INFO antares.api: API listening on http://127.0.0.1:8766
+2026-11-24 16:27:08,581 INFO antares.viewer: Data viewer not running: started (focus|Focus Scan)
+2026-11-24 16:27:45,289 INFO antares.viewer: scan window focus closed: its Data viewer is told
+2026-11-24 16:27:47,903 INFO antares: stop acquisition (exit code 0)

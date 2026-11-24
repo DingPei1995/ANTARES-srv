@@ -115,6 +115,19 @@ TOOLS = [
           "Read the result with get_scan_status.",
           {"scan": {"type": "string"}, "parameters": {"type": "object"}}, ["scan"]),
     _tool("get_scan_status", "State, progress, message and log of the current or last scan."),
+    _tool("get_dry_run_actions", "Every action listed by the last dry run (scan_dry_run, scan_list with dry_run), "
+          "newest last. Read only.", {"last": {"type": "integer", "description": "only the last N lines (default 200)"}}),
+    _tool("get_beamline_scan", "Is a scan running on the beamline that this program did not start (ScanServer busy, "
+          "e.g. a COOX Map or SPEM)? While it runs, start_scan is refused. Also the state of the Data viewer's "
+          "read-only follower of that scan. Read only."),
+    _tool("read_analyser", "Every value of the analyser program GenAcqTE.vi, as on its front panel and on the "
+          "Analyser page: acquisition state, region parameters, deflectors, detector window and parameters, "
+          "scales, lens mode / pass energy lists. image=true adds the current image (shape, axes, total, EDC). "
+          "Read only.", {"image": {"type": "boolean"}}),
+    _tool("get_acquisition_mode", "How the analyser program GenAcqTE.vi is driven and where the scan data go: "
+          "'tango' (as COOX: Tango device i12-m-cx1/ex/mbs, NeXus on the server through the RecordingManager) "
+          "or 'direct' (TCP server of GenAcqTE.vi, files on this PC), with the recording settings and what the "
+          "A1Soft files say GenAcqTE.vi starts with. Read only; the mode is set in config/acquisition.json."),
     _tool("get_scan_points", "Last points of the current or last scan.", {"last": {"type": "integer"}}),
     _tool("get_scan_cut", "2D analyser cut (angle x kinetic energy) of one point of the current or last scan "
           "(default: the last one): shape, axes, spectrum summed over the angles (EDC) and, with an energy, "
@@ -192,6 +205,14 @@ def call_tool(service, name, a):
         return service.scan_start(a["scan"], a.get("parameters"), dry_run=True)
     if name == "get_scan_status":
         return service.scan_status()
+    if name == "get_acquisition_mode":
+        return service.acquisition_mode()
+    if name == "get_dry_run_actions":
+        return service.dry_run_actions(a.get("last", 200))
+    if name == "get_beamline_scan":
+        return service.beamline_scan()
+    if name == "read_analyser":
+        return service.analyser_readings(bool(a.get("image")))
     if name == "get_scan_points":
         return service.scan_points(a.get("last", 50))
     if name == "get_scan_cut":
@@ -215,7 +236,10 @@ always allowed. Tools marked ACTS ON THE BEAMLINE (emergency_action, go_preset, 
 send_command, write_attribute...) are refused unless read-only is off AND agent_control_enabled is
 true; run scan_dry_run before start_scan. Panels: list_panels / get_panel / get_layout; values:
 read_vacuum_overview, read_equipment, read_attribute; scans: list_scans, get_scan_status,
-get_scan_points, get_scan_cut (EDC / MDC of an analyser cut). The full reference with every tool,
+get_acquisition_mode (tango / direct, where the data go), read_analyser (GenAcqTE.vi as on its front
+panel), get_beamline_scan (a COOX scan running: then start_scan is refused), get_dry_run_actions,
+get_scan_points, get_scan_cut (EDC / MDC
+of an analyser cut). The full reference with every tool,
 HTTP route and service method is mcp_server/API.md."""
 
 #: tools that change something (beamline, interface state, a running scan); every other tool only reads

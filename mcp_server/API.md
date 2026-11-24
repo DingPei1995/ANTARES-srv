@@ -23,7 +23,7 @@ commands and set-points the interface offers can be used.
 Working rules: call `get_status` first; run `scan_dry_run` before `start_scan`; an error says what
 was wrong -- read it rather than retrying; never go around the read-only switch.
 
-## 1. MCP tools (34)
+## 1. MCP tools (38)
 
 `*` = required. **acts**: changes something (beamline, interface state, a scan); the others only read.
 
@@ -57,6 +57,10 @@ was wrong -- read it rather than retrying; never go around the read-only switch.
 | `scan_list` | **acts** | `steps*` (array), `dry_run` (boolean) | The custom scan list: run several scans in order (map_cut, photon_energy, spem, set_beam). dry_run=true (default) lists every action without sending anything; dry_run=false ACTS ON THE BEAMLINE and is refused in read-only mode or when agent control is disabled. |
 | `scan_dry_run` | **acts** | `scan*` (string), `parameters` (object) | List every action a scan would do, WITHOUT sending anything. Always allowed. Read the result with get_scan_status. |
 | `get_scan_status` | reads | - | State, progress, message and log of the current or last scan. |
+| `get_dry_run_actions` | reads | `last` (integer) | Every action listed by the last dry run (scan_dry_run, scan_list with dry_run), newest last. Read only. |
+| `get_beamline_scan` | reads | - | Is a scan running on the beamline that this program did not start (ScanServer busy, e.g. a COOX Map or SPEM)? While it runs, start_scan is refused. Also the state of the Data viewer's read-only follower of that scan. Read only. |
+| `read_analyser` | reads | `image` (boolean) | Every value of the analyser program GenAcqTE.vi, as on its front panel and on the Analyser page: acquisition state, region parameters, deflectors, detector window and parameters, scales, lens mode / pass energy lists. image=true adds the current image (shape, axes, total, EDC). Read only. |
+| `get_acquisition_mode` | reads | - | How the analyser program GenAcqTE.vi is driven and where the scan data go: 'tango' (as COOX: Tango device i12-m-cx1/ex/mbs, NeXus on the server through the RecordingManager) or 'direct' (TCP server of GenAcqTE.vi, files on this PC), with the recording settings and what the A1Soft files say GenAcqTE.vi starts with. Read only; the mode is set in config/acquisition.json. |
 | `get_scan_points` | reads | `last` (integer) | Last points of the current or last scan. |
 | `get_scan_cut` | reads | `point` (integer), `energy` (number), `width` (number) | 2D analyser cut (angle x kinetic energy) of one point of the current or last scan (default: the last one): shape, axes, spectrum summed over the angles (EDC) and, with an energy, the angular profile there (MDC). Read only. |
 | `start_scan` | **acts** | `scan*` (string), `parameters` (object) | ACTS ON THE BEAMLINE: start a scan (moves axes, drives the analyser). Refused in read-only mode or when agent control is disabled. Run scan_dry_run first. |
@@ -76,6 +80,10 @@ GET  /api/screens            GET /api/screens/<name>
 GET  /api/modules            GET /api/modules/<id>      functional modules and their devices
 GET  /api/scans                                         the scans and their parameters
 GET  /api/scans/status       GET /api/scans/points?last=50
+GET  /api/scans/mode                                    acquisition mode (tango / direct), where the data go
+GET  /api/analyser?image=1                              every value of the Analyser page (+ image summary)
+GET  /api/scans/dry_run_actions?last=200                the actions listed by the last dry run
+GET  /api/scans/beamline                                ScanServer busy with a COOX scan? follower state
 GET  /api/scans/cut?point=12&energy=95.6&width=0.05     2D cut of a point: axes, EDC, MDC at an energy
 POST /api/scans/<id>/dry_run    body: {"parameters": {...}}   lists the actions, sends nothing
 POST /api/scans/<id>/start      body: {"parameters": {...}}   ACTS
@@ -90,8 +98,12 @@ POST /api/devices/<domain>/<family>/<member>/attributes/<attribute>  body: {"val
 
 | Method | What it does |
 |---|---|
+| `acquisition_mode()` | How the analyser is driven and where the data go: mode 'tango' (GenAcqTE.vi as the Tango device, NeXus on the server through the RecordingManager) or 'direct' (TCP server of GenAcqTE.vi, files on this PC), the recording settings, and what the A1Soft files say GenAcqTE.vi starts with. Read only; the mode is changed in config/acquisition.json (acquisition_mode) and needs a restart. |
+| `analyser_readings(image=False)` | Everything the Analyser page shows, read now (reading only), grouped as on the front panel of GenAcqTE.vi: acquisition, region parameters, deflectors, detector window and parameters, scales, lists. image=True adds the image now: shape (slices x energy steps), axes, total, EDC. |
+| `beamline_scan()` | What runs on the beamline: the ScanServer state (busy = a scan this program did not start, e.g. from COOX; scans of this program are then refused), and the state of the Data viewer's read-only follower ('Follow the beamline scan'), if it runs. Read only. |
 | `command(device, name, argument=None)` | - |
 | `connection_test_report(errors_only=True)` | Result of the last run of tools/readonly_test.py (it is not started from here). |
+| `dry_run_actions(last=200)` | Every action of the last dry run (scan_dry_run / scan_list with dry_run), newest last. Dry runs no longer go to the Data viewer: this is where their list is. |
 | `emergency()` | The two emergency actions (priority: close front end, then stop all motors) and their targets. |
 | `emergency_do(kind)` | ACTS: "close_front_end" or "stop_all_motors". Needs the same permission as any command. |
 | `equipment(section=None, type=None, vacuum_only=False)` | - |
