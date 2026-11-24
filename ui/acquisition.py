@@ -3,10 +3,10 @@
 The Data acquisition program (Data_Acquisition.pyw): its own process, with its
 own Gateway, poller and scan engine. Nothing is shared with the main panel.
 
-Its launcher window has seven push buttons; each opens its own window:
-    1 Map/Cut Scan   2 Photon Energy Scan   3 SPEM   4 Focus Scan
-    5 Beamline Alignment   6 Custom scan (user)   7 Data storage
-and an eighth, Data viewer, which starts the viewer program (ui/viewer.py).
+Its launcher window has eight push buttons; each opens its own window:
+    1 Analyser (GenAcqTE.vi, ui/analyser_page.py)   2 Map/Cut Scan   3 Photon Energy Scan   4 SPEM
+    5 Focus Scan   6 Beamline Alignment   7 Custom scan (user)   8 Data storage
+and a ninth, Data viewer, which starts the viewer program (ui/viewer.py).
 
 A window reads its devices only while it is open; closing the launcher closes them all.
 """
@@ -24,7 +24,7 @@ from widgets.controls import AtkButton, CommandButton, set_control
 from widgets.device_card import label
 from widgets.indicators import StateChip, ValueField
 
-from .scan_page import RunPanel, ScanPage, close_viewer, open_viewer
+from .scan_page import RunPanel, ScanPage, close_viewer, data_destination, open_viewer
 from .windows import BaseWindow, confirm_close
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -132,8 +132,7 @@ class QueuePage(QWidget):
         for number, item in enumerate(self.items, 1):
             lines.append("   %d:  %s  -  %s" % (number, self.titles.get(item["scan"], item["scan"]),
                                                summary_of(item["scan"], item["parameters"])))
-        lines.append("NeXus recording through the RecordingManager: %s" % (
-            "ON" if self.manager.recording_enabled() else "off (JSON files in scan_results/)"))
+        lines.append(data_destination(self.manager))
         return "\n".join(lines)
 
     def _check(self, item):
@@ -270,6 +269,14 @@ class RecordingPage(QWidget):
         note.setObjectName("note")
         note.setWordWrap(True)
         body.addWidget(note)
+        self.direct = self.manager.mode()["storage"] == "local"
+        if self.direct:
+            warn = QLabel("acquisition_mode = direct: the scans of this program do NOT use the data storage below; "
+                          "they save their data on this PC in %s. The page still shows the RecordingManager (read "
+                          "only for the scans)." % self.manager.mode()["local_storage"]["folder"])
+            warn.setObjectName("warn")
+            warn.setWordWrap(True)
+            body.addWidget(warn)
         row = QHBoxLayout()
         row.setSpacing(12)
 
@@ -293,7 +300,7 @@ class RecordingPage(QWidget):
                 holder.addWidget(set_control(field, scope))
             box.addLayout(holder)
 
-        def state(box, text, device, commands=()):
+        def state(box, text, device, commands=(), atk=True):
             holder = QHBoxLayout()
             name = label(text, "rowName", device)
             name.setMinimumWidth(150)
@@ -303,7 +310,8 @@ class RecordingPage(QWidget):
             for command, caption in commands:
                 holder.addWidget(CommandButton(device, {"name": command, "label": caption, "argument": False,
                                                         "confirm": None}, scope))
-            holder.addWidget(AtkButton(device, scope))
+            if atk:                                     # ATK only knows Tango devices
+                holder.addWidget(AtkButton(device, scope))
             box.addLayout(holder)
 
         manager = RECORDING_MANAGER
@@ -364,15 +372,28 @@ class RecordingPage(QWidget):
         self.record = QCheckBox("Record the scans in NeXus through the RecordingManager")
         self.record.setChecked(self.manager.recording_enabled())
         self.record.toggled.connect(self._toggle)
+        self.record.setEnabled(not self.direct)
         box.addWidget(self.record)
-        box.addWidget(label("The switch holds until this program is closed; its start value is 'recording.enabled' "
-                            "in config/acquisition.json.", "muted"))
-        state(box, "ScanServer", "i12-m-c00/ex/scan.1")
-        line(box, "Scan total time", "i12-m-c00/ex/scan.1", "scanDuration", editable=False)
-        line(box, "Scan remaining", "i12-m-c00/ex/scan.1", "scanRemainingTime", editable=False)
-        state(box, "MBS analyser", "i12-m-cx1/ex/mbs")
-        box.addWidget(label("The Python scans do not use the ScanServer (they are step scans of this program); "
-                            "it is shown because COOX and the Passerelle sequences use it.", "muted"))
+        hint = label("The switch holds until this program is closed; its start value is 'recording.enabled' "
+                     "in config/acquisition.json. Only in the tango acquisition mode.", "muted")
+        hint.setWordWrap(True)
+        box.addWidget(hint)
+        mode = self.manager.mode()
+        if not self.direct:
+            rec = mode.get("recording", {})
+            how = label("Cut of every point in the NeXus file: %s" % (
+                "made by the ScanServer (scanserver.points_by)" if rec.get("points_by") == "scanserver" else
+                "one entry per cut, %s after each cut (recording.per_point)" %
+                (self.manager.config.get("recording", {}).get("per_point") or {}).get("command", "RecordDefaultList")
+                if rec.get("per_point") else "NOT recorded (per_point off): metadata per region only"), "muted")
+            how.setWordWrap(True)
+            box.addWidget(how)
+        scan_server = (self.manager.config.get("scanserver") or {}).get("device", "i12-m-c00/ex/scan.1")
+        state(box, "ScanServer", scan_server)
+        line(box, "Scan total time", scan_server, "scanDuration", editable=False)
+        line(box, "Scan remaining", scan_server, "scanRemainingTime", editable=False)
+        state(box, "MBS analyser" + (" (TCP)" if self.direct else ""),
+              self.manager.config.get("analyser", {}).get("device", "i12-m-cx1/ex/mbs"), atk=not self.direct)
         box.addStretch(1)
         side.addWidget(frame, 1)
         row.addLayout(side, 2)
@@ -382,10 +403,12 @@ class RecordingPage(QWidget):
         line(box, "Type", manager, "experimentalType")
         line(box, "Experimental conditions", manager, "experimentalConditions")
         line(box, "Sample", manager, "sampleConditions")
-        box.addWidget(label("Not rebuilt here: Choose project, recording configuration editor, Apply of the session / "
-                            "user counters, the tabs RecordingManager, TangoRecorder, File systems monitoring, Devices "
-                            "read errors, Recording Reports, Recording definitions. Use the ATK button above, or the "
-                            "Data Storage window of COOX, for these.", "muted"))
+        missing = label("Not rebuilt here: Choose project, recording configuration editor, Apply of the session / "
+                        "user counters, the tabs RecordingManager, TangoRecorder, File systems monitoring, Devices "
+                        "read errors, Recording Reports, Recording definitions. Use the ATK button above, or the "
+                        "Data Storage window of COOX, for these.", "muted")
+        missing.setWordWrap(True)
+        box.addWidget(missing)
         body.addWidget(frame)
         body.addStretch(1)
 
@@ -409,11 +432,37 @@ class RecordingPage(QWidget):
         return found
 
     def _toggle(self, flag):
-        self.manager.set_recording(flag)
+        if not self.manager.set_recording(flag):
+            self.record.setChecked(False)
+            return
         self.ctx.gateway.log_action("RECORDING through the RecordingManager set to %s" % bool(flag))
 
     def release(self):
         self.scope.release()
+
+
+def mode_banner_text(mode):
+    """(text, warning?) of the acquisition mode line of the launcher window."""
+    if mode["storage"] == "local":
+        text = ("Acquisition mode: DIRECT  -  GenAcqTE.vi through its TCP server %s:%s (no Tango for the analyser); "
+                "data saved on this PC in %s." % (mode["direct"]["host"], mode["direct"]["ports"].get("command", 1234),
+                                                   mode["local_storage"]["folder"]))
+    else:
+        rec = mode.get("recording", {})
+        text = ("Acquisition mode: TANGO (as COOX)  -  GenAcqTE.vi = Tango device %s; data recorded on the server "
+                "(RecordingManager, NeXus) when recording is on - now %s." % (
+                    mode["analyser_device"], "ON" if rec.get("enabled") else "off"))
+    text += "  Change: 'acquisition_mode' in config/acquisition.json, then restart this program."
+    a1 = mode.get("a1soft") or {}
+    warning = False
+    if a1.get("matches_mode") is False:
+        warning = True
+        text += ("\nWARNING: %s says *TangoInstance %s, so GenAcqTE.vi starts its %s interface; this mode needs %s. "
+                 "Change it there and restart GenAcqTE.vi." % (a1.get("file"), a1.get("tango_instance"),
+                                                               a1.get("interface"), mode["a1soft_interface_needed"]))
+    if not mode.get("verified"):
+        text += "  (This mode is not verified on the beamline yet.)"
+    return text, warning
 
 
 class AcquisitionWindow(BaseWindow):
@@ -425,7 +474,10 @@ class AcquisitionWindow(BaseWindow):
     def __init__(self, ctx):
         super(AcquisitionWindow, self).__init__(ctx, "Data acquisition", "acquisition", None, standalone=True)
         self.schemas = {s["id"]: s for s in ctx.scans.describe()}
-        self.entries = [(sid, self.schemas[sid]["title"], self.schemas[sid]["description"]) for sid in TAB_ORDER]
+        self.entries = [("@analyser", "Analyser (GenAcqTE.vi)", "The MBS analyser program as on its front panel: "
+                         "region parameters, deflectors, detector window and parameters, scales, Start / Stop, "
+                         "and the image E vs K. Compare it with LabVIEW; Set here.")]
+        self.entries += [(sid, self.schemas[sid]["title"], self.schemas[sid]["description"]) for sid in TAB_ORDER]
         self.entries += [("@custom", "Custom scan (user)", "A list of scans (Map/Cut, Photon energy, SPEM, photon "
                           "energy / polarisation) run one after the other."),
                          ("@recording", "Data storage", "The SOLEIL data storage (RecordingManager): paths, sub "
@@ -446,6 +498,7 @@ class AcquisitionWindow(BaseWindow):
                     "another one closes the first (its settings are kept).", "pageSub")
         sub.setWordWrap(True)
         body.addWidget(sub)
+        body.addWidget(self._mode_banner())
         from widgets.flow_layout import FlowLayout
         from .windows import panel_card
         holder = QWidget()
@@ -453,10 +506,13 @@ class AcquisitionWindow(BaseWindow):
         self.buttons = {}
         for key, title, text in self.entries:
             facts = "analyser measurement" if key in EXCLUSIVE else (
-                "Tango only" if key == "beamline_alignment" else ("separate program" if key == "@viewer" else ""))
+                "Tango only" if key == "beamline_alignment" else ("separate program" if key == "@viewer" else (
+                    "compare with LabVIEW" if key == "@analyser" else "")))
             card, button = panel_card(title, text, facts, "Open", 330, 170)
             button.clicked.connect(lambda _=False, k=key: self.open_key(k))
             self.buttons[key] = button
+            self.cards = getattr(self, "cards", {})
+            self.cards[key] = card
             self.titles_by_key = getattr(self, "titles_by_key", {})
             self.titles_by_key[key] = title
             flow.addWidget(card)
@@ -477,8 +533,62 @@ class AcquisitionWindow(BaseWindow):
         body.addStretch(1)
         self.scroll.setWidget(page)
         self.resize(1100, 760)
+        # a scan on the beamline that this program did not start (COOX, through the ScanServer): its state is read
+        # while this window is open (real system only; the ScanServer is not simulated)
+        self.beamline_scan = None
+        self.launcher_scope = None
+        if ctx.gateway.backend.name != "simulation":
+            self.launcher_scope = Scope(ctx.gateway, ctx.poller, self, self)
+            device = (ctx.scans.config.get("scanserver") or {}).get("device", "i12-m-c00/ex/scan.1")
+            self.launcher_scope.watch_state(device, self._beamline_state)
         ctx.bridge.event.connect(self._on_event)
         self._show(ctx.scans.status())
+
+    # ---- one scan at a time: the other measurement cards are locked while a scan runs ----------
+    def _beamline_state(self, payload):
+        busy = bool(payload.get("ok")) and payload.get("state") in ("MOVING", "RUNNING")
+        new =("ScanServer %s" % payload.get("state")) if busy else None
+        if new != self.beamline_scan:
+            self.beamline_scan = new
+            self._show(self.ctx.scans.status())
+
+    def running_keys(self, status):
+        """The cards that stay open while a scan runs: the running scan's window (for a test run: the analyser
+        window that is open), and the pages that are not measurements. None = no scan runs (all open)."""
+        busy = status["state"] in ("running", "paused", "stopping")
+        if not busy and not self.beamline_scan:
+            return None
+        keep = {"@analyser", "@recording", "@viewer"}
+        if busy:
+            scan = status.get("scan")
+            if scan in TAB_ORDER:
+                keep.add(scan)
+            elif scan == "custom":
+                keep.add("@custom")
+            else:                                       # analyser test run: from the analyser window that is open
+                keep.update(k for k in EXCLUSIVE if "acq:" + k in self.ctx.windows)
+        return keep
+
+    def _lock_cards(self, status):
+        keep = self.running_keys(status)
+        busy = status["state"] in ("running", "paused", "stopping")
+        if busy:
+            what = self.schemas.get(status.get("scan"), {}).get("title") or (
+                "the custom scan list" if status.get("scan") == "custom" else "an analyser test run")
+            why = "%s is running in this program" % what
+        else:
+            why = "a scan runs on the beamline (%s, e.g. started from COOX): follow it in the Data viewer" \
+                  % self.beamline_scan
+        for key, card in getattr(self, "cards", {}).items():
+            locked = keep is not None and key not in keep
+            card.setEnabled(not locked)
+            card.setToolTip("Locked: %s. Only its window and the settings (Analyser, Data storage, Data viewer) "
+                            "can be opened until it ends." % why if locked else "")
+        self.locked_reason = why if keep is not None else ""
+
+    def is_locked(self, key):
+        keep = self.running_keys(self.ctx.scans.status())
+        return keep is not None and key not in keep
 
     # ---- the seven windows ----------------------------------------------------
     def _factory(self, key):
@@ -487,7 +597,11 @@ class AcquisitionWindow(BaseWindow):
                 return QueuePage(self.ctx, self)
             if key == "@recording":
                 return RecordingPage(self.ctx, window)
-            page = ScanPage(self.schemas[key], self.ctx, window, on_add=self.add_to_queue)
+            if key == "@analyser":
+                from .analyser_page import AnalyserPage
+                return AnalyserPage(self.ctx, window)
+            page = ScanPage(self.schemas[key], self.ctx, window, on_add=self.add_to_queue,
+                            open_analyser=lambda: self.open_key("@analyser"))
             if key in self.saved:
                 page.form.set_values(self.saved[key])
             release = page.release
@@ -520,8 +634,25 @@ class AcquisitionWindow(BaseWindow):
                 len(self.queue_items), points), 8000)
         return True
 
+    def _mode_banner(self):
+        """One line: which acquisition mode (tango / direct) and where the data go; red if GenAcqTE.vi is set to
+        the other interface (read from the A1Soft files when they are on this PC)."""
+        try:
+            text, warning = mode_banner_text(self.ctx.scans.mode())
+        except Exception as exc:                        # a bad configuration must not stop the window
+            text, warning = "Acquisition mode not understood: %s" % exc, True
+        banner = QLabel(text)
+        banner.setObjectName("warn" if warning else "note")
+        banner.setWordWrap(True)
+        self.mode_banner = banner
+        return banner
+
     def open_key(self, key):
         from .pages import make_window
+        if self.is_locked(key):                         # a scan runs: only its window and the settings
+            title = next((e[1] for e in self.entries if e[0] == key), key)
+            self.statusBar().showMessage("%s cannot be opened now: %s." % (title, self.locked_reason), 10000)
+            return self.ctx.windows.get("acq:" + key)   # an already open window is still shown
         if key == "@viewer":                            # not a window of this program: its own process
             open_viewer(self, self.ctx)
             self.statusBar().showMessage("Data viewer: a separate program (brought to the front if already open)",
@@ -544,9 +675,11 @@ class AcquisitionWindow(BaseWindow):
                                              "can be open at a time" % ", ".join(
                                                  self.schemas[o]["title"] for o in others), 10000)
         title = next(e[1] for e in self.entries if e[0] == key)
+        # one window per key: a second open (card, or the button of a scan window for the Analyser page)
+        # raises the window already open (AppContext.open_window, unique)
         return self.ctx.open_window("acq:" + key, lambda parent: make_window(
             self.ctx, title, self._factory(key), parent, width=1460, height=900,
-            emergency=key != "@recording"), self)
+            emergency=key not in ("@recording", "@analyser")), self)
 
     def ensure_page(self, key):
         """The page of a scan, its window opened now if it was not."""
@@ -571,6 +704,12 @@ class AcquisitionWindow(BaseWindow):
     def _show(self, status):
         busy = status["state"] in ("running", "paused", "stopping")
         self.stop.setEnabled(busy)
+        self._lock_cards(status)
+        if self.beamline_scan and not busy:
+            self.state.setText("A scan runs on the beamline (%s, not started by this program, e.g. from COOX). The "
+                               "measurement windows are locked until it ends; follow it in the Data viewer "
+                               "('Follow the beamline scan')." % self.beamline_scan)
+            return
         if status["scan"] is None:
             self.state.setText("No scan running")
             return
@@ -582,6 +721,8 @@ class AcquisitionWindow(BaseWindow):
                                                 status["queue"]["title"])
         if not busy and status["message"]:
             text += "\n" + status["message"]
+        if busy:
+            text += "\nThe other measurement windows are locked until it ends (the settings stay open)."
         self.state.setText(text)
 
     def may_close(self):
@@ -592,4 +733,6 @@ class AcquisitionWindow(BaseWindow):
             self.ctx.bridge.event.disconnect(self._on_event)
         except TypeError:
             pass
+        if self.launcher_scope is not None:
+            self.launcher_scope.release()
         self.header.release()

@@ -72,6 +72,8 @@ class AppContext(object):
                 return None
             window.key = key
             self.windows[key] = window
+        if window.isMinimized():                # a second open brings the existing window back, minimised or not
+            window.showNormal()
         window.show()
         window.raise_()
         window.activateWindow()
