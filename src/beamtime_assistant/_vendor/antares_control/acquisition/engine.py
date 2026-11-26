@@ -80,32 +80,41 @@ def resolve_polarisation(config, undulator, value):
 
 
 def polarisation_warning(config, undulator, polarisation, energies):
-    """Text of a warning when the polarisation (name) cannot be reached on that undulator at one of the photon
-    energies (eV), from 'energy_ranges' (flux curves) in config/acquisition.json; None when all is fine or not known."""
+    """Text of a warning when, on that undulator, the polarisation (name) cannot be reached at one of the photon
+    energies (eV) ('energy_ranges', flux curves) or the beam intensity drops a lot there ('intensity_drop_above');
+    from config/acquisition.json. None when all is fine or not known."""
     energies = [float(e) for e in energies if e is not None]
     spec = (config.get("polarisation") or {}).get("undulators", {}).get(undulator)
-    if not spec or not polarisation or not energies:
+    if not spec or not energies:
         return None
+    out = []
     names = {k.upper(): k for k in spec.get("values", {})}
-    name = names.get(str(polarisation).strip().upper())
-    if name is None:                                    # not a polarisation of this undulator (unknown read-back)
-        return None
+    name = names.get(str(polarisation).strip().upper()) if polarisation else None
     ranges = spec.get("energy_ranges", {})
-    if name not in ranges:
-        return ("WARNING: no known energy range for polarisation %s on %s: check that it can be reached at %s eV."
-                % (name, undulator, " .. ".join("%g" % e for e in sorted({min(energies), max(energies)}))))
-    low, high = float(min(ranges[name])), float(max(ranges[name]))
-    outside = sorted({e for e in energies if not low <= e <= high})
-    if not outside:
-        return None
-    return ("WARNING: polarisation %s of %s gives flux only from %g to %g eV (flux curves); %s eV %s outside: little or "
-            "no beam. %s" % (name, undulator, low, high, ", ".join("%g" % e for e in outside[:5]) +
-                             (" ..." if len(outside) > 5 else ""), "is" if len(outside) == 1 else "are",
-                             _possible(ranges, energies, undulator)))
+    if name is None:                                    # not given, or not a polarisation of this undulator
+        pass
+    elif name not in ranges:
+        out.append("WARNING: no known energy range for polarisation %s on %s: check that it can be reached at %s eV."
+                   % (name, undulator, " .. ".join("%g" % e for e in sorted({min(energies), max(energies)}))))
+    else:
+        low, high = float(min(ranges[name])), float(max(ranges[name]))
+        outside = sorted({e for e in energies if not low <= e <= high})
+        if outside:
+            out.append("WARNING: polarisation %s of %s gives flux only from %g to %g eV (flux curves); %s eV %s "
+                       "outside: little or no beam. %s" % (
+                           name, undulator, low, high, ", ".join("%g" % e for e in outside[:5]) +
+                           (" ..." if len(outside) > 5 else ""), "is" if len(outside) == 1 else "are",
+                           _possible(spec, energies, undulator)))
+    drop = spec.get("intensity_drop_above")
+    if drop is not None and max(energies) > float(drop):
+        out.append("WARNING: %s above %g eV (here up to %g eV): the beam intensity drops a lot." % (
+            undulator, float(drop), max(energies)))
+    return " ".join(out) or None
 
 
-def _possible(ranges, energies, undulator):
-    good = [n for n, r in ranges.items() if all(min(r) <= e <= max(r) for e in energies)]
+def _possible(spec, energies, undulator):
+    ranges, values = spec.get("energy_ranges", {}), spec.get("values", {})
+    good = [n for n, r in ranges.items() if n in values and all(min(r) <= e <= max(r) for e in energies)]
     return ("Possible on %s here: %s." % (undulator, ", ".join(good))) if good else \
         "No polarisation of %s covers these energies." % undulator
 
