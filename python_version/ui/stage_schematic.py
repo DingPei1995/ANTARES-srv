@@ -24,7 +24,7 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
-from widgets import images, style, tkutil
+from widgets import images, style, tkutil, uiscale
 
 log = logging.getLogger("antares.stage_schematic")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -116,7 +116,7 @@ class StageSchematicWindow(tk.Toplevel):
         try:
             from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
             from matplotlib.figure import Figure
-            self.figure = Figure(figsize=(11, 5), dpi=90)
+            self.figure = Figure(figsize=(11, 5), dpi=uiscale.dpi(90))
             self.canvas = FigureCanvasTkAgg(self.figure, master=self)
             self.canvas.get_tk_widget().pack(fill="both", expand=True)
         except ImportError as exc:

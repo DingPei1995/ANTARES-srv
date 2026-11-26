@@ -16,6 +16,12 @@ are drawn here in Tk (`tkviewer/`, formerly `ui/`).
   (kz), kz conversion; lit for what the selection can take), the **Datasets** and **Memory** boxes under it;
   Quick add with Rename / Save / Remove, a search box, the X / Y / Z / E data information.
 - **New: Core-level check** (the elements of the sample, the energy reference, the peaks named).
+- **Under the list, as in the Beamtime Assistant: Combine** (stack cuts into a map, join pieces taken in
+  segments, sum repeated scans with their check), **Truncate, Compress, Self-normalise**.
+- **Datasets box: Log format..., Auto Exp. log** (the experiment log, CSV, ANTARES columns by default; keep
+  recording) and **Session log...**.
+- **Window size for a remote display**: `~/.antares_ui_scale` (or `$ANTARES_UI_SCALE`) magnifies fonts,
+  windows, list rows and plots.
 - **Started from the Beamtime Assistant**, the data folder is listed at once.
 - **h5py** (2.8, in the servers' PyTango Python) reads the files; the bundled pure-Python HDF5 reader is gone.
 - **Save** writes ARPES viewer's own `.nxs` (read back by any ARPES viewer).

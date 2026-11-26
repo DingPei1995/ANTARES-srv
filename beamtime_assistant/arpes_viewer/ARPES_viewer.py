@@ -10,9 +10,10 @@ version), with its windows drawn in Tk.
 * ``tkviewer/`` -- the windows, in Tk (the servers have neither PyQt5 nor pyqtgraph).
 * this file -- the main window, laid out as the Beamtime Assistant's ARPES viewer: one **Tools** column on
   the left (the Beamtime Assistant's tools, without the BZ overlap, the detector-grid removal and the
-  MDC / EDC fits), the **Datasets** and **Memory** boxes under it; on the right the folder, **Quick add...**
-  with **Rename**, **Save** and **Remove** beside it, the list (double-click a row to open it) and the
-  data information. No auto-saved copies: what is computed stays in the list until the program closes;
+  MDC / EDC fits), the **Datasets** box (Experiment info, the experiment log, the session log) and the
+  **Memory** box under it; on the right the folder, **Quick add...** with **Rename**, **Save** and **Remove**
+  beside it, the list (double-click a row to open it), **Combine / Truncate / Compress / Self-normalise**
+  under it and the data information. No auto-saved copies: what is computed stays in the list until the program closes;
   **Save** keeps it.
 
     python ARPES_viewer.py [--folder FOLDER] [files ...] [--live DIR ...]
@@ -45,11 +46,15 @@ from tkviewer import scan_result                                      # noqa: E4
 from tkviewer import tkbase as T                                      # noqa: E402
 from tkviewer import viewers                                          # noqa: E402
 from tkviewer.data import NxsData                                     # noqa: E402
+from tkviewer import uiscale                                          # noqa: E402
 
 # The readers of other beamlines are not in the Beamtime Assistant's copy (ANTARES files only).
 warnings.filterwarnings("ignore", message=r"loader module arpes_viewer\.loader\.beamlines\.")
 
-CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".arpes_viewer_srv", "config.json")
+CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".arpes_viewer_srv")
+CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
+# ARPES viewer's own settings (the experiment log's format) and the session log go beside this program's.
+os.environ.setdefault("ARPES_VIEWER_CONFIG_DIR", CONFIG_DIR)
 
 #: The Tools column (the Beamtime Assistant's, viewer_app.py DEFAULT_TOOLS, without "degrid", "edcfit",
 #: "mdcfit" and "bz": not on the servers), grouped as ARPES viewer groups them; the texts are ARPES
@@ -82,8 +87,38 @@ TOOLS = {
                "Convert an aligned photon-energy scan to (k_z, k_par): inner potential, work function, the "
                "zone boundaries."),
 }
-LIST_ACTIONS = ("rename", "save", "remove")
-DATASET_ACTIONS = (("info", "Experiment info", "The selected dataset's metadata, in a window of its own."),)
+#: Under the list (ARPES viewer's LIST_OPERATIONS): (action, text, tooltip).
+LIST_OPERATIONS = (
+    ("combine", "Combine...",
+     "Join, stack or sum the selected datasets into one: cuts into a map along an axis of your own "
+     "(temperature, gate voltage, photon energy...), the pieces of a map or kz map measured in segments back "
+     "into one, or repeated scans of one measurement summed. Two or more datasets of one kind."),
+    ("truncate", "Truncate...",
+     "Crop the selected datasets to a range on each axis, by value or by index. Several at once, if they have "
+     "the same kind and axis lengths."),
+    ("compress", "Compress...",
+     "Bin the selected datasets: sum every N points of an axis into one, which keeps the counts and improves "
+     "the noise."),
+    ("normalise", "Self-normalise...",
+     "Divide each spectrum (each EDC, each cut...) by its own total or peak, optionally over a window of your "
+     "own."),
+)
+#: The Datasets box, row by row (ARPES viewer's DATASET_ROWS, Rename / Save / Remove being beside Quick add).
+DATASET_ACTIONS = {
+    "info": ("Experiment info", "The selected dataset's kind, axes and metadata: the photon energy, temperature, "
+                                "analyser settings, motor positions... in a window of its own, with a filter "
+                                "and a CSV export."),
+    "explogformat": ("Log format...", "Set the experiment log up, once: its folder and file name, its separator, "
+                                      "and its columns -- chosen from a dataset's fields and put in the order you "
+                                      "like. An existing log shows its own format, to adjust."),
+    "explog": ("Auto Exp. log", "Add the selected datasets to the experiment log (.csv), one row each, in its "
+                                "format, after its last record. With nothing selected, choose files on disk -- "
+                                "any number at once -- and every dataset in them is logged. The first time, the "
+                                "format is asked for."),
+    "log": ("Session log...", "What this program did, when and where: files listed, datasets computed, saved "
+                              "and removed (~/.arpes_viewer_srv/sessions/operations.log)."),
+}
+DATASET_ROWS = (("info",), ("explogformat", "explog"), ("log",))
 
 #: Which axes each kind shows in the Data information grid (columns X, Y, Z, E).
 DATA_INFO_AXES = {
@@ -125,6 +160,9 @@ class App:
         # The dataset of the row last clicked, kept open so that opening it next (the usual double-click)
         # does not read the file a second time; released when another row is clicked.
         self._held = None
+        self.keep_recording = False             # Log format...: log each file added to the list
+        # The session log only (operations.log): this version keeps no auto-saved copies.
+        self.session = nxs_session.SessionStore(root=os.path.join(CONFIG_DIR, "sessions"))
         self.build()
         self.update_tool_buttons()
         self.root.after(300, self.update_memory_status)
@@ -193,11 +231,15 @@ class App:
 
         box = ttk.LabelFrame(panel, text="Datasets", padding=4)
         box.pack(fill="x", pady=(8, 0))
-        for name, text, tip in DATASET_ACTIONS:
-            button = ttk.Button(box, text=text, command=lambda n=name: self.run_action(n))
-            button.pack(fill="x", pady=1)
-            self.dataset_buttons[name] = button
-            self.tooltips[name] = (T.Tooltip(button, tip), tip)
+        for names in DATASET_ROWS:
+            row = ttk.Frame(box)
+            row.pack(fill="x", pady=1)
+            for name in names:
+                text, tip = DATASET_ACTIONS[name]
+                button = ttk.Button(row, text=text, command=lambda n=name: self.run_action(n))
+                button.pack(side="left", fill="x", expand=True)
+                self.dataset_buttons[name] = button
+                self.tooltips[name] = (T.Tooltip(button, tip), tip)
 
         box = ttk.LabelFrame(panel, text="Memory", padding=4)
         box.pack(fill="x", pady=(8, 0))
@@ -205,7 +247,7 @@ class App:
         self.memory_bar.pack(fill="x")
         self.memory_head = ttk.Label(box, text="", anchor="w")
         self.memory_head.pack(fill="x")
-        self.memory_label = ttk.Label(box, text="", justify="left", anchor="w", wraplength=230)
+        self.memory_label = ttk.Label(box, text="", justify="left", anchor="w", wraplength=uiscale.px(230))
         self.memory_label.pack(fill="x")
         row = ttk.Frame(box)
         row.pack(fill="x", pady=(4, 0))
@@ -233,7 +275,7 @@ class App:
             self.list_buttons[name] = button
         ttk.Button(row, text="Clear list", command=self.clear_list).pack(side="left", padx=(2, 0))
 
-        ttk.Label(side, text=HINT, wraplength=640, justify="left", foreground="#4a5a7a").pack(
+        ttk.Label(side, text=HINT, wraplength=uiscale.px(640), justify="left", foreground="#4a5a7a").pack(
             fill="x", pady=4)
         self.search_var = tk.StringVar()
         search = ttk.Entry(side, textvariable=self.search_var)
@@ -257,6 +299,14 @@ class App:
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.on_select())
         self.tree.bind("<Button-3>", self.show_menu)
         self.tree.bind("<Button-2>", self.show_menu)
+
+        operations = ttk.Frame(side)
+        operations.pack(fill="x", pady=(0, 4))
+        for name, text, tip in LIST_OPERATIONS:
+            button = ttk.Button(operations, text=text, command=lambda n=name: self.run_action(n))
+            button.pack(side="left", fill="x", expand=True, padx=1)
+            self.list_buttons[name] = button
+            self.tooltips[name] = (T.Tooltip(button, tip), tip)
 
         box = ttk.LabelFrame(side, text="Data Information", padding=4)
         box.pack(fill="x")
@@ -308,7 +358,7 @@ class App:
         rows = [self._row_info(k) for k in self.selected_keys()]
         enabled, reason = availability(name, rows)
         if not enabled:
-            T.info(self.root, TOOLS.get(name, (name,))[0].rstrip("."), reason)
+            T.info(self.root, self._action_title(name), reason)
             return None
         handlers = {
             "fermi": lambda: self._on_plane("open_fermi_fit"),
@@ -319,13 +369,27 @@ class App:
             "kzalign": lambda: self._on_contour("open_kz_processing"),
             "kzconv": lambda: self._on_contour("open_kz_conversion"),
             "info": self.show_information,
+            "combine": self.combine_selected,
+            "truncate": lambda: self.open_data_operations("truncate"),
+            "compress": lambda: self.open_data_operations("compress"),
+            "normalise": lambda: self.open_data_operations("normalise"),
+            "explogformat": self.open_exp_log_format,
+            "explog": self.record_exp_log,
+            "log": self.show_operations_log,
         }
         try:
             return handlers[name]()
         except Exception as exc:                            # noqa: BLE001
             traceback.print_exc()
-            T.warning(self.root, TOOLS.get(name, (name,))[0].rstrip("."), str(exc))
+            T.warning(self.root, self._action_title(name), str(exc))
             return None
+
+    @staticmethod
+    def _action_title(name):
+        texts = dict((n, t) for n, t, _tip in LIST_OPERATIONS)
+        texts.update((n, t) for n, (t, _tip) in TOOLS.items())
+        texts.update((n, t) for n, (t, _tip) in DATASET_ACTIONS.items())
+        return texts.get(name, name).rstrip(".")
 
     def _on_plane(self, method):
         """A cut's viewer, or a map's slit cut, then its tool (ARPES viewer: open_fermi_fit, ...)."""
@@ -367,6 +431,160 @@ class App:
             return None
         window = CoreLevelWindow(self.root, data, self.label_for(key), temperature=metadata_temperature(data))
         return window
+
+    # ------------------------------------------------------------------
+    # Under the list: Combine, Truncate, Compress, Self-normalise
+    # ------------------------------------------------------------------
+    def _load_selection(self, title):
+        datasets, problems = [], []
+        for key in self.selected_keys():
+            try:
+                datasets.append((self.label_for(key), self.load(key)))
+            except Exception as exc:                        # noqa: BLE001
+                traceback.print_exc()
+                problems.append("%s: could not be read (%s)" % (self.label_for(key), exc))
+        if problems:
+            T.warning(self.root, title, "\n".join(problems))
+            return []
+        return datasets
+
+    def list_computed(self, datasets):
+        for data in datasets:
+            self.add_dataset(data, getattr(data, "source_label", "computed"))
+        self.say("Added %d computed dataset(s) to the list" % len(datasets))
+
+    def open_data_operations(self, operation):
+        from arpes_viewer.loader.scan import CURVE_KINDS
+        from arpes_viewer.tools.processing.dataops import ARRAY_AXES, same_format
+        from tkviewer.dataops import DataOperationsDialog, OPERATIONS
+        title = OPERATIONS[operation][0]
+        datasets = self._load_selection(title)
+        if not datasets:
+            return None
+        problems = []
+        for name, data in datasets:
+            if data.kind not in ARRAY_AXES:
+                problems.append("%s: %s has no axes to work on" % (name, data.kind))
+            elif data.kind in CURVE_KINDS:
+                problems.append("%s: a %s is a curve; use the operations of its own viewer" % (name, data.kind))
+        if problems:
+            T.warning(self.root, title, "These cannot be operated on:\n" + "\n".join(problems))
+            return None
+        shapes = [(data.kind, tuple(np.asarray(getattr(data.scan, a)).size for a in ARRAY_AXES[data.kind]))
+                  for _name, data in datasets]
+        if not same_format(shapes):
+            listing = "\n".join("  %s: %s %s" % (name, kind, " x ".join(str(n) for n in shape))
+                                for (name, _d), (kind, shape) in zip(datasets, shapes))
+            T.warning(self.root, title, "The selected datasets are not the same format, so one set of bounds or "
+                                        "factors cannot describe them all. Select datasets with the same kind and "
+                                        "the same number of points on every axis:\n\n" + listing)
+            return None
+        return DataOperationsDialog(self.root, datasets, operation, on_created=self.list_computed)
+
+    def combine_selected(self):
+        from tkviewer.combine import CombineDialog
+        title = "Combine datasets"
+        kinds = {self.kind_of(k) for k in self.selected_keys()}
+        if len(kinds) != 1:
+            T.info(self.root, title, "Combine cuts with cuts, maps with maps, kz maps with kz maps.")
+            return None
+        datasets = self._load_selection(title)
+        if len(datasets) < 2:
+            return None
+        try:
+            return CombineDialog(self.root, datasets, on_created=lambda d: self.list_computed([d]),
+                                 on_sum=self.open_sum_repeats, unique_name=self.unique_name)
+        except ValueError as exc:
+            T.info(self.root, title, str(exc))
+            return None
+
+    def open_sum_repeats(self, datasets):
+        from tkviewer.repeats import RepeatsWindow
+        try:
+            return RepeatsWindow(self.root, datasets, on_created=lambda d: self.list_computed([d]),
+                                 existing_names=self.names)
+        except ValueError as exc:
+            T.info(self.root, "Sum repeated scans", str(exc))
+            return None
+
+    # ------------------------------------------------------------------
+    # The Datasets box: the experiment log, the session log
+    # ------------------------------------------------------------------
+    def _log_entries(self):
+        return [(k, "%s   [%s]" % (self.label_for(k), self.items[k]["kind"])) for k in self.order if k in self.items]
+
+    def _log_load(self, key):
+        return self.load(key), self.items.get(key, {})
+
+    def open_exp_log_format(self):
+        """Log format...: True when a format was saved."""
+        from tkviewer.explog import ExpLogFormatWindow
+        window = ExpLogFormatWindow(self.root, entries=self._log_entries, load=self._log_load,
+                                    selected=self.selected_keys, folder=self.folder_var.get(),
+                                    keep_recording=self.keep_recording)
+        self.last_exp_log_window = window
+        window.wait_window()
+        if not window.saved:
+            return False
+        self.keep_recording = window.keep_recording
+        self.say("Experiment log format saved for %s%s" % (
+            window.settings.path(), " -- recording each file added to the list" if self.keep_recording else ""))
+        return True
+
+    def record_exp_log(self, keys=None, quiet=False):
+        """Auto Exp. log: the selected datasets (or, with nothing selected, files chosen on disk) logged."""
+        from arpes_viewer.tools.output import explog
+        from tkviewer.explog import record_datasets
+        if not explog.load_settings().configured:
+            if quiet or not self.open_exp_log_format():
+                return 0
+        keys = self.selected_keys() if keys is None else keys
+        if not keys and not quiet:
+            return self.record_exp_log_files()
+        written = record_datasets(keys, self._log_load, parent=self.root, quiet=quiet, status=self.say)
+        if written:
+            self.session.log("EXPLOG", "%d record(s)" % written, explog.load_settings().path())
+        return written
+
+    def record_exp_log_files(self, paths=None):
+        from arpes_viewer.tools.output import explog
+        from tkviewer.explog import record_datasets
+        from tkviewer.filebrowser import FilePickerDialog
+        if paths is None:
+            start = self.folder_var.get() if os.path.isdir(self.folder_var.get()) else os.path.expanduser("~")
+            paths = FilePickerDialog(self.root, start, title="Files to add to the experiment log").ask()
+        paths = sorted(os.path.normpath(p) for p in (paths or ()))
+        if not paths:
+            return 0
+        keys, records = [], {}
+        for path in paths:
+            entries = nxs_loaders.list_entries(path) or []
+            for info in entries:
+                if info.get("kind") == "unknown":
+                    continue
+                source = info.get("path") or path
+                key = (os.path.abspath(source), info.get("entry"))
+                if key in records:
+                    continue
+                name = os.path.basename(path)
+                if len(entries) > 1 and info.get("entry"):
+                    name = "%s  \u00b7  %s" % (name, info["entry"])
+                record = dict(info)
+                record.update(path=source, name=name)
+                records[key] = record
+                keys.append(key)
+
+        def load(key):
+            return NxsData.acquire(key[0], key[1]), records[key]
+        written = record_datasets(keys, load, parent=self.root, status=self.say)
+        if written:
+            self.session.log("EXPLOG", "%d record(s)" % written, explog.load_settings().path())
+        return written
+
+    def show_operations_log(self):
+        rows = nxs_session.read_log(self.session.root)
+        text = "\n".join(" | ".join(row[:6]) for row in rows) or "Nothing logged yet."
+        return T.TextWindow(self.root, "Session log -- %s" % self.session.log_path, text)
 
     # ------------------------------------------------------------------
     # Adding datasets
@@ -420,7 +638,7 @@ class App:
         self._add_scanned(work(lambda *a, **k: None), options)
 
     def _add_scanned(self, scanned, options=None):
-        added = 0
+        added, new_keys = 0, []
         results = [path for path, _datasets in scanned if scan_result.is_scan_result(path)]
         for path in results:                    # Python Control's own result files (json + npz)
             self.add_scan_result(path, open_first=False)
@@ -440,8 +658,13 @@ class App:
                 record["path"] = source
                 record["name"] = info.get("name") or name
                 self._insert(key, record)
+                new_keys.append(key)
                 added += 1
         self.say("Added %d dataset(s); %d in the list" % (added, len(self.items)))
+        if added:
+            self.session.log("ADD", "%d dataset(s)" % added, os.path.dirname(scanned[0][0]) if scanned else "")
+        if self.keep_recording and new_keys:
+            self.record_exp_log(new_keys, quiet=True)
 
     def add_scan_result(self, path, open_first=True):
         """A result of Python Control's Data acquisition (scan_results/*.json and its .npz of cuts)."""
@@ -495,6 +718,7 @@ class App:
             self.tree.selection_set(iid)
             self.tree.see(iid)
         self.say("Added %s [%s] to the list" % (label, kind))
+        self.session.log("COMPUTED", label, getattr(data, "path", "") or "", kind)
         return key
 
     def apply_search(self):
@@ -815,6 +1039,8 @@ class App:
         self._release_held()
         for key in keys:
             record = self.items.pop(key, None)
+            if record is not None:
+                self.session.log("REMOVE", record["name"], record.get("path") or "")
             if key in self.order:
                 self.order.remove(key)
             if record is None:
@@ -877,6 +1103,7 @@ class App:
             record = self.items[key]
             record["exported"] = True
             self.tree.set(record["iid"], "where", "saved to %s" % path)
+        self.session.log("SAVE", ", ".join(self.items[k]["name"] for k in saved), path)
         message = "Saved %d dataset(s) to %s" % (len(payload), os.path.basename(path))
         if problems:
             T.info(self.root, "Save", message + "; skipped:\n" + "\n".join(problems))
@@ -982,6 +1209,7 @@ class App:
             return
         self.save_config()
         self._release_held()
+        self.session.log("END", "", "", "session closed")
         self.root.destroy()
 
 
@@ -1011,11 +1239,14 @@ def main(argv=None):
     if beamline.connected():                    # started by the Beamtime Assistant's main panel: its buttons
         beamline.install()
     root = tk.Tk()
+    uiscale.apply(root)                         # ~/.antares_ui_scale: sharp and big on a remote display
     try:
         ttk.Style(root).theme_use("clam")
     except tk.TclError:
         pass
+    uiscale.rows(root)
     app = App(root)
+    app.session.log("START", "", "", "session opened")
     if args.folder and os.path.isdir(args.folder):
         folder = os.path.abspath(args.folder)
         root.after(200, lambda: _safe(lambda: app.list_folder(folder)))

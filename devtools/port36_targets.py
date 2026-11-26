@@ -129,6 +129,19 @@ TARGETS = {
                            "from arpes_viewer.loader.beamlines.antares import load_soleil_nxs\n"),
                 "segments": [("def _convolve1d(", "class _InteractiveImageBase(")],
             },
+            "arpes_viewer/combine_model.py": {
+                "from": "arpes_viewer/ui/panels/stackcuts.py",
+                "header": ('"""Combining datasets (stacking cuts into a map, joining pieces end to end): the parts of\n'
+                           'arpes_viewer/ui/panels/stackcuts.py without a window, taken out by devtools/port36.py\n'
+                           '(target arpes_viewer): do not edit. The dialog is tkviewer/combine.py."""\n'
+                           "from __future__ import annotations\n\n"
+                           "import numpy as np\n\n"
+                           "from arpes_viewer.tools.processing import process as P\n"
+                           "from arpes_viewer.tools.processing import combine as C\n"
+                           "from arpes_viewer.tools.processing import stackcuts\n"
+                           "from arpes_viewer.data_model import MemoryData\n"),
+                "segments": [("ROLES = (", "class CombineCutsDialog("), ("def combined_dataset(", None)],
+            },
         },
     },
 }

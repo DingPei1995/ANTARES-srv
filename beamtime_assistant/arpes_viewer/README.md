@@ -20,6 +20,8 @@ SPEM and map windows; Python Control's Data viewer starts it with the live windo
 | `ARPES_viewer.py` | The main window. |
 | `compat/` | What Python 3.6 lacks (`dataclasses`), filled in before anything is imported. |
 
+Window size: see "Sharp windows" in the repository's README (`~/.antares_ui_scale`).
+
 ## The main window
 
 As the Beamtime Assistant's ARPES viewer:
@@ -28,11 +30,17 @@ As the Beamtime Assistant's ARPES viewer:
   k conversion (map), Align Fermi levels (kz), kz conversion. Each button lights up when the selection can
   take it (its tooltip says why not). Left out on the servers: BZ overlap, Remove detector grid, MDC fit,
   EDC fit.
-- **Datasets**: Experiment info (the metadata, exportable as CSV).
+- **Datasets**: Experiment info (the metadata, exportable as CSV); **Log format...** and **Auto Exp. log**
+  (the experiment log: one CSV row per measurement from the files' own metadata, in the columns you choose,
+  the ANTARES beamline log's by default; *Keep recording* logs every file added to the list); **Session
+  log...** (what was listed, computed, saved and removed).
 - **Memory**: this program's memory, the windows and files open, **Free RAM**, **Close all**.
 - On the right: the folder, **Quick add…** with **Rename**, **Save** (ARPES viewer's own `.nxs`) and
-  **Remove**, a search box, the list (double-click a row to open it; right-click for a map's cuts) and the
-  data information (X, Y, Z, E: min, max, num, step).
+  **Remove**, a search box, the list (double-click a row to open it; right-click for a map's cuts), under it
+  **Combine...** (stack cuts into a map along an axis you name, join the pieces of a measurement taken in
+  segments, or sum repeated scans after checking them), **Truncate...**, **Compress...** and
+  **Self-normalise...** (several datasets of one format at once), and the data information (X, Y, Z, E:
+  min, max, num, step).
 - **No auto-saved copies**: what is computed (a k conversion, E − E_F …) stays in the list until the
   program closes; **Save** keeps it. Closing asks first.
 

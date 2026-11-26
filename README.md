@@ -39,6 +39,26 @@ closing the terminal (or a terminal the file manager opened for "Run in Terminal
 running. Its messages: `python_version/logs/launcher_errors.log`. To keep a program in the terminal
 (debugging): `ANTARES_FOREGROUND=1 python_version/ANTARES.sh`.
 
+## Sharp windows (the display of the PC)
+
+The servers draw their windows on the X server of the PC in front of you (`DISPLAY=<PC>:0`: VcXsrv,
+Xming, MobaXterm ...). When Windows displays at more than 100 % (Settings > Display > Scale: 125 %, 150 %),
+it enlarges the X server's whole picture by stretching it, and every window looks blurred. To fix it:
+
+1. **On the PC, once**: let the X server draw at the screen's own pixels. Right-click the X server's program
+   (e.g. `C:\Program Files\VcXsrv\vcxsrv.exe`, `Xming.exe`, or MobaXterm's) > Properties > Compatibility >
+   *Change high DPI settings* > tick *Override high DPI scaling behavior*, *Scaling performed by:
+   Application* > OK, then restart the X server. (MobaXterm: Settings > X11 also has a DPI choice.) The
+   windows are now sharp, but smaller.
+2. **On the server, once**: make the ANTARES windows bigger again, without blur, by the factor Windows used
+   (1.25, 1.5 ...) -- fonts, windows, list rows and plots:
+
+   ```
+   echo 1.5 > ~/.antares_ui_scale
+   ```
+
+   Every program reads it at its next start (or `ANTARES_UI_SCALE=1.25 ./ANTARES.sh` for one start).
+
 ## Tests (on a development machine)
 
 ```
@@ -53,3 +73,6 @@ cd beamtime_assistant/arpes_viewer && xvfb-run -a python3.6 -m pytest test
 > `beamtime_assistant/` 是 Beamtime Assistant（样品文件需先在别的电脑上用 QuickAlignment 准备好，再在这里读入；
 > AI assistant 和 digital twin 暂时隐藏，等可以接入 local AI 后再开放）。
 > 运行 `./install_desktop_icons.sh` 后在桌面 `ANTARES` 文件夹里双击图标即可启动，也可以直接双击 `.sh` 文件。
+> 界面发虚：是 Windows 显示缩放（125%/150%）把 PC 上的 X server 画面整体拉伸造成的。先在 PC 上把 X server 程序的
+> 属性 > 兼容性 > 更改高 DPI 设置 > 替代高 DPI 缩放行为，设为“应用程序”；再在服务器上 `echo 1.5 > ~/.antares_ui_scale`
+> 把字体和窗口放大（见上面 "Sharp windows"）。

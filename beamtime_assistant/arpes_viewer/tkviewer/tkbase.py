@@ -547,7 +547,7 @@ def run_job(parent, title, work, on_done=None, on_error=None, on_cancel=None,
         if state["window"] is None and thread.is_alive():
             state["window"] = _Progress(parent, title)
 
-    parent.after(delay_ms, show_window)
+    state["timer"] = parent.after(delay_ms, show_window)
 
     def poll():
         window = state["window"]
@@ -571,6 +571,10 @@ def run_job(parent, title, work, on_done=None, on_error=None, on_cancel=None,
             parent.after(60, poll)
             return
         _BUSY["flag"] = False
+        try:                                    # finished before the progress window was due: no window
+            parent.after_cancel(state["timer"])
+        except tk.TclError:
+            pass
         if state["window"] is not None:
             state["window"].destroy()
             state["window"] = None
@@ -668,7 +672,8 @@ class PlotFrame(ttk.Frame):
 
     def __init__(self, parent, figsize=(6, 4.5), toolbar=True, dpi=90):
         ttk.Frame.__init__(self, parent)
-        self.figure = _Figure(figsize=figsize, dpi=dpi)
+        from tkviewer import uiscale
+        self.figure = _Figure(figsize=figsize, dpi=uiscale.dpi(dpi))
         self.canvas = FigureCanvasTkAgg(self.figure, master=self)
         self.toolbar = None
         if toolbar:
