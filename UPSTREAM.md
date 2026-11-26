@@ -11,7 +11,7 @@ parts of ANTARES Python Control that its panels and Data acquisition need, copie
 |---|---|---|
 | ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 8beddb3 2026-11-22 Photon energy: the focusing optic at energies other than 95 eV |
 | ARPES-viewer | DingPei1995/ARPES-viewer | 3fc25b9 2026-11-26 Merge: the ANTARES experiment log by default (focus ZPS/CPS, many files at once), the cursor readout off the cursor |
-| ANTARES-Python-Control | DingPei1995/ANTARES-Python-Control | c029caa 2026-11-26 Polarisation ranges: HU60 LH from 95 eV, HU256 CR = CL, HU256 intensity warning above 100 eV |
+| ANTARES-Python-Control | DingPei1995/ANTARES-Python-Control | ecd3d04 2026-11-26 Polarisation HU256: CL is 5 |
 
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;
 stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);

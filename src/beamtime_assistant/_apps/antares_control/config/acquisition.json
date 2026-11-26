@@ -447,8 +447,8 @@
       },
       "HU256": {
         "device": "ans-c12/ei/m-hu256.1_energy",
-        "values": {"LV": 0, "LH": 1, "AV": 2, "AH": 3, "CR": 4},
-        "_values": "0 Linear Vertical, 1 Linear Horizontal, 2 Aperiodic Vertical, 3 Aperiodic Horizontal, 4 Circular Right",
+        "values": {"LV": 0, "LH": 1, "AV": 2, "AH": 3, "CR": 4, "CL": 5},
+        "_values": "0 Linear Vertical, 1 Linear Horizontal, 2 Aperiodic Vertical, 3 Aperiodic Horizontal, 4 Circular Right, 5 Circular Left (staff, 2026-11-26)",
         "energy_ranges": {"LH": [8, 700], "LV": [15, 700], "CL": [8, 700], "CR": [8, 700]},
         "intensity_drop_above": 100
       }

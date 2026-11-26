@@ -156,7 +156,7 @@
         "currentBZP": "number",
         "computedCurrentBZP": "number"
       },
-      "_note": "ATK panel 2026-11-26 (COOX lists no attribute). Shown read only here. polarisation is an integer (format %1d): 0 LV, 1 LH, 2 AV, 3 AH, 4 CR (config/acquisition.json, 'polarisation')."
+      "_note": "ATK panel 2026-11-26 (COOX lists no attribute). Shown read only here. polarisation is an integer (format %1d): 0 LV, 1 LH, 2 AV, 3 AH, 4 CR, 5 CL (config/acquisition.json, 'polarisation')."
     }
   },
   "patterns": {
