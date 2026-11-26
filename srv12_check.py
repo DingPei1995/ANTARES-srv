@@ -294,6 +294,10 @@ def this_python():
     section("This Python")
     print("python:", sys.executable, sys.version.replace("\n", " "))
     print("prefix:", sys.prefix)
+    print("bits: %s (%s); largest array index %d; ulimit -v %s" % (
+        platform.architecture()[0], platform.machine(), sys.maxsize, run("ulimit -v")))
+    for k in ("PYTHONPATH", "PYTHONHOME", "LD_LIBRARY_PATH"):
+        print("%s=%s" % (k, os.environ.get(k, "")))
     import site
     try:
         print("user site:", site.getusersitepackages(), " enabled:", site.ENABLE_USER_SITE)
@@ -323,7 +327,8 @@ def this_python():
 
 PROBE = r"""
 import sys, json
-r = {"version": sys.version.split()[0]}
+import platform
+r = {"version": sys.version.split()[0] + "/" + platform.architecture()[0]}
 for m in ("tkinter", "Tkinter", "numpy", "scipy", "matplotlib", "h5py", "PIL", "tango", "PyTango",
           "PyQt5", "PyQt4", "PySide2", "wx", "pyqtgraph"):
     try:
@@ -355,7 +360,7 @@ def other_pythons():
             mods = ", ".join("%s %s" % (k, v) for k, v in sorted(info.items()))
         except Exception:
             version, mods = "?", out[:200]
-        print("  %-45s %-8s %s" % (real, version, mods))
+        print("  %-45s %-14s %s" % (real, version, mods))
         names = sorted(set(seen[real]) - {real})
         if names:
             print("  %-45s (also %s)" % ("", ", ".join(names)))
