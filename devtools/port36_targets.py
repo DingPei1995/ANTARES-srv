@@ -16,7 +16,7 @@ TARGETS = {
     "python_version": {
         "upstream": "ANTARES-Python-Control",
         "dest": "python_version",
-        "items": ["acquisition", "api", "config", "data", "extract", "mcp_server", "runtime",
+        "items": ["acquisition", "api", "assets", "config", "data", "extract", "mcp_server", "runtime",
                   "stage_model", "tango_access", "tools",
                   "tests/test_presets_interlock.py", "tests/test_tango_backend.py", "tests/test_catalog.py"],
         "skip": [

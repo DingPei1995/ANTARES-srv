@@ -285,10 +285,14 @@ def main(argv=None):
         if t.get("src_sub"):
             src = os.path.join(src, t["src_sub"])
         dst = os.path.join(REPO, t["dest"])
-        for item in t["items"]:                      # start clean: removed upstream files go too
-            old = os.path.join(dst, item)
+        for item in t["items"]:     # start clean (removed upstream files go too), keeping the files
+            old = os.path.join(dst, item)   # written here by hand (those matched by "skip")
             if os.path.isdir(old):
-                shutil.rmtree(old)
+                for dp, dn, fns in os.walk(old):
+                    for fn in fns:
+                        rel = os.path.relpath(os.path.join(dp, fn), dst).replace(os.sep, "/")
+                        if not any(re.fullmatch(s, rel) for s in t.get("skip", ())):
+                            os.remove(os.path.join(dp, fn))
             elif os.path.exists(old):
                 os.remove(old)
         try:
