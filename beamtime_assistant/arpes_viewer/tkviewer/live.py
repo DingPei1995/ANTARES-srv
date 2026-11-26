@@ -185,7 +185,7 @@ class LiveWindow(tk.Toplevel):
         self._hv, self._energy_ready, self._map_range = False, False, (None, None)
         self._title_info = {}
         self.listener = Listener(self.message)
-        self.protocol("WM_DELETE_WINDOW", self.close)
+        self.protocol("WM_DELETE_WINDOW", self.close_by_user)
         self._build()
         self._poll_count = 0
         self._job = self.after(500, self._poll)
@@ -206,8 +206,15 @@ class LiveWindow(tk.Toplevel):
                       "beamline_follow.py) reads it: nothing is sent, nothing saved here.")
         self.beamline_state = ttk.Label(top, text="")
         self.beamline_state.pack(side="left")
-        ttk.Button(top, text="Add this scan to the list", command=self.add_to_list).pack(side="left", padx=(16, 2))
+        b = ttk.Button(top, text="Open this scan in a viewer", command=self.add_to_list)
+        b.pack(side="left", padx=(16, 2))
+        T.Tooltip(b, "What has been measured so far, in a viewer window of its own (cursor, cuts, Functions: Fermi "
+                     "edge, k conversion ...).")
         ttk.Button(top, text="Open a saved result...", command=self.open_result_dialog).pack(side="left", padx=2)
+        b = ttk.Button(top, text="ARPES viewer...", command=self.show_viewer)
+        b.pack(side="left", padx=2)
+        T.Tooltip(b, "The ARPES viewer's main window (the list of the scans opened here, its Tools column), "
+                     "hidden while only the live window is wanted.")
         self.owner = ttk.Label(top, text="Not bound to a scan window")
         self.owner.pack(side="right")
         self.header = ttk.Label(self, text="Waiting for a scan. Nothing is read from Tango by this window.",
@@ -343,11 +350,30 @@ class LiveWindow(tk.Toplevel):
         self.deiconify()
         self.lift()
 
+    def main_hidden(self):
+        try:
+            return self.app.root.state() == "withdrawn"
+        except tk.TclError:
+            return False
+
+    def show_viewer(self):
+        """The ARPES viewer's main window, hidden in live mode until asked for."""
+        self.app.root.deiconify()
+        self.app.root.lift()
+
     def _closed_by_scan_window(self):
         self._closing_job = None
         self.close()
-        if not self.app.items and not self.app.viewers:  # nothing else of the viewer in use: end
+        if not self.app.viewers and (self.main_hidden() or not self.app.items):   # nothing else in use: end
             self.app.root.destroy()
+
+    def close_by_user(self):
+        """The live window's own close button: with the ARPES viewer's main window hidden, the program ends
+        (asking first about scans computed and not saved, as the main window does)."""
+        if self.main_hidden():
+            self.app.on_close()
+            return
+        self.close()
 
     def close(self):
         if self.closed:

@@ -24,17 +24,25 @@ Or double-click the `.sh` files themselves in the file manager ("Run"), or start
 
 | Launcher | Opens |
 |---|---|
-| `python_version/ANTARES.sh` | Main panel (`python_version/config/settings.json`: simulation by default) |
-| `python_version/ANTARES_Tango_ReadOnly.sh` | Main panel on the real Tango system, read-only forced |
-| `python_version/Data_Acquisition.sh` / `Data_Acquisition_Tango_ReadOnly.sh` | Data acquisition |
-| `python_version/Data_Viewer.sh` | ARPES viewer with the live window of the running scan |
-| `python_version/apps/*.sh` | One panel alone: Vacuum, Prep chamber sample stage, Undulator, Beamline optics, Main chamber positions, Homing |
+| `python_version/ANTARES.sh` | Main panel, **reading** the beamline (the default: nothing can be sent) |
+| `python_version/ANTARES_Operate.sh` | Main panel able to **act** on the beamline (asked first; the panels and the Data acquisition it opens act too) |
+| `python_version/Data_Acquisition.sh` | Data acquisition, reading (dry runs and readings) |
+| `python_version/Data_Acquisition_Operate.sh` | Data acquisition able to measure |
+| `python_version/Data_Viewer.sh` | The live window of the running scan (alone; its *ARPES viewer...* button shows the ARPES viewer) |
+| `python_version/apps/*.sh` | One panel alone, reading: Vacuum, Prep chamber sample stage, Undulator, Beamline optics, Main chamber positions, Homing |
 | `beamtime_assistant/arpes_viewer/ARPES_viewer.sh` | ARPES viewer |
 | `beamtime_assistant/BeamtimeAssistant.sh` | The Beamtime Assistant's main panel |
 
 `python_version/run_python.sh` (used by every launcher) picks the Python: `$ANTARES_PYTHON` if set,
 else the PyTango3Root Python, else `python3`; it runs as a login shell, so `TANGO_HOST` is set even
-from a double-click. The program is detached from the terminal: the launcher returns at once, and
+from a double-click.
+
+**Tango only.** Every program works on the real Tango system (`TANGO_HOST`); there are no simulated devices
+on the servers, whatever `config/settings.json` says. Reading is the default (read-only on and locked);
+only the `*_Operate.sh` launchers (they set `ANTARES_OPERATE=1`) can act, and their read-only switch locks
+them again. The Beamtime Assistant reads the beamline through Tango, read only.
+
+The program is detached from the terminal: the launcher returns at once, and
 closing the terminal (or a terminal the file manager opened for "Run in Terminal") leaves the program
 running. Its messages: `python_version/logs/launcher_errors.log`. To keep a program in the terminal
 (debugging): `ANTARES_FOREGROUND=1 python_version/ANTARES.sh`.
@@ -69,6 +77,8 @@ cd beamtime_assistant/arpes_viewer && xvfb-run -a python3.6 -m pytest test
 
 > **中文简要说明**：本仓库是 ANTARES 程序在 beamline 服务器（srv12、srv11，Python 3.6、不能安装任何包）上的版本，
 > 界面全部为 tkinter。`python_version/` 是 Python Control（主面板、各 panel、Data acquisition）；
+> 所有程序只连真实 Tango：默认只读（`ANTARES.sh`、`Data_Acquisition.sh`、`apps/*.sh`），要操作用 `*_Operate.sh`；
+> 没有模拟设备。Data acquisition 的 Data viewer 只开实时窗口，需要时用其中的 "ARPES viewer..." 按钮打开 ARPES viewer。
 > `beamtime_assistant/arpes_viewer/` 是 ARPES viewer：由 Beamtime Assistant 里的 ARPES viewer 转换而来（读取和工具代码直接转换，窗口用 Tk 重画，左边是同样的 Tools 栏），同时是 Data acquisition 的实时 Data viewer；
 > `beamtime_assistant/` 是 Beamtime Assistant（样品文件需先在别的电脑上用 QuickAlignment 准备好，再在这里读入；
 > AI assistant 和 digital twin 暂时隐藏，等可以接入 local AI 后再开放）。

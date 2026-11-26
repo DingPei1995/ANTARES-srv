@@ -6,7 +6,7 @@ its own Gateway, poller and scan engine. Nothing is shared with the main panel.
 Its launcher window has eight push buttons; each opens its own window:
     1 Analyser (GenAcqTE.vi, ui/analyser_page.py)   2 Map/Cut Scan   3 Photon Energy Scan   4 SPEM
     5 Focus Scan   6 Beamline Alignment   7 Custom scan (user)   8 Data storage
-and a ninth, Data viewer, which starts the ARPES viewer with its live window (ui/viewer.py).
+and a ninth, Data viewer, which starts the live window (ui/viewer.py).
 
 A window reads its devices only while it is open; closing the launcher closes them all.
 """
@@ -425,9 +425,10 @@ class AcquisitionWindow(BaseWindow):
                           "energy / polarisation) run one after the other."),
                          ("@recording", "Data storage", "The SOLEIL data storage (RecordingManager): paths, sub "
                           "directory, file names, counters, experimental frame; NeXus recording switch."),
-                         ("@viewer", "Data viewer", "The ARPES viewer with its live window: progress, log and the "
-                          "cut of every point of the running scan, the map / SPEM image as it grows; running or "
-                          "saved scans go into its list for its tools (k conversion, Fermi edge...).")]
+                         ("@viewer", "Data viewer", "The live window: progress, log and the cut of every point of the "
+                          "running scan, the map / SPEM image as it grows. A scan opens in a viewer window of "
+                          "its own when asked (Open this scan in a viewer); ARPES viewer... shows the whole "
+                          "ARPES viewer.")]
         self.keys = [e[0] for e in self.entries if e[0] != "@viewer"]
         self.saved = {}
         self.queue_items = []
@@ -463,10 +464,9 @@ class AcquisitionWindow(BaseWindow):
         self.locked_reason = ""
         self.beamline_scan = None
         self.launcher_scope = None
-        if ctx.gateway.backend.name != "simulation":
-            self.launcher_scope = Scope(ctx.gateway, ctx.poller, self, self)
-            device = (ctx.scans.config.get("scanserver") or {}).get("device", "i12-m-c00/ex/scan.1")
-            self.launcher_scope.watch_state(device, self._beamline_state)
+        self.launcher_scope = Scope(ctx.gateway, ctx.poller, self, self)
+        device = (ctx.scans.config.get("scanserver") or {}).get("device", "i12-m-c00/ex/scan.1")
+        self.launcher_scope.watch_state(device, self._beamline_state)
         ctx.event_listeners.append(self._on_event)
         self._show(ctx.scans.status())
 
@@ -572,8 +572,7 @@ class AcquisitionWindow(BaseWindow):
             return self.ctx.windows.get("acq:" + key)
         if key == "@viewer":
             open_viewer(self, self.ctx)
-            self.statusBar().showMessage("Data viewer: the ARPES viewer with its live window (brought to the front "
-                                         "if already open)", 8000)
+            self.statusBar().showMessage("Data viewer: the live window (brought to the front if already open)", 8000)
             return None
         if key in EXCLUSIVE and "acq:" + key not in self.ctx.windows:
             others = [k for k in EXCLUSIVE if k != key and "acq:" + k in self.ctx.windows]

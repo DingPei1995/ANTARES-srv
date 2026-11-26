@@ -103,6 +103,14 @@ def test_data_acquisition_flow(env):
     gw.allow_unlock = True
     ctx = app.AppContext(env["settings"], env["data"], gw, env["poller"], engine.ScanManager(gw), env["root"])
     ctx.bind_viewer = False
+    # the analyser's image, as the real MBS device gives it (the simulated devices of the tests have none)
+    read = gw.read_attribute
+
+    def read_attribute(device, attribute, *a, **k):
+        if attribute == "Image32":
+            return {"ok": True, "value": [[float(i + j) for j in range(40)] for i in range(30)]}
+        return read(device, attribute, *a, **k)
+    gw.read_attribute = read_attribute
     from ui.acquisition import AcquisitionWindow
     ctx.main = win = AcquisitionWindow(ctx)
     app._start_pump(env["root"], ctx)
@@ -140,10 +148,30 @@ def test_launchers_and_viewer_command():
     from ui import viewer
     assert os.path.exists(viewer.ARPES_VIEWER)
     assert viewer.command("map_cut|Map")[-1] == "--bind=map_cut|Map"
-    for name in ("ANTARES", "ANTARES_Tango_ReadOnly", "Data_Acquisition", "Data_Acquisition_Tango_ReadOnly",
-                 "Data_Viewer"):
+    for name, script in (("ANTARES", "ANTARES"), ("ANTARES_Operate", "ANTARES"),
+                         ("Data_Acquisition", "Data_Acquisition"), ("Data_Acquisition_Operate", "Data_Acquisition"),
+                         ("Data_Viewer", "Data_Viewer")):
         sh = os.path.join(root, name + ".sh")
-        assert os.access(sh, os.X_OK) and os.path.exists(os.path.join(root, name + ".pyw"))
+        assert os.access(sh, os.X_OK) and os.path.exists(os.path.join(root, script + ".pyw"))
+        with open(sh) as fh:
+            assert ("ANTARES_OPERATE=1" in fh.read()) == name.endswith("_Operate"), name
+    assert not os.path.exists(os.path.join(root, "ANTARES_Tango_ReadOnly.sh"))
     for name in os.listdir(os.path.join(root, "apps")):
         if name.endswith(".pyw"):
             assert os.access(os.path.join(root, "apps", name[:-4] + ".sh"), os.X_OK), name
+
+
+def test_tango_only_reading_by_default(monkeypatch):
+    """On the servers: always Tango (whatever settings.json or --simulate say); reading only and locked by
+    default; --operate / ANTARES_OPERATE=1 lets it act."""
+    from config import settings as settings_module
+    from ui.app import tango_settings
+    monkeypatch.delenv("ANTARES_OPERATE", raising=False)
+    s = tango_settings(settings_module, ["--simulate"])
+    assert s["backend"] == "tango" and s["read_only"] and not s["allow_unlock_in_ui"] and not s["_operate"]
+    s = tango_settings(settings_module, ["--module", "vacuum"])
+    assert s["backend"] == "tango" and s["read_only"] and s["module"] == "vacuum"
+    s = tango_settings(settings_module, ["--operate"])
+    assert s["backend"] == "tango" and not s["read_only"] and s["allow_unlock_in_ui"] and s["_argv"] == ["--operate"]
+    monkeypatch.setenv("ANTARES_OPERATE", "1")
+    assert not tango_settings(settings_module, [])["read_only"]

@@ -155,3 +155,17 @@ def test_sample_file_errors_are_explained(gui, make_assistant, tmp_path):
     assert any("Prepare the samples on another computer" in d[2] for d in gui["dialogs"])
     assert not samples.finish()                              # nothing loaded: it says what to do
     panel.close()
+
+
+def test_on_the_servers_tango_reading_only(tmp_path):
+    """The Beamtime Assistant on srv12 / srv11: the beamline through Tango, read only, agent off; Motor positions
+    from Tango unless --motors file; Data acquisition started reading only."""
+    from beamtime_assistant import app
+    s = app.server_settings(app.parse([]), str(tmp_path))
+    assert s["backend"] == "tango" and s["tango"]["read_only"] and not s["tango"]["agent_control_enabled"]
+    assert s["python_control"]["positions_from"] == "tango" and s["work_folder"] == app.WORK
+    assert app.server_settings(app.parse(["--motors", "file"]))["python_control"]["positions_from"] == "file"
+    from beamtime_assistant.ui import tk_main
+    import inspect
+    source = inspect.getsource(tk_main.MainPanel.open_acquisition)
+    assert "--simulate" not in source and "ANTARES_OPERATE" in source

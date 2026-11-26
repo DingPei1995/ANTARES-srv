@@ -13,6 +13,9 @@ ask_yes_no / info / warning / error / ask_text / ask_float / ask_choice
                            every dialog goes through these, so the tests can answer them
                            (DIALOG_HOOK) and none of them is ever a native Qt box.
 """
+import gc as _gc
+import threading as _threading_mod
+import time as _time
 import tkinter as tk
 from tkinter import messagebox, simpledialog
 
@@ -377,6 +380,10 @@ import threading as _threading
 _PENDING = []
 _PENDING_LOCK = _threading.Lock()
 
+#: How often the window thread collects the garbage (automatic collection is off: see install_variable_guard).
+COLLECT_S = 2.0
+_GC = {"last": 0.0}
+
 
 def install_variable_guard():
     variable = tk.Variable
@@ -392,11 +399,22 @@ def install_variable_guard():
                 _PENDING.append(self)             # kept until the window thread deletes it
 
     variable.__del__ = guarded
+    # Python collects reference cycles in whichever thread allocates; a worker thread (Tango readings, a file
+    # being read) would then delete the Tk objects of closed windows (images, Tcl objects) from the wrong
+    # thread, and Tcl aborts the program. Automatic collection is off; the window thread collects
+    # (flush_variables, every COLLECT_S).
+    _gc.disable()
     variable._srv12_guard = True
     variable._srv12_original_del = original
 
 
 def flush_variables():
+    """In the window thread: delete the Tk variables put off by the guard, and every COLLECT_S collect the
+    garbage (cycles of closed windows: images, Tcl objects) -- here, not in whatever thread allocates."""
+    now = _time.time()
+    if now - _GC["last"] >= COLLECT_S and _threading_mod.current_thread() is _threading_mod.main_thread():
+        _GC["last"] = now
+        _gc.collect()
     with _PENDING_LOCK:
         pending = _PENDING[:]
         del _PENDING[:]

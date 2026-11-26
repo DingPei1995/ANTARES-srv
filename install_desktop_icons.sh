@@ -36,13 +36,15 @@ EOF
 }
 
 echo "Icons in $DEST:"
-icon ANTARES "ANTARES main panel" python_version/ANTARES.sh "Main panel (config/settings.json)"
-icon ANTARES_Tango_ReadOnly "ANTARES (Tango, read-only)" python_version/ANTARES_Tango_ReadOnly.sh \
-     "Main panel on the real Tango system, read-only forced"
-icon Data_Acquisition "Data acquisition" python_version/Data_Acquisition.sh "Scans and data recording"
-icon Data_Acquisition_Tango_ReadOnly "Data acquisition (Tango, read-only)" \
-     python_version/Data_Acquisition_Tango_ReadOnly.sh "Data acquisition on Tango, read-only forced"
-icon Data_Viewer "Data viewer (live)" python_version/Data_Viewer.sh "ARPES viewer following the running scan"
+rm -f "$DEST/ANTARES_Tango_ReadOnly.desktop" "$DEST/Data_Acquisition_Tango_ReadOnly.desktop" \
+      "$MENU/antares-ANTARES_Tango_ReadOnly.desktop" "$MENU/antares-Data_Acquisition_Tango_ReadOnly.desktop"
+icon ANTARES "ANTARES main panel (read)" python_version/ANTARES.sh "Main panel on Tango, reading only"
+icon ANTARES_Operate "ANTARES main panel (OPERATE)" python_version/ANTARES_Operate.sh \
+     "Main panel on Tango, able to act on the beamline"
+icon Data_Acquisition "Data acquisition (read)" python_version/Data_Acquisition.sh "Scans: dry runs and readings"
+icon Data_Acquisition_Operate "Data acquisition (OPERATE)" python_version/Data_Acquisition_Operate.sh \
+     "Scans and data recording on the beamline"
+icon Data_Viewer "Data viewer (live)" python_version/Data_Viewer.sh "The live window of the running scan"
 icon Vacuum "Vacuum" python_version/apps/Vacuum.sh "Vacuum synoptic"
 icon Prep_chamber_sample_stage "Prep chamber sample stage" python_version/apps/Prep_chamber_sample_stage.sh \
      "PREVAC manipulator"

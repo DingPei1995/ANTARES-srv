@@ -237,6 +237,27 @@ def _start_pump(root, ctx):
     root.after(PUMP_MS, tick)
 
 
+#: The options of the launchers on srv12 / srv11 (see tango_settings).
+OPERATE = "--operate"
+PASSED_ON = (OPERATE,)
+
+
+def tango_settings(settings_module, argv):
+    """The settings of a program on the beamline servers: always the real Tango system (no simulated devices
+    on the servers, whatever config/settings.json says). Reading only by default: read_only on and locked.
+    With ``--operate`` or ``ANTARES_OPERATE=1`` (the *_Operate launchers): read_only off, and the read-only switch of the title bar
+    can lock it again. ``--simulate``, ``--tango`` and ``--read-only`` are ignored."""
+    operate = OPERATE in argv or os.environ.get("ANTARES_OPERATE") == "1"
+    argv = [a for a in argv if a not in (OPERATE, "--simulate", "--tango", "--read-only")]
+    settings = settings_module.load(argv + ["--tango"] + ([] if operate else ["--read-only"]))
+    if operate:
+        settings["read_only"] = False
+        settings["allow_unlock_in_ui"] = True
+    settings["_operate"] = operate
+    settings["_argv"] = argv + ([OPERATE] if operate else [])
+    return settings
+
+
 def run(kind="main", argv=None):
     import compat36
     compat36.boot()
@@ -249,11 +270,10 @@ def run(kind="main", argv=None):
     from tango_access.poller import Poller
     from widgets import tkutil
 
-    bind = [a[7:] for a in (argv or []) if a.startswith("--bind=")]    # Data viewer: the scan window it belongs to
-    if argv is not None:
-        argv = [a for a in argv if not a.startswith("--bind=")]
-    settings = settings_module.load(argv)
-    settings["_argv"] = list(argv) if argv is not None else sys.argv[1:]
+    argv = list(sys.argv[1:] if argv is None else argv)
+    bind = [a[7:] for a in argv if a.startswith("--bind=")]    # Data viewer: the scan window it belongs to
+    argv = [a for a in argv if not a.startswith("--bind=")]
+    settings = tango_settings(settings_module, argv)
     kind = settings.get("module") or kind
 
     # one copy of each program: a second start brings the first one to the front and exits
@@ -270,7 +290,7 @@ def run(kind="main", argv=None):
         if guard is None:
             log.info("%s is already running: it was brought to the front; nothing started", kind)
             return 0
-    if kind == "viewer":                        # the ARPES viewer with its live window (ui/viewer.py)
+    if kind == "viewer":                        # the live window alone (ui/viewer.py)
         if guard is not None:
             guard.close()                       # the live window answers the "viewer" messages itself
         from . import viewer
@@ -287,9 +307,9 @@ def run(kind="main", argv=None):
         gateway = make_gateway(settings, data)
     except ImportError as exc:
         tkutil.error(root, "PyTango is missing",
-                     "The backend is 'tango' but PyTango cannot be imported:\n%s\n\n"
-                     "On srv12, start the program with /usr/Local/pyroot/PyTango3Root/bin/python3.6\n"
-                     "(the .sh launchers do), or set \"backend\": \"simulation\"." % exc)
+                     "PyTango cannot be imported:\n%s\n\n"
+                     "On srv12 / srv11, start the program with /usr/Local/pyroot/PyTango3Root/bin/python3.6\n"
+                     "(the .sh launchers do)." % exc)
         return 1
     except SystemExit as exc:
         tkutil.error(root, "Cannot start", str(exc))
@@ -298,6 +318,11 @@ def run(kind="main", argv=None):
         log.exception("start-up failed")
         tkutil.error(root, "Cannot start", "%s\n\nDetails: logs/app.log" % exc)
         return 1
+    if settings.get("_operate") and kind != "viewer" and not tkutil.ask_yes_no(
+            root, "ANTARES: operate", "This window can act on the REAL beamline: commands, set-points, scans.\n\n"
+                                      "(The read-only switch in its title bar locks it again at any time.)\n\n"
+                                      "Continue?"):
+        return 0
     log.info("start %s: backend=%s host=%s (%s) read_only=%s", kind, settings["backend"], gateway.backend.host,
              getattr(gateway.backend, "host_source", ""), gateway.read_only)
 

@@ -18,22 +18,26 @@ started with the Linux scripts of TangoRoot (`$TANGO_ROOT`, else `/usr/Local/Tan
 ## Differences from the Windows version
 
 - **No Trend**: the beamline servers have their own trend tool.
-- **Data viewer** = the ARPES viewer of this repository (`../beamtime_assistant/arpes_viewer`) with its
-  live window (`ui/viewer.py`): progress, log, the cut of every point (cursor, EDC, MDC), the
-  constant-energy map / SPEM image as it grows; *Add this scan to the list* and *Open a saved result…*
-  put a scan (running, or `scan_results/*.json`) into the viewer's list, where all its tools work.
+- **Tango only**: no simulated devices on the servers (`ui/app.py` `tango_settings`: the backend is Tango
+  whatever `config/settings.json` says). Reading by default (read-only on and locked); `--operate` or
+  `ANTARES_OPERATE=1` (the `*_Operate.sh` launchers) can act, asked first.
+- **Data viewer** = the live window alone (`ui/viewer.py`; the ARPES viewer of
+  `../beamtime_assistant/arpes_viewer`, its main window hidden): progress, log, the cut of every point
+  (cursor, EDC, MDC), the constant-energy map / SPEM image as it grows. *Open this scan in a viewer* and
+  *Open a saved result…* open a scan in a viewer window; *ARPES viewer...* shows the whole ARPES viewer.
+  The program ends with the live window.
 - Pictures (synoptic drawings) go through PIL, because Tk 8.5 reads no PNG / JPEG.
 - Double-click: `.sh` launchers beside the `.pyw` files (see the README of the repository), and
   `../install_desktop_icons.sh`.
 
 ## Safety
 
-Unchanged: read-only by default (`config/settings.json`), every Set and command confirmed and refused
-while read-only, the Gateway's checks, `logs/actions.log`. `*_Tango_ReadOnly.sh` force read-only on the
-real system.
+Read-only by default and locked (only `*_Operate.sh` can act); every Set and command confirmed and refused
+while read-only, the Gateway's checks, `logs/actions.log`.
 
 ## Tests
 
 `xvfb-run -a python3.6 -m pytest tests` (needs a display): the converted upstream scripts (one-key
-positions / interlock, MCP catalog, the real-PyTango backend when PyTango is there) and every Tk window on
-the simulated devices (main panel, all panels, the Data acquisition windows, a simulated Map/Cut scan).
+positions / interlock, MCP catalog, the real-PyTango backend when PyTango is there) and every Tk window.
+Without a beamline the tests drive the windows on upstream's simulated devices (a test fixture only: the
+programs themselves cannot use them).
