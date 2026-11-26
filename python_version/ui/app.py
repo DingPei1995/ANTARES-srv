@@ -78,6 +78,8 @@ class AppContext(object):
             except Exception:
                 log.exception("posted call failed")
         self.poller.pump()
+        from widgets import tkutil
+        tkutil.flush_variables()
         if self.guard is not None:
             self.guard.pump()
 
@@ -216,6 +218,8 @@ def make_root():
     root.withdraw()
     root.title("ANTARES")
     style.setup(root)
+    from widgets import tkutil
+    tkutil.install_variable_guard()
     return root
 
 
@@ -357,6 +361,8 @@ def run(kind="main", argv=None):
         guard.close()
     if api is not None:
         api.shutdown()
+    from widgets import images
+    images.clear()
     try:
         root.destroy()
     except tk.TclError:

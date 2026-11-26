@@ -114,3 +114,8 @@ def photo(master, name, width, height, same_height=False):
         a = scaled_array(name, width, height, same_height)
         _cache[key] = None if a is None else photo_from_array(master, a)
     return _cache[key]
+
+
+def clear():
+    """Forget the pictures (call before the Tk root is destroyed: no Tk call at interpreter exit)."""
+    _cache.clear()

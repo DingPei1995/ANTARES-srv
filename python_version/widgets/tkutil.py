@@ -363,3 +363,46 @@ def _top(widget):
         return widget.winfo_toplevel() if widget is not None else None
     except Exception:
         return None
+
+
+# ---------------------------------------------------------------------------
+# Tk variables deleted by the window thread only
+# ---------------------------------------------------------------------------
+# A StringVar / BooleanVar of a closed window is freed whenever the garbage collector runs, which can
+# be in a worker thread (poller, scan engine); Tk then refuses ("main thread is not in main loop").
+# install_variable_guard() makes such a deletion wait for flush_variables(), which the window thread
+# calls (ui/app.py, AppContext.pump).
+import threading as _threading
+
+_PENDING = []
+_PENDING_LOCK = _threading.Lock()
+
+
+def install_variable_guard():
+    variable = tk.Variable
+    if getattr(variable, "_srv12_guard", False):
+        return
+    original = variable.__del__
+
+    def guarded(self):
+        if _threading.current_thread() is _threading.main_thread():
+            original(self)
+        else:
+            with _PENDING_LOCK:
+                _PENDING.append(self)             # kept until the window thread deletes it
+
+    variable.__del__ = guarded
+    variable._srv12_guard = True
+    variable._srv12_original_del = original
+
+
+def flush_variables():
+    with _PENDING_LOCK:
+        pending = _PENDING[:]
+        del _PENDING[:]
+    original = getattr(tk.Variable, "_srv12_original_del", None)
+    for item in pending:
+        try:
+            original(item)
+        except Exception:
+            pass
