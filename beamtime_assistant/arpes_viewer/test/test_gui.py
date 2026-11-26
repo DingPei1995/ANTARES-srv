@@ -29,7 +29,7 @@ def root():
 @pytest.fixture()
 def app(root, monkeypatch):
     import ARPES_viewer
-    from ui import tkbase as T
+    from tkviewer import tkbase as T
     messages = []
     for name in ("info", "warning", "error"):
         monkeypatch.setattr(T, name, lambda parent, title, text, _n=name:
@@ -48,7 +48,7 @@ def app(root, monkeypatch):
 
 def pump(root, until=None, timeout=60.0):
     """Run the Tk loop until ``until()`` is true (or no job is running)."""
-    from ui import tkbase as T
+    from tkviewer import tkbase as T
     end = time.time() + timeout
     while time.time() < end:
         root.update()
@@ -74,17 +74,43 @@ def function_labels(window):
             if menu.type(i) == "command"]
 
 
-def test_the_main_window_offers_only_the_kept_tools(app):
-    texts = []
-    for frame in app.root.winfo_children():
-        for child in frame.winfo_children():
-            try:
-                texts.append(child.cget("text"))
-            except tk.TclError:
-                pass
-    for gone in ("Process...", "Data operations...", "Figure..."):
+def test_the_tools_column_is_the_beamtime_assistants_without_the_four_left_out(app, tmp_path):
+    import ARPES_viewer
+    texts = [b.cget("text") for b in app.tool_buttons.values()]
+    assert texts == ["Fermi edge fit...", "Fermi surface correction...", "k conversion (cut)...",
+                     "Core-level check...", "k conversion (map)...", "Align Fermi levels (kz)...",
+                     "kz conversion..."]
+    for gone in ("BZ overlap...", "Remove detector grid...", "MDC fit (k-cut only)...", "EDC fit..."):
         assert gone not in texts
+    assert set(ARPES_viewer.TOOLS) == set(app.tool_buttons)
     assert "srv12" in app.root.title()
+    # nothing selected: every tool grey; a cut lights the cut tools, a map the map tools
+    assert all(b.instate(["disabled"]) for b in app.tool_buttons.values())
+    app.add_files([write_deflector(tmp_path / "cut.nxs", n_defl=1)], background=False)
+    app.add_files([write_deflector(tmp_path / "map.nxs")], background=False)
+    cut_key, map_key = app.order[-2], app.order[-1]
+    lit = {}
+    for key in (cut_key, map_key):
+        app.tree.selection_set(app.items[key]["iid"])
+        app.root.update()
+        lit[key] = sorted(n for n, b in app.tool_buttons.items() if not b.instate(["disabled"]))
+    assert lit[cut_key] == ["corelevel", "fermi", "fscorr", "kcut"]
+    assert lit[map_key] == ["fermi", "fscorr", "kmap"]
+    window = app.run_action("kmap")
+    assert window is not None and window.winfo_exists()
+    app.tree.selection_set(app.items[cut_key]["iid"])
+    app.root.update()
+    check = app.run_action("corelevel")
+    check.elements_var.set("NbSCl")
+    check.vars["ef"].set("0")
+    check.scale_var.set("E - E_F (negative below E_F)")
+    report = check.analyse()
+    assert report is not None and "NbSCl" not in report.text()
+    check.destroy()
+    fit = app.run_action("fermi")
+    assert fit is not None
+    fit.close()
+    assert app.memory_label.cget("text").startswith("Viewers open")
 
 
 def test_a_cut(app, tmp_path):

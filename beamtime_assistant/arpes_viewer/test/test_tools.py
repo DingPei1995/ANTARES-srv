@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from tools import kspace, cutk, kzconv
+from arpes_viewer.tools.momentum import kspace, cutk, kzconv
 
 
 def _map(dtype=np.float32):

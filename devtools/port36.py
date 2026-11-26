@@ -192,9 +192,10 @@ def apply_fixes(text, rel, fixes):
     return text
 
 
-def port_tree(src_root, dst_root, items, fixes, skip=()):
+def port_tree(src_root, dst_root, items, fixes, skip=(), rewrite=()):
     """Copy ``items`` (paths relative to ``src_root``) to ``dst_root``, converting
-    ``.py`` / ``.pyw``.  -> list of converted files."""
+    ``.py`` / ``.pyw`` (and replacing each ``old`` of ``rewrite`` everywhere, e.g. a package
+    name in imports).  -> list of converted files."""
     converted = []
     problems = []
     used_fixes = set()
@@ -217,6 +218,8 @@ def port_tree(src_root, dst_root, items, fixes, skip=()):
                     text = fh.read()
                 try:
                     text = convert_source(text, rel)
+                    for old, new in rewrite:
+                        text = text.replace(old, new)
                     text = apply_fixes(text, rel, fixes)
                     used_fixes.add(rel)
                 except PortError as exc:
@@ -233,6 +236,35 @@ def port_tree(src_root, dst_root, items, fixes, skip=()):
     if problems:
         raise PortError("\n".join(problems))
     return converted
+
+
+def extract(src_root, dst_root, extracts, rewrite=()):
+    """Modules made of parts of an upstream file that also holds a window (e.g. the data model of a
+    Qt module): ``{dest rel: {"from": src rel, "header": text, "segments": [(start, end), ...]}}``.
+    Each segment runs from the line starting with ``start`` to the line before the one starting with
+    ``end`` (``None``: the end of the file); each marker must be found once.  -> written files."""
+    written = []
+    for rel, spec in extracts.items():
+        with open(os.path.join(src_root, spec["from"]), encoding="utf-8") as fh:
+            lines = fh.read().splitlines(True)
+        parts = [spec.get("header", "")]
+
+        def find(marker, rel=rel):
+            hits = [i for i, line in enumerate(lines) if line.startswith(marker)]
+            if len(hits) != 1:
+                raise PortError("%s: marker %r found %d times in %s" % (rel, marker, len(hits), spec["from"]))
+            return hits[0]
+        for start, end in spec["segments"]:
+            parts.append("".join(lines[find(start):(find(end) if end else len(lines))]))
+        text = convert_source("\n".join(parts), rel)
+        for old, new in rewrite:
+            text = text.replace(old, new)
+        out = os.path.join(dst_root, rel)
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        written.append(out)
+    return written
 
 
 def check_with(python, files):
@@ -296,7 +328,9 @@ def main(argv=None):
             elif os.path.exists(old):
                 os.remove(old)
         try:
-            files = port_tree(src, dst, t["items"], t.get("fixes", {}), t.get("skip", ()))
+            files = port_tree(src, dst, t["items"], t.get("fixes", {}), t.get("skip", ()),
+                              t.get("rewrite", ()))
+            files += extract(src, dst, t.get("extract", {}), t.get("rewrite", ()))
         except PortError as exc:
             print("%s: NOT converted\n%s" % (name, exc))
             failed = True

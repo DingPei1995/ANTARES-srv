@@ -7,7 +7,7 @@ installed: `/usr/Local/pyroot/PyTango3Root/bin/python3.6` (Python 3.6.13, 32 bit
 | Folder | What |
 |---|---|
 | [`python_version/`](python_version/README.md) | ANTARES Python Control: main panel, every panel, the Data acquisition program |
-| [`beamtime_assistant/arpes_viewer/`](beamtime_assistant/arpes_viewer/README.md) | The quick-look ARPES viewer (also the live Data viewer of the Data acquisition program) |
+| [`beamtime_assistant/arpes_viewer/`](beamtime_assistant/arpes_viewer/README.md) | ARPES viewer: the Beamtime Assistant's ARPES viewer, converted (its readers and tools) with its windows in Tk; Tools column as in the Beamtime Assistant (also the live Data viewer of the Data acquisition program) |
 | [`beamtime_assistant/`](beamtime_assistant/README.md) | The Beamtime Assistant: samples from a file prepared on another computer, Motor positions, Targets & positions, ARPES viewer with its buttons, Data acquisition (its AI assistant and digital twin are hidden until a local AI can be reached) |
 | `devtools/port36.py` | Converts the upstream code (Python 3.10+) to Python 3.6; see its text |
 | `srv12_check.py` | Read-only report of what a server offers (Python, Tango, display, data folder) |
@@ -34,7 +34,10 @@ Or double-click the `.sh` files themselves in the file manager ("Run"), or start
 
 `python_version/run_python.sh` (used by every launcher) picks the Python: `$ANTARES_PYTHON` if set,
 else the PyTango3Root Python, else `python3`; it runs as a login shell, so `TANGO_HOST` is set even
-from a double-click. Errors of a program that cannot start: `python_version/logs/launcher_errors.log`.
+from a double-click. The program is detached from the terminal: the launcher returns at once, and
+closing the terminal (or a terminal the file manager opened for "Run in Terminal") leaves the program
+running. Its messages: `python_version/logs/launcher_errors.log`. To keep a program in the terminal
+(debugging): `ANTARES_FOREGROUND=1 python_version/ANTARES.sh`.
 
 ## Tests (on a development machine)
 
@@ -46,7 +49,7 @@ cd beamtime_assistant/arpes_viewer && xvfb-run -a python3.6 -m pytest test
 
 > **中文简要说明**：本仓库是 ANTARES 程序在 beamline 服务器（srv12、srv11，Python 3.6、不能安装任何包）上的版本，
 > 界面全部为 tkinter。`python_version/` 是 Python Control（主面板、各 panel、Data acquisition）；
-> `beamtime_assistant/arpes_viewer/` 是 ARPES viewer（同时是 Data acquisition 的实时 Data viewer）；
+> `beamtime_assistant/arpes_viewer/` 是 ARPES viewer：由 Beamtime Assistant 里的 ARPES viewer 转换而来（读取和工具代码直接转换，窗口用 Tk 重画，左边是同样的 Tools 栏），同时是 Data acquisition 的实时 Data viewer；
 > `beamtime_assistant/` 是 Beamtime Assistant（样品文件需先在别的电脑上用 QuickAlignment 准备好，再在这里读入；
 > AI assistant 和 digital twin 暂时隐藏，等可以接入 local AI 后再开放）。
 > 运行 `./install_desktop_icons.sh` 后在桌面 `ANTARES` 文件夹里双击图标即可启动，也可以直接双击 `.sh` 文件。

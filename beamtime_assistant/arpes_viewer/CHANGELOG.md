@@ -1,8 +1,26 @@
 # Changelog
 
-The srv12 (ANTARES beamline server) version of the
+The srv12 / srv11 (ANTARES beamline servers) version of the
 [ARPES viewer](https://github.com/DingPei1995/ARPES-data-browser), newest
 first.
+
+## 1.3.5-srv2 — 2026-11-26
+
+**The Beamtime Assistant's ARPES viewer, converted.** Everything without a window — the readers, every tool,
+the data model — is now the Beamtime Assistant's copy of ARPES viewer (1.3.5), converted for Python 3.6 by
+`devtools/port36.py arpes_viewer` (`arpes_viewer/`), instead of this port's own older copies. Only the windows
+are drawn here in Tk (`tkviewer/`, formerly `ui/`).
+
+- **The main window is laid out as the Beamtime Assistant's**: a **Tools** column on the left (Fermi edge
+  fit, Fermi surface correction, k conversion (cut), Core-level check, k conversion (map), Align Fermi levels
+  (kz), kz conversion; lit for what the selection can take), the **Datasets** and **Memory** boxes under it;
+  Quick add with Rename / Save / Remove, a search box, the X / Y / Z / E data information.
+- **New: Core-level check** (the elements of the sample, the energy reference, the peaks named).
+- **Started from the Beamtime Assistant**, the data folder is listed at once.
+- **h5py** (2.8, in the servers' PyTango Python) reads the files; the bundled pure-Python HDF5 reader is gone.
+- **Save** writes ARPES viewer's own `.nxs` (read back by any ARPES viewer).
+- Left out on the servers: BZ overlap, Remove detector grid, MDC / EDC fits; the Load-data window (Quick
+  add only, as in the Beamtime Assistant).
 
 ## 1.0.3-srv12 — 2026-10-26
 

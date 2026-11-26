@@ -1,18 +1,17 @@
-"""The ANTARES reader, through the bundled pure-Python HDF5 reader: maps,
+"""ARPES viewer's ANTARES reader (converted from the Beamtime Assistant's copy), read with h5py 2.8: maps,
 cuts, real-space scans and photon-energy (PhD) scans."""
 import numpy as np
 import pytest
 
-import loader.registry as L
-from loader.nxs_file import list_datasets, load_soleil_nxs
+import arpes_viewer.loader.registry as L
+from arpes_viewer.loader.beamlines.antares import list_datasets, load_soleil_nxs
 from test.fakes import (write_deflector, write_spem, write_phd, WORK_FUNCTION,
                         N_ANGLE, N_ENERGY, E_STEP)
 
 
-def test_only_the_antares_and_native_loaders_ship():
+def test_the_antares_reader_ships():
     names = sorted(loader.name for loader in L.loaders())
     assert any("ANTARES" in name for name in names)
-    assert not any("CASSIOPEE" in name.upper() for name in names)
 
 
 def test_a_deflector_scan_is_a_map(tmp_path):

@@ -5,7 +5,9 @@ Each target: ``upstream`` (repository folder name, next to this one unless
 ``--src NAME=PATH``), ``src_sub`` (sub-folder of it), ``dest`` (folder of this
 repository), ``items`` (folders / files copied and converted), ``skip`` (regular
 expressions on the relative path: files replaced here by hand, e.g. the Qt ones),
-``fixes`` ({relative path: [(old, new), ...]}, each ``old`` must occur exactly once).
+``fixes`` ({relative path: [(old, new), ...]}, each ``old`` must occur exactly once),
+``rewrite`` ([(old, new), ...] replaced in every converted file, e.g. the package of imports),
+``extract`` (modules made of parts of an upstream file that also holds a window: see port36.extract).
 
 The windows are not converted: Qt is not on srv12, so ``ui/`` and ``widgets/`` of
 each program are written here in tkinter (see the README of each folder).
@@ -99,6 +101,34 @@ TARGETS = {
             "src/beamtime_assistant/__init__.py": [(
                 "from .version import VERSION\n",
                 "from ._compat36 import boot as _boot\n_boot()\nfrom .version import VERSION  # noqa: E402\n")],
+        },
+    },
+    # ARPES viewer: the copy the Beamtime Assistant runs (its _apps/arpes_viewer, the experimental version), all
+    # of it that has no window -- the loaders, every tool, the list's rules -- and its data model (NxsData,
+    # MemoryData), taken out of its Qt widgets module. The windows are written here in Tk, after its own
+    # (beamtime_assistant/arpes_viewer/tkviewer); srv12 / srv11 have neither PyQt5 nor pyqtgraph.
+    "arpes_viewer": {
+        "upstream": "ANTARES-beamtime-advisor",
+        "src_sub": "src/beamtime_assistant/_apps",
+        "dest": "beamtime_assistant/arpes_viewer",
+        "items": ["arpes_viewer/__init__.py", "arpes_viewer/version.py", "arpes_viewer/loader",
+                  "arpes_viewer/tools", "arpes_viewer/ui/__init__.py", "arpes_viewer/ui/launcher/__init__.py",
+                  "arpes_viewer/ui/launcher/list_actions.py"],
+        "skip": [r".*/README\.md"],
+        "extract": {
+            "arpes_viewer/data_model.py": {
+                "from": "arpes_viewer/ui/viewers/widgets.py",
+                "header": ('"""The data model of ARPES viewer\'s windows (NxsData, MemoryData, KMapData and the array\n'
+                           'helpers they use), taken out of arpes_viewer/ui/viewers/widgets.py, which also holds its\n'
+                           'Qt widgets, by devtools/port36.py (target arpes_viewer): do not edit."""\n'
+                           "from __future__ import annotations\n\n"
+                           "import os\nimport weakref\nimport warnings\n\nimport numpy as np\n\n"
+                           "from arpes_viewer.loader.cubecache import widen\n"
+                           "from arpes_viewer.loader.scan import to_kspace_cube, NxsScan, CUBE_KINDS\n"
+                           "from arpes_viewer.loader.native import save_dataset\n"
+                           "from arpes_viewer.loader.beamlines.antares import load_soleil_nxs\n"),
+                "segments": [("def _convolve1d(", "class _InteractiveImageBase(")],
+            },
         },
     },
 }
