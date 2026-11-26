@@ -1,0 +1,62 @@
+# -*- coding: utf-8 -*-
+"""Loads config/settings.json and applies command-line overrides."""
+import argparse
+import json
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+DEFAULTS = {
+    "backend": "simulation",        # "simulation" or "tango"
+    "tango_host": "",               # empty = use the TANGO_HOST variable of this PC ; or "host:port"
+    "read_only": True,              # True: no command, no attribute write, ever
+    "allow_unlock_in_ui": False,    # False: the read-only switch cannot be turned off from the window
+    "agent_control_enabled": False, # False: the API and the MCP server can read but never act
+    "api_enabled": True,            # local HTTP API, started with the window
+    "api_host": "127.0.0.1",        # keep 127.0.0.1: reachable from this computer only
+    "api_port": 8765,
+    "api_token": "",                # empty: a new random token at each start (api/bridge.py); requests carry X-API-Token
+    "confirm_on_close": True,       # ask before closing the window
+    "poll_period_s": 2.0,
+    "timeout_ms": 3000,
+    "max_workers": 8,
+    "retry_failed_after_s": 20,
+    "tango_root": "",               # TangoRoot folder for the ATK buttons; empty = \\\\deviceservers\\tango-root, then ../TangoSetting
+    "java": "",                     # full path of javaw.exe for ATK / Jive / Astor; empty = javaw found in the PATH
+    "log_read_errors": True,        # failed reads go to logs/tango_read_errors.log
+    "release_connections_after_s": 60,   # Tango connections of devices no open window shows are dropped after this
+    "staff_password": "",           # Homing (staff only): empty = a simple "are you staff?" question
+    "show_dry_run": False,          # Data acquisition: the "Dry run" button (test phase only; always shown in simulation)
+}
+
+
+def load(argv=None):
+    settings = dict(DEFAULTS)
+    path = os.path.join(HERE, "settings.json")
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as fh:
+            settings.update({k: v for k, v in json.load(fh).items() if not k.startswith("_")})
+
+    parser = argparse.ArgumentParser(description="ANTARES hardware interface (Python version)")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--simulate", action="store_true", help="fake devices, no Tango needed")
+    group.add_argument("--tango", action="store_true", help="connect to the real Tango system")
+    parser.add_argument("--tango-host", help="host:port of the Tango database, e.g. tangodb:20001")
+    parser.add_argument("--read-only", action="store_true",
+                        help="force read-only mode, whatever settings.json says")
+    parser.add_argument("--module", help="open one panel alone: vacuum, prep, source, optics, chamber, trend, homing, acquisition")
+    args = parser.parse_args(argv)
+
+    if args.simulate:
+        settings["backend"] = "simulation"
+    if args.tango:
+        settings["backend"] = "tango"
+    if args.tango_host:
+        settings["tango_host"] = args.tango_host
+    if args.read_only:
+        # The command line can only make the program safer, never less safe.
+        settings["read_only"] = True
+        settings["allow_unlock_in_ui"] = False
+    settings["module"] = args.module
+    return settings

@@ -1,3 +1,9 @@
 build/
 __pycache__/
 *.pyc
+python_version/logs/
+beamtime_assistant/logs/
+__pycache__/
+*.pyc
+python_version/scan_results/
+python_version/config/trends/

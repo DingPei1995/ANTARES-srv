@@ -45,6 +45,7 @@ from tools.dataops import axis_summary                                # noqa: E4
 from loader.nxs_file import KIND_LABELS, save_dataset                 # noqa: E402
 from loader import registry as nxs_loaders                            # noqa: E402
 from loader import session as nxs_session                             # noqa: E402
+from loader import scan_result                                        # noqa: E402
 from ui.data import NxsData                                           # noqa: E402
 from ui import viewers                                                # noqa: E402
 from ui.list_actions import availability, kind_of as label_kind       # noqa: E402
@@ -252,6 +253,10 @@ class App:
 
     def _add_scanned(self, scanned, options=None):
         added = 0
+        results = [path for path, _datasets in scanned if scan_result.is_scan_result(path)]
+        for path in results:                    # Python Control's own result files (json + npz)
+            self.add_scan_result(path, open_first=False)
+        scanned = [item for item in scanned if item[0] not in results]
         for path, datasets in scanned:
             name = os.path.basename(path)
             if not datasets:
@@ -270,6 +275,21 @@ class App:
                 self._insert(key, record)
                 added += 1
         self.say("Added %d dataset(s); %d in the list" % (added, len(self.items)))
+
+    def add_scan_result(self, path, open_first=True):
+        """A result of ANTARES Python Control's Data acquisition program (scan_results/*.json and its
+        .npz of cuts) -> datasets of this list (loader/scan_result.py)."""
+        try:
+            sets = scan_result.datasets_from_result(path)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            T.warning(self.root, "Scan result", "Cannot read %s:\n%s" % (os.path.basename(path), exc))
+            return []
+        keys = [self.add_dataset(data, name) for name, data in sets]
+        if not keys:
+            self.say("%s: no data this viewer can show" % os.path.basename(path))
+        elif open_first:
+            self._open(sets[0][1], self.items[keys[0]]["name"], keys[0])
+        return keys
 
     def _insert(self, key, record):
         self.items[key] = record
@@ -933,7 +953,26 @@ class App:
         self.root.destroy()
 
 
-def main():
+def parse_args(argv):
+    """--live DIR (the live window of Python Control's Data acquisition: DIR = its scan_results/_live),
+    --bind=<id>|<title> (the scan window that opened it), --pc-root DIR (python_version), --result FILE
+    (a scan result to list and open; several allowed), plain file names (data files to list)."""
+    import argparse
+    parser = argparse.ArgumentParser(description="ARPES viewer (ANTARES, srv12 / srv11)")
+    parser.add_argument("--live", help="follow the running scan of Python Control (its scan_results/_live)")
+    parser.add_argument("--bind", default=None, help="<id>|<title> of the scan window that opened the live window")
+    parser.add_argument("--pc-root", default=None, help="the python_version folder (beamline follower)")
+    parser.add_argument("--result", action="append", default=[], help="a scan result (.json) to open")
+    parser.add_argument("files", nargs="*", help="data files to list")
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    if args.live:
+        from ui import live
+        if live.ask("bind:" + args.bind if args.bind else "show"):
+            return                              # the live window is open: bound and brought to the front
     root = tk.Tk()
     try:
         ttk.Style(root).theme_use("clam")
@@ -948,6 +987,15 @@ def main():
     except Exception:                                       # noqa: BLE001
         traceback.print_exc()
     root.after(200, lambda: _safe(app.offer_recovery))
+    if args.files:
+        root.after(300, lambda: _safe(lambda: app.add_files([os.path.abspath(f) for f in args.files])))
+    for path in args.result:
+        root.after(400, lambda p=path: _safe(lambda: app.add_scan_result(os.path.abspath(p))))
+    if args.live:
+        from ui import live
+        app.live = live.LiveWindow(app, args.live, args.pc_root)
+        if args.bind:
+            app.live.message("bind:" + args.bind)
     root.mainloop()
 
 

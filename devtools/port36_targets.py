@@ -1,0 +1,73 @@
+"""What ``devtools/port36.py`` converts, from which upstream checkout, and the fixes
+the converter cannot make on its own.
+
+Each target: ``upstream`` (repository folder name, next to this one unless
+``--src NAME=PATH``), ``src_sub`` (sub-folder of it), ``dest`` (folder of this
+repository), ``items`` (folders / files copied and converted), ``skip`` (regular
+expressions on the relative path: files replaced here by hand, e.g. the Qt ones),
+``fixes`` ({relative path: [(old, new), ...]}, each ``old`` must occur exactly once).
+
+The windows are not converted: Qt is not on srv12, so ``ui/`` and ``widgets/`` of
+each program are written here in tkinter (see the README of each folder).
+"""
+
+TARGETS = {
+    # ANTARES Python Control: everything without a window.
+    "python_version": {
+        "upstream": "ANTARES-Python-Control",
+        "dest": "python_version",
+        "items": ["acquisition", "api", "assets", "config", "data", "extract", "mcp_server", "runtime",
+                  "stage_model", "tango_access", "tools",
+                  "tests/test_presets_interlock.py", "tests/test_tango_backend.py", "tests/test_catalog.py",
+                  # the double-click entry points (Python files; on srv12 / srv11 the .sh beside each runs it)
+                  "ANTARES.pyw", "ANTARES_Tango_ReadOnly.pyw", "Data_Acquisition.pyw",
+                  "Data_Acquisition_Tango_ReadOnly.pyw", "Data_Viewer.pyw", "main.py", "apps"],
+        "skip": [
+            r"runtime/single_instance\.py",       # Qt local socket -> python_version/runtime_tk
+            r"tango_access/poller\.py",            # Qt timer -> written here for Tk
+            r".*/README\.md",                      # each folder's README is rewritten here
+            r"apps/Trend\.pyw",                    # no Trend: srv12 / srv11 have their own trend tool
+            r".*\.sh",                             # the Linux launchers, written here
+        ],
+        "fixes": {
+            # Upstream bug (ANTARES-Python-Control ecd3d04): WARNING_CATEGORIES is used but never
+            # defined, so the first problem found by the read-only test raises NameError.
+            "tools/readonly_test.py": [(
+                "def test_device(gateway, item, all_attributes=False):\n",
+                "# srv12 fix: missing upstream. Problems that do not stop the interface from working.\n"
+                "WARNING_CATEGORIES = (\"INVALID_QUALITY\", \"CONFIG_ENCODING\", \"EXTRA_ATTRIBUTE_FAILED\")\n"
+                "\n\n"
+                "def test_device(gateway, item, all_attributes=False):\n")],
+            # srv12 (Linux): TangoRoot is /usr/Local/TangoRoot ($TANGO_ROOT) and its bin/linux scripts
+            # (atkpanel, jive, astor) start the Java tools; the Windows command lines stay for Windows.
+            "runtime/atk.py": [
+                ('DEFAULT_ROOTS = [r"\\\\deviceservers\\tango-root", os.path.join(os.path.dirname(ROOT), "TangoSetting")]',
+                 'DEFAULT_ROOTS = [r"\\\\deviceservers\\tango-root", os.path.join(os.path.dirname(ROOT), "TangoSetting")]\n'
+                 'if sys.platform != "win32":                   # srv12: $TANGO_ROOT, /usr/Local/TangoRoot\n'
+                 '    DEFAULT_ROOTS = [r for r in (os.environ.get("TANGO_ROOT"), "/usr/Local/TangoRoot") if r]\n\n\n'
+                 'def linux_script(tango_root, name):\n'
+                 '    """srv12: the start script of a Java tool (TangoRoot/bin/linux/<name>), or None."""\n'
+                 '    if sys.platform == "win32":\n'
+                 '        return None\n'
+                 '    script = os.path.join(tango_root, "bin", "linux", name)\n'
+                 '    return script if os.access(script, os.X_OK) else shutil.which(name)'),
+                ('        if root and glob.glob(os.path.join(root, "share", "java", "*ATKPanel*.jar")):',
+                 '        if root and (glob.glob(os.path.join(root, "share", "java", "*ATKPanel*.jar")) or\n'
+                 '                     linux_script(root, "atkpanel")):'),
+                ('def command_line(device, tango_root, read_only):\n    java = find_java()\n',
+                 'def command_line(device, tango_root, read_only):\n'
+                 '    script = linux_script(tango_root, "atkpanel")\n'
+                 '    if script:                                  # srv12: TangoRoot/bin/linux/atkpanel\n'
+                 '        return [script] + (["-ro"] if read_only else []) + [device]\n'
+                 '    java = find_java()\n'),
+            ],
+            "runtime/tango_tools.py": [
+                ('def command_line(tool, tango_root, read_only):\n    spec = TOOLS[tool]\n',
+                 'def command_line(tool, tango_root, read_only):\n    spec = TOOLS[tool]\n'
+                 '    script = atk.linux_script(tango_root, tool)\n'
+                 '    if script:                                  # srv12: TangoRoot/bin/linux/jive, astor\n'
+                 '        return [script] + ([spec["read_only_option"]] if read_only else [])\n'),
+            ],
+        },
+    },
+}

@@ -1,0 +1,7 @@
+{
+ "exclusive": {
+  "undulator": "HU60"
+ },
+ "_comment": "Written by the program (selection of exclusive groups). See config/layout.json.",
+ "updated": "2026-11-12 03:01:19"
+}
