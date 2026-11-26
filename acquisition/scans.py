@@ -157,6 +157,10 @@ class Scan(object):
     def check(self, params, config):
         pass
 
+    def photon_energies(self, params, current):
+        """Photon energies (eV) this scan uses, for the polarisation warnings; current: the energy now."""
+        return [current] if current is not None else []
+
     def count(self, params):
         raise NotImplementedError
 
@@ -305,6 +309,9 @@ class PhotonEnergyScan(Scan):
         if params["hv_start"] is None or params["hv_end"] is None:
             raise ScanError("The initial and final photon energies are needed")
 
+    def photon_energies(self, params, current):
+        return frange(params["hv_start"], params["hv_end"], params["hv_step"])
+
     def count(self, params):
         return len(frange(params["hv_start"], params["hv_end"], params["hv_step"])) * \
             len([r for r in params["regions"] if r["enabled"]])
@@ -316,6 +323,7 @@ class PhotonEnergyScan(Scan):
         if params["deflx"] is not None:
             ctx.set_deflector_x(params["deflx"])
         configured = None
+        ctx.warn_beam(self.photon_energies(params, None))
         for hv in frange(params["hv_start"], params["hv_end"], params["hv_step"]):
             ctx.set_photon_energy(hv)
             for r_index, region in enumerate(regions, 1):
@@ -548,11 +556,14 @@ class SetBeam(Scan):
     """A step of the custom scan list: change the photon energy and / or the polarisation."""
     id, title, source = "set_beam", "Set photon energy / polarisation", "-"
     uses_analyser, queue_only, in_queue = False, True, True
-    description = "Set the beamline photon energy and / or the polarisation, then go on with the next step."
+    description = ("Set the beamline photon energy and / or the polarisation, then go on with the next step. The "
+                   "polarisation is written to the undulator in use (HU60: LH 1, LV 2, CL 3, CR 4, TILT0 5; HU256: LV 0, "
+                   "LH 1, AV 2, AH 3, CR 4).")
     fields = [
         {"key": "energy", "label": "Photon energy (eV, empty = unchanged)", "type": "number", "default": None,
          "group": "Beam"},
-        {"key": "polarisation", "label": "Polarisation (empty = unchanged)", "type": "text", "default": "",
+        {"key": "polarisation", "label": "Polarisation (LH, LV, CR... or its number; empty = unchanged)", "type": "text",
+         "default": "",
          "group": "Beam"},
     ]
     tables = []
@@ -564,9 +575,14 @@ class SetBeam(Scan):
     def count(self, params):
         return 1
 
+    def photon_energies(self, params, current):
+        energy = params["energy"] if params["energy"] is not None else current
+        return [energy] if energy is not None else []
+
     def run(self, ctx, params):
-        if params["polarisation"]:
-            ctx.set_polarisation(params["polarisation"])
+        name = ctx.set_polarisation(params["polarisation"]) if params["polarisation"] else None
+        current = ctx.photon_energy if ctx.photon_energy is not None else ctx.manager.current_photon_energy()
+        ctx.warn_beam(self.photon_energies(params, current), name)       # a warning only: the step goes on
         if params["energy"] is not None:
             ctx.set_photon_energy(params["energy"])
         ctx.point({"x": params["energy"] or 0.0, "x_label": "Photon energy (eV)", "total": 0.0,

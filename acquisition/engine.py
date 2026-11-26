@@ -52,6 +52,64 @@ def check_axis_value(config, axis, value, what=""):
             what + ": " if what else "", axis, float(value), axis, low, high, spec.get("unit", "")))
 
 
+def resolve_polarisation(config, undulator, value):
+    """(device, number, name) for a polarisation given by name (LH, LV, CR...) or number, on the undulator
+    in use. The two undulators number the polarisations differently (config/acquisition.json, "polarisation")."""
+    spec = config.get("polarisation") or {}
+    undulators = spec.get("undulators") or {}
+    if not undulators:
+        raise ScanError("No 'polarisation' block in config/acquisition.json")
+    if undulator not in undulators:
+        raise ScanError("Polarisation: select the undulator in use first (HU60 or HU256, in the Beamline window); "
+                        "now: %s" % (undulator or "none"))
+    values = undulators[undulator]["values"]
+    text = str(value).strip()
+    names = {k.upper(): k for k in values}
+    if text.upper() in names:
+        name = names[text.upper()]
+        return undulators[undulator]["device"], int(values[name]), name
+    try:
+        number = int(float(text))
+    except ValueError:
+        number = None
+    for name, code in values.items():
+        if number is not None and int(code) == number and float(text) == number:
+            return undulators[undulator]["device"], number, name
+    raise ScanError("Polarisation '%s' is not known for %s. Accepted: %s" % (
+        text, undulator, ", ".join("%s (%d)" % (k, v) for k, v in values.items())))
+
+
+def polarisation_warning(config, undulator, polarisation, energies):
+    """Text of a warning when the polarisation (name) cannot be reached on that undulator at one of the photon
+    energies (eV), from 'energy_ranges' (flux curves) in config/acquisition.json; None when all is fine or not known."""
+    energies = [float(e) for e in energies if e is not None]
+    spec = (config.get("polarisation") or {}).get("undulators", {}).get(undulator)
+    if not spec or not polarisation or not energies:
+        return None
+    names = {k.upper(): k for k in spec.get("values", {})}
+    name = names.get(str(polarisation).strip().upper())
+    if name is None:                                    # not a polarisation of this undulator (unknown read-back)
+        return None
+    ranges = spec.get("energy_ranges", {})
+    if name not in ranges:
+        return ("WARNING: no known energy range for polarisation %s on %s: check that it can be reached at %s eV."
+                % (name, undulator, " .. ".join("%g" % e for e in sorted({min(energies), max(energies)}))))
+    low, high = float(min(ranges[name])), float(max(ranges[name]))
+    outside = sorted({e for e in energies if not low <= e <= high})
+    if not outside:
+        return None
+    return ("WARNING: polarisation %s of %s gives flux only from %g to %g eV (flux curves); %s eV %s outside: little or "
+            "no beam. %s" % (name, undulator, low, high, ", ".join("%g" % e for e in outside[:5]) +
+                             (" ..." if len(outside) > 5 else ""), "is" if len(outside) == 1 else "are",
+                             _possible(ranges, energies, undulator)))
+
+
+def _possible(ranges, energies, undulator):
+    good = [n for n, r in ranges.items() if all(min(r) <= e <= max(r) for e in energies)]
+    return ("Possible on %s here: %s." % (undulator, ", ".join(good))) if good else \
+        "No polarisation of %s covers these energies." % undulator
+
+
 def dry_run_dir():
     """Where dry runs write (never into the viewer's live folder): scan_results/_dry_run/."""
     return os.path.join(RESULTS, "_dry_run")
@@ -119,6 +177,7 @@ class ScanContext(object):
         self.manager, self.gateway, self.config, self._analyser, self.dry = manager, gateway, config, analyser, dry
         self.positions = {}                 # axis name -> last value set by the scan
         self.photon_energy = None
+        self.polarisation = None            # name of the last polarisation set by the scan list
         self.actions = 0
         self.scan_id = None
         self.server = storage.ServerStorage(self)       # RecordingManager commands (tango mode)
@@ -241,15 +300,36 @@ class ScanContext(object):
             self._wait_idle(spec["device"], set(spec["moving_states"]), spec["move_timeout_s"])
 
     def set_polarisation(self, value):
-        """Polarisation through the beamline energy device (config/acquisition.json, "polarisation")."""
-        spec = self.config.get("polarisation") or {}
-        if not spec.get("device"):
-            raise ScanError("No 'polarisation' block in config/acquisition.json")
+        """Polarisation: the integer attribute of the energy device of the undulator in use
+        (config/acquisition.json, "polarisation"). value: a name (LH, LV, CR...) or its number."""
+        device, code, name = resolve_polarisation(self.config, self._undulator(), value)
+        spec = self.config["polarisation"]
         self.checkpoint()
-        if self._act("set polarisation to %s   (%s/%s)" % (value, spec["device"], spec["command"])):
-            self.gateway.command(spec["device"], spec["command"], value)
-            self._wait_idle(spec["device"], set(spec.get("moving_states", ["MOVING", "RUNNING"])),
+        self.polarisation = name
+        if self._act("set polarisation to %s = %d   (%s/%s)" % (name, code, device, spec["attribute"])):
+            self.gateway.write_attribute(device, spec["attribute"], code)
+            self._wait_idle(device, set(spec.get("moving_states", ["MOVING", "RUNNING"])),
                             spec.get("move_timeout_s", 600))
+        return name
+
+    def warn_beam(self, energies, polarisation=None):
+        """Says a WARNING in the scan log when the polarisation (the one given, else the last one set, else the
+        undulator's read-back) cannot be reached at these photon energies. Never stops the scan."""
+        try:
+            undulator = self._undulator()
+            name = polarisation or self.polarisation or self.manager.current_polarisation(undulator)
+            text = polarisation_warning(self.config, undulator, name, energies)
+        except Exception:                               # a warning must never stop the scan
+            text = None
+        if text:
+            self.say(text)
+        return text
+
+    def _undulator(self):
+        """The undulator selected in the program (exclusive group 'undulator'), or None."""
+        interlock = getattr(self.gateway, "interlock", None)
+        group = (self.config.get("polarisation") or {}).get("group", "undulator")
+        return interlock.selected(group) if interlock is not None else None
 
     # ---- analyser --------------------------------------------------------
     def configure(self, region, detector=None):
@@ -444,6 +524,63 @@ class ScanManager(object):
 
     def is_busy(self):
         return self._thread is not None and self._thread.is_alive()
+
+    # ---- polarisation / photon energy warnings (config/acquisition.json, "polarisation" energy_ranges) ----
+    def current_polarisation(self, undulator=None):
+        """Name of the polarisation of the undulator in use, read back (currentPolarisation), or None."""
+        spec = self.config.get("polarisation") or {}
+        interlock = getattr(self.gateway, "interlock", None)
+        undulator = undulator or (interlock.selected(spec.get("group", "undulator")) if interlock else None)
+        device = spec.get("undulators", {}).get(undulator, {}).get("device")
+        if not device or not spec.get("readback"):
+            return None
+        try:
+            return str(self.gateway.read_attribute(device, spec["readback"])["value"]).strip() or None
+        except Exception:
+            return None
+
+    def current_photon_energy(self):
+        spec = self.config.get("photon_energy") or {}
+        try:
+            return float(self.gateway.read_attribute(spec["device"], spec["attribute"])["value"])
+        except Exception:
+            return None
+
+    def beam_warnings(self, items):
+        """Warnings for a scan or a scan list before it starts: is the polarisation of the undulator in use
+        reachable at every photon energy the steps use? Follows the steps (a 'set_beam' step changes the
+        polarisation and / or the energy). Never raises."""
+        out = []
+        try:
+            spec = self.config.get("polarisation") or {}
+            interlock = getattr(self.gateway, "interlock", None)
+            undulator = interlock.selected(spec.get("group", "undulator")) if interlock else None
+            if undulator not in spec.get("undulators", {}):
+                return out
+            polarisation, energy = self.current_polarisation(undulator), self.current_photon_energy()
+            for number, item in enumerate(items, 1):
+                scan = self.scans.get(item.get("scan"))
+                if scan is None:
+                    continue
+                try:
+                    params = scan.clean(item.get("parameters") or {}, self.config)
+                except Exception:
+                    continue
+                energies = scan.photon_energies(params, energy)
+                if scan.id == "set_beam" and params.get("polarisation"):
+                    try:
+                        polarisation = resolve_polarisation(self.config, undulator, params["polarisation"])[2]
+                    except ScanError as exc:
+                        out.append("Step %d: %s" % (number, exc))
+                        continue
+                text = polarisation_warning(self.config, undulator, polarisation, energies)
+                if text:
+                    out.append(text if len(items) == 1 else "Step %d (%s): %s" % (number, scan.title, text))
+                if energies:
+                    energy = energies[-1]
+        except Exception:
+            pass
+        return out
 
     def start(self, scan_id, params, dry_run=False):
         """One scan."""

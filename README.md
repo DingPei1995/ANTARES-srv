@@ -145,6 +145,25 @@ password). One push button per equipment opens the instructions copied from the 
 available** (Passerelle sequences, files not in the project). The button "Motion controllers
 (BAI)" holds the controllers of the COOX "List of devices to init".
 
+## Polarisation
+
+Changed by a step "photon energy / polarisation" of the custom scan list (Data acquisition). It writes the
+integer attribute `polarisation` of the energy device of the undulator selected in the Beamline window,
+as its ATK panel does; give the name or the number. The two undulators number them differently
+(`config/acquisition.json`, "polarisation"):
+
+| Undulator | Device | Values |
+|---|---|---|
+| HU60 | `ans-c12/ei/m-hu60.1_energy` | LH 1, LV 2, CL 3, CR 4, TILT0 5 |
+| HU256 | `ans-c12/ei/m-hu256.1_energy` | LV 0, LH 1, AV 2, AH 3, CR 4 |
+
+A polarisation gives flux only over a photon-energy range (ANTARES flux curves): HU256 LH and CR 8-700 eV,
+LV 15-700 eV; HU60 LH 110-1500 eV, CL / CR 120-1500 eV, LV 150-1500 eV (HU60 flux falls above about
+900-1000 eV). AV, AH and TILT0 have no curve. When a step, a Photon Energy Scan or a scan list would use a
+polarisation outside its range (or one without a range), the program WARNS: when the step is added, in the
+Start confirmation and in the scan log. It does not refuse. Writing the polarisation has not yet been tried
+on the beamline.
+
 ## HU60 / HU256
 
 The undulator is not controlled by the beamline: changing it is done by the control room.
@@ -169,7 +188,7 @@ another one closes the first, and is refused while the first one is scanning.
 | SPEM | Image with the analyser in fixed mode. Rough: X (slow) = S-T, Y (fast) = S-Z. Fine: X = PI X, Y = PI Y |
 | Focus Scan | Zone plate: X (slow) = ZP S. Capillary: X = CAP-MT-TS. Y (fast): S-Z, PI X or PI Y |
 | Beamline Alignment | M1 motors and photodiodes (readings, positions, Set, ATK); scan: M1A to the start, then both diodes read at each M1A position and drawn. Tango only, no analyser |
-| Custom scan (user) | A list of measurements run in order. "Add …" opens the window of one of the four measurements; set it up there and press **Add these settings to the custom scan list**: it is recorded as the next step. Also a step "photon energy / polarisation". Move, remove, save / load the list |
+| Custom scan (user) | A list of measurements run in order. "Add …" opens the window of one of the four measurements; set it up there and press **Add these settings to the custom scan list**: it is recorded as the next step. Also a step "photon energy / polarisation" (see "Polarisation" below). Move, remove, save / load the list |
 | Data storage | The SOLEIL RecordingManager: paths, sub directory, file names, counters, experimental frame; NeXus recording switch |
 | Data viewer | Starts `Data_Viewer.pyw` (a separate program, see below) |
 
@@ -234,7 +253,7 @@ The Scienta analyser, cameras and fluorescence detector were removed.
   the beamline (test T7 of `docs/ACQUISITION_MODES_CN.md`).
 - Every name used is in `config/acquisition.json`, each block marked `"verified": false`:
   MBS attributes and start command, motor attributes (the piezo is written through
-  `X / Y / Z` of `i12-m-cx1/ex/pi`), diodes, photon energy, polarisation command.
+  `X / Y / Z` of `i12-m-cx1/ex/pi`), diodes, photon energy, polarisation (attribute `polarisation` of the undulator energy device).
 - Results: one JSON file per scan in `scan_results/`. With the recording switched on,
   the SOLEIL RecordingManager commands are also sent so that the DataRecorder writes the
   NeXus file in the project directory (not verified).

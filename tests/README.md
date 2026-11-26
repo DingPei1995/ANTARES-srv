@@ -4,7 +4,7 @@
 |---|---|
 | `test_ui_panels.py` | 89: every window, release of readings, parent / child, memory, layout rules (`--shots` writes `docs/screenshots/`) |
 | `test_viewer.py` | 29: Data viewer with simulated scans; an old dry run in the live file is not shown (`--shots`) |
-| `test_presets_interlock.py` | 43: layout, HU60 / HU256 lock, one-key positions, emergency, agent rules |
+| `test_presets_interlock.py` | 58: layout, HU60 / HU256 lock, polarisation per undulator and its energy range, one-key positions, emergency, agent rules |
 | `test_tango_backend.py` | 49: real PyTango with local test devices |
 | `test_catalog.py` | 10: MCP protocol and generated reference |
 | `test_acquisition_modes.py` | 93: tango / direct modes (fake GenAcqTE TCP server), ScanServer, dry runs, Analyser page, API / MCP |

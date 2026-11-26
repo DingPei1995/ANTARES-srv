@@ -145,8 +145,10 @@ def build_expected(data, acq):
         for name in ("StartRecording", "NewFile", "RecordDefaultList", "RecordPostAcqList", "EndRecording"):
             command(item, name, None, "scan recording (disabled)" if not rec.get("enabled") else "scan recording")
     pol = acq.get("polarisation", {})
-    if pol.get("device"):
-        command(entry(pol["device"]), pol["command"], True, "scan list polarisation")
+    for und, spec in pol.get("undulators", {}).items():
+        attr(entry(spec["device"]), pol["attribute"], True, "scan list polarisation (%s)" % und)
+        if pol.get("readback"):
+            attr(entry(spec["device"]), pol["readback"], False, "scan list polarisation read-back (%s)" % und)
     for name, spec in acq.get("monitors", {}).items():
         if isinstance(spec, dict) and spec.get("device"):
             attr(entry(spec["device"]), spec["attribute"], False, "scan monitor %s" % name)

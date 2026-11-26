@@ -16,6 +16,7 @@ os.environ["ANTARES_SIM_SNAPSHOT"] = "off"          # the tests use the invented
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from acquisition import engine                                         # noqa: E402
 from acquisition.presets import PresetError, PresetManager            # noqa: E402
 from api.service import ApiError, Service                             # noqa: E402
 from config import layout, settings as settings_module                # noqa: E402
@@ -107,6 +108,76 @@ def main():
     check("the selection is kept in the state file", interlock.Interlock(
         gw.interlock.groups, interlock.STATE_FILE).selected("undulator") == "HU256")
     check("reading the locked undulator still works", gw.read_state(hu60)[0])
+
+    # ---- polarisation: integer attribute of the undulator in use (ATK panels, 2026-11-26) ----------
+    acq = engine.load_config()
+    resolve = engine.resolve_polarisation
+    check("polarisation HU60: LH 1, LV 2, CL 3, CR 4, TILT0 5 (names in any case, or the number)",
+          [resolve(acq, "HU60", v)[1:] for v in ("LH", "lv", "CL", "4", "TILT0")] ==
+          [(1, "LH"), (2, "LV"), (3, "CL"), (4, "CR"), (5, "TILT0")])
+    check("polarisation HU256: LV 0, LH 1, AV 2, AH 3, CR 4, on m-hu256.1_energy",
+          [resolve(acq, "HU256", v)[1] for v in ("LV", "LH", "AV", "AH", "CR")] == [0, 1, 2, 3, 4]
+          and resolve(acq, "HU256", "0")[0] == "ans-c12/ei/m-hu256.1_energy")
+    check("polarisation: a name unknown to that undulator is refused (CL on HU256, AV on HU60, 9, 1.5)",
+          all(raises(engine.ScanError, lambda u=u, v=v: resolve(acq, u, v))
+              for u, v in (("HU256", "CL"), ("HU60", "AV"), ("HU60", "9"), ("HU60", "1.5"))))
+    check("polarisation: refused while no undulator is selected",
+          "select the undulator" in str(raises(engine.ScanError, lambda: resolve(acq, None, "LH"))))
+
+    class Manager(object):
+        _stop = type("E", (), {"is_set": lambda self: False})()
+        logs = []
+        _log = lambda self, text: self.logs.append(text)
+        _wait_if_paused = lambda self: None
+
+    gw.interlock.select("undulator", "HU60")
+    manager = Manager()
+    engine.ScanContext(manager, gw, acq, None, True).set_polarisation("cr")
+    check("polarisation dry run: listed, nothing written",
+          manager.logs and "CR = 4" in manager.logs[-1] and "m-hu60.1_energy/polarisation" in manager.logs[-1]
+          and gw.read_attribute(hu60, "polarisation")["value"] != 4, manager.logs)
+    engine.ScanContext(manager, gw, acq, None, False).set_polarisation("CR")
+    check("polarisation: HU60 selected -> integer 4 written to m-hu60.1_energy/polarisation",
+          gw.read_attribute(hu60, "polarisation")["value"] == 4)
+    gw.interlock.select("undulator", "HU256")
+    engine.ScanContext(manager, gw, acq, None, False).set_polarisation("LV")
+    check("polarisation: HU256 selected -> integer 0 written to m-hu256.1_energy/polarisation",
+          gw.read_attribute("ans-c12/ei/m-hu256.1_energy", "polarisation")["value"] == 0)
+
+    # ---- polarisation reachable at the photon energy (flux curves, energy_ranges) -----------------------
+    warn = engine.polarisation_warning
+    check("energy range: HU256 LV from 15 eV -> 12 eV warned, 20 eV fine; LH / CR possible at 12 eV",
+          "LH, CR" in (warn(acq, "HU256", "LV", [12]) or "") and warn(acq, "HU256", "LV", [20]) is None,
+          warn(acq, "HU256", "LV", [12]))
+    check("energy range: HU60 LV from 150 eV -> 120 eV warned; LH at 1000 eV fine; HU60 at 50 eV: none possible",
+          "120" in (warn(acq, "HU60", "lv", [120]) or "") and warn(acq, "HU60", "LH", [1000]) is None
+          and "No polarisation of HU60" in (warn(acq, "HU60", "LH", [50]) or ""))
+    check("energy range: AV / TILT0 have no flux curve -> 'no known energy range'; unknown read-back -> nothing",
+          "no known energy range" in (warn(acq, "HU256", "AV", [100]) or "")
+          and "no known energy range" in (warn(acq, "HU60", "TILT0", [300]) or "")
+          and warn(acq, "HU60", "12.5", [300]) is None)
+    scans = engine.ScanManager(gw, acq)
+    gw.interlock.select("undulator", "HU256")
+    gw.backend.write_attribute("ans-c12/ei/m-hu256.1_energy", "currentPolarisation", "LV")
+    gw.backend.write_attribute(acq["photon_energy"]["device"], acq["photon_energy"]["attribute"], 12.0)
+    check("read back: polarisation LV, energy 12 eV", scans.current_polarisation() == "LV"
+          and scans.current_photon_energy() == 12.0, (scans.current_polarisation(), scans.current_photon_energy()))
+    pe = {"scan": "photon_energy", "parameters": {"hv_start": 10, "hv_end": 30, "hv_step": 5,
+                                                  "regions": [{"enabled": True, "fix_energy": 95.0}]}}
+    w = scans.beam_warnings([pe])
+    check("before Start: photon energy scan 10..30 eV with LV on HU256 -> warned (10 eV)",
+          len(w) == 1 and "LV" in w[0] and "10" in w[0], w)
+    w = scans.beam_warnings([{"scan": "set_beam", "parameters": {"energy": "", "polarisation": "LH"}}, pe])
+    check("scan list: a step 'LH' before it removes the warning", w == [], w)
+    w = scans.beam_warnings([{"scan": "set_beam", "parameters": {"energy": "700", "polarisation": "CR"}},
+                             {"scan": "set_beam", "parameters": {"energy": "", "polarisation": "LV"}},
+                             {"scan": "set_beam", "parameters": {"energy": "5", "polarisation": ""}}])
+    check("scan list: steps followed in order (CR 700 fine, LV at 700 fine, 5 eV with LV warned as step 3)",
+          len(w) == 1 and w[0].startswith("Step 3"), w)
+    gw.interlock.select("undulator", "HU60")
+    w = scans.beam_warnings([{"scan": "set_beam", "parameters": {"energy": "", "polarisation": "AV"}}])
+    check("scan list: AV is not a polarisation of HU60 -> said", w and "not known for HU60" in w[0], w)
+    gw.interlock.select("undulator", "HU256")
 
     # ---- one-key positions ----------------------------------------------
     pm = PresetManager(gw)

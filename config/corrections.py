@@ -2,7 +2,7 @@
 """
 Applies config/tango_corrections.json to the data extracted from COOX (data/interface.json):
 what the real Tango system showed to be different (attributes that do not exist, real
-attributes to show instead (read only), attributes that are read-only, renamed commands,
+attributes to show instead (read only), attributes that are read-only, attributes of another type, renamed commands,
 commands that need an argument).
 
     apply(data) -> number of changes (data is changed in place; device entries of
@@ -55,6 +55,11 @@ def _fix(entry, rules):
         for name, kind in rule.get("add_attrs", {}).items():       # real attribute missing from COOX
             if name.lower() not in names:
                 entry["attrs"].append({"name": name, "kind": kind, "editable": False})
+                changes += 1
+        kinds = {k.lower(): v for k, v in rule.get("kind_attrs", {}).items()}
+        for attr in entry["attrs"]:                                 # real type differs from COOX
+            if attr["name"].lower() in kinds and attr.get("kind") != kinds[attr["name"].lower()]:
+                attr["kind"] = kinds[attr["name"].lower()]
                 changes += 1
         drop = {c.lower() for c in rule.get("remove_commands", [])}
         renames = {k.lower(): v for k, v in rule.get("rename_commands", {}).items()}

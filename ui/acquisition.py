@@ -133,7 +133,8 @@ class QueuePage(QWidget):
             lines.append("   %d:  %s  -  %s" % (number, self.titles.get(item["scan"], item["scan"]),
                                                summary_of(item["scan"], item["parameters"])))
         lines.append(data_destination(self.manager))
-        return "\n".join(lines)
+        warnings = self.manager.beam_warnings(self.items)   # polarisation not reachable at an energy
+        return "\n".join(warnings + [""] + lines if warnings else lines)
 
     def _check(self, item):
         """(points, problem text)."""
@@ -169,12 +170,14 @@ class QueuePage(QWidget):
         form = QFormLayout(dialog)
         energy, polarisation = QLineEdit(), QLineEdit()
         form.addRow("Photon energy (eV, empty = unchanged)", energy)
-        form.addRow("Polarisation (empty = unchanged)", polarisation)
         spec = self.manager.config.get("polarisation", {})
-        note = QLabel("Energy: %s/%s.\nPolarisation: command %s of %s with this text as argument - NOT verified, "
-                      "check the accepted names in its ATK panel (config/acquisition.json, 'polarisation')." % (
+        accepted = ";  ".join("%s (%s): %s" % (und, u.get("device"), ", ".join("%s %d" % kv for kv in u.get("values", {}).items()))
+                              for und, u in spec.get("undulators", {}).items())
+        form.addRow("Polarisation (name or number, empty = unchanged)", polarisation)
+        note = QLabel("Energy: %s/%s.\nPolarisation: attribute '%s' of the undulator in use (selected in the Beamline "
+                      "window). %s.\nWriting it has NOT been tried from this program yet." % (
                           self.manager.config["photon_energy"]["device"], self.manager.config["photon_energy"]["attribute"],
-                          spec.get("command"), spec.get("device")))
+                          spec.get("attribute"), accepted))
         note.setObjectName("note")
         note.setWordWrap(True)
         form.addRow(note)
@@ -188,6 +191,13 @@ class QueuePage(QWidget):
             _points, problem = self._check(item)
             if problem:
                 QMessageBox.warning(self, "Photon energy / polarisation", problem)
+                return
+            tag = "Step %d " % (len(self.items) + 1)
+            warnings = [w for w in self.manager.beam_warnings(self.items + [item])
+                        if w.startswith(tag) or len(self.items) == 0]
+            if warnings and QMessageBox.warning(
+                    self, "Photon energy / polarisation", "\n\n".join(warnings) + "\n\nAdd this step anyway?",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
                 return
             self.items.append(item)
             self._fill()
