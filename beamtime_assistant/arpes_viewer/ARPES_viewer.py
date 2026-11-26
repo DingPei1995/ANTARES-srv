@@ -963,6 +963,8 @@ def parse_args(argv):
     parser.add_argument("--bind", default=None, help="<id>|<title> of the scan window that opened the live window")
     parser.add_argument("--pc-root", default=None, help="the python_version folder (beamline follower)")
     parser.add_argument("--result", action="append", default=[], help="a scan result (.json) to open")
+    parser.add_argument("--folder", default=None, help="the folder shown at start (the Beamtime Assistant's data "
+                                                       "folder)")
     parser.add_argument("files", nargs="*", help="data files to list")
     return parser.parse_args(argv)
 
@@ -973,6 +975,9 @@ def main(argv=None):
         from ui import live
         if live.ask("bind:" + args.bind if args.bind else "show"):
             return                              # the live window is open: bound and brought to the front
+    from ui import beamline
+    if beamline.connected():                    # started by the Beamtime Assistant's main panel: its buttons
+        beamline.install()
     root = tk.Tk()
     try:
         ttk.Style(root).theme_use("clam")
@@ -987,6 +992,8 @@ def main(argv=None):
     except Exception:                                       # noqa: BLE001
         traceback.print_exc()
     root.after(200, lambda: _safe(app.offer_recovery))
+    if args.folder and os.path.isdir(args.folder):
+        app.folder_var.set(os.path.abspath(args.folder))
     if args.files:
         root.after(300, lambda: _safe(lambda: app.add_files([os.path.abspath(f) for f in args.files])))
     for path in args.result:

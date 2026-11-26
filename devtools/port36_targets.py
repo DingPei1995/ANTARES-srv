@@ -70,4 +70,35 @@ TARGETS = {
             ],
         },
     },
+    # The Beamtime Assistant (ANTARES-beamtime-advisor): its core, the parts of QuickAlignment, ARPES viewer
+    # and Python Control it copies that have no window, its configuration and its tests without Qt. Its
+    # windows are written here in Tk (beamtime_assistant/src/beamtime_assistant/ui, ...); the ARPES viewer it
+    # runs is beamtime_assistant/arpes_viewer, the Python Control panels are python_version.
+    "beamtime_assistant": {
+        "upstream": "ANTARES-beamtime-advisor",
+        "dest": "beamtime_assistant",
+        "items": ["src/beamtime_assistant/__init__.py", "src/beamtime_assistant/__main__.py",
+                  "src/beamtime_assistant/assistant.py", "src/beamtime_assistant/settings.py",
+                  "src/beamtime_assistant/version.py",
+                  "src/beamtime_assistant/agent", "src/beamtime_assistant/analysis",
+                  "src/beamtime_assistant/control", "src/beamtime_assistant/data", "src/beamtime_assistant/loop",
+                  "src/beamtime_assistant/sim", "src/beamtime_assistant/stage",
+                  "src/beamtime_assistant/ui/__init__.py", "src/beamtime_assistant/ui/agent_service.py",
+                  "src/beamtime_assistant/ui/assistant_prompt.py", "src/beamtime_assistant/ui/results.py",
+                  "src/beamtime_assistant/ui/viewer_link.py",
+                  "src/beamtime_assistant/_vendor", "configs",
+                  "tests/conftest.py", "tests/fake_llm.py", "tests/test_imaging.py", "tests/test_judgments.py",
+                  "tests/test_loop.py", "tests/test_navigate.py", "tests/test_panels_energy.py",
+                  "tests/test_routine.py", "tests/test_safety.py"],
+        "skip": [
+            r"src/beamtime_assistant/_vendor/quickalignment/ui/(?!photo_cache\.py|__init__\.py).*",   # Qt windows
+            r".*/README\.md",
+        ],
+        "fixes": {
+            # srv12 / srv11: the 3.6 fill-ins (_compat36, written here) before any module of the package.
+            "src/beamtime_assistant/__init__.py": [(
+                "from .version import VERSION\n",
+                "from ._compat36 import boot as _boot\n_boot()\nfrom .version import VERSION  # noqa: E402\n")],
+        },
+    },
 }

@@ -128,8 +128,12 @@ class SetEntry(tk.Frame):
         return self.edit.get()
 
     def set_text(self, text):
+        """Show a value in the field, even while it is disabled (read only): e.g. the next position."""
+        state = str(self.edit.cget("state"))
+        self.edit.configure(state="normal")
         self.edit.delete(0, "end")
         self.edit.insert(0, text)
+        self.edit.configure(state=state)
 
     def send(self):
         text = self.edit.get().strip()
