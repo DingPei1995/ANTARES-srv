@@ -176,7 +176,7 @@ def _drop_posonly(node, data, starts, edits):
     m = re.compile(rb"\s*,\s*/\s*").match(data, a)
     if not m:
         raise PortError("line %d: cannot find the '/' of the signature" % node.lineno)
-    edits.append((m.start(), m.end(), b", " if data[m.end():m.end() + 1] not in b")" else b""))
+    edits.append((m.start(), m.end(), b""))          # what follows the "/" is "," or ")": both stay
 
 
 # ---------------------------------------------------------------------------
