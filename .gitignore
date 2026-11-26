@@ -7,3 +7,4 @@ __pycache__/
 *.pyc
 python_version/scan_results/
 python_version/config/trends/
+beamtime_assistant/data/
