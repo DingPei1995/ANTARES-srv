@@ -23,6 +23,9 @@ import queue
 import threading
 import traceback
 
+import gc as _gc
+import threading as _threading_mod
+import time as _time
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
 
@@ -484,6 +487,65 @@ class JobCancelled(Exception):
 _BUSY = {"flag": False}
 
 
+# --------------------------------------------------------------------------
+# Tk variables and threads
+# --------------------------------------------------------------------------
+# A Tk variable (StringVar ...) of a closed window can be garbage-collected in a worker thread (a job of
+# run_job); deleting it there calls Tcl from the wrong thread, which aborts the program or hangs it. Its
+# deletion is put off to the window thread instead (flush_variables, called by the jobs' polling and by the
+# main window's timer). The same guard as python_version/widgets/tkutil.py.
+_PENDING = []
+_PENDING_LOCK = threading.Lock()
+
+#: How often the window thread collects the garbage (automatic collection is off: see install_variable_guard).
+COLLECT_S = 2.0
+_GC = {"last": 0.0}
+
+
+def install_variable_guard():
+    variable = tk.Variable
+    if getattr(variable, "_srv_guard", False):
+        return
+    original = variable.__del__
+
+    def guarded(self):
+        if threading.current_thread() is threading.main_thread():
+            original(self)
+        else:
+            with _PENDING_LOCK:
+                _PENDING.append(self)              # kept until the window thread deletes it
+
+    variable.__del__ = guarded
+    # Python collects reference cycles in whichever thread allocates; a worker thread (Tango readings, a file
+    # being read) would then delete the Tk objects of closed windows (images, Tcl objects) from the wrong
+    # thread, and Tcl aborts the program. Automatic collection is off; the window thread collects
+    # (flush_variables, every COLLECT_S).
+    _gc.disable()
+    variable._srv_guard = True
+    variable._srv_original_del = original
+
+
+def flush_variables():
+    """In the window thread: delete the Tk variables put off by the guard, and every COLLECT_S collect the
+    garbage (cycles of closed windows: images, Tcl objects) -- here, not in whatever thread allocates."""
+    now = _time.time()
+    if now - _GC["last"] >= COLLECT_S and _threading_mod.current_thread() is _threading_mod.main_thread():
+        _GC["last"] = now
+        _gc.collect()
+    with _PENDING_LOCK:
+        pending = _PENDING[:]
+        del _PENDING[:]
+    original = getattr(tk.Variable, "_srv_original_del", None)
+    for item in pending:
+        try:
+            original(item)
+        except Exception:                              # noqa: BLE001
+            pass
+
+
+install_variable_guard()
+
+
 def busy():
     return _BUSY["flag"]
 
@@ -550,6 +612,7 @@ def run_job(parent, title, work, on_done=None, on_error=None, on_cancel=None,
     state["timer"] = parent.after(delay_ms, show_window)
 
     def poll():
+        flush_variables()
         window = state["window"]
         if window is not None and window.cancelled:
             state["cancel"] = True

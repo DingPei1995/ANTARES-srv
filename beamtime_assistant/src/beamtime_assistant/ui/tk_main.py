@@ -10,8 +10,8 @@
   the Beamtime Assistant's buttons in its SPEM and map windows (Go to the cursor, Line -> SRn, Cursor -> lens axis);
 * Motor positions: Python Control's Main Chamber Positions (python_version), read only (ui/tk_positions.py);
 * Targets & positions: the target, First position..., the answers to ARPES viewer's buttons;
-* Data acquisition: Python Control's Data acquisition program (python_version), its own process: on Tango read
-  only when TANGO_HOST is defined, else the simulated devices.
+* Data acquisition: Python Control's Data acquisition program (python_version), its own process, on Tango, reading
+  only.
 
 Not shown until a local AI can be reached: the AI assistant (agent window, approvals) and the digital twin.
 
@@ -37,12 +37,12 @@ CARDS = [
      "computer (QuickAlignment, File > Save); Set SN by eye; then 'Samples and devices done'."),
     ("viewer", "ARPES viewer", "A program of its own, started in the data folder, with the Beamtime Assistant's "
      "buttons in its SPEM and map windows: Go to the cursor, Line \u2192 SRn, Cursor \u2192 lens axis."),
-    ("chamber", "Motor positions", "Python Control's Main Chamber Positions, read only: the experiment info of the "
-     "file looked at, or the beamline (--motors tango). Undulator and Beamline optics beside its title."),
+    ("chamber", "Motor positions", "Python Control's Main Chamber Positions, read only: the beamline (Tango), or "
+     "the experiment info of the file looked at (--motors file). Undulator and Beamline optics beside its title."),
     ("positions", "Targets & positions", "The target, First position\u2026, and the next positions asked from "
      "ARPES viewer's windows; also written into the set-point fields of Motor positions."),
     ("acquisition", "Data acquisition", "Python Control's Data acquisition program, its own windows: on the "
-     "beamline read only (dry runs and readings), else the simulated devices."),
+     "beamline (Tango), reading only (dry runs and readings)."),
 ]
 
 
@@ -214,15 +214,15 @@ class MainPanel(tk.Toplevel):
         return self.positions
 
     def acquisition_mode(self):
-        return "beamline, read only" if os.environ.get("TANGO_HOST") else "simulated devices"
+        return "beamline, read only"
 
     def open_acquisition(self):
-        script = "Data_Acquisition_Tango_ReadOnly.pyw" if os.environ.get("TANGO_HOST") else "Data_Acquisition.pyw"
-        args = [sys.executable, os.path.join(PYTHON_VERSION, script)]
-        if not os.environ.get("TANGO_HOST"):
-            args.append("--simulate")
+        """Python Control's Data acquisition on Tango, reading only (its default on the servers)."""
+        args = [sys.executable, os.path.join(PYTHON_VERSION, "Data_Acquisition.pyw")]
+        env = dict(os.environ)
+        env.pop("ANTARES_OPERATE", None)
         try:
-            self.acquisition = subprocess.Popen(args, cwd=PYTHON_VERSION, stdin=subprocess.DEVNULL,
+            self.acquisition = subprocess.Popen(args, cwd=PYTHON_VERSION, stdin=subprocess.DEVNULL, env=env,
                                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError as exc:
             self.tkutil.warning(self, "Data acquisition", "Could not start it:\n%s" % exc)

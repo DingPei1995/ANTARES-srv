@@ -1124,6 +1124,7 @@ class App:
         return alive
 
     def update_memory_status(self, reschedule=True):
+        T.flush_variables()                     # Tk variables collected in a worker thread (tkbase)
         try:
             rss, is_peak = memory_tools.process_memory()
             total, available = memory_tools.system_memory()
@@ -1256,6 +1257,7 @@ def main(argv=None):
         root.after(400, lambda p=path: _safe(lambda: app.add_scan_result(os.path.abspath(p))))
     if args.live:
         from tkviewer import live
+        root.withdraw()                         # the live window alone (ARPES viewer... in it shows the main window)
         app.live = live.LiveWindow(app, args.live, args.pc_root)
         if args.bind:
             app.live.message("bind:" + args.bind)

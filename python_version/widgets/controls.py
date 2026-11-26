@@ -173,12 +173,9 @@ class AtkButton(tk.Button):
         self.device, self.scope = device, scope
         tk.Button.__init__(self, parent, text="ATK", width=4, command=lambda: scope.open_atk(self, device))
         _dress(self, "atk", style.BUTTONS["atk"])
-        real = scope.gateway.backend.name == "tango"
-        tkutil.set_enabled(self, real)
-        tkutil.tip(self, ("Open the ATKPanel of %s.\nRead-only mode or a locked device: opened read-only.\n"
-                          "Otherwise full control: what is done in ATKPanel is outside this program's "
-                          "confirmations and log." % device) if real else
-                   "ATKPanel of %s.\nIt needs the real Tango system (this is the simulation)." % device)
+        tkutil.tip(self, "Open the ATKPanel of %s.\nRead-only mode or a locked device: opened read-only.\n"
+                         "Otherwise full control: what is done in ATKPanel is outside this program's "
+                         "confirmations and log." % device)
 
 
 def _dress(button, kind, spec):

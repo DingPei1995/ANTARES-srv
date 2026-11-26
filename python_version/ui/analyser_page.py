@@ -122,23 +122,12 @@ class ChoiceEntry(tk.Frame):
             self.touched = False
 
 
-def _binned_axes(read, angles, energies, image):
-    """Axes of a binned copy of the image (simulation snapshot): same range, fewer, wider steps."""
-    def scaled(axis, n_full, n_now):
-        try:
-            factor = float(n_full) / float(n_now)
-        except (TypeError, ValueError, ZeroDivisionError):
-            return axis
-        return [axis[0] + (factor - 1) * axis[1] / 2.0, axis[1] * factor] if axis and factor > 1 else axis
-    return (scaled(angles, read("NoSlices"), len(image)), scaled(energies, read("NoSteps"), len(image[0])))
-
-
 class ImageReader(object):
     """Reads Image32 and its scales in a thread (never in the window's thread). One read at a time.
     The result goes to `ready(out)` through ctx.post (window thread)."""
 
-    def __init__(self, ctx, device, spec, simulated, ready):
-        self.ctx, self.gateway, self.device, self.spec, self.simulated = ctx, ctx.gateway, device, spec, simulated
+    def __init__(self, ctx, device, spec, ready):
+        self.ctx, self.gateway, self.device, self.spec = ctx, ctx.gateway, device, spec
         self.ready = ready
         self.busy = False
 
@@ -158,25 +147,9 @@ class ImageReader(object):
         started = time.time()
         out = {}
         try:
-            image = None
-            if self.simulated:
-                image = self._value(self.spec["image_attribute"])
-                if not (isinstance(image, list) and image and isinstance(image[0], list)):
-                    image = None
-            if self.simulated and image is None:
-                from acquisition.analyser import SimulatedAnalyser
-                fake = SimulatedAnalyser(0.0)
-                fake.configure({"mode": "Fixed", "fix_energy": 95.0})
-                result = fake.acquire()
-                out.update(image=result["image"], angles=result["angles"][:2], energies=result["energies"][:2],
-                           angle_label="Angle (deg) [simulated]", energy_label="Kinetic energy (eV) [simulated]")
-            else:
-                out["image"] = image if image is not None else \
-                    self.gateway.read_attribute(self.device, self.spec["image_attribute"]).get("value")
-                angles, energies, a_name, e_name = analyser_readout.image_axes(self._value)
-                if image is not None:
-                    angles, energies = _binned_axes(self._value, angles, energies, image)
-                out.update(angles=angles, energies=energies, angle_label=a_name, energy_label=e_name)
+            out["image"] = self.gateway.read_attribute(self.device, self.spec["image_attribute"]).get("value")
+            angles, energies, a_name, e_name = analyser_readout.image_axes(self._value)
+            out.update(angles=angles, energies=energies, angle_label=a_name, energy_label=e_name)
             out["act_scans"], out["n_scans"] = self._value("ActScans"), self._value("NoScans")
         except Exception as exc:
             out["error"] = str(exc).splitlines()[0][:300] if str(exc) else type(exc).__name__
@@ -257,8 +230,7 @@ class AnalyserPage(tk.Frame):
         right.pack(side="left", fill="both", expand=True, anchor="n")
         self._image_card(right).pack(fill="x")
 
-        self.reader = ImageReader(ctx, self.device, self.spec, ctx.gateway.backend.name == "simulation",
-                                  self._show_image)
+        self.reader = ImageReader(ctx, self.device, self.spec, self._show_image)
         self.period_ms = int(1000 * max(0.2, float(self.spec.get("image_period_s", 1.0))))
         self._timer = self.after(200, self._tick)
 

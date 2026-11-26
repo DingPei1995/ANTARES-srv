@@ -60,7 +60,6 @@ class Header(tk.Frame):
         self.beside = tk.Frame(self, background="#ffffff")
         self.beside.pack(side="left", padx=10)
         backend = ctx.gateway.backend
-        simulated = backend.name == "simulation"
         self.stop_all = tkutil.button(self, "STOP ALL MOTORS",
                                       lambda: ctx.emergency_click(emergency.STOP_MOTORS, window), "emergencyStop")
         self.front_end = tkutil.button(self, "CLOSE FRONT END",
@@ -77,10 +76,9 @@ class Header(tk.Frame):
             tkutil.tip(self.lock, "Locked by config/settings.json (allow_unlock_in_ui = false)")
         self.mode = tk.Label(self, text="", font=style.font("smallBold"), padx=8)
         self.mode.pack(side="right", padx=4)
-        source = tk.Label(self, text="SIMULATION" if simulated else "Tango: %s" % backend.host,
-                          font=style.font("smallBold"), padx=8)
-        style.pill(source, ("#fff7ed", "#9a3412", "#fdba74") if simulated else ("#eff6ff", "#1e40af", "#bfdbfe"))
-        tkutil.tip(source, "Values are fake" if simulated else "Tango database")
+        source = tk.Label(self, text="Tango: %s" % backend.host, font=style.font("smallBold"), padx=8)
+        style.pill(source, ("#eff6ff", "#1e40af", "#bfdbfe"))
+        tkutil.tip(source, "Tango database")
         source.pack(side="right", padx=4)
         ctx.gateway.on_read_only_changed(self._show_threadsafe)
         self._show(ctx.gateway.read_only)
@@ -121,9 +119,8 @@ class Header(tk.Frame):
     def _toggle(self):
         checked = bool(self.lock_var.get())
         if not checked:
-            target = "simulated devices" if self.ctx.gateway.backend.name == "simulation" else "REAL beamline"
             if not tkutil.ask_yes_no(self, "Enable control", "Turn read-only mode OFF?\n\nCommands, set-points and "
-                                     "scans will act on the %s." % target):
+                                     "scans will act on the REAL beamline."):
                 self.lock_var.set(True)
                 return
         try:
@@ -339,7 +336,7 @@ class MainPanel(BaseWindow):
         script = os.path.join(ROOT, "Data_Acquisition.pyw")
         args = [sys.executable, script]
         if self.ctx.settings.get("_argv"):
-            args += [a for a in self.ctx.settings["_argv"] if a in ("--simulate", "--tango", "--read-only")]
+            args += [a for a in self.ctx.settings["_argv"] if a == "--operate"]     # read only, or operate
         try:
             subprocess.Popen(args, cwd=ROOT, close_fds=True, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -4,8 +4,8 @@ Pieces of the Data acquisition program (srv12 version: Tk).
 
 RunPanel     the control bar: Start / Pause / Resume / STOP and one line of state. Start first shows
              the settings and asks whether they are complete. "Dry run" only in the test phase.
-             Data, progress and log are shown by the Data viewer (the ARPES viewer in live mode,
-             ui/viewer.py) that opens with the scan window and closes with it
+             Data, progress and log are shown by the Data viewer (the live window alone, ui/viewer.py)
+             that opens with the scan window and closes with it
 AnalyserStrip  one read-only line with the analyser state and main settings, and a button to the
              Analyser page (ui/analyser_page.py)
 ScanForm     the parameter form of one scan, built from its schema (acquisition/scans.py)
@@ -42,7 +42,7 @@ def analyser_options(ctx):
     for key, readback in (("lens_mode", "lens_modes"), ("pass_energy", "pass_energies")):
         values = []
         name = cfg.get("readbacks", {}).get(readback)
-        if name and cfg.get("device") and ctx.gateway.backend.name != "simulation":
+        if name and cfg.get("device"):
             try:
                 raw = ctx.gateway.read_attribute(cfg["device"], name)["value"]
                 if isinstance(raw, (list, tuple)):
@@ -97,9 +97,9 @@ def data_destination(manager):
 
 
 def show_dry_run(ctx):
-    """The button "Dry run" belongs to the test phase: shown with the simulation backend, or when
-    config/settings.json says "show_dry_run": true."""
-    return ctx.gateway.backend.name == "simulation" or bool(ctx.settings.get("show_dry_run"))
+    """The button "Dry run" (lists every action, sends nothing): shown when config/settings.json says
+    "show_dry_run": true."""
+    return bool(ctx.settings.get("show_dry_run"))
 
 
 def card(parent, title=None, **kw):
@@ -137,7 +137,7 @@ class RunPanel(tk.Frame):
         self.dry = self.dry_list = None
         self.viewer = tkutil.button(self, "Data viewer", lambda: open_viewer(self, ctx, (scan_id, title)))
         tkutil.tip(self.viewer, "Brings the Data viewer of this window to the front (data, progress and log of "
-                   "the scan): the ARPES viewer with its live window, a separate program with its own memory.")
+                   "the scan): the live window, a separate program with its own memory.")
         self.viewer.pack(side="right")
         if show_dry_run(ctx):                           # test phase only
             self.dry_list = tkutil.button(self, "Dry-run list", self._open_dry_list)
@@ -179,7 +179,6 @@ class RunPanel(tk.Frame):
 
     def _launch(self, dry_run):
         if not dry_run:
-            real = self.ctx.gateway.backend.name != "simulation"
             try:
                 settings = self.summary() if self.summary is not None else ""
             except Exception as exc:
@@ -187,7 +186,7 @@ class RunPanel(tk.Frame):
             answer = tkutil.ask_choice(
                 self, "Start %s" % self.title,
                 "Are all the settings complete?\n\nStart %s%s.\nThis moves axes and drives the analyser.\n\n%s" % (
-                    self.title, " on the REAL beamline" if real else " (simulated)", settings),
+                    self.title, " on the REAL beamline", settings),
                 ["Settings complete: start", "Go back"], default=1)
             if answer != "Settings complete: start":
                 return
@@ -699,13 +698,12 @@ class ScanPage(tk.Frame):
         energy = "%s .. %s eV, step %s" % (params.get("low_energy"), params.get("high_energy"),
                                            params.get("energy_step")) if mode.lower() == "swept" \
             else "centre %s eV" % params.get("fix_energy")
-        real = self.ctx.gateway.backend.name != "simulation"
         if not tkutil.ask_yes_no(
                 self, "Test run without saving",
                 "Send these settings to the analyser%s and make ONE acquisition?\n\n"
                 "%s:\n%s, %s, lens mode %s, pass energy %s,\nstep time %s ms x %s scan(s)\n\n"
                 "No axis moves. Nothing is recorded or saved. The spectrum is shown by the Data viewer." % (
-                    " on the REAL beamline" if real else " (simulated)", source, mode, energy,
+                    " on the REAL beamline", source, mode, energy,
                     params.get("lens_mode"), params.get("pass_energy"), params.get("step_time_ms"),
                     params.get("n_scans"))):
             return

@@ -4,8 +4,8 @@ Motor positions: Python Control's Main Chamber Positions panel (python_version/,
 gateway forced read only. The values come from one of two sources (configs/assistant.json,
 "python_control": {"positions_from": "file" | "tango"}, or `--motors`):
 
-* "file" (default): the experiment info of the file looked at in ARPES viewer (`FileInfoBackend`);
-* "tango": the beamline itself through PyTango (Python Control's own backend), reading only.
+* "tango" (default): the beamline itself through PyTango (Python Control's own backend), reading only;
+* "file" (`--motors file`): the experiment info of the file looked at in ARPES viewer (`FileInfoBackend`).
 
 The Undulator and Beamline optics buttons beside its title open Python Control's panels (same source).
 
@@ -105,8 +105,9 @@ class FileInfoBackend:
 
 
 def positions_source(settings):
-    """Where Motor positions reads: "file" (experiment info of the file in ARPES viewer) or "tango"."""
-    source = str((settings.get("python_control") or {}).get("positions_from") or "file").lower()
+    """Where Motor positions reads: "tango" (the beamline, the default on the servers) or "file" (experiment info
+    of the file in ARPES viewer)."""
+    source = str((settings.get("python_control") or {}).get("positions_from") or "tango").lower()
     if source not in ("file", "tango"):
         raise ValueError("python_control.positions_from must be 'file' or 'tango', not %r" % source)
     return source

@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-The Data viewer of the Data acquisition program, on srv12 / srv11: the ARPES viewer of this
-repository (beamtime_assistant/arpes_viewer) started with its live window.
+The Data viewer of the Data acquisition program, on srv12 / srv11: the live window of the ARPES viewer of
+this repository (beamtime_assistant/arpes_viewer), alone: the ARPES viewer's main window stays hidden until
+the live window's "ARPES viewer..." button shows it, and the program ends with the live window.
 
     ARPES_viewer.py --live <python_version>/scan_results/_live --pc-root <python_version> [--bind=<id>|<title>]
 
