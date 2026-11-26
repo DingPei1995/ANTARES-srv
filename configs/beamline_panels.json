@@ -98,7 +98,9 @@
           "computedPhase",
           "polarisation",
           "energy",
-          "gap"
+          "gap",
+          "enableSafety",
+          "phaseCtrlMode"
          ],
          "setpoints": [
           "freeze",
@@ -133,7 +135,17 @@
         {
          "device": "ans-c12/ei/m-hu256.1_energy",
          "label": "HU256.1 energy",
-         "attributes": [],
+         "attributes": [
+          "energy",
+          "freeze",
+          "polarisation",
+          "polarisationName",
+          "currentPolarisation",
+          "currentBX1",
+          "computedCurrentBX1",
+          "currentBZP",
+          "computedCurrentBZP"
+         ],
          "setpoints": [],
          "commands": []
         }

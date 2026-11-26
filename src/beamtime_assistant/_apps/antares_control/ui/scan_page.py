@@ -732,6 +732,9 @@ class ScanPage(QWidget):
 
     def _summary(self):
         text = settings_text(self.schema, self.form.values())
+        warnings = self.manager.beam_warnings([{"scan": self.schema["id"], "parameters": self.form.values()}])
+        if warnings:                                    # polarisation not reachable at these energies
+            text = "\n".join(warnings) + "\n\n" + text
         text += "\n" + data_destination(self.manager)
         if self.schema.get("uses_analyser"):
             text += "\nDetector window, slices, DeflY: as they are now on the analyser (Analyser page)."

@@ -433,10 +433,25 @@
     "PI Y"
   ],
   "polarisation": {
-    "_comment": "Custom scan list, step 'Set photon energy / polarisation': command of the beamline energy device with the polarisation name as argument. NOT verified (argument values unknown: see ChangePolarization in the ATK panel).",
+    "_comment": "Custom scan list, step 'Set photon energy / polarisation': the integer attribute 'polarisation' of the energy device of the undulator in use (selection 'undulator' of config/layout.json), as in its ATK panel. 'values': name -> number, from the ATK attribute property editors (2026-11-26); the two undulators number them differently. The lists of the ATK panels scroll: further values may exist. 'readback': attribute with the polarisation name now. Writing it has NOT been tried from this program yet. 'energy_ranges' (eV): where each polarisation gives flux, read from the ANTARES flux curves (HU256 aperture 0.7 x 0.7 mrad, HU60 0.4 x 0.4 mrad; HU60 flux falls above about 900-1000 eV); circular right taken as circular left. Outside its range, or for a polarisation without a range, the program WARNS (form, scan list, start box, scan log) but does not refuse.",
     "verified": false,
-    "device": "i12-m-c00/ex/beamlineenergy",
-    "command": "ChangePolarization",
+    "attribute": "polarisation",
+    "readback": "currentPolarisation",
+    "group": "undulator",
+    "undulators": {
+      "HU60": {
+        "device": "ans-c12/ei/m-hu60.1_energy",
+        "values": {"LH": 1, "LV": 2, "CL": 3, "CR": 4, "TILT0": 5},
+        "_values": "1 Linear Horizontal, 2 Linear Vertical, 3 Circular Left, 4 Circular Right, 5 TILT0",
+        "energy_ranges": {"LH": [110, 1500], "LV": [150, 1500], "CL": [120, 1500], "CR": [120, 1500]}
+      },
+      "HU256": {
+        "device": "ans-c12/ei/m-hu256.1_energy",
+        "values": {"LV": 0, "LH": 1, "AV": 2, "AH": 3, "CR": 4},
+        "_values": "0 Linear Vertical, 1 Linear Horizontal, 2 Aperiodic Vertical, 3 Aperiodic Horizontal, 4 Circular Right",
+        "energy_ranges": {"LH": [8, 700], "LV": [15, 700], "CR": [8, 700]}
+      }
+    },
     "moving_states": [
       "MOVING",
       "RUNNING"
