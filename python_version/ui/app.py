@@ -6,7 +6,7 @@ run("main")          the main panel (push buttons open the panels)
 run("vacuum")...     one panel alone (ids of config/layout.json)
 run("acquisition")   the Data acquisition program (Data_Acquisition.pyw): its own
                      process, nothing shared with the main panel
-run("trend")         one trend window alone
+(no Trend window: the beamline servers have their own trend tool)
 run("viewer")        the Data viewer (reads result files only)
 
 One process holds: one Gateway (with the read-only switch), one poller, one
@@ -44,6 +44,8 @@ class AppContext(object):
             scans.listen(lambda event, payload: self.post(self._scan_event, event, payload))
         self.layout_file = layout_config.load_layout_file()
         self.layout = layout_config.resolve(data, self.layout_file)
+        # No Trend window here: the beamline servers (srv12, srv11) have their own trend tool.
+        self.layout["panels"] = [p for p in self.layout["panels"] if p["kind"] != "trend"]
         self.presets = PresetManager(gateway)
         self.emergency = EmergencyManager(gateway, self.presets, scans)
         self.emergency.listen(lambda result: self.post(self._emergency_done, result))
@@ -130,10 +132,6 @@ class AppContext(object):
                 _status(self, "%s is already open as a separate program: it was brought to the front"
                         % panel["title"])
                 return None
-        if panel["kind"] == "trend":
-            from .trend import TrendWindow
-            return self.open_window("trend", lambda parent: TrendWindow(self, parent, standalone=standalone),
-                                    parent_window, unique=False)
         return self.open_window("panel:" + panel_id, lambda parent: pages.panel_window(
             self, panel, parent, standalone), parent_window)
 
@@ -266,26 +264,18 @@ def run(kind="main", argv=None):
         if guard is None:
             log.info("%s is already running: it was brought to the front; nothing started", kind)
             return 0
-    root = make_root()
-    if kind == "viewer":                        # reads files only: no Tango, no poller
-        from .viewer import ViewerWindow
-        window = ViewerWindow(root)
-        guard.on_message = window.message
-        if bind:
-            window.message("bind:" + bind[-1])
-
-        def tick():
-            guard.pump()
-            root.after(200, tick)
-        root.after(200, tick)
-        root.mainloop()
-        guard.close()
-        log.info("stop viewer")
+    if kind == "viewer":                        # the ARPES viewer with its live window (ui/viewer.py)
+        if guard is not None:
+            guard.close()                       # the live window answers the "viewer" messages itself
+        from . import viewer
+        viewer.launch(bind[-1] if bind else None)
         return 0
+    root = make_root()
     try:
         data = _load_data()
         from config import layout as layout_config
-        known = [p["id"] for p in layout_config.load_layout_file().get("panels", [])] + ["acquisition"]
+        known = [p["id"] for p in layout_config.load_layout_file().get("panels", [])
+                 if p.get("kind") != "trend"] + ["acquisition"]
         if kind != "main" and kind not in known:
             raise SystemExit("Unknown panel '%s'. Known: %s" % (kind, ", ".join(known)))
         gateway = make_gateway(settings, data)

@@ -1,0 +1,3 @@
+#!/bin/bash
+# Double-click (file manager: Run) or start from a terminal. Same as ANTARES.pyw on Windows.
+exec "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/run_python.sh" ANTARES.pyw "$@"

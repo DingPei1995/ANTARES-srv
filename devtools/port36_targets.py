@@ -18,11 +18,16 @@ TARGETS = {
         "dest": "python_version",
         "items": ["acquisition", "api", "assets", "config", "data", "extract", "mcp_server", "runtime",
                   "stage_model", "tango_access", "tools",
-                  "tests/test_presets_interlock.py", "tests/test_tango_backend.py", "tests/test_catalog.py"],
+                  "tests/test_presets_interlock.py", "tests/test_tango_backend.py", "tests/test_catalog.py",
+                  # the double-click entry points (Python files; on srv12 / srv11 the .sh beside each runs it)
+                  "ANTARES.pyw", "ANTARES_Tango_ReadOnly.pyw", "Data_Acquisition.pyw",
+                  "Data_Acquisition_Tango_ReadOnly.pyw", "Data_Viewer.pyw", "main.py", "apps"],
         "skip": [
             r"runtime/single_instance\.py",       # Qt local socket -> python_version/runtime_tk
             r"tango_access/poller\.py",            # Qt timer -> written here for Tk
             r".*/README\.md",                      # each folder's README is rewritten here
+            r"apps/Trend\.pyw",                    # no Trend: srv12 / srv11 have their own trend tool
+            r".*\.sh",                             # the Linux launchers, written here
         ],
         "fixes": {
             # Upstream bug (ANTARES-Python-Control ecd3d04): WARNING_CATEGORIES is used but never
