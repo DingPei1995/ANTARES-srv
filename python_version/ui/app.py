@@ -213,11 +213,13 @@ def _load_data():
 
 def make_root():
     """The hidden Tk root of the process, with the fonts and colours set."""
-    from widgets import style
+    from widgets import style, uiscale
     root = tk.Tk()
     root.withdraw()
     root.title("ANTARES")
+    uiscale.apply(root)                         # ~/.antares_ui_scale: sharp and big on a remote display
     style.setup(root)
+    uiscale.rows(root)
     from widgets import tkutil
     tkutil.install_variable_guard()
     return root

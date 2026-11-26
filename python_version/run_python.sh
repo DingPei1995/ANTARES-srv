@@ -16,6 +16,20 @@
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PYROOT=/usr/Local/pyroot
 
+# Detached from the terminal: a double-click that opens a terminal (file manager: "Run in Terminal"),
+# or a start from a terminal, returns at once, and closing that terminal leaves the program running.
+# Its messages go to logs/launcher_errors.log. ANTARES_FOREGROUND=1 keeps it in the terminal (debugging).
+if [ -z "$ANTARES_FOREGROUND" ] && [ -z "$ANTARES_DETACHED" ]; then
+    export ANTARES_DETACHED=1
+    mkdir -p "$HERE/logs"
+    if command -v setsid >/dev/null 2>&1; then
+        setsid "$HERE/run_python.sh" "$@" </dev/null >>"$HERE/logs/launcher_errors.log" 2>&1 &
+    else
+        nohup "$HERE/run_python.sh" "$@" </dev/null >>"$HERE/logs/launcher_errors.log" 2>&1 &
+    fi
+    exit 0
+fi
+
 if [ -n "$ANTARES_PYTHON" ]; then
     PY="$ANTARES_PYTHON"
 elif [ -x "$PYROOT/PyTango3Root/bin/python3.6" ]; then

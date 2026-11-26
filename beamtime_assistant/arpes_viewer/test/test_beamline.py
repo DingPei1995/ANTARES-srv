@@ -1,4 +1,4 @@
-"""The Beamtime Assistant's buttons (ui/beamline.py) against a fake main panel."""
+"""The Beamtime Assistant's buttons (tkviewer/beamline.py) against a fake main panel."""
 import json
 import socket
 import threading
@@ -37,7 +37,7 @@ def workbench(monkeypatch):
             conn.close()
     threading.Thread(target=serve, daemon=True).start()
     monkeypatch.setenv("BTA_WORKBENCH", "127.0.0.1:%d:secret" % server.getsockname()[1])
-    from ui import beamline, viewers
+    from tkviewer import beamline, viewers
     saved = {cls: cls.__init__ for cls in (viewers.SpatialScanWindow, viewers.ContourWindow)}
     beamline.install()
     yield requests
@@ -50,10 +50,10 @@ def workbench(monkeypatch):
 def test_spem_window_go_to_the_cursor(app, workbench, tmp_path):
     window = open_row(app, str(write_spem(tmp_path / "spem.nxs")))
     pump(app.root)
-    texts = [b.cget("text") for b in window.beamline_buttons]   # ui/tktext.py may write arrows in ASCII
+    texts = [b.cget("text") for b in window.beamline_buttons]   # tkviewer/tktext.py may write arrows in ASCII
     assert len(texts) == 1 and texts[0].startswith("Go to the cursor")
     window.spatial.cursor = (1.5, 2.5)
-    from ui import beamline
+    from tkviewer import beamline
     reply = beamline.goto_cursor(window)
     assert reply["ok"] and workbench[-1]["action"] == "goto" and workbench[-1]["token"] == "secret"
     assert (workbench[-1]["x"], workbench[-1]["y"]) == (1.5, 2.5)
@@ -66,7 +66,7 @@ def test_map_window_line_and_axis(app, workbench, tmp_path):
     texts = [b.cget("text") for b in window.beamline_buttons]
     assert texts[0].startswith("Line") and "SRn" in texts[0] and texts[1].endswith("lens axis")
     window.panel.cursor = (0.5, -1.0)
-    from ui import beamline
+    from tkviewer import beamline
     assert beamline.cursor_to_axis(window)["ok"]
     assert workbench[-1]["action"] == "axis" and workbench[-1]["cursor"] == [0.5, -1.0]
     dialog = beamline.LineDialog(window)
