@@ -410,8 +410,10 @@ DATASET_ACTIONS = (
      "adjust."),
     ("explog", "Auto Exp. log",
      "Add the selected datasets to the experiment log (.csv), one row each, "
-     "in its format, after its last record. The first time, the format is "
-     "asked for."),
+     "in its format, after its last record. With nothing selected, choose "
+     "files on disk -- any number at once -- and every dataset in them is "
+     "logged, without opening them in the list. The first time, the format "
+     "is asked for."),
     ("rename", "Rename",
      "Rename: change the name the dataset is listed (and saved) under. The "
      "file on disk keeps its name."),

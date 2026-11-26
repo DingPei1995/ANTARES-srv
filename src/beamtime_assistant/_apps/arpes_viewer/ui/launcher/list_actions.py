@@ -108,9 +108,10 @@ RULES = {
     "bz3d": ("none", "all", ""),
     "remove": ("any", "all", "datasets"),
     "log": ("none", "all", ""),
-    # Setting the log up needs no selection; logging logs the selection.
+    # Setting the log up needs no selection; logging logs the selection,
+    # or, with nothing selected, files chosen on disk.
     "explogformat": ("none", "all", ""),
-    "explog": ("any", None, "datasets"),
+    "explog": ("optional", None, "datasets"),
 }
 
 

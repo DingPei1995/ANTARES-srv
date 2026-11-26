@@ -1961,6 +1961,16 @@ class _InteractiveImageBase(pg.ImageView):
         self.readout_cursor.setZValue(20)
         self.plot.addItem(self.readout_label, ignoreBounds=True)
         self.readout_cursor.sigPositionChanged.connect(self._update_readout)
+        # the gap is in screen pixels: kept when the view is zoomed or panned
+        view = self.plot.getViewBox() if hasattr(self.plot, "getViewBox") else self.plot
+        if hasattr(view, "sigRangeChanged") and not getattr(
+                self, "_readout_range_hooked", False):
+            self._readout_range_hooked = True
+            view.sigRangeChanged.connect(
+                lambda *_: self._keep_readout_label_inside())
+            if hasattr(view, "sigResized"):          # same range, new size
+                view.sigResized.connect(
+                    lambda *_: self._keep_readout_label_inside())
         self._update_readout()
 
     def set_readout_colors(self, x_color: str, y_color: str):
@@ -2103,18 +2113,27 @@ class _InteractiveImageBase(pg.ImageView):
         ix = int(np.argmin(np.abs(self._xarray - x)))
         iy = int(np.argmin(np.abs(self._yarray - y)))
         self.readout_label.setText(self._readout_text(ix, iy))
-        self.readout_label.setPos(x, y)
         self._keep_readout_label_inside(x, y)
         self.readout_vline.setPos(x)
         self.readout_hline.setPos(y)
         self._reposition_bands(x, y)
         self.readoutMoved.emit(ix, iy)
 
-    def _keep_readout_label_inside(self, x, y):
-        """Put the readout label on whichever side of the cursor keeps it in
-        view. It sits above and to the right by default, which near the top
-        or the right edge of the plot pushed it out of sight -- exactly
-        where a Fermi edge or a band top is read."""
+    #: How far the readout label stands off the cursor, in screen pixels,
+    #: along each axis: clear of the crosshair and of the data right at it.
+    READOUT_GAP_PX = 24
+
+    def _keep_readout_label_inside(self, x=None, y=None):
+        """Put the readout label off the cursor, on whichever side keeps it
+        in view. It sits above and to the right by default, which near the
+        top or the right edge of the plot pushed it out of sight -- exactly
+        where a Fermi edge or a band top is read. It stands
+        :data:`READOUT_GAP_PX` screen pixels away along both axes: with its
+        corner on the cursor it covered the very data being read."""
+        if self.readout_cursor is None or self.readout_label is None:
+            return
+        if x is None or y is None:
+            x, y = self.readout_cursor.pos()
         try:
             box = self.plot.getViewBox() if hasattr(self.plot, "getViewBox") else self.plot
             (x0, x1), (y0, y1) = box.viewRange()
@@ -2124,9 +2143,24 @@ class _InteractiveImageBase(pg.ImageView):
                 fx = 1.0 - fx
             if box.yInverted():
                 fy = 1.0 - fy
+            pixel = box.viewPixelSize()
+            px = abs(float(pixel[0])) if pixel else 0.0
+            py = abs(float(pixel[1])) if pixel else 0.0
         except Exception:                                  # noqa: BLE001
+            self.readout_label.setPos(x, y)
             return
-        self.readout_label.setAnchor((1 if fx > 0.7 else 0, 0 if fy > 0.75 else 1))
+        if not (np.isfinite(px) and np.isfinite(py)):
+            px = py = 0.0
+        right, up = fx <= 0.7, fy <= 0.75
+        # a step on screen to the right / up, in data units (an inverted
+        # axis runs the other way)
+        sx = -1.0 if box.xInverted() else 1.0
+        sy = -1.0 if box.yInverted() else 1.0
+        gap = self.READOUT_GAP_PX
+        self.readout_label.setAnchor((0 if right else 1, 1 if up else 0))
+        self.readout_label.setPos(
+            x + (1 if right else -1) * sx * gap * px,
+            y + (1 if up else -1) * sy * gap * py)
 
     def _reposition_bands(self, x, y):
         """Keep the integration bands centred on the crosshair as it moves,

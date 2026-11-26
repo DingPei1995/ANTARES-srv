@@ -140,6 +140,19 @@ and polarisation the beamline recorded; names are unique.
 Select these rows (and only these), as a click would; what the
 tool windows act on. Returns the names selected.
 
+#### `L.exp_log(*names, files=None)`
+
+Add records to the experiment log (Auto Exp. log), in the format
+set up with Log format... (by default the ANTARES log's columns:
+file name, data type, mode, photon energy, polarisation, PIX, PIY,
+S-Z, S-T, S-N, focus ZPS/CPS, deflector, SRz, SRn, pass energy,
+lens mode, centre energy, time per cut, temperature, slit,
+pressure, comments). ``names`` are rows of the list; ``files`` is
+one path or a list of files on disk, every dataset in them logged
+without listing them -- many files at once. Files already in the log
+are skipped. Returns ``written`` and the log's ``path``. The log
+must have been set up once (the person does that in the window).
+
 #### `L.rename(name, new_name)`
 
 Give a row a new name (made unique if taken). Returns it.
@@ -807,6 +820,7 @@ The tool panel's buttons, for what has no operation of its own above. The window
 - **`op_rows`** -- [The list] The rows of the main list: ``row`` (its number, which every operation also takes in place of a name), ``name``, ``kind`` (Cut, Map, kz map, k-map ...), ``path`` of the file behind it, and whether it is selected. ``compact=True`` gives one line per row instead ("3 | Map LH 117eV | Map | D:\...\Map_1_ROI1_.txt"): a long list costs far fewer tokens that way. (Needs the program open with --agent-bridge.)
 - **`op_add_files`** -- [The list] Add files to the list, the reader detected as by Quick add. ``paths`` is one path or a list; a folder adds every file in it a reader recognises, and the scans in its sub-folders (a CASSIOPEE map folder is one row). Returns ``added`` (the names of the new rows), and what to tell the person before going on: * ``left_out``: single spectra found inside a sub-folder next to a map's numbered scans (a test spectrum, a reference ...) -- not part of the map, so not listed unless ``extras=True``; * ``unrecognised``: files no reader took (parameter files, notes); * ``warnings``: what a reader noticed, e.g. a polarisation in the file name that differs from the one recorded with the data. Row names come from the file or folder name, with the photon energy and polarisation the beamline recorded; names are unique. (Needs the program open with --agent-bridge.)
 - **`op_select`** -- [The list] Select these rows (and only these), as a click would; what the tool windows act on. Returns the names selected. (Needs the program open with --agent-bridge.)
+- **`op_exp_log`** -- [The list] Add records to the experiment log (Auto Exp. log), in the format set up with Log format... (by default the ANTARES log's columns: file name, data type, mode, photon energy, polarisation, PIX, PIY, S-Z, S-T, S-N, focus ZPS/CPS, deflector, SRz, SRn, pass energy, lens mode, centre energy, time per cut, temperature, slit, pressure, comments). ``names`` are rows of the list; ``files`` is one path or a list of files on disk, every dataset in them logged without listing them -- many files at once. Files already in the log are skipped. Returns ``written`` and the log's ``path``. The log must have been set up once (the person does that in the window). (Needs the program open with --agent-bridge.)
 - **`op_rename`** -- [The list] Give a row a new name (made unique if taken). Returns it. (Needs the program open with --agent-bridge.)
 - **`op_naming`** -- [The list] How a processed row is named: its source's name plus one tag in square brackets per step, oldest first ('Map80eV [norm] [E-E_F] [k]'), from the ordered table returned here. Every operation names its result this way; a ``new_name=`` of your own keeps the tags and adds the step's tag in brackets too, so "Sort by data type" groups the list by what was last done. (Needs the program open with --agent-bridge.)
 - **`op_remove`** -- [The list] Take rows off the list (and drop their auto-saved copies). The files they were read from are not touched. Only when the person has asked for it. (Needs the program open with --agent-bridge.)
@@ -908,6 +922,6 @@ Qt-free functions, for a computation of your own on `L.data(row).values` / `.axe
 - **`crystal.planecut`** -- A calculation cut by any plane of k-space, the way the Brillouin-zone tool cuts the zone: a surface normal given as Miller indices (hkl), an offset along it (st. `contours`, `named_points`, `plane_of`, `sample`, `spectral_map`, `through_points`, `to_model_frame`, `zone_outlines`
 - **`crystal.structure`** -- A crystal in real space: the cell, the atoms in it, and planes through it. `atomic_layers`, `cartesian_atoms`, `coordination_polyhedra`, `covalent_radius`, `element_colour`, `element_of`, `expand`, `lattice_point_atoms`, `parse_cif`, `parse_symop`, `plane_normal`, `plane_outline`, `read_cif`, `space_group_number`
 - **`crystal.tightbinding`** -- A one-band tight-binding model fitted to measured band points. `design_matrix`, `evaluate`, `fit`, `fit_azimuth`, `fit_two_band`, `integer_coordinates`, `lattice_2d`, `lattice_symmetry`, `read_points`, `rotate`, `shells`, `two_band_energies`
-- **`output.explog`** -- The experiment log: one CSV row per measurement, written from the data files' own metadata instead of typed in by hand during the beamtime. `append`, `available_fields`, `axis_range`, `cell`, `default_header`, `default_template`, `load_settings`, `load_template`, `logged_names`, `number`, `plain`, `read_log`, `reformat`, `reformat_plan`, `resolve`, `row`, `save_settings`, `save_template`, `sniff_delimiter`, `template_from_header`
+- **`output.explog`** -- The experiment log: one CSV row per measurement, written from the data files' own metadata instead of typed in by hand during the beamtime. `antares_template`, `append`, `available_fields`, `axis_range`, `cell`, `default_header`, `default_scan`, `default_template`, `focus_optic`, `generic_template`, `load_settings`, `load_template`, `logged_names`, `number`, `plain`, `read_log`, `reformat`, `reformat_plan`, `resolve`, `row`, `save_settings`, `save_template`, `sniff_delimiter`, `template_from_header`
 - **`output.figure`** -- The model behind the figure composer: what a publication figure *is*, laid out in millimetres, with no Qt in sight. `empty_data`, `parse_markup`, `picture_data`, `pt_to_mm`, `text_width_mm`
 - **`output.igor`** -- Datasets written for Igor Pro: an Igor text file (``.itx``) holding any number of waves, or one Igor binary wave (``.ibw``, version 5) per dataset. `axis_specs`, `ibw_bytes`, `igor_name`, `itx_text`, `split_label`, `wave_from_dataset`, `write_datasets`, `write_ibw`, `write_itx`

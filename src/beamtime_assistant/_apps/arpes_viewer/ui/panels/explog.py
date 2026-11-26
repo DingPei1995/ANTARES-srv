@@ -18,7 +18,9 @@ side.
   only first row. *Keep recording* logs every file added to the main list
   from then on.
 * **Auto Exp. log** -- one click: the selected datasets' records are added
-  to the log, in its format, after its last record. The first click opens
+  to the log, in its format, after its last record; with nothing
+  selected, files chosen on disk are logged, any number at once, every
+  dataset in them (``app.record_exp_log_files``). The first click opens
   the format window when no log has been set up yet.
 
 :mod:`tools.output.explog` does the work and is Qt-free; this module adds
@@ -186,10 +188,21 @@ class ExpLogFormatDialog(QDialog):
         for style, text in EL.RANGE_STYLES.items():
             self.style_combo.addItem(text, style)
         row.addWidget(self.style_combo)
+        row.addWidget(QLabel("Optic:"))
+        self.optic_combo = QComboBox()
+        for value, text in EL.OPTICS.items():
+            self.optic_combo.addItem(text, value)
+        self.optic_combo.setToolTip(
+            "The focusing optic, for the Focus column: the zone plate's "
+            "position (ZPS) or the capillary's (CPS). auto: judged from each "
+            "file -- a focus scan's own optic, or the one optic the file "
+            "records; when a file records both, both are written.")
+        row.addWidget(self.optic_combo)
         row.addStretch(1)
         self.delimiter_combo.currentIndexChanged.connect(self._format_changed)
         self.decimal_combo.currentIndexChanged.connect(self._format_changed)
         self.style_combo.currentIndexChanged.connect(self._format_changed)
+        self.optic_combo.currentIndexChanged.connect(self._format_changed)
         self._show_format()
         return box
 
@@ -277,8 +290,14 @@ class ExpLogFormatDialog(QDialog):
                  "beamline, say -- to load again for a new log."),
                 ("Load format...", self.load_template_from,
                  "Use a format saved earlier with Save format as."),
-                ("Default columns", self.reset_template,
-                 "Start again from the default columns.")):
+                ("ANTARES columns", self.reset_template,
+                 "Start again from the ANTARES log's columns (the "
+                 "default): file name, data type, mode, h\u03bd, "
+                 "polarisation, the stages, focus, deflector, analyser "
+                 "settings, temperature..."),
+                ("Generic columns", self.generic_template,
+                 "Start again from the columns every dataset has, whatever "
+                 "its beamline.")):
             button = QPushButton(text)
             button.setToolTip(tip)
             button.clicked.connect(slot)
@@ -432,7 +451,8 @@ class ExpLogFormatDialog(QDialog):
         if item.checkState() == Qt.Checked:
             if fid == "@blank" or fid not in {c.field for c in self.template.columns}:
                 self.template.columns.append(
-                    EL.Column(EL.default_header(fid), fid))
+                    EL.Column(EL.default_header(fid), fid,
+                              EL.default_scan(fid)))
         else:
             self.template.columns = [c for c in self.template.columns
                                      if c.field != fid]
@@ -442,7 +462,8 @@ class ExpLogFormatDialog(QDialog):
     def _show_format(self):
         for combo, value in ((self.delimiter_combo, self.template.delimiter),
                              (self.decimal_combo, self.template.decimal),
-                             (self.style_combo, self.template.range_style)):
+                             (self.style_combo, self.template.range_style),
+                             (self.optic_combo, self.template.optic)):
             combo.blockSignals(True)
             combo.setCurrentIndex(max(0, combo.findData(value)))
             combo.blockSignals(False)
@@ -451,6 +472,7 @@ class ExpLogFormatDialog(QDialog):
         self.template.delimiter = self.delimiter_combo.currentData()
         self.template.decimal = self.decimal_combo.currentData()
         self.template.range_style = self.style_combo.currentData()
+        self.template.optic = self.optic_combo.currentData()
         self._fill_columns()
 
     def _decimal(self) -> str:
@@ -481,7 +503,8 @@ class ExpLogFormatDialog(QDialog):
             for rule, text in EL.SCAN_RULES.items():
                 rules.addItem(text, rule)
             rules.setCurrentIndex(max(0, rules.findData(column.scan)))
-            rules.setEnabled(not column.field.startswith("@"))
+            rules.setEnabled(not column.field.startswith("@")
+                             or column.field in EL.STANDARD)
             rules.setToolTip(
                 "When a scanned axis's range (start/stop/step) is written "
                 "instead of this field's value. auto: when this field names "
@@ -506,7 +529,8 @@ class ExpLogFormatDialog(QDialog):
             return ""
         try:
             return EL.cell(column, self.reference[0], self.reference[1],
-                           self.template.range_style, decimal)
+                           self.template.range_style, decimal,
+                           self.template.optic)
         except Exception as exc:                           # noqa: BLE001
             return f"<{exc}>"
 
@@ -579,6 +603,9 @@ class ExpLogFormatDialog(QDialog):
 
     def reset_template(self):
         self.set_template(EL.default_template())
+
+    def generic_template(self):
+        self.set_template(EL.generic_template())
 
     # -- saving -----------------------------------------------------------
     def save(self) -> bool:
@@ -686,7 +713,7 @@ def record_datasets(keys, load, *, parent=None, status=None, quiet=False,
     _delimiter, decimal = EL.resolve(template, log, system)
     done = EL.logged_names(log, template) if settings.skip_logged else set()
     file_column = next((i for i, c in enumerate(template.columns)
-                        if c.field == "@file"), None)
+                        if c.field in EL.FILE_FIELDS), None)
     rows, skipped, failed = [], 0, []
     for key in keys:
         try:

@@ -12,7 +12,10 @@ beamlines and between people, so the columns are a :class:`Template` the
 user builds once from one dataset's fields -- its metadata (``info``), its
 motor positions (``motors``) and a few fields worked out from the data
 itself (file name, kind, the scanned axes' ranges) -- and that is then
-applied to every dataset logged.
+applied to every dataset logged. A new log starts with the ANTARES
+beamline log's columns (:data:`ANTARES_COLUMNS`), whose analyser, photon
+and sample fields are *standard fields* (:data:`STANDARD`): one value found
+under whatever name the file gives it.
 
 What a position column says depends on the measurement:
 
@@ -62,8 +65,68 @@ DERIVED = {
     "@angle": ("Analyser angle range (slit)", "Slit angle"),
     "@energy": ("Energy window", "Energy window"),
     "@points": ("Number of points per axis", "Points"),
+    "@stem": ("File name without its extension", "File Name"),
+    "@hv": ("Photon energy", "h\u03bd/\u0394"),
+    "@mode": ("Analyser mode (fixed / swept)", "Mode"),
+    "@pol": ("Polarisation", "Polarization"),
+    "@focus": ("Focus: the optic's position (ZPS zone plate / CPS "
+               "capillary)", "Focus[mm]"),
+    "@deflector": ("Deflector angle", "Deflector"),
+    "@epass": ("Pass energy", "Epass"),
+    "@lens": ("Lens mode", "LensMode"),
+    "@ecenter": ("Centre (kinetic) energy", "Ecenter/\u0394"),
+    "@dwell": ("Time per cut (scans x step time)", "time/cut"),
+    "@temperature": ("Sample temperature (K)", "T /K"),
+    "@slit": ("Slit", "Slit"),
+    "@pressure": ("Main chamber pressure", "Main Pressure"),
     "@blank": ("(empty column, filled in by hand)", "Comments"),
 }
+
+#: The derived fields that are one metadata value under whatever name the
+#: beamline gives it: field -> the names it may have, most specific first.
+#: A name is a whole key (``"MBS.passenergy"``) or the key's words without
+#: units (``"passenergy"`` matches ``"pass_energy_eV"``, see :func:`_words`).
+#: The metadata is searched first, then the motors.
+STANDARD = {
+    "@hv": ("PhotonEnergy", "photonenergy", "hv", "excitationenergy",
+            "Mono.energy"),
+    "@mode": ("MBS.acquisition", "MBS.acquisition_mode", "MBS.acq_mode",
+              "MBS.mode", "acquisitionmode", "acqmode", "sweepmode",
+              "scanmode", "energymode"),
+    "@pol": ("polarization", "polarisation", "polarizationmode",
+             "polarisationmode", "HU60.polarisation", "HU256.polarisation",
+             "HU60.polarization", "HU256.polarization", "pol"),
+    "@deflector": ("DeflectorAngle_deg", "deflectorangle", "deflector",
+                   "deflx"),
+    "@epass": ("MBS.passenergy", "MBS.pass_energy", "passenergy", "epass"),
+    "@lens": ("MBS.lens_mode", "MBS.lensmode", "lensmode", "lens"),
+    "@ecenter": ("MBS.center_ke", "MBS.centre_ke", "centerke", "centreke",
+                 "centerenergy", "centreenergy", "ecenter"),
+    "@temperature": ("SampleTemperature_K", "sampletemperature",
+                     "temperature", "temp"),
+    "@slit": ("exitSlit", "exitslitaperture", "exitslit", "analyserslit",
+              "analyzerslit", "slit"),
+    "@pressure": ("mainpressure", "MainPressure", "chamberpressure",
+                  "pressure", "vacuum"),
+}
+
+#: The two halves of the time per cut (:func:`_dwell`): how long one scan
+#: is exposed, and how many scans are summed.
+STEP_TIME = ("MBS.frames", "MBS.step_time", "frames", "steptime",
+             "dwelltime", "dwell")
+SCAN_COUNT = ("MBS.noscans", "MBS.no_scans", "noscans", "nscans",
+              "numberofsweeps", "sweeps", "numberofscans")
+
+#: The scan rule a standard field's column starts with.
+STANDARD_SCAN = {"@hv": "hv_scan", "@deflector": "angle_scan"}
+
+#: The focusing optics: setting -> what the list calls it. "auto" judges
+#: from the file which one was used (:func:`focus_optic`).
+OPTICS = {"auto": "auto (from the file)", "zone_plate": "zone plate (ZPS)",
+          "capillary": "capillary (CPS)"}
+#: Each optic's focus motor, as the ANTARES reader names it, and as the
+#: log writes it.
+OPTIC_MOTORS = {"zone_plate": ("ZP_ZS", "ZPS"), "capillary": ("CAP_S", "CPS")}
 
 #: When a column's value is replaced by the range of a scanned axis:
 #: rule -> what the rule list calls it.
@@ -160,6 +223,8 @@ class Template:
     range_style: str = "slash"
     delimiter: str = "auto"
     decimal: str = "auto"
+    #: the focusing optic used (:data:`OPTICS`), for the Focus column
+    optic: str = "auto"
 
     def headers(self) -> list:
         return [column.header for column in self.columns]
@@ -170,7 +235,8 @@ class Template:
     def to_json(self) -> dict:
         return {"columns": [c.to_json() for c in self.columns],
                 "range_style": self.range_style,
-                "delimiter": self.delimiter, "decimal": self.decimal}
+                "delimiter": self.delimiter, "decimal": self.decimal,
+                "optic": self.optic}
 
     @classmethod
     def from_json(cls, stored) -> "Template":
@@ -181,26 +247,87 @@ class Template:
         style = stored.get("range_style", "slash")
         delimiter = stored.get("delimiter", "auto")
         decimal = stored.get("decimal", "auto")
+        optic = stored.get("optic", "auto")
         return cls(columns, style if style in RANGE_STYLES else "slash",
                    delimiter if delimiter in DELIMITERS else "auto",
-                   decimal if decimal in DECIMALS else "auto")
+                   decimal if decimal in DECIMALS else "auto",
+                   optic if optic in OPTICS else "auto")
 
 
-def default_template() -> Template:
-    """What a first log holds before anyone has chosen its columns: what
-    every dataset has, plus a column for notes."""
+#: The ANTARES beamline log (the "Antares Exp Log Template" spreadsheet):
+#: heading -> (field, scan rule). The positions are the ANTARES reader's
+#: motors -- PIX/PIY the piezo stage, S-Z/S-T/S-N the coarse one -- and, as
+#: in that log, a scanned stage is written ``start/stop/step``.
+ANTARES_COLUMNS = (
+    ("File Name", "@stem", "auto"),
+    ("Data Type", "@kind", "auto"),
+    ("Mode", "@mode", "fixed"),
+    ("h\u03bd/\u0394", "@hv", "hv_scan"),
+    ("Polarization", "@pol", "fixed"),
+    ("PIX[um]", "motor:fine_x", "auto"),
+    ("PIY[um]", "motor:fine_y", "auto"),
+    ("S-Z[mm]", "motor:roughX", "auto"),
+    ("S-T[mm]", "motor:roughY", "auto"),
+    ("S-N[mm]", "motor:focus", "auto"),
+    ("Focus[mm]", "@focus", "auto"),
+    ("Deflector", "@deflector", "angle_scan"),
+    ("SRz", "motor:SRz", "auto"),
+    ("SRn", "motor:SRn", "auto"),
+    ("Epass", "@epass", "fixed"),
+    ("LensMode", "@lens", "fixed"),
+    ("Ecenter/\u0394", "@ecenter", "fixed"),
+    ("time/cut", "@dwell", "fixed"),
+    ("T /K", "@temperature", "fixed"),
+    ("Slit", "@slit", "fixed"),
+    ("Main Pressure", "@pressure", "fixed"),
+    ("Comments", "@blank", "fixed"),
+)
+
+
+def antares_template() -> Template:
+    """The ANTARES log's columns (:data:`ANTARES_COLUMNS`)."""
+    return Template([Column(h, f, rule) for h, f, rule in ANTARES_COLUMNS])
+
+
+def generic_template() -> Template:
+    """What every dataset has, whatever its beamline, plus a column for
+    notes."""
     return Template([Column(DERIVED[f][1], f) for f in
                      ("@file", "@kind", "@start", "@scan1", "@scan2",
                       "@energy", "@blank")])
 
 
+#: The formats offered as a starting point: name -> how to make it.
+PRESETS = {"ANTARES": antares_template, "Generic": generic_template}
+
+
+def default_template() -> Template:
+    """What a first log holds before anyone has chosen its columns: the
+    ANTARES log's."""
+    return antares_template()
+
+
 def template_from_header(header: list) -> Template:
     """The format of a log this program does not know the columns of (made
     on another computer, or by hand): its own headings, each filled from
-    the derived field of that name if there is one and by hand otherwise."""
-    by_name = {h.lower(): f for f, (_n, h) in DERIVED.items() if f != "@blank"}
-    return Template([Column(h, by_name.get(h.strip().lower(), "@blank"))
-                     for h in header])
+    the field of that heading -- a derived one, or an ANTARES log's --
+    if there is one and by hand otherwise."""
+    by_name = {}
+    for f, (_n, h) in DERIVED.items():
+        if f != "@blank":
+            by_name.setdefault(h.lower(), (f, default_scan(f)))
+    for h, f, rule in ANTARES_COLUMNS:
+        if f != "@blank":
+            by_name.setdefault(h.lower(), (f, rule))
+    exact = {h: (f, rule) for h, f, rule in ANTARES_COLUMNS if f != "@blank"}
+    exact.update({h: (f, default_scan(f)) for f, (_n, h) in DERIVED.items()
+                  if f not in ("@blank", "@stem")})
+    columns = []
+    for h in header:
+        found, rule = exact.get(h.strip()) or by_name.get(
+            h.strip().lower(), ("@blank", "auto"))
+        columns.append(Column(h, found, rule))
+    return Template(columns)
 
 
 # --------------------------------------------------------------------------
@@ -406,7 +533,15 @@ def _words(name: str) -> str:
     parts = [p for p in re.split(r"[^0-9a-zA-Z]+", name.lower()) if p]
     while len(parts) > 1 and parts[-1] in _UNIT_WORDS:
         parts.pop()
-    return "".join(parts)
+    joined = "".join(parts)
+    return _ALIASES.get(joined, joined)
+
+
+#: The ANTARES reader's motor names and the stages' own names, which the
+#: scanned axes are labelled with ("SZ (mm)", "PIX (um)"), reduced alike.
+_ALIASES = {"roughx": "sz", "roughy": "st", "focus": "sn", "finex": "pix",
+            "finey": "piy", "pix": "pix", "piy": "piy", "pi_x": "pix",
+            "pi_y": "piy", "sz": "sz", "st": "st", "sn": "sn"}
 
 
 def _axis(scan, slot):
@@ -488,6 +623,124 @@ def _source(field_id: str, data):
     return False, None
 
 
+def _lookup(names, data):
+    """``(key, value)`` of the first of ``names`` this dataset has -- by
+    whole key first, then by the key's words (:func:`_words`), in the
+    metadata and then the motors; ``(None, None)`` if none."""
+    scan = data.scan
+    sources = [getattr(scan, "info", {}) or {},
+               getattr(scan, "fourd_info", {}) or {}]
+    for name in names:
+        for source in sources:
+            if name in source and source[name] is not None:
+                return name, source[name]
+    for name in names:
+        wanted = _words(name)
+        for source in sources:
+            for key, value in source.items():
+                if value is not None and not str(key).startswith("_") \
+                        and _words(key) == wanted:
+                    return key, value
+    return None, None
+
+
+#: "PE050" -> "50": the MBS analyser names its pass energies.
+_PE_TEXT = re.compile(r"^\s*PE\s*0*(\d+(?:\.\d+)?)\s*$", re.I)
+
+
+def _standard(field_id: str, data):
+    """``(key, value)`` of a standard field (:data:`STANDARD`) here."""
+    key, value = _lookup(STANDARD[field_id], data)
+    if isinstance(value, bytes):
+        value = value.decode("utf-8", "replace")
+    if field_id == "@epass" and isinstance(value, str):
+        match = _PE_TEXT.match(value)
+        if match:
+            value = float(match[1])
+    if field_id == "@mode" and isinstance(value, str):
+        value = value.strip().lower()
+    return key, value
+
+
+def _dwell(data) -> str:
+    """The time per cut as the ANTARES log writes it: ``scans*step ms``
+    (``"5*100ms"``), or the step time alone when one scan is all."""
+    _key, step = _lookup(STEP_TIME, data)
+    if step is None:
+        return ""
+    _key, count = _lookup(SCAN_COUNT, data)
+    step_text = plain(step)
+    try:
+        count = int(float(count)) if count is not None else 1
+    except (TypeError, ValueError):
+        count = 1
+    return f"{count}*{step_text}ms" if count > 1 else f"{step_text}ms"
+
+
+def focus_optic(data, setting: str = "auto"):
+    """Which focusing optic a dataset was measured with: "zone_plate",
+    "capillary", or None when the file does not tell.
+
+    ``setting`` other than "auto" is the answer. Otherwise, in this order:
+    a metadata field naming the optic; a focus scan's own actuator (it
+    moved ZP S or CAP S); the one optic whose motor the file records."""
+    if setting in OPTIC_MOTORS:
+        return setting
+    scan = data.scan
+    info = getattr(scan, "info", {}) or {}
+    motors = getattr(scan, "fourd_info", {}) or {}
+    _key, named = _lookup(("optic", "focusoptic", "focusingoptic"), data)
+    if isinstance(named, (str, bytes)):
+        text = (named.decode() if isinstance(named, bytes) else named).lower()
+        if "cap" in text:
+            return "capillary"
+        if "zone" in text or text.strip() in ("zp", "fzp"):
+            return "zone_plate"
+    actuators = " ".join(str(info.get(k, "")) for k in (
+        "scan.actuator", "scan.actuators", "Spatial.X_actuator",
+        "Spatial.Y_actuator")).lower()
+    actuators += " " + " ".join(str((getattr(scan, "labels", {}) or {})
+                                    .get(s, "")) for s in ("x", "y")).lower()
+    if re.search(r"cap[-_ ]?mt|\bcaps?\b", actuators):
+        return "capillary"
+    if re.search(r"zp[-_ ]?mt|\bzps?\b", actuators):
+        return "zone_plate"
+    present = [o for o, (motor, _n) in OPTIC_MOTORS.items()
+               if motors.get(motor) is not None]
+    return present[0] if len(present) == 1 else None
+
+
+def _focus(data, style: str, setting: str = "auto") -> str:
+    """The Focus column: the used optic's position, named (``"ZPS 12.3"``);
+    when the file does not tell which optic, both that it records."""
+    motors = getattr(data.scan, "fourd_info", {}) or {}
+    optic = focus_optic(data, setting)
+    chosen = [optic] if optic else list(OPTIC_MOTORS)
+    parts = []
+    for name in chosen:
+        motor, short = OPTIC_MOTORS[name]
+        value = motors.get(motor)
+        if value is None:
+            value = (getattr(data.scan, "info", {}) or {}).get(motor)
+        if value is not None:
+            parts.append(f"{short} {plain(value, style)}")
+    return " / ".join(parts)
+
+
+def _stem(record: dict, data) -> str:
+    """The file name without its extension (an ANTARES log's File Name);
+    a file of several entries keeps the entry after it."""
+    record = record or {}
+    file_name = os.path.basename(
+        str(record.get("path") or getattr(data, "path", "") or ""))
+    name = str(record.get("name") or file_name)
+    root, ext = os.path.splitext(file_name)
+    if ext and name.startswith(file_name):
+        return root + name[len(file_name):]     # "a.nxs 2" -> "a 2"
+    root, ext = os.path.splitext(name)
+    return root if ext and len(ext) <= 6 and ext[1:].isalnum() else name
+
+
 def _derived(field_id: str, data, record: dict, style: str) -> str:
     record = record or {}
     scan = data.scan
@@ -496,6 +749,14 @@ def _derived(field_id: str, data, record: dict, style: str) -> str:
     if field_id == "@file":
         return str(record.get("name") or os.path.basename(
             str(record.get("path") or getattr(data, "path", "") or "")))
+    if field_id == "@stem":
+        return _stem(record, data)
+    if field_id == "@dwell":
+        return _dwell(data)
+    if field_id == "@focus":
+        return _focus(data, style)
+    if field_id in STANDARD:
+        return plain(_standard(field_id, data)[1], style)
     if field_id == "@entry":
         return str(record.get("entry") or "")
     if field_id == "@kind":
@@ -553,9 +814,17 @@ def _with_decimal(text: str, decimal: str) -> str:
 
 
 def cell(column: Column, data, record: dict = None,
-         style: str = "slash", decimal: str = ".") -> str:
+         style: str = "slash", decimal: str = ".", optic: str = "auto") -> str:
     """What ``column`` holds for this dataset. Numbers are written with
-    ``decimal`` as their decimal mark; names and text never change."""
+    ``decimal`` as their decimal mark; names and text never change.
+    ``optic`` is the template's focusing optic (:data:`OPTICS`)."""
+    if column.field == "@focus":
+        return _with_decimal(_focus(data, style, optic), decimal)
+    if column.field == "@dwell":
+        return _with_decimal(_dwell(data), decimal)
+    if column.field in STANDARD:
+        key, value = _standard(column.field, data)
+        return _value_cell(column, key, value, data, style, decimal)
     if column.field.startswith("@"):
         text = _derived(column.field, data, record, style)
         if column.field in _NUMERIC_DERIVED:
@@ -566,15 +835,22 @@ def cell(column: Column, data, record: dict = None,
         if column.field in ("@scan1", "@scan2"):
             return _with_decimal(text, decimal)
         return text
+    _present, value = _source(column.field, data)
+    return _value_cell(column, column.field.split(":", 1)[-1], value, data,
+                       style, decimal)
+
+
+def _value_cell(column: Column, key, value, data, style: str,
+                decimal: str) -> str:
+    """A metadata value's cell: the range of a scanned axis when the
+    column's scan rule says so, the value otherwise."""
     if column.scan != "fixed":
         if column.scan == "auto":
-            key = column.field.split(":", 1)[-1]
-            found = _auto_range(key, data, style)
+            found = _auto_range(key, data, style) if key else None
         else:
             found = _rule_range(column.scan, data, style)
         if found is not None:
             return _with_decimal(found, decimal)
-    _present, value = _source(column.field, data)
     text = plain(value, style)
     if isinstance(value, (str, bytes)):
         return text
@@ -584,7 +860,8 @@ def cell(column: Column, data, record: dict = None,
 def row(template: Template, data, record: dict = None,
         decimal: str = ".") -> list:
     """The log row for one dataset, in the template's column order."""
-    return [cell(column, data, record, template.range_style, decimal)
+    return [cell(column, data, record, template.range_style, decimal,
+                 template.optic)
             for column in template.columns]
 
 
@@ -603,6 +880,12 @@ def available_fields(data, record: dict = None) -> list:
     for key, value in (getattr(scan, "fourd_info", {}) or {}).items():
         fields.append((f"motor:{key}", f"Motor.{key}", plain(value)))
     return fields
+
+
+def default_scan(field_id: str) -> str:
+    """The scan rule a column starts with when its field is chosen."""
+    return STANDARD_SCAN.get(field_id, "fixed" if field_id in STANDARD
+                             else "auto")
 
 
 def default_header(field_id: str) -> str:
@@ -821,6 +1104,11 @@ def logged_names(log: LogFile, template: Template) -> set:
     (the template's ``@file`` column, under its heading); empty when the
     template has none."""
     for column in template.columns:
-        if column.field == "@file":
+        if column.field in FILE_FIELDS:
             return {v.strip() for v in log.column(column.header) if v.strip()}
     return set()
+
+
+#: The fields that name the file, by which a dataset already logged is
+#: recognised.
+FILE_FIELDS = ("@file", "@stem")

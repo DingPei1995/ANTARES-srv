@@ -2959,8 +2959,60 @@ def record_exp_log(keys=None, quiet: bool = False):
     if not explog.load_settings().configured:
         if quiet or not open_exp_log_format():
             return 0
-    return record_datasets(selected_keys() if keys is None else keys,
-                           _log_load, parent=win, quiet=quiet,
+    keys = selected_keys() if keys is None else keys
+    if not keys and not quiet:
+        return record_exp_log_files()
+    return record_datasets(keys, _log_load, parent=win, quiet=quiet,
+                           status=ui.statusbar.showMessage)
+
+
+def exp_log_file_entries(paths):
+    """Every dataset in the files ``paths``, for the experiment log:
+    ``([(path, entry), ...], {key: record})`` -- one per entry, so a file of
+    several measurements gets a row for each (its entry after the name)."""
+    keys, records = [], {}
+    for path in paths:
+        entries = nxs_loaders.list_entries(path) or []
+        multiple = len(entries) > 1
+        for info in entries:
+            if info.get("kind") == "unknown":
+                continue
+            source = info.get("path") or path
+            key = (os.path.abspath(source), info.get("entry"))
+            if key in records:
+                continue
+            name = os.path.basename(path)
+            if multiple and info.get("entry"):
+                name = f"{name}  \u00b7  {info['entry']}"
+            records[key] = {**info, "path": source, "name": name}
+            keys.append(key)
+    return keys, records
+
+
+def record_exp_log_files(paths=None, quiet: bool = False):
+    """Auto Exp. log with nothing selected: choose files on disk -- any
+    number, a whole beamtime folder at once -- and log every dataset in
+    them, in file order, without adding them to the list. Returns how many
+    records were written."""
+    from arpes_viewer.tools.output import explog
+    from arpes_viewer.ui.panels.explog import record_datasets
+    from arpes_viewer.ui.launcher.loader_dialog import LoaderDialog
+    if not explog.load_settings().configured:
+        if quiet or not open_exp_log_format():
+            return 0
+    if paths is None:
+        start = ui.FilePathLE.displayText() or os.path.expanduser("~")
+        paths, _ = QFileDialog.getOpenFileNames(
+            win, "Files to add to the experiment log", start,
+            LoaderDialog._file_filter())
+    paths = [os.path.normpath(p) for p in (paths or ())]
+    if not paths:
+        return 0
+    keys, records = exp_log_file_entries(sorted(paths))
+
+    def load(key):
+        return NxsData.acquire(key[0], key[1]), records[key]
+    return record_datasets(keys, load, parent=win, quiet=quiet,
                            status=ui.statusbar.showMessage)
 
 

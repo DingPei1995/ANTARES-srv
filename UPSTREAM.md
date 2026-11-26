@@ -10,7 +10,7 @@ parts of ANTARES Python Control that its panels and Data acquisition need, copie
 | Program | Repository | Commit |
 |---|---|---|
 | ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 8beddb3 2026-11-22 Photon energy: the focusing optic at energies other than 95 eV |
-| ARPES-viewer | DingPei1995/ARPES-viewer | a1efb54 2026-11-16 Merge: a focus scan stopped half-way opens |
+| ARPES-viewer | DingPei1995/ARPES-viewer | 3fc25b9 2026-11-26 Merge: the ANTARES experiment log by default (focus ZPS/CPS, many files at once), the cursor readout off the cursor |
 | ANTARES-Python-Control | DingPei1995/ANTARES-Python-Control | b7dd341 2026-11-24 Main Chamber Positions: Xmao, Ymao, Zmao removed from the piezo stage (X, Y, Z only) |
 
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;

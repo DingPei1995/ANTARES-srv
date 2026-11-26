@@ -359,6 +359,39 @@ class Live:
         return chosen
 
     @operation("The list")
+    def exp_log(self, *names, files=None) -> dict:
+        """Add records to the experiment log (Auto Exp. log), in the format
+        set up with Log format... (by default the ANTARES log's columns:
+        file name, data type, mode, photon energy, polarisation, PIX, PIY,
+        S-Z, S-T, S-N, focus ZPS/CPS, deflector, SRz, SRn, pass energy,
+        lens mode, centre energy, time per cut, temperature, slit,
+        pressure, comments). ``names`` are rows of the list; ``files`` is
+        one path or a list of files on disk, every dataset in them logged
+        without listing them -- many files at once. Files already in the log
+        are skipped. Returns ``written`` and the log's ``path``. The log
+        must have been set up once (the person does that in the window)."""
+        from arpes_viewer.tools.output import explog as EL
+        from arpes_viewer.ui.panels.explog import record_datasets
+        A = self.A
+        settings = EL.load_settings()
+        if not settings.configured:
+            raise ValueError("The experiment log is not set up yet: ask the "
+                             "person to open Log format... once.")
+        written = 0
+        if names:
+            keys = [self._key(n) for n in names]
+            written += record_datasets(keys, A._log_load, quiet=True)
+        if files:
+            if isinstance(files, str):
+                files = [files]
+            keys, records = A.exp_log_file_entries(
+                sorted(native(f) for f in files))
+            written += record_datasets(
+                keys, lambda k: (A.NxsData.acquire(k[0], k[1]), records[k]),
+                quiet=True)
+        return {"written": written, "path": native(settings.path())}
+
+    @operation("The list")
     def rename(self, name: str, new_name: str) -> str:
         """Give a row a new name (made unique if taken). Returns it."""
         A = self.A

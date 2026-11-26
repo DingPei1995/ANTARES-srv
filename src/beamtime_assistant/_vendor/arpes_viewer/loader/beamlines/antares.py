@@ -410,6 +410,8 @@ def _spatial_labels(f: h5py.File, g: str) -> "tuple[str, str, dict]":
 
 def _motor_minus_offset(f: h5py.File, g: str, motor: str):
     pos = _read_opt(f, f"{g}/ANTARES/{motor}/position")
+    if pos is None:                       # the capillary records "value"
+        pos = _read_opt(f, f"{g}/ANTARES/{motor}/value")
     off = _read_opt(f, f"{g}/ANTARES/{motor}/offset")
     if pos is None:
         return None
@@ -417,7 +419,7 @@ def _motor_minus_offset(f: h5py.File, g: str, motor: str):
 
 
 # Motor groups worth reporting, as (device name, friendly label): the sample
-# stages, the zone plate, the OSA and the pinhole.
+# stages, the zone plate, the capillary, the OSA and the pinhole.
 _MOTOR_GROUPS = [
     ("i12-m-cx1-ex-sample-mt_sn", "focus"),
     ("i12-m-cx1-ex-sample-mt_st", "roughY"),
@@ -427,6 +429,8 @@ _MOTOR_GROUPS = [
     ("i12-m-cx1-op-zp-mt_zs", "ZP_ZS"),
     ("i12-m-cx1-op-zp-mt_zx", "ZP_ZX"),
     ("i12-m-cx1-op-zp-mt_zz", "ZP_ZT"),
+    ("i12-m-cx1-op-cap-mt-ts", "CAP_S"),
+    ("i12-m-cx1-op-cap-mt-tx", "CAP_X"),
     ("i12-m-cx1-op-osa-mt_os", "OSA_S"),
     ("i12-m-cx1-op-osa-mt_ox", "OSA_X"),
     ("i12-m-cx1-op-osa-mt_oz", "OSA_Z"),
