@@ -169,11 +169,22 @@ def main():
           len(w) == 1 and "LV" in w[0] and "10" in w[0], w)
     w = scans.beam_warnings([{"scan": "set_beam", "parameters": {"energy": "", "polarisation": "LH"}}, pe])
     check("scan list: a step 'LH' before it removes the warning", w == [], w)
-    w = scans.beam_warnings([{"scan": "set_beam", "parameters": {"energy": "700", "polarisation": "CR"}},
+    w = scans.beam_warnings([{"scan": "set_beam", "parameters": {"energy": "90", "polarisation": "CR"}},
                              {"scan": "set_beam", "parameters": {"energy": "", "polarisation": "LV"}},
                              {"scan": "set_beam", "parameters": {"energy": "5", "polarisation": ""}}])
-    check("scan list: steps followed in order (CR 700 fine, LV at 700 fine, 5 eV with LV warned as step 3)",
+    check("scan list: steps followed in order (CR 90 fine, LV at 90 fine, 5 eV with LV warned as step 3)",
           len(w) == 1 and w[0].startswith("Step 3"), w)
+    check("HU60 LH from 95 eV: 95 fine, 94 warned", warn(acq, "HU60", "LH", [95]) is None
+          and "95 to 1500" in (warn(acq, "HU60", "LH", [94]) or ""))
+    check("HU256 CR has the range of CL (8-700 eV)", acq["polarisation"]["undulators"]["HU256"]["energy_ranges"]["CR"]
+          == acq["polarisation"]["undulators"]["HU256"]["energy_ranges"]["CL"] == [8, 700])
+    check("HU256 above 100 eV: intensity warning (LH at 150, also with no polarisation known); 100 eV and HU60: none",
+          "intensity drops a lot" in (warn(acq, "HU256", "LH", [150]) or "")
+          and "intensity drops a lot" in (warn(acq, "HU256", None, [80, 120]) or "")
+          and warn(acq, "HU256", "LH", [100]) is None and warn(acq, "HU60", "LH", [150]) is None)
+    w = scans.beam_warnings([{"scan": "set_beam", "parameters": {"energy": "300", "polarisation": "LH"}}, pe])
+    check("scan list on HU256: step 1 at 300 eV -> intensity warning only; the scan 10..30 eV after it -> none",
+          len(w) == 1 and w[0].startswith("Step 1") and "intensity" in w[0] and "flux only" not in w[0], w)
     gw.interlock.select("undulator", "HU60")
     w = scans.beam_warnings([{"scan": "set_beam", "parameters": {"energy": "", "polarisation": "AV"}}])
     check("scan list: AV is not a polarisation of HU60 -> said", w and "not known for HU60" in w[0], w)

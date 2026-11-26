@@ -157,11 +157,12 @@ as its ATK panel does; give the name or the number. The two undulators number th
 | HU60 | `ans-c12/ei/m-hu60.1_energy` | LH 1, LV 2, CL 3, CR 4, TILT0 5 |
 | HU256 | `ans-c12/ei/m-hu256.1_energy` | LV 0, LH 1, AV 2, AH 3, CR 4 |
 
-A polarisation gives flux only over a photon-energy range (ANTARES flux curves): HU256 LH and CR 8-700 eV,
-LV 15-700 eV; HU60 LH 110-1500 eV, CL / CR 120-1500 eV, LV 150-1500 eV (HU60 flux falls above about
-900-1000 eV). AV, AH and TILT0 have no curve. When a step, a Photon Energy Scan or a scan list would use a
-polarisation outside its range (or one without a range), the program WARNS: when the step is added, in the
-Start confirmation and in the scan log. It does not refuse. Writing the polarisation has not yet been tried
+A polarisation gives flux only over a photon-energy range (ANTARES flux curves): HU256 LH, CL and CR 8-700 eV,
+LV 15-700 eV; HU60 LH 95-1500 eV, CL / CR 120-1500 eV, LV 150-1500 eV (HU60 flux falls above about
+900-1000 eV). AV, AH and TILT0 have no curve. On HU256 the beam intensity drops a lot above 100 eV. When a
+step, a Photon Energy Scan or a scan list would use a polarisation outside its range (or one without a
+range), or HU256 above 100 eV, the program WARNS: when the step is added, in the Start confirmation and in
+the scan log. It does not refuse. Writing the polarisation has not yet been tried
 on the beamline.
 
 ## HU60 / HU256
