@@ -155,7 +155,7 @@ as its ATK panel does; give the name or the number. The two undulators number th
 | Undulator | Device | Values |
 |---|---|---|
 | HU60 | `ans-c12/ei/m-hu60.1_energy` | LH 1, LV 2, CL 3, CR 4, TILT0 5 |
-| HU256 | `ans-c12/ei/m-hu256.1_energy` | LV 0, LH 1, AV 2, AH 3, CR 4 |
+| HU256 | `ans-c12/ei/m-hu256.1_energy` | LV 0, LH 1, AV 2, AH 3, CR 4, CL 5 |
 
 A polarisation gives flux only over a photon-energy range (ANTARES flux curves): HU256 LH, CL and CR 8-700 eV,
 LV 15-700 eV; HU60 LH 95-1500 eV, CL / CR 120-1500 eV, LV 150-1500 eV (HU60 flux falls above about

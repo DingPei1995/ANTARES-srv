@@ -558,7 +558,7 @@ class SetBeam(Scan):
     uses_analyser, queue_only, in_queue = False, True, True
     description = ("Set the beamline photon energy and / or the polarisation, then go on with the next step. The "
                    "polarisation is written to the undulator in use (HU60: LH 1, LV 2, CL 3, CR 4, TILT0 5; HU256: LV 0, "
-                   "LH 1, AV 2, AH 3, CR 4).")
+                   "LH 1, AV 2, AH 3, CR 4, CL 5).")
     fields = [
         {"key": "energy", "label": "Photon energy (eV, empty = unchanged)", "type": "number", "default": None,
          "group": "Beam"},

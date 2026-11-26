@@ -115,12 +115,12 @@ def main():
     check("polarisation HU60: LH 1, LV 2, CL 3, CR 4, TILT0 5 (names in any case, or the number)",
           [resolve(acq, "HU60", v)[1:] for v in ("LH", "lv", "CL", "4", "TILT0")] ==
           [(1, "LH"), (2, "LV"), (3, "CL"), (4, "CR"), (5, "TILT0")])
-    check("polarisation HU256: LV 0, LH 1, AV 2, AH 3, CR 4, on m-hu256.1_energy",
-          [resolve(acq, "HU256", v)[1] for v in ("LV", "LH", "AV", "AH", "CR")] == [0, 1, 2, 3, 4]
+    check("polarisation HU256: LV 0, LH 1, AV 2, AH 3, CR 4, CL 5, on m-hu256.1_energy",
+          [resolve(acq, "HU256", v)[1] for v in ("LV", "LH", "AV", "AH", "CR", "CL")] == [0, 1, 2, 3, 4, 5]
           and resolve(acq, "HU256", "0")[0] == "ans-c12/ei/m-hu256.1_energy")
-    check("polarisation: a name unknown to that undulator is refused (CL on HU256, AV on HU60, 9, 1.5)",
+    check("polarisation: a name unknown to that undulator is refused (TILT0 on HU256, AV on HU60, 9, 1.5)",
           all(raises(engine.ScanError, lambda u=u, v=v: resolve(acq, u, v))
-              for u, v in (("HU256", "CL"), ("HU60", "AV"), ("HU60", "9"), ("HU60", "1.5"))))
+              for u, v in (("HU256", "TILT0"), ("HU60", "AV"), ("HU60", "9"), ("HU60", "1.5"))))
     check("polarisation: refused while no undulator is selected",
           "select the undulator" in str(raises(engine.ScanError, lambda: resolve(acq, None, "LH"))))
 
@@ -146,8 +146,8 @@ def main():
 
     # ---- polarisation reachable at the photon energy (flux curves, energy_ranges) -----------------------
     warn = engine.polarisation_warning
-    check("energy range: HU256 LV from 15 eV -> 12 eV warned, 20 eV fine; LH / CR possible at 12 eV",
-          "LH, CR" in (warn(acq, "HU256", "LV", [12]) or "") and warn(acq, "HU256", "LV", [20]) is None,
+    check("energy range: HU256 LV from 15 eV -> 12 eV warned, 20 eV fine; LH / CL / CR possible at 12 eV",
+          "LH, CL, CR" in (warn(acq, "HU256", "LV", [12]) or "") and warn(acq, "HU256", "LV", [20]) is None,
           warn(acq, "HU256", "LV", [12]))
     check("energy range: HU60 LV from 150 eV -> 120 eV warned; LH at 1000 eV fine; HU60 at 50 eV: none possible",
           "120" in (warn(acq, "HU60", "lv", [120]) or "") and warn(acq, "HU60", "LH", [1000]) is None
