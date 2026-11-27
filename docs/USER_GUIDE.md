@@ -82,11 +82,12 @@ The plate and the optic are asked by **Samples & devices**: QuickAlignment's own
 mounted (standard, gating, custom) and which focusing optic (capillary or zone plate + OSA) — the newest
 calibration configuration of that optic is used.
 
-A configuration can also hold a **plate tilted in the holder** (*Plate tilt along u / v*, in degrees: the plate
-surface rises towards the analyzer along +u / +v; it turns with SRn and the piezo). The positions, the SN of a
-height (H) and the starting surface normal of the Brillouin-zone tools then follow the tilted plate; 0 means the
-plate sits flat. The tilt belongs to one mounting (the zone plate configurations of 2026-11-27 hold one, measured
-on the gold lines): check it again after the plate is put back in.
+The plate can sit **tilted in its holder** (*Plate tilt along u / v*, in degrees: the plate surface rises towards
+the analyzer along +u / +v; it turns with SRn and the piezo). The tilt is a property of the sample stage, not of the
+optic: the newest tilt measured is used with every configuration, capillary and zone plate (QuickAlignment's
+*Configuration…* says where it comes from). The positions, the SN of a height (H) and the starting surface normal of
+the Brillouin-zone tools follow the tilted plate; 0 means the plate sits flat. Measured on 2026-11-27 on the gold
+lines (−0.26° along u, +1.60° along v); it belongs to one mounting: check it again after the plate is put back in.
 
 ![Plate and optic](images/01_setup.png)
 
