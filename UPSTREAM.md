@@ -9,7 +9,7 @@ parts of ANTARES Python Control that its panels and Data acquisition need, copie
 
 | Program | Repository | Commit |
 |---|---|---|
-| ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | ef35d74 2026-11-27 Tests: the retired 2026-10-24 configurations kept in tests/data/old_configs; no __pycache__ in the repository |
+| ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 6b8a582 2026-11-27 Docs: the plate tilted in the holder (user and staff guides, en / fr / zh, PDFs); Configuration window height |
 | ARPES-viewer | DingPei1995/ARPES-viewer | 3fc25b9 2026-11-26 Merge: the ANTARES experiment log by default (focus ZPS/CPS, many files at once), the cursor readout off the cursor |
 | ANTARES-Python-Control | DingPei1995/ANTARES-Python-Control | ecd3d04 2026-11-26 Polarisation HU256: CL is 5 |
 
