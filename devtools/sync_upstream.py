@@ -7,7 +7,8 @@ The upstream repositories default to folders next to this one:
     ../ARPES-viewer              (the ANTARES NeXus reader, the MCP protocol)
     ../ANTARES-Python-Control    (Tango gateway, analyser, scan engine, acquisition config)
 
-Files are copied unchanged, except for one mechanical rewrite of absolute imports so that they live under
+Files are copied unchanged (a copied configuration whose upstream file is gone is removed), except for one
+mechanical rewrite of absolute imports so that they live under
 `beamtime_assistant._vendor` (listed in REWRITES). Small stub files replace the upstream modules that are not
 copied (STUBS). The commit of each upstream repository is written to UPSTREAM.md.
 
@@ -180,6 +181,16 @@ def plan(roots: dict) -> list[tuple[Path, Path, bool]]:
     return out
 
 
+def removed_upstream(roots: dict) -> list[Path]:
+    """Copied folder files (FOLDERS) whose upstream file is gone, e.g. a configuration retired upstream."""
+    out = []
+    for key, src, dst, pattern in FOLDERS:
+        if key in roots:
+            kept = {path.name for path in (roots[key] / src).glob(pattern)}
+            out += [path for path in sorted((ROOT / dst).glob(pattern)) if path.name not in kept]
+    return out
+
+
 PANELS = ("source", "optics")       # Python Control's Undulator and Beamline optics panels
 
 
@@ -259,13 +270,17 @@ def main(argv=None) -> int:
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_text(text, encoding="utf-8", newline="\n")
     left_out = [rel for rel in VIEWER_LEFT_OUT if (ROOT / rel).exists()] if "viewer" in roots else []
+    gone = removed_upstream(roots)
     if args.check:
         differ += [f"{rel} (left out of the experimental version)" for rel in left_out]
+        differ += [f"{path.relative_to(ROOT)} (removed upstream)" for path in gone]
         for path in differ:
             print(f"differs from upstream: {path}")
         return 1 if differ else 0
     for rel in left_out:
         (ROOT / rel).unlink()
+    for path in gone:
+        path.unlink()
     import json
     if "control" in roots:
         with open(ROOT / "configs" / "beamline_panels.json", "w", encoding="utf-8", newline="\n") as fh:
