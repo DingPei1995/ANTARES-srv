@@ -1,0 +1,18 @@
+# The Python of the ANTARES programs on the beamline servers (srv12, srv11): conda environment "antares".
+# Made and updated by install.sh, from the channels of the servers' conda (/usr/Local/miniforge3/.condarc:
+# SOLEIL's mirror of conda-forge). Python Control, the Beamtime Assistant and ARPES viewer all run in it.
+name: antares
+dependencies:
+  - python=3.12
+  - pyqt=5.15
+  - numpy
+  - scipy
+  - matplotlib
+  - h5py
+  - pillow
+  - pyqtgraph
+  - colorama            # pyqtgraph 0.14 imports it
+  - pytango
+  - psutil
+  - pyyaml
+  - pytest

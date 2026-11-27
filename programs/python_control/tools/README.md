@@ -1,0 +1,12 @@
+# tools/ - diagnostic tools (send nothing to the beamline)
+
+| File | Role |
+|---|---|
+| `readonly_test.py` | Read-only test of the Tango connection for every device of the interface |
+| `atk_test.py` | Checks TANGO_HOST, TangoRoot, Java; starts ATKPanel / Jive / Astor read-only |
+| `acquisition_monitor.py` | Follows a running measurement (COOX or this program) read-only and feeds the Data viewer |
+| `encoding_probe.py` | Checks the latin-1 unit problem of PyTango 10.3 |
+| `print_tree.py` | Writes `docs/UI_TREE.md` |
+| `find_python.bat` | Finds python.exe for the `.bat` files (reads `python_path.txt`) |
+
+Part of the ANTARES interface, Python version. Overview of all folders: `../FOLDERS_AND_UPLOAD.md`; details of every file: `../PythonVersion-File-Guide-EN.md`; architecture: `../docs/technical/` (PDF).

@@ -1,51 +1,68 @@
 # ANTARES on the beamline servers (srv12, srv11)
 
-The ANTARES programs for the beamline servers, which run **Python 3.6** and where nothing can be
-installed: `/usr/Local/pyroot/PyTango3Root/bin/python3.6` (Python 3.6.13, 32 bit, PyTango 9.2, numpy
-1.15, scipy 1.5, matplotlib 3.3, h5py 2.8, tkinter / Tk 8.5). Every window is Tk.
+The ANTARES programs, as they are (PyQt5), for the beamline servers. They run in the conda environment
+`antares` (Python 3.12, from the servers' conda: `/usr/Local/miniforge3`, SOLEIL's mirror of conda-forge),
+made once by `install.sh`. srv11 and srv12 share the home folder, so one installation serves both.
 
-| Folder | What |
+| Folder / file | What |
 |---|---|
-| [`python_version/`](python_version/README.md) | ANTARES Python Control: main panel, every panel, the Data acquisition program |
-| [`beamtime_assistant/arpes_viewer/`](beamtime_assistant/arpes_viewer/README.md) | ARPES viewer: the Beamtime Assistant's ARPES viewer, converted (its readers and tools) with its windows in Tk; Tools column as in the Beamtime Assistant (also the live Data viewer of the Data acquisition program) |
-| [`beamtime_assistant/`](beamtime_assistant/README.md) | The Beamtime Assistant: samples from a file prepared on another computer, Motor positions, Targets & positions, ARPES viewer with its buttons, Data acquisition (its AI assistant and digital twin are hidden until a local AI can be reached) |
-| `devtools/port36.py` | Converts the upstream code (Python 3.10+) to Python 3.6; see its text |
-| `srv12_check.py` | Read-only report of what a server offers (Python, Tango, display, data folder) |
+| `programs/python_control/` | ANTARES Python Control: main panel, every panel, Data acquisition, Data viewer |
+| `programs/beamtime_advisor/` | The Beamtime Assistant (ANTARES Beamtime Advisor): Samples & devices (QuickAlignment), ARPES viewer, Motor positions, Targets & positions |
+| `launchers/` | One `.sh` per program (double-click, or from a terminal) |
+| `install.sh` | Makes / updates the conda environment, puts the icons on the desktop |
+| `check.sh` | Read-only check of everything; writes a report to send |
+| `run.sh` | Used by every launcher: the environment, the window scale, detached start |
+| `site/sitecustomize.py` | What the servers need on top of the programs (see "Differences") |
+| `environment.yml` | The packages of the environment |
+| `devtools/sync_programs.py` | Copies the programs from their repositories (development machine); `UPSTREAM.md` records the commits |
 
-## Start
+`programs/` holds copies of ANTARES-Python-Control and ANTARES-beamtime-advisor, **unchanged** (their
+documentation, tests and logs left out): change them upstream, then `python devtools/sync_programs.py`.
+
+## Install (once)
 
 ```
 git clone -b main https://github.com/DingPei1995/ANTARES-srv12-viewer.git
 cd ANTARES-srv12-viewer
-./install_desktop_icons.sh            # icons in ~/Desktop/ANTARES (double-click)
+./install.sh          # the conda environment "antares" (a few minutes, about 2 GB) and the desktop icons
+./check.sh            # read only: every program started invisibly, Python Control's read-only test
 ```
 
-Or double-click the `.sh` files themselves in the file manager ("Run"), or start them from a terminal:
+`check.sh` writes `check_report_<server>_<date>.txt`: send it. After a `git pull`, run `./install.sh` again
+when `environment.yml` changed (it brings the environment up to date). `./install.sh --icons-only` only
+redoes the icons (e.g. after moving the folder).
+
+## Start
+
+Double-click an icon in `~/Desktop/ANTARES`, or a launcher in the file manager ("Run"), or from a terminal:
 
 | Launcher | Opens |
 |---|---|
-| `python_version/ANTARES.sh` | Main panel, **reading** the beamline (the default: nothing can be sent) |
-| `python_version/ANTARES_Operate.sh` | Main panel able to **act** on the beamline (asked first; the panels and the Data acquisition it opens act too) |
-| `python_version/Data_Acquisition.sh` | Data acquisition, reading (dry runs and readings) |
-| `python_version/Data_Acquisition_Operate.sh` | Data acquisition able to measure |
-| `python_version/Data_Viewer.sh` | The live window of the running scan (alone; its *ARPES viewer...* button shows the ARPES viewer) |
-| `python_version/apps/*.sh` | One panel alone, reading: Vacuum, Prep chamber sample stage, Undulator, Beamline optics, Main chamber positions, Homing |
-| `beamtime_assistant/arpes_viewer/ARPES_viewer.sh` | ARPES viewer |
-| `beamtime_assistant/BeamtimeAssistant.sh` | The Beamtime Assistant's main panel |
+| `launchers/ANTARES.sh` | Python Control's main panel, **reading** the beamline (read only, locked) |
+| `launchers/ANTARES_Operate.sh` | The main panel able to **act**: it starts read only; untick its read-only switch to act (each Set and command is confirmed and logged). The panels and the Data acquisition it opens can act too |
+| `launchers/Data_Acquisition.sh` | Data acquisition, reading (dry runs and readings) |
+| `launchers/Data_Acquisition_Operate.sh` | Data acquisition able to measure (after unticking read-only) |
+| `launchers/Data_Viewer.sh` | Python Control's Data viewer (result files only, never Tango) |
+| `launchers/apps/*.sh` | One panel alone, reading: Vacuum, Prep chamber sample stage, Undulator, Beamline optics, Main chamber positions, Homing, Trend |
+| `launchers/BeamtimeAssistant.sh` | The Beamtime Assistant, reading the beamline through Tango (read only, agent control off: `programs/beamtime_advisor/configs/assistant.json`) |
+| `launchers/ARPES_viewer.sh` | ARPES viewer |
 
-`python_version/run_python.sh` (used by every launcher) picks the Python: `$ANTARES_PYTHON` if set,
-else the PyTango3Root Python, else `python3`; it runs as a login shell, so `TANGO_HOST` is set even
-from a double-click.
+The program is detached from the terminal (the launcher returns at once; closing the terminal leaves the
+program running). Messages of a program that cannot start: `logs/launcher_errors.log` (a box says so), and
+the program's own `programs/<program>/logs/`. To keep it in the terminal: `ANTARES_FOREGROUND=1 launchers/ANTARES.sh`.
 
-**Tango only.** Every program works on the real Tango system (`TANGO_HOST`); there are no simulated devices
-on the servers, whatever `config/settings.json` says. Reading is the default (read-only on and locked);
-only the `*_Operate.sh` launchers (they set `ANTARES_OPERATE=1`) can act, and their read-only switch locks
-them again. The Beamtime Assistant reads the beamline through Tango, read only.
+## Differences from the Windows PC (site/sitecustomize.py, run.sh)
 
-The program is detached from the terminal: the launcher returns at once, and
-closing the terminal (or a terminal the file manager opened for "Run in Terminal") leaves the program
-running. Its messages: `python_version/logs/launcher_errors.log`. To keep a program in the terminal
-(debugging): `ANTARES_FOREGROUND=1 python_version/ANTARES.sh`.
+- **Python**: the profile of the servers puts the Python 3.6 packages of `/usr/Local/pyroot` in `PYTHONPATH`
+  and `LD_LIBRARY_PATH`; they break the environment's numpy, so `run.sh` clears both for the programs (nothing
+  changes for the other programs of the servers).
+- **Tango only, reading by default**: every launcher passes `--tango`; all but the `*_Operate.sh` ones also
+  `--read-only` (locked). With `ANTARES_OPERATE=1` (the `*_Operate.sh` launchers) Python Control starts read
+  only but its read-only switch can be unticked in the window; `--read-only` always wins.
+- **Tango Java tools**: ATKPanel, Jive and Astor are started with the Linux scripts of TangoRoot
+  (`$TANGO_ROOT`, else `/usr/Local/TangoRoot`, `bin/linux/`), read only with their own option.
+- **Python Control's read-only test** (`tools/readonly_test.py`, run by `check.sh`): `WARNING_CATEGORIES`,
+  missing upstream, is defined, so the test no longer stops at its first problem.
 
 ## Sharp windows (the display of the PC)
 
@@ -53,36 +70,31 @@ The servers draw their windows on the X server of the PC in front of you (`DISPL
 Xming, MobaXterm ...). When Windows displays at more than 100 % (Settings > Display > Scale: 125 %, 150 %),
 it enlarges the X server's whole picture by stretching it, and every window looks blurred. To fix it:
 
-1. **On the PC, once**: let the X server draw at the screen's own pixels. Right-click the X server's program
-   (e.g. `C:\Program Files\VcXsrv\vcxsrv.exe`, `Xming.exe`, or MobaXterm's) > Properties > Compatibility >
-   *Change high DPI settings* > tick *Override high DPI scaling behavior*, *Scaling performed by:
-   Application* > OK, then restart the X server. (MobaXterm: Settings > X11 also has a DPI choice.) The
-   windows are now sharp, but smaller.
-2. **On the server, once**: make the ANTARES windows bigger again, without blur, by the factor Windows used
-   (1.25, 1.5 ...) -- fonts, windows, list rows and plots:
+1. **On the PC, once**: right-click the X server's program (e.g. `C:\Program Files\VcXsrv\vcxsrv.exe`) >
+   Properties > Compatibility > *Change high DPI settings* > tick *Override high DPI scaling behavior*,
+   *Scaling performed by: Application* > OK, then restart the X server. The windows are now sharp, but smaller.
+2. **On the server, once**: make the ANTARES windows bigger again by the factor Windows used:
 
    ```
    echo 1.5 > ~/.antares_ui_scale
    ```
 
-   Every program reads it at its next start (or `ANTARES_UI_SCALE=1.25 ./ANTARES.sh` for one start).
+   Every program reads it at its next start (`QT_SCALE_FACTOR`; or `ANTARES_UI_SCALE=1.25 launchers/ANTARES.sh`
+   for one start).
 
-## Tests (on a development machine)
+## Development machine
 
 ```
-cd python_version && xvfb-run -a python3.6 -m pytest tests
-cd beamtime_assistant && xvfb-run -a python3.6 -m pytest tests
-cd beamtime_assistant/arpes_viewer && xvfb-run -a python3.6 -m pytest test
+python devtools/sync_programs.py          # copy the programs (upstream checkouts next to this folder)
+python devtools/sync_programs.py --check  # what differs from upstream
+python -m pytest tests                    # srv12's own files
 ```
 
-> **中文简要说明**：本仓库是 ANTARES 程序在 beamline 服务器（srv12、srv11，Python 3.6、不能安装任何包）上的版本，
-> 界面全部为 tkinter。`python_version/` 是 Python Control（主面板、各 panel、Data acquisition）；
-> 所有程序只连真实 Tango：默认只读（`ANTARES.sh`、`Data_Acquisition.sh`、`apps/*.sh`），要操作用 `*_Operate.sh`；
-> 没有模拟设备。Data acquisition 的 Data viewer 只开实时窗口，需要时用其中的 "ARPES viewer..." 按钮打开 ARPES viewer。
-> `beamtime_assistant/arpes_viewer/` 是 ARPES viewer：由 Beamtime Assistant 里的 ARPES viewer 转换而来（读取和工具代码直接转换，窗口用 Tk 重画，左边是同样的 Tools 栏），同时是 Data acquisition 的实时 Data viewer；
-> `beamtime_assistant/` 是 Beamtime Assistant（样品文件需先在别的电脑上用 QuickAlignment 准备好，再在这里读入；
-> AI assistant 和 digital twin 暂时隐藏，等可以接入 local AI 后再开放）。
-> 运行 `./install_desktop_icons.sh` 后在桌面 `ANTARES` 文件夹里双击图标即可启动，也可以直接双击 `.sh` 文件。
-> 界面发虚：是 Windows 显示缩放（125%/150%）把 PC 上的 X server 画面整体拉伸造成的。先在 PC 上把 X server 程序的
-> 属性 > 兼容性 > 更改高 DPI 设置 > 替代高 DPI 缩放行为，设为“应用程序”；再在服务器上 `echo 1.5 > ~/.antares_ui_scale`
-> 把字体和窗口放大（见上面 "Sharp windows"）。
+> **中文简要说明**：本仓库是 ANTARES 程序在 beamline 服务器（srv12、srv11）上的版本：直接运行原版程序（PyQt5），
+> 用服务器的 conda（`/usr/Local/miniforge3`，SOLEIL 的 conda-forge 镜像）建的环境 `antares`（Python 3.12）。
+> 第一次：`./install.sh`（建环境、桌面放图标），然后 `./check.sh`（只读检查，生成报告发给我）。
+> `programs/` 里是 Python Control 和 Beamtime Assistant（Advisor）的原样拷贝，不要直接改，改上游后用
+> `devtools/sync_programs.py` 同步。所有程序只连真实 Tango，默认只读；要操作用 `*_Operate.sh`（启动后仍是只读，
+> 在窗口里取消只读开关才能操作）。服务器登录环境里的 `PYTHONPATH`/`LD_LIBRARY_PATH` 指向旧的 Python 3.6 包，
+> `run.sh` 只对这些程序清掉，不影响服务器上别的程序。界面发虚：PC 上 X server 程序设 "替代高 DPI 缩放行为 = 应用程序"，
+> 服务器上 `echo 1.5 > ~/.antares_ui_scale`。以前的 Python 3.6 + Tk 版本已移除。

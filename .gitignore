@@ -1,10 +1,12 @@
-build/
 __pycache__/
 *.pyc
-python_version/logs/
-beamtime_assistant/logs/
-__pycache__/
-*.pyc
-python_version/scan_results/
-python_version/config/trends/
-beamtime_assistant/data/
+logs/
+# written by the programs while they run (results, trends, their logs and work folders)
+programs/python_control/logs/
+programs/python_control/scan_results/
+programs/python_control/config/trends/
+programs/beamtime_advisor/logs/
+programs/beamtime_advisor/data/
+programs/beamtime_advisor/agent_workflow.md
+programs/beamtime_advisor/mcp_settings.txt
+programs/beamtime_advisor/opencode.json
