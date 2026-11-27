@@ -14,6 +14,7 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 | `run.sh` | Used by every launcher: the environment, the window scale, detached start |
 | `site/sitecustomize.py` | What the servers need on top of the programs (see "Differences") |
 | `environment.yml` | The packages of the environment |
+| `HANDOFF.md` | State of the work and the servers' facts, for the next session |
 | `devtools/sync_programs.py` | Copies the programs from their repositories (development machine); `UPSTREAM.md` records the commits |
 
 `programs/` holds copies of ANTARES-Python-Control and ANTARES-beamtime-advisor, **unchanged** (their
