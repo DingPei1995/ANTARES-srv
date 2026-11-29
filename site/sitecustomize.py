@@ -33,7 +33,7 @@ def _linux_script(tango_root, name):
 def _patch_atk(mod):
     if sys.platform == "win32" or not hasattr(mod, "command_line") or not hasattr(mod, "find_tango_root"):
         return
-    mod.DEFAULT_ROOTS = [r for r in (os.environ.get("TANGO_ROOT"), "/usr/Local/TangoRoot") if r]
+    mod.DEFAULT_ROOTS = list(dict.fromkeys(r for r in (os.environ.get("TANGO_ROOT"), "/usr/Local/TangoRoot") if r))
     mod.linux_script = _linux_script
     upstream_root, upstream_line = mod.find_tango_root, mod.command_line
 

@@ -103,3 +103,11 @@ def test_copies_are_upstream():
     out = subprocess.run([sys.executable, os.path.join(REPO, "devtools", "sync_programs.py"), "--check"],
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_check_sh_imports_the_readonly_test():
+    """Run as a script (python tools/readonly_test.py) the module is __main__ and sitecustomize cannot add
+    WARNING_CATEGORIES: the test then stops with a NameError (srv11, 2026-11-29)."""
+    text = open(os.path.join(REPO, "check.sh"), encoding="utf-8").read()
+    assert "import sys, tools.readonly_test as t; sys.exit(t.main())" in text
+    assert '"$PY" tools/readonly_test.py' not in text

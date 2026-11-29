@@ -23,7 +23,8 @@ clean() {   # the environment as run.sh gives it to the programs
 }
 
 section "Server"
-date; hostname; echo "repository: $REPO ($(git -C "$REPO" log -1 --format='%h %ad %s' --date=short 2>/dev/null))"
+date; hostname; echo "repository: $REPO ($(git -C "$REPO" log -1 --format='%h %ad %s' --date=short 2>/dev/null \
+    || echo "not a git clone: downloaded as a zip?"))"
 echo "TANGO_HOST=$TANGO_HOST DISPLAY=$DISPLAY"
 git -C "$REPO" status --short 2>/dev/null | head -20
 cat "$REPO/UPSTREAM.md" 2>/dev/null | grep '^| `programs'
@@ -108,7 +109,10 @@ start "ARPES viewer" "$BA" ":$BA/src" "$PY" -m beamtime_assistant.viewer_app
 
 if [ $QUICK -eq 0 ]; then
     section "Python Control's read-only test of every device (tools/readonly_test.py)"
-    (cd "$PC" && clean "" timeout 600 "$PY" tools/readonly_test.py 2>&1 | tail -40)
+    # imported as tools.readonly_test (not run as a script, whose module is __main__), so that
+    # site/sitecustomize.py adds the WARNING_CATEGORIES it lacks upstream
+    (cd "$PC" && clean "" timeout 600 "$PY" -c 'import sys, tools.readonly_test as t; sys.exit(t.main())' 2>&1 \
+        | tail -40)
     for f in "$PC"/logs/tango_test/error_log_latest.log; do
         [ -f "$f" ] && { echo "--- ${f#$REPO/} (first 60 lines)"; head -60 "$f"; }
     done
