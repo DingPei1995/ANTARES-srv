@@ -23,8 +23,8 @@ documentation, tests and logs left out): change them upstream, then `python devt
 ## Install (once)
 
 ```
-git clone -b main https://github.com/DingPei1995/ANTARES-srv12-viewer.git
-cd ANTARES-srv12-viewer
+git clone -b main https://github.com/DingPei1995/ANTARES-srv.git
+cd ANTARES-srv
 ./install.sh          # the conda environment "antares" (a few minutes, about 2 GB) and the desktop icons
 ./check.sh            # read only: every program started invisibly, Python Control's read-only test
 ```

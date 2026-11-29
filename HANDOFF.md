@@ -38,7 +38,7 @@ State of this repository for the next session. 中文摘要在最后。
 
 ## 3. Next steps
 
-1. The user runs on srv12 (repository probably `~/ANTARES-srv12-viewer`): `git pull`, `./install.sh`,
+1. The user runs on srv12 (srv11: `~/Desktop/ANTARES-srv-main`, a zip download, not a git clone): `git pull`, `./install.sh`,
    `./check.sh`, and uploads `check_report_*.txt`. Read it:
    - `install.sh` failing: conda path, the mirror, a package name (e.g. `colorama` was added for pyqtgraph 0.14);
    - `check.sh` "FAILED" / "ERRORS" lines: the program's traceback is under it;
