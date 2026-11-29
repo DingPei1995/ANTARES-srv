@@ -9,7 +9,7 @@ parts of ANTARES Python Control that its panels and Data acquisition need, copie
 
 | Program | Repository | Commit |
 |---|---|---|
-| ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 269fef4 2026-11-27 Plate tilt: a found shift is split along the holder's v (plate offset), not the plate's v |
+| ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 8677842 2026-11-29 Add files via upload |
 | ARPES-viewer | DingPei1995/ARPES-viewer | 3fc25b9 2026-11-26 Merge: the ANTARES experiment log by default (focus ZPS/CPS, many files at once), the cursor readout off the cursor |
 | ANTARES-Python-Control | DingPei1995/ANTARES-Python-Control | ecd3d04 2026-11-26 Polarisation HU256: CL is 5 |
 

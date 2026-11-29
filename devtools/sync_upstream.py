@@ -46,7 +46,7 @@ FILES = [
     # workbench opens with them, unchanged
     *[("stage", f"src/quickalignment/ui/{n}.py", f"src/beamtime_assistant/_vendor/quickalignment/ui/{n}.py")
       for n in ("__init__", "_qt", "bz_target_dialog", "calibration_dialog", "device_match", "main_window",
-                "photo_cache", "photo_dialog", "photo_widgets", "piezo_box", "plate_choice", "plate_editor",
+                "focus_pull_box", "photo_cache", "photo_dialog", "photo_widgets", "piezo_box", "plate_choice", "plate_editor",
                 "quick_rotation_panel", "rotation_panel", "stage_panel")],
     # ARPES viewer: the ANTARES reader and what it needs
     *[("viewer", f"arpes_viewer/loader/{n}.py", f"src/beamtime_assistant/_vendor/arpes_viewer/loader/{n}.py")
