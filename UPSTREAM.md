@@ -6,5 +6,5 @@ The folders under `programs/` are copies, unchanged, of these commits (documenta
 
 | Folder | Repository | Commit |
 |---|---|---|
-| `programs/beamtime_advisor/` | DingPei1995/ANTARES-beamtime-advisor | c7e7d4c 2026-11-29 QuickAlignment 8677842 synced: pull back to the analyzer focus by the optic position at large SRz (copper braid), 2026-11-29 calibrations |
+| `programs/beamtime_advisor/` | DingPei1995/ANTARES-beamtime-advisor | f2d8607 2026-11-29 Python Control 8cce2f0 synced: the stage schematic's stage_model and calibrations (ANTARES-stage-alignment 8677842) |
 | `programs/python_control/` | DingPei1995/ANTARES-Python-Control | 8cce2f0 2026-11-29 Stage schematic: stage_model and config/stage_alignment synced with ANTARES-stage-alignment 8677842 |

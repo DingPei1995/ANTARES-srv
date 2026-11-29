@@ -4,10 +4,14 @@ Files in the configuration folder (default: ``configs/`` at the repository root)
 
 * ``calibration_YYYY-MM-DD_HHMMSS_<optic>.json`` (optic: ``capillary`` or
   ``zone_plate``): one file per calibration made by beamline staff with
-  RealSampleCalibration.py or GoldFrameCalibration.py. QuickAlignment only reads them.
+  RealSampleCalibration.py. QuickAlignment only reads them.
 
 At start-up the newest of them (by its time stamp) made with the chosen optic
 is loaded.
+
+The plate tilt (StageConfig.plate_tilt_u / _v) is a property of the sample stage (the plate as it sits in its
+holder), not of the optic: every configuration is read with the tilt of the newest file that records one, whatever
+its optic (STAGE_TILT, CalibrationRecord.tilt_from).
 """
 
 from __future__ import annotations
@@ -19,13 +23,15 @@ from pathlib import Path
 
 from .collision import CollisionGeometry, default_geometry
 from .fileio import read_json, write_json
-from .stage import MotorPositions, OpticsCalibration, StageConfig
+from .geometry import plate_seat_v
+from .stage import MotorPositions, OpticsCalibration, StageConfig, config_for_plate
 
-# PythonVersion copy (stage_model/): the configurations are in config/stage_alignment/
+# repository root: src/quickalignment/core/calibration.py -> parents[3]
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_FOLDER = REPO_ROOT / "config" / "stage_alignment"
 LIMITS_FILE = "motor_limits.json"  # motor limits set by hand in the Configuration window
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+STAGE_TILT = ("plate_tilt_u", "plate_tilt_v")  # stage properties: the newest recorded values serve every configuration
 
 
 def _from_dict(cls, data: dict):
@@ -58,6 +64,41 @@ class CalibrationRecord:
     check: dict | None = None  # what the calibration measured, for the record
     path: Path | None = None
     collision: CollisionGeometry | None = None  # analyzer / optic solids; None: defaults for the optic
+    tilt_from: str = ""  # label of the configuration the plate tilt was taken from, when not this one's own file
+
+    @property
+    def plate(self) -> str | None:
+        """Key of the plate the configuration was made with ("check" -> "plate"); None if not recorded (taken as
+        the standard plate)."""
+        key = self.check.get("plate") if isinstance(self.check, dict) else None
+        return str(key) if key else None
+
+    def config_for(self, plate: str | None, offset_v: float = 0.0) -> StageConfig:
+        """The stage constants for the plate `plate` (key) mounted now. The plate frame moves with the plate: a
+        configuration made with another plate, seated at another height in the holder (PLATE_SEAT_V: the gating
+        plate sits higher), gets SZ0 and the SRn axis shifted; same plate (or same seat): unchanged. `offset_v`:
+        how much higher this plate sits than usual for its type (SampleLayout.plate_offset_v, from "found here")."""
+        return config_for_plate(self.config, plate_seat_v(self.plate), plate_seat_v(plate) + offset_v)
+
+    def for_plate(self, plate: str | None) -> CalibrationRecord:
+        """This record with its stage constants brought to the plate `plate` (config_for); the copy records that
+        plate, so it is not shifted twice. Unchanged when no shift is needed."""
+        if self.plate_shift(plate) == 0.0:
+            return self
+        check = {**(self.check or {}), "plate": plate, "plate_converted_from": self.plate or "standard"}
+        return replace(self, config=self.config_for(plate), check=check)
+
+    def plate_shift(self, plate: str | None) -> float:
+        """SZ0 change of config_for(plate) (mm, 0: none)."""
+        return plate_seat_v(self.plate) - plate_seat_v(plate)
+
+    def plate_note(self, plate: str | None) -> str:
+        """One line on the plate correction for `plate`, "" when there is none."""
+        d = self.plate_shift(plate)
+        if d == 0.0:
+            return ""
+        return (f"configuration made with the {self.plate or 'standard'} plate, {plate or 'standard'} plate mounted: "
+                f"SZ0 {self.config.sz0:.4f} -> {self.config.sz0 + d:.4f} ({d:+g} mm, plate seat height in the holder)")
 
     def collision_geometry(self) -> CollisionGeometry:
         """Solid models for the anti-collision check: from the file, else the defaults for the optic in use."""
@@ -105,19 +146,40 @@ class CalibrationRecord:
         )
 
 
+def with_stage_tilt(records: list[CalibrationRecord], recorded: set) -> list[CalibrationRecord]:
+    """`records` (newest first) with the plate tilt of the newest one whose file records a tilt (its path in
+    `recorded`): the tilt of the plate in its holder belongs to the sample stage, so a capillary configuration, or
+    one made before the tilt was measured, gets it too. Unchanged when no file records a tilt."""
+    source = next((r for r in records if r.path in recorded), None)
+    if source is None:
+        return records
+    tilt = {k: getattr(source.config, k) for k in STAGE_TILT}
+    out = []
+    for r in records:
+        if r is source or all(getattr(r.config, k) == v for k, v in tilt.items()) and r.path in recorded:
+            out.append(r)
+        else:
+            out.append(replace(r, config=replace(r.config, **tilt), tilt_from=source.label))
+    return out
+
+
 class CalibrationStore:
     def __init__(self, folder: str | Path | None = None):
         self.folder = Path(folder) if folder else DEFAULT_FOLDER
 
     def records(self) -> list[CalibrationRecord]:
-        """All readable configurations, newest first."""
-        out = []
+        """All readable configurations, newest first, each with the plate tilt of the sample stage (stage_tilt)."""
+        out, recorded = [], set()
         for path in self.folder.glob("calibration_*.json"):
             try:  # a damaged or foreign file is skipped, not fatal
-                out.append(CalibrationRecord.from_dict(read_json(path), path))
+                data = read_json(path)
+                out.append(CalibrationRecord.from_dict(data, path))
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 continue
-        return sorted(out, key=lambda r: (r.created, r.path.name), reverse=True)
+            if any(k in (data.get("stage_config") or {}) for k in STAGE_TILT):
+                recorded.add(path)
+        out.sort(key=lambda r: (r.created, r.path.name), reverse=True)
+        return with_stage_tilt(out, recorded)
 
     def latest(self, optic: str | None = None) -> CalibrationRecord:
         """The most recently written configuration.
