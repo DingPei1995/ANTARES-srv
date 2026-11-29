@@ -222,7 +222,9 @@ class StageSchematicWindow(QDialog):
             optic_type, optic_axis = OPTICS[self.optic.currentIndex()]
             record = CalibrationStore().latest(optic_type)
             layout = SampleLayout()
-            model = StageModel(record.config, layout.plate)
+            # the stage constants for the plate drawn (a configuration made with another plate, e.g. the gating
+            # plate, sits at another height in the holder: QuickAlignment's config_for)
+            model = StageModel(record.config_for(layout.plate.key), layout.plate)
             cal = record.optics
             position = self.values.get(optic_axis)
             result = focus_correction(model, m, layout, cal, position)
@@ -232,8 +234,10 @@ class StageSchematicWindow(QDialog):
             ax_top, ax_plane = draw_schematic(self.figure, model, m, layout, result, optic_type, geo, tuple(hits),
                                               fixed_y)
             mark_directions(ax_top, ax_plane, m, geo.analyzer)
-            self.config_text.setText("configuration: %s%s" % (
-                record.label, "" if position is not None else "   (%s not read: its reference position used)"
+            plate_note = record.plate_note(layout.plate.key)
+            self.config_text.setText("configuration: %s%s%s" % (
+                record.label, ("   (%s)" % plate_note) if plate_note else "",
+                "" if position is not None else "   (%s not read: its reference position used)"
                 % optic_axis))
         except Exception as exc:                         # a drawing error never closes the window
             log.exception("stage schematic")

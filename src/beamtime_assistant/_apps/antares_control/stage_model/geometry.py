@@ -6,7 +6,8 @@ types), front view (sample side) with the tab up:
 * origin: centre of the 18 x 15.5 mm back plate
 * +u: to the right (at SRn = 120, SRz = 0: the direction +ST and PIX 0 -> 300
   move the plate)
-* +v: up (likewise for +SZ and PIY 0 -> 300)
+* +v: up (likewise for +SZ; PIY 0 -> 300 moves the plate DOWN, checked at the
+  beamline 2026-11-14)
 
 Heights w are measured along the plate normal, from the back face towards
 the sample surface.
@@ -115,21 +116,44 @@ GATING_PLATE = PlateGeometry(
 
 PLATES = {p.key: p for p in (STANDARD_PLATE, GATING_PLATE)}
 
+# How much higher (+v, mm) each plate sits in the sample holder than the standard plate, at the same motor positions.
+# The gating plate's ceramic contact block reaches 1 mm below the plate bottom (v -8.75 against -7.75) and rests on
+# the pin of the holder; 1.0 mm higher from the drawing (2026-11-18), but the pin springs back: measured 2026-11-19
+# (device on the standard plate found with the zone plate against the gating-plate configurations of 2026-11-15 / -17)
+# the gating plate sat only +0.014 / +0.077 mm higher, within the photo and seating scatter, so 0 (user, 2026-11-19).
+# A configuration fitted with one plate needs this SZ shift for another (stage.config_for_plate).
+# Custom plates sit like the standard one.
+PLATE_SEAT_V = {"standard": 0.0, "gating": 0.0}
+
+
+def plate_seat_v(key: str | None) -> float:
+    return PLATE_SEAT_V.get(key or "standard", 0.0)
+
 # SN_f always refers to the riser top of the standard plate (w = 5.0), whatever plate is mounted
 SN_REFERENCE_W = STANDARD_PLATE.total_thickness
+
+
+# Lowest block top of a custom plate (mm above the back face). The sample holder stands out below the plate; a lower
+# block brings it closer to the OSA / capillary when the sample surface is in the analyzer focal plane. Checked on the
+# anti-collision model of the stage and optics (2026-11-18; block 11 x 15.5 mm, bare block top in focus at its centre
+# and corners, SRn 100-140, SRz 0 to -25, zone plate + OSA and capillary, margin 0.1 mm): 3.5 and 4.0 mm let the
+# holder touch the OSA with the lower block corner on the beam at SRn 120, SRz 0; 4.5 mm is free, closest 0.19 mm
+# (holder / OSA). Was 5.0 (beamline decision 2026-11-17).
+CUSTOM_MIN_HEIGHT = 4.5
 
 
 def custom_plate(length: float, width: float, height: float, center_y: float = 0.0) -> PlateGeometry:
     """User plate: the standard back plate without its raised part, carrying a
     block of `length` (along u, centred left-right) x `width` (along v, centred
     at v = `center_y`), whose top face is `height` mm above the back face of
-    the plate (standard plate: 5.0)."""
+    the plate (standard plate: 5.0; at least CUSTOM_MIN_HEIGHT)."""
     base = STANDARD_PLATE
     eps = 1e-9
     if not (0 < length <= base.width + eps and 0 < width and abs(center_y) + width / 2 <= base.height / 2 + eps):
         raise ValueError(f"The block must fit on the {base.width:g} × {base.height:g} mm back plate.")
-    if height <= base.base_thickness:
-        raise ValueError(f"The block top must be above the back plate ({base.base_thickness:g} mm).")
+    if height < CUSTOM_MIN_HEIGHT - eps:
+        raise ValueError(f"The block top must be at least {CUSTOM_MIN_HEIGHT:g} mm above the back face of the plate "
+                         "(standard riser: 5.0): the sample holder stands out below the plate.")
     return PlateGeometry(
         key="custom",
         name=f"Custom plate ({length:g} × {width:g} mm at y = {center_y:g}, height {height:g} mm)",
@@ -194,6 +218,9 @@ class Sample:
     width: float = 2.0
     height: float = 0.5
     devices: list[Device] = field(default_factory=list)
+    # SN read when the sample top surface was on the camera reference line (analyzer focal plane) at SRn ref,
+    # SRz 0 (height check, by eye); `height` follows from it. None: not checked.
+    sn_checked: float | None = None
 
     @property
     def kind(self) -> str:
@@ -223,6 +250,10 @@ Box = tuple[float, float, float, float, float, float, str]  # (u0, v0, u1, v1, w
 class SampleLayout:
     plate: PlateGeometry = field(default_factory=PlateGeometry)
     samples: list[Sample] = field(default_factory=list)
+    # How much higher (mm, along +v) this plate sits in the holder than the configuration expects for its type:
+    # the plate does not always go in at the same height (0-2 mm in SZ). Set by "found here" (the SZ offset of a
+    # found sample); shifts SZ0 / the SRn axis for all samples, the plate drawing and the samples stay.
+    plate_offset_v: float = 0.0
 
     def warnings(self, sample: Sample) -> list[str]:
         """Problems with one sample's placement (empty list if it is fine)."""
@@ -307,6 +338,7 @@ class SampleLayout:
             "SN = SN_f + H",
             "plate_type": self.plate.key,
             **({"custom_plate": custom_plate_params(self.plate)} if self.plate.key == "custom" else {}),
+            "plate_offset_v": self.plate_offset_v,
             "samples": [asdict(s) for s in self.samples],
         }
 
@@ -336,7 +368,8 @@ class SampleLayout:
                     raise ValueError(f"device {dev.name}: edges must be {X_EDGES} and {Y_EDGES}.")
                 devices.append(dev)
             samples.append(Sample(**_typed(raw, _FIELD_TYPES[Sample], "sample"), devices=devices))
-        return cls(plate=plate, samples=samples)
+        offset = _typed(data, {"plate_offset_v": float}, "layout").get("plate_offset_v", 0.0)
+        return cls(plate=plate, samples=samples, plate_offset_v=offset)
 
     def save(self, path: str | Path) -> None:
         write_json(path, self.to_dict())
@@ -348,7 +381,8 @@ class SampleLayout:
 
 _FIELD_TYPES = {
     Device: {"name": str, "x_edge": str, "dx": float, "y_edge": str, "dy": float, "length": float, "width": float},
-    Sample: {"name": str, "u": float, "v": float, "length": float, "width": float, "height": float},
+    Sample: {"name": str, "u": float, "v": float, "length": float, "width": float, "height": float,
+             "sn_checked": float},
 }
 
 
@@ -356,7 +390,7 @@ def _typed(raw: dict, types: dict, what: str) -> dict:
     """The known keys of raw, converted to their types (numbers must be finite)."""
     out = {}
     for key, kind in types.items():
-        if key not in raw:
+        if key not in raw or raw[key] is None:  # None: not set (optional values)
             continue
         value = raw[key]
         try:

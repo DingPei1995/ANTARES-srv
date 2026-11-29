@@ -182,12 +182,18 @@ def plan(roots: dict) -> list[tuple[Path, Path, bool]]:
 
 
 def removed_upstream(roots: dict) -> list[Path]:
-    """Copied folder files (FOLDERS) whose upstream file is gone, e.g. a configuration retired upstream."""
+    """Copied files whose upstream file is gone: of FOLDERS (e.g. a configuration retired upstream) and of the
+    whole programs of TREES (e.g. Python Control's retired stage calibrations)."""
     out = []
     for key, src, dst, pattern in FOLDERS:
         if key in roots:
             kept = {path.name for path in (roots[key] / src).glob(pattern)}
             out += [path for path in sorted((ROOT / dst).glob(pattern)) if path.name not in kept]
+    for key, src, dst in TREES:
+        if key in roots:
+            out += [path for path in sorted((ROOT / dst).rglob("*"))
+                    if path.is_file() and not any(x in str(path) for x in SKIP)
+                    and not (roots[key] / src / path.relative_to(ROOT / dst)).exists()]
     return out
 
 
