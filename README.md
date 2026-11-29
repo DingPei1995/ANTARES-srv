@@ -39,14 +39,29 @@ Double-click an icon on the desktop (`/home/experiences/antares/com-antares/Desk
 
 | Launcher | Opens |
 |---|---|
-| `launchers/ANTARES.sh` | Python Control's main panel, **reading** the beamline (read only, locked) |
-| `launchers/ANTARES_Operate.sh` | The main panel able to **act**: it starts read only; untick its read-only switch to act (each Set and command is confirmed and logged). The panels and the Data acquisition it opens can act too |
-| `launchers/Data_Acquisition.sh` | Data acquisition, reading (dry runs and readings) |
-| `launchers/Data_Acquisition_Operate.sh` | Data acquisition able to measure (after unticking read-only) |
+| `launchers/Access_switch.sh` | **The access switch**: READ ONLY ⇄ WRITE for the launchers below (its icon's name shows the mode) |
+| `launchers/ANTARES.sh` | Python Control's main panel; the panels and the Data acquisition it opens follow the same mode |
+| `launchers/Data_Acquisition.sh` | Data acquisition: dry runs and readings; on WRITE also scans, recording and motor moves |
 | `launchers/Data_Viewer.sh` | Python Control's Data viewer (result files only, never Tango) |
-| `launchers/apps/*.sh` | One panel alone, reading: Vacuum, Prep chamber sample stage, Undulator, Beamline optics, Main chamber positions, Homing, Trend |
+| `launchers/apps/*.sh` | One panel alone: Vacuum, Prep chamber sample stage, Undulator, Beamline optics, Main chamber positions, Homing, Trend |
 | `launchers/BeamtimeAssistant.sh` | The Beamtime Assistant, reading the beamline through Tango (read only, agent control off: `programs/beamtime_advisor/configs/assistant.json`) |
 | `launchers/ARPES_viewer.sh` | ARPES viewer |
+
+### The access switch (read only / write)
+
+Double-click **ANTARES access: ...** on the desktop (`launchers/Access_switch.sh`): it shows the current mode and
+asks whether to change it; from a terminal, `launchers/Access_switch.sh read` or `... write` sets it without
+asking. The mode is the word in `~/.antares_access` (missing = read only), so it holds for srv11 and srv12
+(shared home).
+
+- **READ ONLY** (default): Python Control is locked; nothing can be sent to the beamline.
+- **WRITE**: Python Control (main panel, panels, Data acquisition) starts with control enabled: set-points,
+  commands, motor moves and scans are sent, each one still confirmed and logged by Python Control
+  (`programs/python_control/logs/actions.log`); the read-only switch of the window can lock it again.
+
+A window takes the mode when it starts: after switching, close the open windows and start them again. Every
+change is written to `logs/access_switch.log`. The Beamtime Assistant and the viewers stay read only in both
+modes, and `check.sh` always reads only (`--read-only` always locks).
 
 The program is detached from the terminal (the launcher returns at once; closing the terminal leaves the
 program running). Messages of a program that cannot start: `logs/launcher_errors.log` (a box says so), and
@@ -57,9 +72,9 @@ the program's own `programs/<program>/logs/`. To keep it in the terminal: `ANTAR
 - **Python**: the profile of the servers puts the Python 3.6 packages of `/usr/Local/pyroot` in `PYTHONPATH`
   and `LD_LIBRARY_PATH`; they break the environment's numpy, so `run.sh` clears both for the programs (nothing
   changes for the other programs of the servers).
-- **Tango only, reading by default**: every launcher passes `--tango`; all but the `*_Operate.sh` ones also
-  `--read-only` (locked). With `ANTARES_OPERATE=1` (the `*_Operate.sh` launchers) Python Control starts read
-  only but its read-only switch can be unticked in the window; `--read-only` always wins.
+- **Tango only, reading by default**: every launcher passes `--tango`; read or write comes from the access
+  switch (`~/.antares_access` -> `ANTARES_ACCESS` in `run.sh` -> `site/sitecustomize.py`); `--read-only`
+  always wins.
 - **Tango Java tools**: ATKPanel, Jive and Astor are started with the Linux scripts of TangoRoot
   (`$TANGO_ROOT`, else `/usr/Local/TangoRoot`, `bin/linux/`), read only with their own option.
 - **Python Control's read-only test** (`tools/readonly_test.py`, run by `check.sh`): `WARNING_CATEGORIES`,
@@ -95,7 +110,8 @@ python -m pytest tests                    # srv12's own files
 > 用服务器的 conda（`/usr/Local/miniforge3`，SOLEIL 的 conda-forge 镜像）建的环境 `antares`（Python 3.12）。
 > 第一次：`./install.sh`（建环境、桌面放图标），然后 `./check.sh`（只读检查，生成报告发给我）。
 > `programs/` 里是 Python Control 和 Beamtime Assistant（Advisor）的原样拷贝，不要直接改，改上游后用
-> `devtools/sync_programs.py` 同步。所有程序只连真实 Tango，默认只读；要操作用 `*_Operate.sh`（启动后仍是只读，
-> 在窗口里取消只读开关才能操作）。服务器登录环境里的 `PYTHONPATH`/`LD_LIBRARY_PATH` 指向旧的 Python 3.6 包，
+> `devtools/sync_programs.py` 同步。所有程序只连真实 Tango，默认只读；读/写由桌面上的 **ANTARES access** 图标切换
+> （`launchers/Access_switch.sh`，双击即可；WRITE 时程序启动后直接可以动电机、扫描，每个操作仍会确认并记日志；
+> 切换后要把已开的窗口关掉重开）。服务器登录环境里的 `PYTHONPATH`/`LD_LIBRARY_PATH` 指向旧的 Python 3.6 包，
 > `run.sh` 只对这些程序清掉，不影响服务器上别的程序。界面发虚：PC 上 X server 程序设 "替代高 DPI 缩放行为 = 应用程序"，
 > 服务器上 `echo 1.5 > ~/.antares_ui_scale`。以前的 Python 3.6 + Tk 版本已移除。

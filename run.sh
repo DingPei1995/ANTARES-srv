@@ -35,6 +35,12 @@ unset PYTHONHOME PYTHONSTARTUP LD_PRELOAD QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_
 export PYTHONPATH="$HERE/site"
 unset LD_LIBRARY_PATH
 export PYTHONNOUSERSITE=1
+# the access switch (launchers/Access_switch.sh): "write" in ~/.antares_access, else read only (site/sitecustomize.py)
+if [ "$(head -c 20 "$HOME/.antares_access" 2>/dev/null | tr -d '[:space:]')" = write ]; then
+    export ANTARES_ACCESS=write
+else
+    export ANTARES_ACCESS=read
+fi
 
 scale="${ANTARES_UI_SCALE:-$(head -c 20 "$HOME/.antares_ui_scale" 2>/dev/null | tr -d '[:space:]')}"
 if [[ "$scale" =~ ^[0-9]+([.][0-9]+)?$ ]]; then

@@ -107,12 +107,16 @@ EOF
         cp "$file" "$MENU/"
         echo "  $2  ->  $3"
     }
-    icon ANTARES "ANTARES main panel (read)" launchers/ANTARES.sh "Python Control on Tango, reading only"
-    icon ANTARES_Operate "ANTARES main panel (OPERATE)" launchers/ANTARES_Operate.sh \
-         "Python Control on Tango, able to act after unticking read-only"
-    icon Data_Acquisition "Data acquisition (read)" launchers/Data_Acquisition.sh "Scans: dry runs and readings"
-    icon Data_Acquisition_Operate "Data acquisition (OPERATE)" launchers/Data_Acquisition_Operate.sh \
-         "Scans and data recording, after unticking read-only"
+    if [ "$(head -c 20 "$HOME/.antares_access" 2>/dev/null | tr -d '[:space:]')" = write ]; then
+        mode="WRITE (control enabled)"
+    else
+        mode="READ ONLY"
+    fi
+    icon Access_switch "ANTARES access: $mode - double-click to change" launchers/Access_switch.sh \
+         "Switches the ANTARES programs between read only and write (motors, scans, set-points)"
+    icon ANTARES "ANTARES main panel" launchers/ANTARES.sh "Python Control on Tango (read or write: the access switch)"
+    icon Data_Acquisition "Data acquisition" launchers/Data_Acquisition.sh \
+         "Scans and data recording (read or write: the access switch)"
     icon Data_Viewer "Data viewer" launchers/Data_Viewer.sh "Result files of Python Control's scans"
     icon Vacuum "Vacuum" launchers/apps/Vacuum.sh "Vacuum synoptic"
     icon Prep_chamber_sample_stage "Prep chamber sample stage" launchers/apps/Prep_chamber_sample_stage.sh \

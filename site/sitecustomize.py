@@ -8,10 +8,10 @@ programs/ stay as they are upstream; when one of the modules below is imported, 
   ``bin/linux/atkpanel``, ``jive``, ``astor``), read only with their own read-only option;
 * tools.readonly_test (Python Control): WARNING_CATEGORIES, used but not defined upstream (ecd3d04), so the
   read-only test stopped at its first problem;
-* config.settings (Python Control): with ANTARES_OPERATE=1 (the *_Operate.sh launchers) the program still
-  starts read only, but its read-only switch can be turned off in the window (``allow_unlock_in_ui``); every
-  Set and command is then confirmed and logged by Python Control as usual. Without it the launchers pass
-  ``--read-only``: locked.
+* config.settings (Python Control): the access switch (launchers/Access_switch.sh, ~/.antares_access, given by
+  run.sh as ANTARES_ACCESS). ``write``, on Tango: the program starts with control enabled and its read-only
+  switch can lock it again (``allow_unlock_in_ui``); every Set and command is confirmed and logged by Python
+  Control as usual. Anything else: locked read only. ``--read-only`` on the command line always locks.
 
 Nothing is written to disk and no other module is touched.
 """
@@ -85,9 +85,12 @@ def _patch_settings(mod):
     def load(argv=None):
         settings = upstream_load(argv)
         forced = "--read-only" in (sys.argv[1:] if argv is None else argv)     # always wins
-        if os.environ.get("ANTARES_OPERATE") == "1" and settings.get("backend") == "tango" and not forced:
-            settings["read_only"] = True              # starts read only, can be unlocked in the window
+        if os.environ.get("ANTARES_ACCESS") == "write" and settings.get("backend") == "tango" and not forced:
+            settings["read_only"] = False             # control enabled; the window's switch can lock it again
             settings["allow_unlock_in_ui"] = True
+        else:
+            settings["read_only"] = True              # locked
+            settings["allow_unlock_in_ui"] = False
         return settings
 
     mod.load = load

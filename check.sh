@@ -26,6 +26,8 @@ section "Server"
 date; hostname; echo "repository: $REPO ($(git -C "$REPO" log -1 --format='%h %ad %s' --date=short 2>/dev/null \
     || echo "not a git clone: downloaded as a zip?"))"
 echo "TANGO_HOST=$TANGO_HOST DISPLAY=$DISPLAY"
+echo "access switch (~/.antares_access): $(head -c 20 "$HOME/.antares_access" 2>/dev/null | tr -d '[:space:]' || true)" \
+     "(missing or not 'write' = read only; check.sh itself always reads only)"
 git -C "$REPO" status --short 2>/dev/null | head -20
 cat "$REPO/UPSTREAM.md" 2>/dev/null | grep '^| `programs'
 
@@ -61,14 +63,12 @@ try:
 except atk.AtkError as exc:
     print("NOT FOUND:", exc)
 from config import settings
-s = settings.load(["--tango", "--read-only"])
-print("launchers (read):    backend %s, read_only %s, unlock in window %s" % (s["backend"], s["read_only"],
-                                                                          s["allow_unlock_in_ui"]))
 import os
-os.environ["ANTARES_OPERATE"] = "1"
-s = settings.load(["--tango"])
-print("launchers (Operate): backend %s, read_only %s, unlock in window %s" % (s["backend"], s["read_only"],
-                                                                          s["allow_unlock_in_ui"]))
+for access, argv in (("read", ["--tango"]), ("write", ["--tango"]), ("write", ["--tango", "--read-only"])):
+    os.environ["ANTARES_ACCESS"] = access
+    s = settings.load(argv)
+    print("access switch %-5s %-22s backend %s, read_only %s, unlock in window %s" % (
+        access, " ".join(argv), s["backend"], s["read_only"], s["allow_unlock_in_ui"]))
 PY
 )
 

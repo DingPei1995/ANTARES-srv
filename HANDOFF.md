@@ -11,7 +11,7 @@ State of this repository for the next session. 中文摘要在最后。
   environment `antares`. Layout in README.md: `programs/` (copies), `install.sh`, `check.sh`, `run.sh`,
   `launchers/`, `site/sitecustomize.py`, `environment.yml`, `devtools/sync_programs.py`, `tests/test_srv12.py`.
 - Tested only in the development container, in simulation (no Tango, no conda there): the six programs start
-  through `run.sh`; the launcher / Operate rules and the sitecustomize fixes pass `tests/` (22 tests).
+  through `run.sh`; the launcher / access-switch rules and the sitecustomize fixes pass `tests/` (22 tests).
   **Not yet run on srv12.**
 
 ## 2. Facts about srv11 / srv12 (from the user's reports, 2026-11-27)
@@ -44,7 +44,7 @@ State of this repository for the next session. 中文摘要在最后。
    - `check.sh` "FAILED" / "ERRORS" lines: the program's traceback is under it;
    - TangoRoot: `check.sh` prints the ATKPanel / Jive / Astor command lines (expects `/usr/Local/TangoRoot/bin/linux/`);
    - Python Control's read-only test: `programs/python_control/logs/tango_test/error_log_latest.log` (excerpt in the report).
-2. Then the user tries the windows by hand (icons directly on the desktop `/home/experiences/antares/com-antares/Desktop`, `antares-*.desktop`), reading first, Operate later.
+2. Then the user tries the windows by hand (icons directly on the desktop `/home/experiences/antares/com-antares/Desktop`, `antares-*.desktop`), reading first, then the access switch on WRITE.
 3. After an upstream change: in a development checkout with ANTARES-Python-Control and ANTARES-beamtime-advisor next
    to this repository, `python devtools/sync_programs.py`, `python -m pytest tests`, commit, merge into main.
 
@@ -53,8 +53,9 @@ State of this repository for the next session. 中文摘要在最后。
 - Never edit `programs/`: change upstream and sync; adapt from this repository's own files
   (`site/sitecustomize.py`, `run.sh`, `launchers/`).
 - Numbers in the standard format (`1234.5`), never the system locale. Documentation in English.
-- Safety: Tango read only by default; acting only through Python Control's own confirmations (the Operate
-  launchers only unlock its switch); the Beamtime Assistant stays read only with agent control off.
+- Safety: Tango read only by default; writing only with the access switch on WRITE (`launchers/Access_switch.sh`,
+  `~/.antares_access`), and then through Python Control's own confirmations; the Beamtime Assistant stays read
+  only with agent control off.
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要

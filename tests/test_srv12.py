@@ -1,7 +1,7 @@
 """srv12's own files (run on a development machine): python -m pytest tests
 
 The programs themselves are tested upstream; here: the copies are unchanged, site/sitecustomize.py does what it
-says, and every launcher reaches run.sh with read-only forced unless it is an *_Operate launcher."""
+says, and every launcher reaches run.sh, where the access switch (launchers/Access_switch.sh) decides read or write."""
 import os
 import re
 import subprocess
@@ -22,7 +22,7 @@ def run_in_control(code, tmp_path, **env):
         script = root / "bin" / "linux" / tool
         script.write_text("#!/bin/sh\n")
         script.chmod(0o755)
-    environ = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "ANTARES_OPERATE")}
+    environ = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "ANTARES_ACCESS")}
     environ.update(PYTHONPATH=os.path.join(REPO, "site"), TANGO_ROOT=str(root), **env)
     out = subprocess.run([sys.executable, "-c", textwrap.dedent(code)], cwd=CONTROL, env=environ,
                          capture_output=True, text=True, timeout=60)
@@ -50,26 +50,30 @@ def test_tango_tools_through_the_linux_scripts(tmp_path):
     assert "INVALID_QUALITY" in lines[4]
 
 
-@pytest.mark.parametrize("operate, argv, unlock", [
-    ("", ["--tango", "--read-only"], False),
-    ("", ["--tango"], False),                     # the settings shipped: read only, locked
-    ("1", ["--tango"], True),                     # *_Operate.sh: read only, can be unlocked in the window
-    ("1", ["--tango", "--read-only"], False),     # --read-only always wins
-    ("1", ["--simulate"], False),
+@pytest.mark.parametrize("access, argv, read_only, unlock", [
+    ("", ["--tango"], True, False),               # no switch: locked
+    ("read", ["--tango"], True, False),
+    ("write", ["--tango"], False, True),          # control enabled, the window can lock it again
+    ("write", ["--tango", "--read-only"], True, False),   # --read-only always wins (check.sh)
+    ("write", ["--simulate"], True, False),
+    ("WRITE", ["--tango"], True, False),          # only the exact word
 ])
-def test_operate_only_unlocks_the_switch(tmp_path, operate, argv, unlock):
+def test_access_switch(tmp_path, access, argv, read_only, unlock):
     out, _ = run_in_control("""
         from config import settings
         s = settings.load(%r)
         print(s["read_only"], s["allow_unlock_in_ui"])
-    """ % argv, tmp_path, ANTARES_OPERATE=operate)
-    assert out.split() == ["True", str(unlock)]
+    """ % argv, tmp_path, ANTARES_ACCESS=access)
+    assert out.split() == [str(read_only), str(unlock)]
+
+
+SWITCH = os.path.join(REPO, "launchers", "Access_switch.sh")
 
 
 def launchers():
     for folder, _, files in os.walk(os.path.join(REPO, "launchers")):
         for name in files:
-            if name.endswith(".sh"):
+            if name.endswith(".sh") and os.path.join(folder, name) != SWITCH:
                 yield os.path.join(folder, name)
 
 
@@ -83,15 +87,14 @@ def test_launchers(path):
     program = line.split('run.sh"')[1].split()[0]
     assert program in ("control", "viewer", "assistant", "arpes")
     if program == "control":
-        assert ("--read-only" in line) != path.endswith("_Operate.sh")
+        assert "--read-only" not in line          # the access switch decides (run.sh, sitecustomize)
         assert "--tango" in line
-        assert ("ANTARES_OPERATE=1" in text) == path.endswith("_Operate.sh")
     if program == "assistant":
         assert "--tango" in line
 
 
 def test_shell_scripts_parse():
-    for path in [os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh")] + list(launchers()):
+    for path in [os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh")] + list(launchers()) + [SWITCH]:
         subprocess.run(["bash", "-n", path], check=True)
 
 
@@ -111,3 +114,20 @@ def test_check_sh_imports_the_readonly_test():
     text = open(os.path.join(REPO, "check.sh"), encoding="utf-8").read()
     assert "import sys, tools.readonly_test as t; sys.exit(t.main())" in text
     assert '"$PY" tools/readonly_test.py' not in text
+
+
+def test_access_switch_script(tmp_path):
+    """Access_switch.sh read|write: the file run.sh reads, the icon's name, the log."""
+    home = tmp_path / "home"
+    (home / "Desktop").mkdir(parents=True)
+    icon = home / "Desktop" / "antares-Access_switch.desktop"
+    icon.write_text("[Desktop Entry]\nName=old\n")
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_DESKTOP")}
+    env["HOME"] = str(home)
+    for mode, word in (("write", "WRITE"), ("read", "READ ONLY")):
+        subprocess.run([SWITCH, mode], env=env, check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        assert (home / ".antares_access").read_text().strip() == mode
+        assert "Name=ANTARES access: %s" % word in icon.read_text()
+    out = subprocess.run(["bash", "-c", 'source <(sed -n "/access switch/,/^fi$/p" "$0"); echo $ANTARES_ACCESS',
+                          os.path.join(REPO, "run.sh")], env=env, capture_output=True, text=True)
+    assert out.stdout.strip() == "read"
