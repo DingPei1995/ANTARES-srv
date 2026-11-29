@@ -9,11 +9,13 @@
 # 1. The conda environment: environment.yml, with the servers' conda (/usr/Local/miniforge3, SOLEIL's mirror of
 #    conda-forge), in ~/miniforge3/envs/antares (ANTARES_ENV=<folder> for another place). srv11 and srv12 share
 #    the home folder, so one installation serves both. IT's "taurus" environment is not touched.
-# 2. Desktop icons in ~/Desktop/ANTARES (and the applications menu), one per launcher of launchers/; the icons
-#    of the former Python 3.6 version are replaced.
+# 2. Desktop icons directly on the desktop (ANTARES_DESKTOP=<folder>, else the XDG desktop folder, else ~/Desktop;
+#    on srv11 / srv12: /home/experiences/antares/com-antares/Desktop) and in the applications menu, one per
+#    launcher of launchers/, named antares-*.desktop; the icons of the former versions (~/Desktop/ANTARES/) are
+#    removed. No other file of the desktop is touched.
 # Then: ./check.sh (read only) and send its report.
 #
-# Nothing outside ~/miniforge3/envs/antares, ~/Desktop/ANTARES and ~/.local/share/applications is changed.
+# Nothing outside ~/miniforge3/envs/antares, the antares-*.desktop icons and ~/.local/share/applications is changed.
 # The profile's PYTHONPATH / LD_LIBRARY_PATH (the Python 3.6 packages of /usr/Local/pyroot) are left out while
 # conda runs, as run.sh does for the programs.
 
@@ -76,13 +78,18 @@ PY
 fi
 
 if [ $DO_ICONS -eq 1 ]; then
-    DEST="$HOME/Desktop/ANTARES"
+    DEST="${ANTARES_DESKTOP:-$(xdg-user-dir DESKTOP 2>/dev/null)}"
+    [ -n "$DEST" ] && [ "$DEST" != "$HOME" ] && [ -d "$DEST" ] || DEST="$HOME/Desktop"
     MENU="$HOME/.local/share/applications"
     step "Desktop icons in $DEST"
     mkdir -p "$DEST" "$MENU"
-    rm -f "$DEST"/*.desktop "$MENU"/antares-*.desktop           # the icons of the former version too
+    rm -f "$DEST"/antares-*.desktop "$MENU"/antares-*.desktop   # our own icons only
+    if [ -d "$DEST/ANTARES" ]; then                              # the former folder of icons
+        rm -f "$DEST/ANTARES"/*.desktop
+        rmdir "$DEST/ANTARES" 2>/dev/null
+    fi
     icon() {   # file name, title, launcher (relative to the repository), comment
-        local file="$DEST/$1.desktop"
+        local file="$DEST/antares-$1.desktop"
         cat > "$file" <<EOF
 [Desktop Entry]
 Type=Application
@@ -97,7 +104,7 @@ Categories=Science;
 EOF
         chmod +x "$file"
         command -v gio >/dev/null 2>&1 && gio set "$file" metadata::trusted true 2>/dev/null
-        cp "$file" "$MENU/antares-$1.desktop"
+        cp "$file" "$MENU/"
         echo "  $2  ->  $3"
     }
     icon ANTARES "ANTARES main panel (read)" launchers/ANTARES.sh "Python Control on Tango, reading only"

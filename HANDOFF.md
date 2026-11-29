@@ -44,7 +44,7 @@ State of this repository for the next session. 中文摘要在最后。
    - `check.sh` "FAILED" / "ERRORS" lines: the program's traceback is under it;
    - TangoRoot: `check.sh` prints the ATKPanel / Jive / Astor command lines (expects `/usr/Local/TangoRoot/bin/linux/`);
    - Python Control's read-only test: `programs/python_control/logs/tango_test/error_log_latest.log` (excerpt in the report).
-2. Then the user tries the windows by hand (icons in `~/Desktop/ANTARES`), reading first, Operate later.
+2. Then the user tries the windows by hand (icons directly on the desktop `/home/experiences/antares/com-antares/Desktop`, `antares-*.desktop`), reading first, Operate later.
 3. After an upstream change: in a development checkout with ANTARES-Python-Control and ANTARES-beamtime-advisor next
    to this repository, `python devtools/sync_programs.py`, `python -m pytest tests`, commit, merge into main.
 

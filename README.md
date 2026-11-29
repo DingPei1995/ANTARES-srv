@@ -35,7 +35,7 @@ redoes the icons (e.g. after moving the folder).
 
 ## Start
 
-Double-click an icon in `~/Desktop/ANTARES`, or a launcher in the file manager ("Run"), or from a terminal:
+Double-click an icon on the desktop (`/home/experiences/antares/com-antares/Desktop`, the `antares-*` icons), or a launcher in the file manager ("Run"), or from a terminal:
 
 | Launcher | Opens |
 |---|---|
