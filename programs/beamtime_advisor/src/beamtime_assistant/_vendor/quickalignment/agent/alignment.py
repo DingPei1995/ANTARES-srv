@@ -32,13 +32,14 @@ from ..alignment.photo import (
     apply_homography, camera_matrix, check_corners, check_mirror_3d, corner_points, detect_samples, homography,
     line_transform, pair_transform, plane_homography, plate_view_bounds, rectify, reference_points_3d, rgb_to_lab,
 )
-from ..alignment.rotation import recentre_piezo, relocate, wrap180
+from ..alignment.rotation import pull_back_to_focus, recentre_piezo, relocate, wrap180
 from ..core.calibration import CalibrationRecord, CalibrationStore
 from ..core.collision import ACCEPTANCE_HALF_ANGLE, collisions, in_acceptance, motor_limits
 from ..core.geometry import PLATES, STANDARD_PLATE, X_EDGES, Y_EDGES, Device, Sample, SampleLayout, custom_plate
 from ..core.photon_energy import OpticsEnergyTable, optics_at_energy
 from ..core.motors import (
-    FOCUS_WARNING, LARGE_FOUND_OFFSET, PLATE_OFFSET_WARNING, TOLERANCE, TRAVEL, out_of_range, set_motor_limits,
+    BRAID_FOCUS_HINT, BRAID_SRZ, FOCUS_WARNING, LARGE_FOUND_OFFSET, PLATE_OFFSET_WARNING, TOLERANCE, TRAVEL,
+    out_of_range, set_motor_limits,
 )
 from ..core.session import Session
 from ..core.stage import (
@@ -1059,6 +1060,40 @@ class AlignmentSession:
         out["why"] = ("SN kept: the point stays within {:.0f} µm of the analyzer focus.".format(FOCUS_WARNING * 1000)
                       if ok else "With SN kept the point would be too far from the analyzer focus (or out of range): "
                                  "use the SN-corrected position.")
+        if abs(srz) > BRAID_SRZ:
+            out["warning"] = (f"SRz beyond ±{BRAID_SRZ:g}°: the copper braid can pull the sample stage (seen as a "
+                              "~0.1 mm displacement, mostly along the beam), so the SN reading no longer tells whether "
+                              "the point is on the analyzer focus. Once it is found there in focus, judge by the optic "
+                              "position: pull_back_to_focus with those motors and the optic position.")
+        return out
+
+    def pull_back_to_focus(self, motors: dict | None = None, measured_optic: float | None = None) -> dict:
+        """The point found on the beam and in focus at `motors` (default: current) with the optic at `measured_optic`
+        (default: current): ST / SN (SZ unchanged) moving it along the beam back onto the analyzer focus, same
+        angles and piezo (as step 5 of the Rotate sample tab). A relative move from the optic position: it holds when
+        the stage was displaced (copper braid at large SRz) or H is not known. Only computes."""
+        self._need_start()
+        m = motors_from(motors, self._base_motors())
+        optic = self.current_optic() if measured_optic is None else number(measured_optic, "optic position")
+        p = pull_back_to_focus(self.model, m, self.optics, optic, self.layout)
+        out = {"found": motors_dict(m), "optic_position_found": rounded(optic),
+               "point_from_analyzer_focus_um": rounded(p.beam_offset * 1000, 0),
+               "side": "on the focus" if abs(p.beam_offset) < 1e-6 else (
+                   "downstream" if p.beam_offset > 0 else "upstream"),
+               "stage": motors_dict(p.new), "optic_position": rounded(p.optic_new),
+               "delta_mm": rounded({"ST": p.new.st - m.st, "SN": p.new.sn - m.sn, "SZ": p.new.sz - m.sz,
+                                    "optic": p.optic_new - optic}),
+               "out_of_range": out_of_range(p.new), "collisions": self._collision_text(p.new, p.optic_new)}
+        if p.model_offset is not None:
+            diff = p.beam_offset - p.model_offset
+            out["model"] = {"on": p.target, "from_analyzer_focus_um": rounded(p.model_offset * 1000, 0),
+                            "optic_minus_model_um": rounded(diff * 1000, 0)}
+            if abs(diff) > BRAID_FOCUS_HINT:
+                out["warning"] = (f"The optic and the motor readings (with the height of {p.target}) disagree by "
+                                  f"{abs(diff) * 1000:.0f} µm along the beam: the stage may be displaced (copper "
+                                  "braid at large SRz) or H is off. The pull-back follows the optic.")
+        out["next"] = ("Tell the user these ST / SN (SZ, SRn, SRz, PIX, PIY unchanged); the point should then be in "
+                       "focus at this optic position. Once there, set_position with them.")
         return out
 
     def align_edge(self, p1, p2, along: str = "slit", photo_id: str | None = None, plate_mm: bool = False,

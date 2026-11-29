@@ -9,7 +9,7 @@ The upstream checkouts default to folders next to this repository:
 The files git tracks upstream are copied byte for byte, except the folders listed in LEFT_OUT (documentation,
 tests, logs, Windows set-up); a file of programs/<name> that is no longer upstream is removed. Nothing in
 programs/ is edited here: what the beamline servers need on top (Linux start of the Tango Java tools, the
-Operate launchers) is done at start-up by site/sitecustomize.py. UPSTREAM.md records the commits.
+access switch) is done at start-up by site/sitecustomize.py. UPSTREAM.md records the commits.
 
 --check copies nothing: it names the files that differ from upstream (exit code 1 if any).
 """

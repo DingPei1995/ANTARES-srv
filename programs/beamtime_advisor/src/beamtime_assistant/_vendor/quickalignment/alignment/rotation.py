@@ -32,8 +32,8 @@ import numpy as np
 
 from ..core.geometry import SampleLayout
 from ..core.stage import (
-    B, N_HAT, T_HAT, Z_HAT, MotorPositions, OpticsCalibration, StageConfig, StageModel, beam_on_layout, rot_2d, rot_z,
-    slide_to_sn,
+    B, N_HAT, T_HAT, Y_HAT, Z_HAT, MotorPositions, OpticsCalibration, StageConfig, StageModel, beam_on_layout, rot_2d,
+    rot_z, slide_to_sn,
 )
 
 SLIT_ORIENTATIONS = ("horizontal", "vertical")  # ANTARES: horizontal slit
@@ -312,6 +312,42 @@ def recentre_piezo(model: StageModel, found: MotorPositions, optic_found: float,
     new = slide_to_sn(same, found.sn)
     shift = float(np.sqrt(2) * (new.sn - same.sn))  # slide_to_sn moves the stage sqrt2 * dSN along +y
     return PiezoRecentre(found, new, same, float(optic_found), float(optic_found + optics.optic_sign * shift), shift)
+
+
+@dataclass
+class FocusPullBack:
+    found: MotorPositions  # the sample found on the beam and in focus
+    new: MotorPositions  # the stage moved along the beam: the same point on the analyzer focus
+    optic_found: float
+    optic_new: float  # optic position focusing on the analyzer focus
+    beam_offset: float  # mm, the point in focus from the analyzer focus along the beam (+ = downstream), from the optic
+    model_offset: float | None = None  # mm, where the motor readings and the sample height put it (None: no sample)
+    target: str = ""  # what the beam lands on in the model (sample / device name), if `layout` was given
+
+
+def pull_back_to_focus(
+    model: StageModel, found: MotorPositions, optics: OpticsCalibration, optic_found: float,
+    layout: SampleLayout | None = None,
+) -> FocusPullBack:
+    """Stage positions putting the point now in focus back on the analyzer focus, at the same angles.
+
+    The optic position tells where along the beam the focus, and so the sample point, is (fixed working distance,
+    optics reference of the configuration). The stage then moves by that distance against the beam: ST and SN
+    together (ΔSN = −y/√2, ΔST = +y/√2, SZ unchanged), so the point slides along the beam onto the analyzer focus
+    and the beam stays on it. This is a relative move: it does not use the motor readings in absolute terms (ST0,
+    SZ0, SN_f, rotation axes), so it holds even if the stage was displaced (copper braid at large SRz) or the
+    sample height is not known; the rotations and the piezo do not change. With `layout`, `model_offset` gives where
+    the motor readings and the sample heights put the sample along the beam, for comparison with the optic."""
+    y = float(optics.focus_for_position(model, optic_found))
+    d = -y * Y_HAT
+    new = replace(found, st=found.st + float(d @ T_HAT), sn=found.sn + float(d @ N_HAT), sz=found.sz + float(d @ Z_HAT))
+    model_y, target = None, ""
+    if layout is not None:
+        hit, _, _, target = beam_on_layout(model, found, layout)
+        if hit is not None and any(target.split("/")[0] == s.name for s in layout.samples):
+            model_y = float(hit[1])
+    return FocusPullBack(found, new, float(optic_found), float(optics.position_for_focus(model, 0.0)), y, model_y,
+                         target)
 
 
 @dataclass

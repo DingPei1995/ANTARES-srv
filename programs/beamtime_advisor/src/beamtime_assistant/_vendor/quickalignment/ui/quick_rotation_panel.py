@@ -17,6 +17,7 @@ ST / SZ / SN and the optic that show it with the piezo centred (piezo_box.PiezoB
 from __future__ import annotations
 
 from ._qt import QtCore, QtWidgets
+from .focus_pull_box import braid_warning
 from .piezo_box import PiezoBox
 from .stage_panel import FOCUS_WARNING, MOTOR_SPECS, TRAVEL, MotorForm, align_labels, out_of_range, set_range, spin
 from ..alignment.rotation import relocate
@@ -264,6 +265,11 @@ class QuickRotationPanel(QtWidgets.QWidget):
                     "distorted: correct SN?</span>")
         else:
             text = f"<span style='color:#207020'>{text} Close enough: no SN correction needed.</span>"
+        name = self.optic_name()
+        text += braid_warning(
+            r.new.srz, name, f"enter the position where it is found and its {name} position in step 1, with the same "
+            "angles in step 2, and tick “Correct SN”: the sample is located by the optic, so the SN reading does not "
+            "matter.")
         self.focus_label.setText(text)
         c = self.corrected
         if c.focus_distance < 1e-4:

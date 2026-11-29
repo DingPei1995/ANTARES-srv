@@ -9,12 +9,16 @@
    as close as the motor ranges allow);
 4. if the sample is then found with the piezo off centre: the PIX / PIY where
    it is seen give ST / SZ (SN kept) and the optic that show it with the piezo
-   centred.
+   centred;
+5. (folded away, after a large SRz) the sample found in focus off the analyzer
+   focus: ST / SN that pull it back by the optic position (focus_pull_box).
+   For |SRz| > BRAID_SRZ step 3 reminds that the copper braid can pull the stage.
 """
 
 from __future__ import annotations
 
 from ._qt import QtCore, QtWidgets
+from .focus_pull_box import FocusPullBox, braid_warning
 from .piezo_box import PiezoBox
 from .stage_panel import (
     FOCUS_WARNING, MOTOR_SPECS, TRAVEL, MotorForm, align_labels, equal_row, out_of_range, set_range, spin,
@@ -94,6 +98,8 @@ class RotationPanel(QtWidgets.QWidget):
         self.piezo = piezo_box = PiezoBox(
             "4. Sample seen off the piezo centre at the new position?", self.chosen, self.stage.model,
             self.stage.calibration, self.optic_name, self.stage.move_collisions, self._send_values)
+        # -- 5. sample off the analyzer focus (large SRz): folded away, last ----------------------
+        self.pull_back = FocusPullBox(self.stage, self._layout_getter, self._latest_new, self._send_values)
 
         align_labels(self.measured, of, gf)
         left = QtWidgets.QWidget()
@@ -105,10 +111,16 @@ class RotationPanel(QtWidgets.QWidget):
         rv = QtWidgets.QVBoxLayout(right)
         rv.addWidget(res_box)
         rv.addWidget(piezo_box)
+        rv.addWidget(self.pull_back)
         rv.addStretch(1)
+        right_scroll = QtWidgets.QScrollArea()  # step 5 unfolded may not fit in the window
+        right_scroll.setWidget(right)
+        right_scroll.setWidgetResizable(True)
+        right_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)  # as wide as before: only scrolls down
+        right_scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
         splitter = QtWidgets.QSplitter()
         splitter.addWidget(left)
-        splitter.addWidget(right)
+        splitter.addWidget(right_scroll)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([560, 700])
         box = QtWidgets.QVBoxLayout(self)
@@ -129,11 +141,13 @@ class RotationPanel(QtWidgets.QWidget):
         name = self.optic_name()
         self.optic_label.setText(f"{name[0].upper()}{name[1:]} position")
         self.piezo.update_optic()
+        self.pull_back.update_optic()
 
     def apply_limits(self) -> None:
         """Input ranges from the motor limits in use (Configuration window)."""
         self.measured.apply_limits()
         self.piezo.apply_limits()
+        self.pull_back.apply_limits()
         set_range(self.new_srn, "srn")
         set_range(self.new_srz, "srz")
 
@@ -164,6 +178,12 @@ class RotationPanel(QtWidgets.QWidget):
             self.stage.optic_pos.setValue(optic)
         self.stage.update_view()
 
+    def _latest_new(self):
+        """(motors, optic) of the latest new position: step 4 if computed, else step 3; None before step 3."""
+        if self.piezo.result is not None:
+            return self.piezo.result.new, self.piezo.result.optic_new
+        r = self.chosen()
+        return None if r is None else (r.new, r.optic_new)
 
     def _table(self, r, names) -> str:
         rows = []
@@ -207,7 +227,11 @@ class RotationPanel(QtWidgets.QWidget):
                     "distorted: correct SN?</span>")
         else:
             text = f"<span style='color:#207020'>{text} Close enough: no SN correction needed.</span>"
-        self.focus_label.setText(text)
+        warn = braid_warning(r.new.srz, self.optic_name(),
+                             "if it is off the analyzer focus, step 5 at the bottom of this tab pulls it back.")
+        if warn:
+            self.pull_back.expand(True)
+        self.focus_label.setText(text + warn)
         c = self.corrected
         if c.focus_distance < 1e-4:
             where = "on the analyzer focus"
