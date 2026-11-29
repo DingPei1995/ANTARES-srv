@@ -2,6 +2,8 @@
 
 State of this repository for the next session. 中文摘要在最后。
 
+**Rule from the owner: after every update, merge it into `main` (and push).**
+
 ## 1. Where it stands
 
 - The Python 3.6 + Tk version (`python_version/`, `beamtime_assistant/`, `devtools/port36*`, `srv12_check.py`,
@@ -56,6 +58,11 @@ State of this repository for the next session. 中文摘要在最后。
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- **规则：每次更新之后都 merge 到 `main` 并推送。**
+- 2026-11-29 srv11 的 check：6 个程序都正常；只读测试因 `check.sh` 以脚本方式运行 `readonly_test.py`
+  （模块是 `__main__`，sitecustomize 补不上 `WARNING_CATEGORIES`）而 NameError，已改为 import 方式运行。
+  srv11 的文件夹是 zip 下载的，不是 git clone。
 
 - srv12 仓库：删掉了 Python 3.6 + Tk 版本，改为在 conda 环境 `antares`（Python 3.12）里直接运行原版程序（PyQt5）。
   只在开发环境里用模拟模式测过，服务器上还没跑过。
