@@ -10,6 +10,7 @@
 | `Test_Motor_scan.sh` | Motor scan (staff) |
 | `Test_SigRay_MCP.sh` | SigRay vs MCP (staff) |
 | `Test_Resources.sh` | (measures only) where the data work is done and what it costs srv11: memory and CPU, the hosts of the data devices (where the data recorder ran), the writing speed to srv5 (NFS) and to /tmp, the cost of the NeXus writing, can srv5 run programs (ssh); report `reports/resources_<server>_<time>.txt` |
+| `Test_srv5_environment.sh` | (read only) can a program of ours run on srv5? The data recorder there (host, kind of server, its Starter, every server of that host) and srv5 through ssh with a key (system, memory, disks, Python / Java / Tango / h5py, the recorder's process, write rights); nothing installed or started; report `reports/srv5_environment_<server>_<time>.txt` |
 | `Test_Data_sync.sh` | (after the scan tests) the data sync: where the data storage writes (RecordingManager, read only), the folders under `/nfs/srv5` (spool) and `/nfs/ruche-antares`, the copy of `test_data/` to `<spool project>/python_control` with checksums, and whether the files reach Ruche (run it again later); report `reports/data_sync_<server>_<time>.txt` |
 
 Each one (`tools/scan_test.sh <window>`):

@@ -88,8 +88,23 @@ Data acquisition (Python Control, `acquisition/`):
   frames. Measurements first: tests/scan_tests/Test_Resources.sh (hosts of the data devices, srv11 memory, NFS speed,
   ssh to srv5, the cost of the writing) and the srv11 load now recorded by every scan test (scan_test.sh). Nothing of
   the scan code was changed for this.
-- NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh and Test_Resources.sh;
-  uploads the reports; then decide the memory question above.
+- **srv5 as the place of the data writing (to decide; test: tests/scan_tests/Test_srv5_environment.sh ->
+  tools/srv5_env_test.py, read only).** What the TangoRecorder already tells about srv5 (to be confirmed by the test):
+  it is a Tango device server running there (registered in the Tango database, started by the Starter
+  tango/admin/<host> that Astor drives), so srv5 at least has: the Tango libraries and the runtime of that server
+  (SOLEIL's data storage servers are, as far as known here, Java; the test prints the process command line), network
+  access to the Tango database and to the analyser's device i12-m-cx1/ex/mbs on the Windows PC (it read Image32 over
+  Tango), and the spool disk (/spool1, exported as /nfs/srv5/spool1) local. So the natural way to deploy our writer
+  there is the same: a Tango device server (PyTango if srv5 has Python + PyTango, else Java) registered in the
+  database and started by srv5's Starter - which needs the beamline's controls / IT people (database entry, Starter,
+  account), not only us. A plain Python process started over ssh by the antares account is the other way (needs a key,
+  Python with h5py / numpy / PyTango there, and the right to run a long process). The test reads: the hosts and kinds
+  of the storage servers, the Starter's executable folders and running servers, every server of that host, the ssh
+  port, and through ssh (key only): system, CPUs, memory, disks, account and groups, Python / conda / Java / TangoRoot
+  / PyTango / h5py / numpy, the recorder's process (command line, memory), write rights (home, /spool1), crontab /
+  systemd --user, TANGO_HOST, same home as srv11.
+- NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
+  Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 
 NOT verified yet (the real tests should check them, with short scans first):
 1. NeXus recording through the RecordingManager (`recording.enabled` false): file and entries as COOX? the names
@@ -212,6 +227,12 @@ NOT verified yet (the real tests should check them, with short scans first):
   （gzip，占 CPU），再经 NFS 写到 srv5；srv11 本地还有缩小的副本和 Data viewer 的实时文件。原来的数据记录器（TangoRecorder）
   在它自己的服务器上做这些。可否把重的工作搬到 srv5（在 srv5 上跑一个写文件的小服务，直接从 MBS 的 Tango 设备读图像）
   要先测量：双击 tests/scan_tests/Test_Resources.sh；每次扫描测试也会记录 srv11 的内存。没有为此改动扫描代码。
+- **srv5 能否部署程序（待定）：** 双击 tests/scan_tests/Test_srv5_environment.sh（只读）。已知 srv5 上运行着 TangoRecorder：
+  说明它至少能跑由 Starter（Astor 管理）启动的 Tango 设备服务器（SOLEIL 存储链的服务器据所知是 Java，测试会打印进程命令行），
+  能通过 Tango 访问数据库和 Windows 电脑上的分析器设备（它读过 Image32），spool 磁盘在本地。所以最自然的部署方式也是一个
+  Tango 设备服务器（srv5 有 Python + PyTango 就用 PyTango，否则 Java），由 srv5 的 Starter 启动——这需要束线控制组 / IT 配合
+  （数据库登记、Starter、账号）。另一种是 antares 账号经 ssh 在 srv5 上跑 Python 进程（需要密钥、h5py / numpy / PyTango、
+  长时间运行的权限）。测试会查清这些条件。
 - 2026-11-30（最后）：按用户决定，数据直接写到 srv5，和以前相同的路径
   （/nfs/srv5/spool1/tangorecorder/<项目>/<子目录>/<根文件名>_<时间>.nxs），不经过 RecordingManager；后台线程写入，
   不拖慢 srv11；srv5 写不了时临时存 test_data/，之后补传；再复制到 Ruche。ARPES viewer 默认打开这个 srv5 目录。

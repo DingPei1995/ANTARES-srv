@@ -207,7 +207,7 @@ def test_shell_scripts_parse():
                                                        "tools/server_test.sh", "tools/test_trend_launcher.sh",
                                                        "tools/test_new_scans.sh", "tools/test_vacuum_colours.sh",
                                                        "tools/scan_test.sh", "tools/data_sync_test.sh",
-                                                       "tools/resource_test.sh")]
+                                                       "tools/resource_test.sh", "tools/srv5_env_test.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
@@ -347,8 +347,10 @@ def test_scan_test_files(name):
     assert os.access(path, os.X_OK)
     subprocess.run(["bash", "-n", path], check=True)
     line = [l for l in open(path, encoding="utf-8").read().splitlines() if l.startswith("exec ")][0]
-    if name in ("Test_Data_sync.sh", "Test_Resources.sh"):
-        tool = {"Test_Data_sync.sh": "data_sync_test.sh", "Test_Resources.sh": "resource_test.sh"}[name]
+    tools = {"Test_Data_sync.sh": "data_sync_test.sh", "Test_Resources.sh": "resource_test.sh",
+             "Test_srv5_environment.sh": "srv5_env_test.sh"}
+    if name in tools:
+        tool = tools[name]
         rel = re.search(r'\)/(\S*%s)"' % re.escape(tool), line).group(1)
         assert os.path.normpath(os.path.join(SCAN_TESTS, rel)) == os.path.join(REPO, "tools", tool)
         return
@@ -522,3 +524,15 @@ def test_resource_test_in_simulation():
     assert out.returncode == 0, out.stderr
     for text in ("=== 1. srv11 now", "=== 4. Writing speed", "20 points: handed to the writer", "peak"):
         assert text in out.stdout, out.stdout
+
+
+def test_srv5_environment_test_parses_and_reads_nothing_in_simulation():
+    """tools/srv5_env_test.py: its remote commands parse as bash; in simulation it reads nothing."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("srv5_env_test", os.path.join(REPO, "tools", "srv5_env_test.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    subprocess.run(["bash", "-n"], input=module.REMOTE, text=True, check=True)
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "srv5_env_test.py")], capture_output=True,
+                         text=True, timeout=60, env=dict(os.environ, ANTARES_TEST_SIMULATE="1"))
+    assert out.returncode == 0 and "nothing read" in out.stdout
