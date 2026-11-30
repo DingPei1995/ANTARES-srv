@@ -297,7 +297,7 @@ def test_data_acquisition_card_opens_python_controls_windows_and_runs_nothing(ma
     assert launcher.styleSheet() == style.SHEET                             # Python Control's cards, as there
     assert panel.open_acquisition() is launcher                             # one launcher, raised again
     # Python Control's own cards, unchanged; opening each sends nothing and starts no scan nor dry run
-    assert launcher.keys[:3] == ["@analyser", "motor_scan", "rotation"] and "@recording" in launcher.keys
+    assert launcher.keys[:3] == ["@analyser", "motor_scan", "map_cut"] and "@recording" in launcher.keys
     for key in ("map_cut", "spem", "beamline_alignment", "@custom", "@recording"):
         assert launcher.open_key(key) is not None
         _pump(q, 0.2)
