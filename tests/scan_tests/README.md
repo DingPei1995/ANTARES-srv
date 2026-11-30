@@ -1,0 +1,27 @@
+# tests/scan_tests/: scan tests on the beamline, one double-click each
+
+| File | Opens |
+|---|---|
+| `Test_SPEM.sh` | SPEM |
+| `Test_Focus_scan.sh` | Focus Scan |
+| `Test_Map_Cut.sh` | Map/Cut Scan |
+| `Test_Photon_energy.sh` | Photon Energy Scan |
+| `Test_Scan_sequence.sh` | Scan sequence (combine scans) |
+| `Test_Motor_scan.sh` | Motor scan (staff) |
+| `Test_SigRay_MCP.sh` | SigRay vs MCP (staff) |
+
+Each one (`tools/scan_test.sh <window>`):
+
+1. asks the setup: *Test: no beam, no ZP / capillary* (preselected), *Beam, ZP and capillary parked*, or *Normal*;
+2. opens the Data acquisition program (on Tango; read or write as the access switch says: real scans need WRITE)
+   with that window. Close any Data acquisition program that is already open first;
+3. you set the parameters and run the scan(s), as many as you want; each real scan writes one NeXus file in
+   `test_data/`, point by point (a scan stopped or cut keeps the points measured);
+4. when you **close the Data acquisition program**, the report is written:
+   `reports/scan_test_<window>_<server>_<time>.txt` with the setup, every line of every scan, the NeXus files of
+   the test checked (state, points, data shapes, size) and the errors logged; a last box asks what was seen.
+
+Upload the report to GitHub (ANTARES-srv, folder `reports/`) and tell Claude.
+
+中文：双击对应的 Test_*.sh，选择 setup，在打开的窗口里设置参数并运行扫描，结束后关闭 Data acquisition；
+每个扫描在 test_data/ 生成一个 .nxs 文件（中途中断也保留已测的点），报告在 reports/。

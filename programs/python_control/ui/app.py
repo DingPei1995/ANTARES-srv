@@ -251,6 +251,16 @@ def run(kind="main", argv=None):
         log.info("the Data viewer is already running: bound to %s and brought to the front", bind[-1])
         return 0
     guard = None
+    if kind == "acquisition" and os.environ.get("ANTARES_SCAN_SESSION") and single_instance.ask("acquisition", "show"):
+        QMessageBox.warning(None, "ANTARES scan test", "The Data acquisition program is already open (brought to the "
+                            "front). Close it, then start the scan test again: the test records only a program it "
+                            "started itself.")
+        try:
+            with open(os.environ["ANTARES_SCAN_SESSION"], "a", encoding="utf-8") as fh:
+                fh.write("NOT STARTED: the Data acquisition program was already open (close it, then test again)\n")
+        except OSError:
+            pass
+        return 0
     if kind != "trend":                         # several trend windows are allowed
         guard = single_instance.claim(kind)
         if guard is None:
@@ -294,6 +304,8 @@ def run(kind="main", argv=None):
     if kind == "acquisition":                   # the scan engine lives only in the Data acquisition program
         from acquisition.engine import ScanManager
         scans = ScanManager(gateway)
+        if settings.get("setup"):
+            scans.set_setup(settings["setup"])
     ctx = AppContext(settings, data, gateway, poller, scans)
     from runtime import atk
     atk.SETTINGS = settings
@@ -322,6 +334,8 @@ def run(kind="main", argv=None):
         from .acquisition import AcquisitionWindow
         ctx.main = window = AcquisitionWindow(ctx)
         window.show()
+        if settings.get("open"):                # e.g. the scan tests of the servers: --open spem
+            window.open_start(settings["open"])
         window.statusBar().showMessage(api_text, 10000)
     else:
         window = ctx.open_panel(kind, None, standalone=True)

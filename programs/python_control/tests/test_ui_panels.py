@@ -458,6 +458,15 @@ def main():
     acq.setup.setCurrentIndex(acq.setup.findData("normal"))
     acq._setup_chosen(acq.setup.currentIndex())
     check("setup chosen in the launcher goes to the scan manager", test_on and not scans.no_optic())
+    parsed = settings_module.load(["--simulate", "--module", "acquisition", "--open", "spem", "--setup",
+                                   "no_beam_no_optic"])
+    opened_spem = acq.open_start("sequence") is not None and "acq:@custom" in ctx.windows
+    unknown = acq.open_start("nothing") is None and "unknown window" in acq.statusBar().currentMessage()
+    for key in [k for k in list(ctx.windows) if k.startswith("acq:")]:
+        ctx.windows[key].close()
+    pump(0.2)
+    check("--open <window> / --setup (the scan tests of the servers): parsed, the window opened, unknown refused",
+          parsed["open"] == "spem" and parsed["setup"] == "no_beam_no_optic" and opened_spem and unknown)
     check("the launcher reads nothing by itself", poller.counts()[0] == 0 and not ctx.windows, poller.counts())
     if SHOTS:
         acq.grab().save(os.path.join(SHOTS, "20_acquisition.png"))

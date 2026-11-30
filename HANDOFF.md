@@ -43,6 +43,21 @@ Data acquisition (Python Control, `acquisition/`):
   anti-collision against the analyser only (optic "None" in preflight.py), S-Rn / S-Rz turn without keeping a
   sample point. Without beam: VS.10 not asked. The setup is in the Start box, the scan log and the result file.
 
+2026-11-30 (evening): scan tests and NeXus files.
+- `tests/scan_tests/Test_<scan>.sh` (SPEM, Focus_scan, Map_Cut, Photon_energy, Scan_sequence, Motor_scan,
+  SigRay_MCP), one double-click each -> `tools/scan_test.sh <window>`: setup asked (default: test without beam and
+  optic), Data acquisition opened on Tango with `--open <window> --setup <setup>` (new options), every scan log line
+  recorded (`ANTARES_SCAN_SESSION`); when the program is closed `tools/scan_test_report.py` writes
+  `reports/scan_test_<window>_<server>_<time>.txt` (session record, the .nxs files checked, errors), then a box
+  asks what was seen.
+- Every real scan step writes ONE NeXus file (`acquisition/nexus_file.py`, config `nexus_file`), opened / one point
+  appended / closed at every point: a stopped, failed or crashed scan keeps its points (entry/state finished,
+  stopped, failed, or running). Folder: `ANTARES_NEXUS_DIR`, set by site/sitecustomize.py to `test_data/` of the
+  repository. Scan refused when the file cannot be created (`nexus_file.required`). Layout: entry/points (numbers of
+  every point), entry/data [point][angle][energy] + point, angle, energy; entry/edc; entry/instrument/analyser.
+- NEXT: the owner runs the scan tests (first without beam and optic) and uploads the reports; then the data
+  transfer of test_data/ to Ruche (how: to be decided with the owner; not started).
+
 NOT verified yet (the real tests should check them, with short scans first):
 1. NeXus recording through the RecordingManager (`recording.enabled` false): file and entries as COOX? the names
    of motor_scan / rotation axes (expName / rootNode) are not from COOX.
@@ -159,6 +174,10 @@ NOT verified yet (the real tests should check them, with short scans first):
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- 2026-11-30（晚上）：新增 tests/scan_tests/Test_*.sh（每个扫描窗口一个，双击运行）：选择 setup，打开对应扫描窗口，
+  后台记录运行情况，关闭 Data acquisition 后在 reports/ 生成报告。每次真实扫描都在 test_data/ 生成一个 .nxs 文件，
+  逐点写入，中途中断也保留已测的点。下一步：传输到 Ruche（尚未开始）。
 
 - 2026-11-30（之后）：Data acquisition 启动窗口顺序改为 Analyser、SPEM、Focus Scan、Map/Cut、Photon Energy、
   Scan sequence（原 Custom scan，把前面的扫描组合起来依次运行）、Beamline Alignment、Data storage、Data viewer；

@@ -4,6 +4,9 @@ PyQt5>=5.12
 # Data viewer (2D cuts)
 numpy
 
+# NeXus file of every scan (acquisition/nexus_file.py)
+h5py
+
 # Real Tango connection (not needed for --simulate)
 pytango>=9.3
 

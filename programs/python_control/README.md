@@ -229,6 +229,13 @@ another one closes the first, and is refused while the first one is scanning.
 | Motor scan (staff mode only) | The general scan, as the ScanServer: one or two axes x the analyser. An axis is any motor of `config/acquisition.json`, the deflector DeflX or the photon energy hv (X slow, Y fast; Y = none: 1D, several regions). Kept per point: the E vs K cut, the EDC or the total intensity. **An S-Rn or S-Rz axis (azimuth / rotation scan) keeps the sample point on the beam and in focus**: at every angle S-T, S-N, S-Z are recomputed with the QuickAlignment model (newest calibration of the optic in use; option "keep the same sample point", on by default); the optic does not move |
 | SigRay vs MCP (capillary alignment) (staff mode only) | As `SigRay_hv_MCP.moml`: raster two axes (default PI X slow, PI Z fast) and read the **MCP intensity on the CX0 camera** at every point (sum of its image or of a ROI): the image of the MCP intensity on the 2D plane. Optional photon energies: the raster is repeated at each energy, the exposure time going linearly from "first" to "last". No analyser. Camera and attributes: `mcp` in `config/acquisition.json` (not verified on the beamline) |
 
+**NeXus file of every scan** (`acquisition/nexus_file.py`, config `nexus_file`): every real scan step (not dry runs,
+not analyser test runs) writes one `<YYYYmmdd_HHMMSS>_<scan>.nxs` (HDF5), point by point: the file is opened, one
+point appended and closed at every point, so a scan stopped, failed or cut by a crash keeps every point measured
+(`entry/state`). Folder: `ANTARES_NEXUS_DIR` (beamline servers: `test_data/` of ANTARES-srv), else
+`nexus_file.folder`, else `scan_results/nexus/`. The scan is refused when the file cannot be created
+(`nexus_file.required`, needs h5py). Start options for tests: `--open <window>` and `--setup <setup>`.
+
 **Setup** (line under the mode banner; start value `setup` in `config/acquisition.json`): *Normal* (beam on the
 sample, ZP or capillary in place); *Beam, no optic* (ZP and capillary in their parking positions); *Test: no beam, no
 ZP / capillary*. Without optic the anti-collision model has no optic body (the plate against the analyser only) and an
