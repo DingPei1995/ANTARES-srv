@@ -1047,6 +1047,46 @@ def preflight_checks(tmp):
     check("2D S-Rn x DeflX keeping the sample point: 9 points (raster), S-T / S-Z follow the angle",
           status and status["state"] == "finished" and len(manager.points) == 9, (refused, status and status["message"]))
 
+    # the sample far from the beam (srv11 2026-11-30: S-N 62, ZP S -20): no sample point to keep
+    for axis, value in (("S-N", 62.0), ("ZP S", -20.0)):
+        gw.write_attribute(axes[axis]["device"], axes[axis]["attribute"], value)
+    status, refused = start("motor_scan", {"x_axis": "S-Rn", "x_from": 120, "x_to": 140, "x_step": 5,
+                                           "regions": REGION}, dry=True)
+    check("keep the sample point while the optic focus is not on the plate: refused, with what to do",
+          status is None and "NOT on the sample plate" in refused and "switch 'keep the same sample point' off"
+          in refused, refused)
+    for key, axis in preflight.STAGE_AXES:
+        gw.write_attribute(axes[axis]["device"], axes[axis]["attribute"], float(getattr(ref.motors, key)))
+    gw.write_attribute(axes["ZP S"]["device"], axes["ZP S"]["attribute"], float(ref.current_position))
+
+    # VS.10 (CX0) before the analyser / MCP measure (not the photodiodes)
+    shutter_device = manager.shutter_config()["device"]
+    check("beam shutter VS.10: needed by the analyser scans and the MCP, not by the photodiode alignment",
+          shutter_device == "i12-m-cx0/vi/vs.10" and manager.beam_needed(["map_cut"]) and manager.beam_needed(["spem"])
+          and manager.beam_needed(["sigray_mcp"]) and manager.beam_needed(["motor_scan"])
+          and not manager.beam_needed(["beamline_alignment"]) and not manager.beam_needed(["set_beam"])
+          and manager.beam_needed(["set_beam", "photon_energy"]))
+    upstream_state, states, sent = gw.read_state, {"now": "CLOSE"}, []
+    gw.read_state = lambda d: ((states["now"], "valve") if d == shutter_device else upstream_state(d))
+    upstream_command = gw.command
+    gw.command = lambda d, c, a=None: ((sent.append((d, c)), states.update(now="OPEN")) if d == shutter_device
+                                       else upstream_command(d, c, a))
+    try:
+        closed = manager.beam_shutter()
+        status, refused = start("motor_scan", {"x_axis": "DeflX", "x_from": 0, "x_to": 0, "x_step": 1,
+                                               "regions": REGION}, dry=True)
+        noted = any("VS.10 (CX0) is CLOSE" in line for line in (status or {}).get("log", []))
+        status, refused2 = start("beamline_alignment", {"m1a_from": 0, "m1a_to": 1, "n_steps": 1,
+                                                        "integration_s": 0}, dry=True)
+        not_noted = status is not None and not any("VS.10" in line for line in status["log"])
+        opened = manager.open_beam_shutter()
+    finally:
+        gw.read_state, gw.command = upstream_state, upstream_command
+    check("VS.10 closed: read (CLOSE), noted in the log of an analyser scan, not of the photodiode alignment; "
+          "open_beam_shutter sends Open and waits until OPEN",
+          closed["known"] and not closed["open"] and closed["state"] == "CLOSE" and noted and not_noted
+          and sent == [(shutter_device, "Open")] and opened["open"], (closed, refused, refused2, sent))
+
     # every scan window is the generic scan (acquisition/generic.py): it only fills a plan
     from acquisition import generic, scans as scans_module
     plans = {s.id: s.plan(s.clean(p, cfg), cfg, preflight.read_positions(gw, cfg)) for s, p in (
@@ -1081,6 +1121,17 @@ def preflight_checks(tmp):
           and points[0]["y_label"] == "PI Z" and {p["hv"] for p in points} == {100.0, 125.0}
           and [v for d, a, v in writes if a == cfg["mcp"]["exposure_attribute"]] == [25.0, 150.0]
           and all("mcp_intensity" in p for p in points), (refused, status and status["message"], writes))
+    log = "\n".join(status["log"]) if status else ""
+    commands = []
+    upstream_command = gw.command
+    gw.command = lambda d, c, a=None: (commands.append((d, c)) if d == camera else None) or upstream_command(d, c, a)
+    try:
+        status, refused = start("sigray_mcp", {"x_from": 110, "x_to": 110, "x_step": 1, "y_from": 50, "y_to": 50,
+                                               "y_step": 1})
+    finally:
+        gw.command = upstream_command
+    check("SigRay vs MCP: the camera started by the scan (not running) is stopped again at the end",
+          status and status["state"] == "finished" and commands == [(camera, "Start"), (camera, "Stop")], commands)
 
 
 if __name__ == "__main__":

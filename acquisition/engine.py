@@ -467,6 +467,40 @@ class ScanManager(object):
         dry-run folder (a dry run measures nothing: it must never replace what the viewer shows)."""
         return self._live_dry if self._dry else self._live_real
 
+    # ---- the beam shutter VS.10 (CX0): open before the analyser / MCP measure --------------------------------
+    def shutter_config(self):
+        return dict({"device": "i12-m-cx0/vi/vs.10", "label": "VS.10 (CX0)", "open_command": "Open",
+                     "open_states": ["OPEN"], "wait_s": 20.0}, **(self.config.get("beam_shutter") or {}))
+
+    def beam_needed(self, scan_ids):
+        """True when one of these scans measures with the analyser or the MCP (not the photodiodes)."""
+        return any(getattr(self.scans.get(s), "needs_beam", False) for s in scan_ids)
+
+    def beam_shutter(self):
+        """{"device", "label", "state", "open", "known"} of VS.10, read now (reading only)."""
+        cfg = self.shutter_config()
+        out = {"device": cfg["device"], "label": cfg["label"], "state": "?", "open": False, "known": False}
+        try:
+            state = self.gateway.read_state(cfg["device"])
+            state = state[0] if isinstance(state, (tuple, list)) else state
+            out.update(state=str(state).upper(), known=True,
+                       open=str(state).upper() in [s.upper() for s in cfg["open_states"]])
+        except Exception as exc:                        # noqa: BLE001 (not read: the window says so)
+            out["state"] = "not read (%s)" % str(exc).strip().splitlines()[0][:120]
+        return out
+
+    def open_beam_shutter(self):
+        """Open VS.10 (through the Gateway: refused in read-only mode, logged) and wait until it is open."""
+        cfg = self.shutter_config()
+        self.gateway.command(cfg["device"], cfg["open_command"])
+        end = time.time() + float(cfg["wait_s"])
+        while time.time() < end:
+            if self.beam_shutter()["open"]:
+                return self.beam_shutter()
+            time.sleep(0.2)
+        state = self.beam_shutter()
+        raise ScanError("%s was asked to open but is %s after %g s" % (cfg["label"], state["state"], cfg["wait_s"]))
+
     def beamline_scan(self):
         """Is the ScanServer running a scan that this program did not start (COOX)? Reads its state only.
         Simulation: never (the ScanServer is not simulated)."""
@@ -620,6 +654,11 @@ class ScanManager(object):
                 params["_preflight"] = scan.preflight(self.gateway, self.config, params)
             except preflight.PreflightError as exc:
                 raise ScanError(str(exc) if single else "Step %d (%s): %s" % (number, scan.title, exc))
+            if getattr(scan, "needs_beam", False):      # analyser / MCP: is VS.10 open? (a note; the window asks)
+                shutter = self.beam_shutter()
+                if shutter["known"] and not shutter["open"]:
+                    params["_preflight"].append("WARNING: %s is %s: no beam on the sample / the MCP"
+                                                % (shutter["label"], shutter["state"]))
             total += count
             plan.append((scan, params, count))
         if total > int(self.config.get("max_points", 20000)):

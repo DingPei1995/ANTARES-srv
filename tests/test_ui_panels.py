@@ -279,10 +279,21 @@ def main():
 
     # ---- pressure colours ----------------------------------------------------------
     from config import vacuum as vacuum_config
-    check("pressure colours: good / warning / bad, alarm quality wins", [
-        vacuum_config.level(1e-10, "x/y/z", "Ion pump"), vacuum_config.level(5e-8, "x/y/z", "Ion pump"),
-        vacuum_config.level(1e-5, "x/y/z", "Ion pump"), vacuum_config.level(1e-10, "x/y/z", "Ion pump", "ALARM"),
-        vacuum_config.level(None, "x/y/z")] == ["good", "warning", "bad", "bad", "unknown"])
+    check("pressure colours as COOX (mode coox, default): green VALID, orange ALARM / WARNING (also a pressure below "
+          "min_alarm), grey no value; the tooltip names the alarm limits of Tango", vacuum_config.mode() == "coox" and [
+        vacuum_config.level(1e-5, "x/y/z", "Ion pump"), vacuum_config.level(2e-9, "x/y/z", "Ion pump", "ALARM"),
+        vacuum_config.level(1e-10, "x/y/z", "Ion pump", "WARNING"), vacuum_config.level(float("nan"), "x/y/z"),
+        vacuum_config.level(None, "x/y/z")] == ["good", "alarm", "alarm", "unknown", "unknown"]
+          and "5.0e-09 .. 3.0e-08" in vacuum_config.describe("x/y/z", "", {"min_alarm": 5e-9, "max_alarm": 3e-8})
+          and "always green" in vacuum_config.describe("x/y/z", "", {}))
+    vacuum_config.load()["mode"] = "limits"                 # the limits of the file (green / yellow / red)
+    try:
+        check("pressure colours, mode limits: good / warning / bad, alarm quality wins", [
+            vacuum_config.level(1e-10, "x/y/z", "Ion pump"), vacuum_config.level(5e-8, "x/y/z", "Ion pump"),
+            vacuum_config.level(1e-5, "x/y/z", "Ion pump"), vacuum_config.level(1e-10, "x/y/z", "Ion pump", "ALARM"),
+            vacuum_config.level(None, "x/y/z")] == ["good", "warning", "bad", "bad", "unknown"])
+    finally:
+        vacuum_config.load()["mode"] = "coox"
 
     # ---- memory: open and close every panel several times ----------------------------
     def cycle():
