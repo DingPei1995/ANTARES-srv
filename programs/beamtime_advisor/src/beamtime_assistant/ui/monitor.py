@@ -20,7 +20,7 @@ import json
 import os
 import threading
 
-from ._qt import QtCore, QtGui, QtWidgets, Signal
+from ._qt import QtCore, QtGui, QtWidgets, Signal, application
 from ..loop.experiment import STATES, StepError
 
 STATE_ROWS = STATES
@@ -494,7 +494,7 @@ class MonitorWindow(QtWidgets.QMainWindow):
 
 
 def run_window(assistant, with_runner: bool = True) -> int:
-    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    app = application()
     runner = None
     if with_runner:
         from ..agent.runner import Runner

@@ -5,7 +5,7 @@ in one window, aligned with its front panel, so that a reading test only has to 
 LabVIEW.
 
     left   the sections of acquisition/analyser_readout.py (front-panel captions; the Tango attribute is
-           in the tooltip): value read now | new value + Set (only where "settable"), and the commands
+           in the tooltip): value read now | new value + Go (only where "settable"), and the commands
            Start / Stop / StartLD / DetectorOff
     right  the image E vs K: Image32 with energy vertical (EScale) and angle horizontal (LScale = XScale*),
            read about every second (analyser_page.image_period_s) while this window is open and "Live" is
@@ -67,7 +67,7 @@ class FullField(ValueField):
 
 
 class ChoiceEntry(QWidget):
-    """New value from a drop-down list (AcqMode, Lens Mode, PASS ENERGY) + Set. The list comes from the
+    """New value from a drop-down list (AcqMode, Lens Mode, PASS ENERGY) + Go. The list comes from the
     analyser (LMList, PEList) or from the configuration. Nothing is sent before the confirmation."""
 
     def __init__(self, field, scope, choices, device, fallback=None):
@@ -78,12 +78,12 @@ class ChoiceEntry(QWidget):
         row.setSpacing(3)
         self.combo = QComboBox()
         self.combo.setMinimumWidth(110)
-        self.button = QPushButton("Set")
+        self.button = QPushButton("Go")
         self.button.setFixedWidth(40)
         self.button.clicked.connect(self.send)
         row.addWidget(self.combo)
         row.addWidget(self.button)
-        text = "%s/%s  ->  choose, then Set (asks for confirmation)" % (field.device, field.attribute)
+        text = "%s/%s  ->  choose, then Go (asks for confirmation)" % (field.device, field.attribute)
         scope.register_control(self.combo, text, field.device)
         scope.register_control(self.button, text, field.device)
         self.touched = False                            # the drop-down shows the analyser's value until chosen

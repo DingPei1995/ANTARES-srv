@@ -71,7 +71,8 @@ ASSISTANT = os.path.join(REPO, "programs", "beamtime_advisor")
 
 
 def run_python(code, cwd, extra_path="", **env):
-    environ = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "ANTARES_ACCESS", "ANTARES_ERROR_LOGS")}
+    environ = {k: v for k, v in os.environ.items()
+               if k not in ("PYTHONPATH", "ANTARES_ACCESS", "ANTARES_ERROR_LOGS", "ANTARES_OPERATION_LOGS")}
     environ.update(PYTHONPATH=os.path.join(REPO, "site") + extra_path, **env)
     out = subprocess.run([sys.executable, "-c", textwrap.dedent(code)], cwd=cwd, env=environ,
                          capture_output=True, text=True, timeout=120)
@@ -106,6 +107,7 @@ GATEWAY_TEST = """
         def command(self, device, name, argument=None):
             return None
     gw = Gateway(Backend(), read_only=False, allow_unlock=True)
+    gw.command("a/b/c", "Init")                                # in the day file of operation_logs/
     gw.command("a/b/c", "On")                                  # OK: not logged
     try:
         gw.write_attribute("i12-c-cx1/ex/st", "position", 1.5)
@@ -120,6 +122,9 @@ GATEWAY_TEST = """
         gw.command("a/b/c", "Off")
     except ReadOnlyError:
         pass
+    ops = glob.glob(os.path.join(os.environ["ANTARES_OPERATION_LOGS"], "operations_*.log"))
+    assert len(ops) == 1 and "OK command a/b/c/Init()" in open(ops[0]).read(), ops
+    assert not os.path.exists(os.path.join(gw_module.ROOT, "logs", "operations"))
     print(open(glob.glob(os.path.join(os.environ["ANTARES_ERROR_LOGS"], "write_errors_*.log"))[0]).read())
 """
 
@@ -138,7 +143,7 @@ def test_write_errors_logged(tmp_path, where):
     imports += "\n    Gateway, ReadOnlyError = gw_module.Gateway, gw_module.ReadOnlyError"
     logs = tmp_path / "error_logs"
     out = run_python(GATEWAY_TEST.format(imports=imports), cwd, extra, ANTARES_ERROR_LOGS=str(logs),
-                     ANTARES_ACCESS="write")
+                     ANTARES_OPERATION_LOGS=str(tmp_path / "operation_logs"), ANTARES_ACCESS="write")
     entries = [e for e in out.strip().split("\n\n") if e.strip()]
     assert len(entries) == 2, out
     failed, refused = entries
@@ -151,10 +156,10 @@ def test_write_errors_logged(tmp_path, where):
         assert "called from (innermost last):" in entry and "<string>:" in entry
 
 
-def test_error_logs_folder():
-    assert os.path.isfile(os.path.join(REPO, "error_logs", "README.md"))
-    ignored = subprocess.run(["git", "-C", REPO, "check-ignore", "-q", "error_logs/write_errors_2026-01-01.log"])
-    assert ignored.returncode == 0
+@pytest.mark.parametrize("path", ["error_logs/write_errors_2026-01-01.log", "operation_logs/operations_2026-01-01.log"])
+def test_log_folders(path):
+    assert os.path.isfile(os.path.join(REPO, os.path.dirname(path), "README.md"))
+    assert subprocess.run(["git", "-C", REPO, "check-ignore", "-q", path]).returncode == 0
 
 
 SWITCH = os.path.join(REPO, "launchers", "Access_switch.sh")

@@ -14,6 +14,7 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 | `run.sh` | Used by every launcher: the environment, the window scale, detached start |
 | `site/sitecustomize.py` | What the servers need on top of the programs (see "Differences") |
 | `error_logs/` | Errors of hardware write operations (failed or refused commands and writes), one file per day |
+| `operation_logs/` | Every hardware operation, one file per day, the last week kept |
 | `environment.yml` | The packages of the environment |
 | `HANDOFF.md` | State of the work and the servers' facts, for the next session |
 | `devtools/sync_programs.py` | Copies the programs from their repositories (development machine); `UPSTREAM.md` records the commits |
@@ -74,8 +75,20 @@ Every command or attribute write that **fails** (Tango answers with an error) or
 switch, exclusive group / interlock), from any program started here, is written to
 `error_logs/write_errors_<YYYY-MM-DD>.log`: time, what was sent, the Tango reason, the Python traceback, the
 code that asked for it, the server, program and access mode (`error_logs/README.md`). `check.sh` shows the last
-lines of the last three files: send them with the report. Successful actions stay in the programs' own
-`actions.log`.
+lines of the last three files: send them with the report.
+
+### Hardware operations (operation_logs/)
+
+Every action sent to the beamline (SENT / OK / FAILED, REFUSED, EMERGENCY, the read-only switch, the undulator
+in use) by any program started here: `operation_logs/operations_<YYYY-MM-DD>.log`, one line per action with the
+server, process and program; a week is kept (older files are deleted at the first action of a day). Written by
+Python Control's gateway; `site/sitecustomize.py` gathers every program's file here (`operation_logs/README.md`).
+
+### In the windows
+
+- A set-point: type the value, then **Go** (or Enter). The value stays in the field afterwards, so the last value
+  asked for is always visible (its tooltip: when it was sent).
+- Every confirmation: **Yes** on the left, **No** on the right ("No" is still the default button).
 
 The program is detached from the terminal (the launcher returns at once; closing the terminal leaves the
 program running). Messages of a program that cannot start: `logs/launcher_errors.log` (a box says so), and
@@ -90,7 +103,8 @@ the program's own `programs/<program>/logs/`. To keep it in the terminal: `ANTAR
   switch (`~/.antares_access` -> `ANTARES_ACCESS` in `run.sh` -> `site/sitecustomize.py`, for Python Control's
   `config/settings.json` and the Beamtime Assistant's `configs/assistant.json`); `--read-only` always wins.
 - **Write errors**: the gateway of Python Control (and its two copies in the Beamtime Assistant) also writes
-  every failed or refused command / write to `error_logs/` (`ANTARES_ERROR_LOGS`: another folder).
+  every failed or refused command / write to `error_logs/` (`ANTARES_ERROR_LOGS`: another folder), and puts
+  the day files of the operations of every program in `operation_logs/` (`ANTARES_OPERATION_LOGS`).
 - **Tango Java tools**: ATKPanel, Jive and Astor are started with the Linux scripts of TangoRoot
   (`$TANGO_ROOT`, else `/usr/Local/TangoRoot`, `bin/linux/`), read only with their own option.
 - **Python Control's read-only test** (`tools/readonly_test.py`, run by `check.sh`): `WARNING_CATEGORIES`,
@@ -130,6 +144,8 @@ python -m pytest tests                    # srv12's own files
 > （`launchers/Access_switch.sh`，双击即可；WRITE 时程序启动后直接可以动电机、扫描，每个操作仍会确认并记日志；
 > 切换后要把已开的窗口关掉重开）。WRITE 时开放所有硬件的写入控制：Python Control 全部窗口，以及 Beamtime Assistant
 > （它的移动和扫描仍经过安全检查并在窗口里批准）。硬件写入操作的报错（失败或被拒绝的命令/写入，含 Tango 原因和
-> traceback）记录在 `error_logs/write_errors_<日期>.log`，`check.sh` 会显示最近的内容。服务器登录环境里的 `PYTHONPATH`/`LD_LIBRARY_PATH` 指向旧的 Python 3.6 包，
+> traceback）记录在 `error_logs/write_errors_<日期>.log`，`check.sh` 会显示最近的内容。
+> 所有硬件操作按天记录在 `operation_logs/operations_<日期>.log`，保留一周。设定值输入后按 **Go**，输入的值保留在框里；
+> 确认框 Yes 在左、No 在右。服务器登录环境里的 `PYTHONPATH`/`LD_LIBRARY_PATH` 指向旧的 Python 3.6 包，
 > `run.sh` 只对这些程序清掉，不影响服务器上别的程序。界面发虚：PC 上 X server 程序设 "替代高 DPI 缩放行为 = 应用程序"，
 > 服务器上 `echo 1.5 > ~/.antares_ui_scale`。以前的 Python 3.6 + Tk 版本已移除。

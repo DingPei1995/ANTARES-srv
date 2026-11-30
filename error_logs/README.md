@@ -9,7 +9,7 @@ programs in `programs/` are unchanged.
 - Each entry: time, `FAILED` (Tango answered with an error: with the Tango reason and the Python traceback) or
   `REFUSED` (stopped before sending: read-only switch, or an exclusive group / interlock), what was sent, the
   server, process and program, and the access mode.
-- Successful actions are not here: Python Control logs every action (SENT / OK / FAILED) in
-  `programs/python_control/logs/actions.log`; the Beamtime Assistant in its data folder's `logs/actions.log`.
+- Successful actions are not here: every action (SENT / OK / FAILED ...) of the day is in
+  `operation_logs/operations_<YYYY-MM-DD>.log` (a week kept).
 
 The `.log` files are not committed (`.gitignore`); send them with the check report when something goes wrong.

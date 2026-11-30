@@ -18,7 +18,9 @@ programs/ stay as they are upstream; when one of the modules below is imported, 
   agent control off, whatever its configs/assistant.json says.
 * tango_access.gateway (Python Control, and both copies inside the Beamtime Assistant): every command or write
   that fails, or is refused, is also written with its traceback to error_logs/write_errors_<date>.log of this
-  repository (``ANTARES_ERROR_LOGS``: another folder), one file per day, shared by srv11 and srv12.
+  repository (``ANTARES_ERROR_LOGS``: another folder), one file per day, shared by srv11 and srv12. Its day
+  files of the hardware operations (OperationsLog, a week kept) go to operation_logs/ of this repository
+  (``ANTARES_OPERATION_LOGS``: another folder) instead of each program's logs/operations/: one place for all.
 
 Nothing else is written to disk and no other module is touched.
 """
@@ -173,10 +175,22 @@ def log_write_error(what, exc, kind="FAILED", describe=None):
         pass
 
 
+def operation_log_folder():
+    return os.environ.get("ANTARES_OPERATION_LOGS") or os.path.join(REPO, "operation_logs")
+
+
 def _patch_gateway(mod):
     cls = getattr(mod, "Gateway", None)
     if cls is None or not hasattr(cls, "_act") or getattr(cls, "_srv_error_log", False):
         return
+    handler_class = getattr(mod, "OperationsLog", None)
+    if handler_class is not None and hasattr(mod, "_operations_logger"):
+        def _operations_logger(logger):            # all programs: operation_logs/ of this repository
+            if not any(isinstance(h, handler_class) for h in logger.handlers):
+                logger.addHandler(handler_class(operation_log_folder()))
+            return logger
+
+        mod._operations_logger = _operations_logger
     errors = getattr(mod, "errors", None)
     describe = getattr(errors, "describe", None)
     refused = tuple(c for c in (getattr(mod, "ReadOnlyError", None), getattr(mod, "InterlockError", None)) if c)

@@ -12,13 +12,19 @@ Every attempt to act is written to logs/actions.log:
     SENT ...      passed the switch, about to be sent
     OK ... / FAILED ...   what Tango answered
 Every read that fails is written to logs/tango_read_errors.log (see _read).
+The same lines as actions.log also go to logs/operations/operations_<YYYY-MM-DD>.log, one file per day
+with the computer, the process and the program; the files older than a week are deleted (OperationsLog).
 
 The backend holds a second lock (backend.writes_allowed) that this class
 installs, so a backend used without a Gateway cannot act at all.
 """
+import datetime
 import logging
 import logging.handlers
 import os
+import re
+import socket
+import sys
 import threading
 import time
 
@@ -42,6 +48,67 @@ def _file_logger(name, filename):
     return logger
 
 
+OPERATIONS_KEEP_DAYS = 7                    # today and the 6 days before
+
+
+def _program():
+    argv = [a for a in sys.argv if a] or ["python"]
+    name = os.path.basename(argv[0])
+    if name == "__main__.py":                   # python -m package
+        name = os.path.basename(os.path.dirname(argv[0]))
+    return " ".join([name] + argv[1:])
+
+
+class OperationsLog(logging.Handler):
+    """The hardware operations, one file per day: logs/operations/operations_<YYYY-MM-DD>.log.
+    Each line: time, computer, process, program, then the line of actions.log. The file of the day is
+    opened for each line (several programs, and several computers on a shared folder, write to it), and
+    at each new day the files older than `keep_days` are deleted."""
+
+    NAME = re.compile(r"^operations_(\d{4}-\d{2}-\d{2})\.log$")
+
+    def __init__(self, folder, keep_days=OPERATIONS_KEEP_DAYS):
+        super(OperationsLog, self).__init__()
+        self.folder, self.keep_days, self._day = folder, int(keep_days), None
+        self._where = "%s pid %d %s |" % (socket.gethostname().split(".")[0], os.getpid(), _program())
+        self.setFormatter(logging.Formatter("%(asctime)s " + self._where.replace("%", "%%") + " %(message)s"))
+
+    def path(self, day):
+        return os.path.join(self.folder, "operations_%s.log" % day)
+
+    def emit(self, record):
+        try:
+            day = time.strftime("%Y-%m-%d", time.localtime(record.created))
+            if day != self._day:
+                os.makedirs(self.folder, exist_ok=True)
+                self._day = day
+                self.prune(day)
+            line = self.format(record)
+            with self.lock, open(self.path(day), "a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+        except Exception:
+            self.handleError(record)
+
+    def prune(self, today):
+        """Delete the day files older than keep_days (today counts as one)."""
+        first = (datetime.datetime.strptime(today, "%Y-%m-%d").date()
+                 - datetime.timedelta(days=self.keep_days - 1)).isoformat()
+        for name in os.listdir(self.folder):
+            match = self.NAME.match(name)
+            if match and match.group(1) < first:
+                try:
+                    os.remove(os.path.join(self.folder, name))
+                except OSError:
+                    pass                        # another program deleted it first
+
+
+def _operations_logger(logger):
+    """Adds the day files of logs/operations/ to the actions logger (once per process)."""
+    if not any(isinstance(h, OperationsLog) for h in logger.handlers):
+        logger.addHandler(OperationsLog(os.path.join(ROOT, "logs", "operations")))
+    return logger
+
+
 class Gateway(object):
     def __init__(self, backend, read_only=True, allow_unlock=False, log_read_errors=True):
         self.backend = backend
@@ -49,7 +116,7 @@ class Gateway(object):
         self.allow_unlock = bool(allow_unlock)
         self._lock = threading.Lock()
         self._listeners = []
-        self._audit = _file_logger("antares.actions", "actions.log")
+        self._audit = _operations_logger(_file_logger("antares.actions", "actions.log"))
         self._read_log = _file_logger("antares.read_errors", "tango_read_errors.log") if log_read_errors else None
         self._failing = {}                      # (device, what) -> dict, reads that fail right now
         self._rules = []                        # functions device -> None or the reason of a refusal

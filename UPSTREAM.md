@@ -6,5 +6,5 @@ The folders under `programs/` are copies, unchanged, of these commits (documenta
 
 | Folder | Repository | Commit |
 |---|---|---|
-| `programs/beamtime_advisor/` | DingPei1995/ANTARES-beamtime-advisor | f2d8607 2026-11-29 Python Control 8cce2f0 synced: the stage schematic's stage_model and calibrations (ANTARES-stage-alignment 8677842) |
-| `programs/python_control/` | DingPei1995/ANTARES-Python-Control | 8cce2f0 2026-11-29 Stage schematic: stage_model and config/stage_alignment synced with ANTARES-stage-alignment 8677842 |
+| `programs/beamtime_advisor/` | DingPei1995/ANTARES-beamtime-advisor | 5818bd2 2026-11-30 Python Control 5e71aae synced ("Go", typed value kept, logs/operations/ by day); Yes left, No right everywhere |
+| `programs/python_control/` | DingPei1995/ANTARES-Python-Control | 5e71aae 2026-11-30 Set-points: "Go", the typed value stays; logs/operations/ one file per day (a week kept); Yes left, No right |

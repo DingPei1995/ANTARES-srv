@@ -12,3 +12,5 @@ programs/beamtime_advisor/mcp_settings.txt
 programs/beamtime_advisor/opencode.json
 # hardware write errors (site/sitecustomize.py; error_logs/README.md)
 error_logs/*.log
+# hardware operations, one file per day, a week kept (Python Control's gateway; operation_logs/README.md)
+operation_logs/*.log

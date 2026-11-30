@@ -3,7 +3,7 @@
 DeviceTable: several devices of the same family in ONE panel, as a real grid so
 that every column lines up across all rows (one row per attribute):
 
-    name | state | caption | read value | unit | new value + Set | commands | ATK | (stretch)
+    name | state | caption | read value | unit | new value + Go | commands | ATK | (stretch)
 
 A device with several attributes takes several rows; its name, state, commands
 and ATK stay on its first row. The stretch is the LAST column, so ATK stays next
@@ -55,7 +55,7 @@ class DeviceTable(QFrame):
         head.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         grid.addWidget(head, 0, C_VALUE)
         if settable:
-            grid.addWidget(label("New value + Set", "tableHead"), 0, C_SET)
+            grid.addWidget(label("New value + Go", "tableHead"), 0, C_SET)
         row = 1
         for entry in entries:
             device = entry["device"]

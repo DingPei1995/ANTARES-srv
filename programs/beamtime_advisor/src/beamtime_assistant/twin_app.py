@@ -13,7 +13,7 @@ import os
 import sys
 import threading
 
-from .ui._qt import QtCore, QtWidgets, Signal
+from .ui._qt import QtCore, QtWidgets, Signal, application
 
 MEASURE = (("Coarse SPEM", "rough", "S-T × S-Z around the position, piezo centred"),
            ("Piezo SPEM", "fine", "PI X × PI Y, 0 … 300 µm"),
@@ -230,7 +230,7 @@ def main(argv=None) -> int:
     parser.add_argument("--settings")
     parser.add_argument("--data-folder")
     args = parser.parse_args(argv)
-    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+    app = application(sys.argv)
     from .ui import single_instance
     if single_instance.show_running("twin"):             # its main panel is open already: it comes to the front
         return 0

@@ -137,5 +137,12 @@ for f in $(ls -1 "$REPO"/error_logs/write_errors_*.log 2>/dev/null | tail -3); d
 done
 [ $found -eq 0 ] && echo "none"
 
+section "Hardware operations (operation_logs/, one file per day, a week kept)"
+ls -1 "$REPO"/operation_logs/operations_*.log 2>/dev/null | while read -r f; do
+    echo "${f#$REPO/}: $(wc -l <"$f") lines"
+done
+last="$(ls -1 "$REPO"/operation_logs/operations_*.log 2>/dev/null | tail -1)"
+[ -n "$last" ] && { echo "--- ${last#$REPO/} (last 20 lines)"; tail -20 "$last"; } || echo "none"
+
 section "Done"
 echo "Report: $REPORT"

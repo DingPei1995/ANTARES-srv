@@ -21,6 +21,11 @@ State of this repository for the next session. 中文摘要在最后。
   assistant) with the Tango reason, traceback, calling code, server and program, `write_errors_<date>.log`
   (README there; `.log` not committed); `check.sh` shows the last lines and ignores the switch.
   Tests: 32 in `tests/`.
+- 2026-11-30, after the first write tests on the beamline (motor move, capillary stop, vacuum valves: OK):
+  upstream Python Control 5e71aae (set-points "Go", the typed value stays; day files of the operations, a week
+  kept; Yes left / No right) and advisor 5818bd2 (the same button order in its own windows), synced here.
+  `site/sitecustomize.py` puts every program's day files in `operation_logs/`; `check.sh` lists them. Tests: 33.
+  Note: advisor's `devtools/screenshots.py` fails with its backend "manual" (it needs the twin): not fixed.
 
 ## 2. Facts about srv11 / srv12 (from the user's reports, 2026-11-27)
 
@@ -71,6 +76,8 @@ State of this repository for the next session. 中文摘要在最后。
 
 - 2026-11-30：access switch 设为 WRITE 时开放所有硬件的写入控制（包括 Beamtime Assistant，其移动/扫描仍经过安全检查
   和窗口批准）；新增 `error_logs/` 文件夹，记录硬件写入操作的报错（失败或被拒绝），每天一个文件。
+- 2026-11-30（第二次）：New value 后的按钮改为 Go，输入值保留；`operation_logs/` 按天记录所有硬件操作，保留一周；
+  确认框 Yes 在左、No 在右。
 
 - **规则：每次更新之后都 merge 到 `main` 并推送。**
 - 2026-11-29 srv11 的 check：6 个程序都正常；只读测试因 `check.sh` 以脚本方式运行 `readonly_test.py`

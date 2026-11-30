@@ -551,7 +551,7 @@ class ScanForm(QWidget):
 
 
 class Monitor(QFrame):
-    """Live read-backs of a scan window, compact: name | state | read value unit | [new value + Set] | [ATK].
+    """Live read-backs of a scan window, compact: name | state | read value unit | [new value + Go] | [ATK].
     rows: [(name, device, attribute, editable)], or a text for a heading. columns: how many of these
     blocks side by side (the rows fill one column after the other)."""
 

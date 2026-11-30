@@ -112,7 +112,7 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 
 | File | Function | Importance | Tested |
 |---|---|---|---|
-| `gateway.py` | **The single door.** Reading always allowed; `command()`, `write_attribute()` and `emergency_command()` refuse in read-only mode; exclusive groups; `actions.log`; failed reads log | Critical | Yes |
+| `gateway.py` | **The single door.** Reading always allowed; `command()`, `write_attribute()` and `emergency_command()` refuse in read-only mode; exclusive groups; `actions.log`; `logs/operations/` (one file per day, a week kept); failed reads log | Critical | Yes |
 | `backend_tango.py` | Real backend (PyTango). Type conversion, second read-only lock, `release_idle()` (drops the connections of devices not used for a while) | Critical | Real PyTango, local devices |
 | `backend_sim.py` | Fake devices | Important | Yes |
 | `poller.py` | Background reading of what the open windows subscribed to; failed devices are retried later; asks the backend to release idle connections | Critical | Yes |
@@ -140,7 +140,7 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 |---|---|---|
 | `base.py` | `Scope`: subscriptions that end with the page (`release`, `set_active`), read-only and lock handling, **confirmation before every write and command** | Critical |
 | `indicators.py` | `StateChip`, `StatusText`, `ValueField` (always right-aligned; long texts elided, full value in the tooltip), `PressureField` (coloured pressure) | Important |
-| `controls.py` | `CommandButton`, `SetEntry` (input field + Set beside the read-only value), `SetButton` (booleans), `AtkButton`, `StopButton` (the one red STOP of a group, no confirmation) | Important |
+| `controls.py` | `CommandButton`, `SetEntry` (input field + Go beside the read-only value; the typed value stays), `SetButton` (booleans, "Go"), `AtkButton`, `StopButton` (the one red STOP of a group, no confirmation) | Important |
 | `device_table.py` | Several devices in one box as one grid (columns line up; one row per value; ATK right after the buttons, free space after it). `VALUE_WIDTH` = width of every read value box | Important |
 | `device_card.py` | One device with many values | Important |
 | `flow_layout.py`, `style.py` | Wrapping layout; colours and style sheet (STOP and emergency button looks are here) | Supporting |
@@ -194,7 +194,7 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 
 ### 3.10 Created at run time
 
-`logs/` (`app.log`, `app_<panel>.log`, `app_acquisition.log`, `app_viewer.log`, `mcp.log`, `actions.log`,
+`logs/` (`app.log`, `app_<panel>.log`, `app_acquisition.log`, `app_viewer.log`, `mcp.log`, `actions.log`, `operations/` (one file per day, a week kept),
 `tango_read_errors.log`, `fatal.log`, `tango_test/`, `acquisition_test/`, `atk_test/`, `acquisition_monitor/`),
 `scan_results/` (one JSON per scan, `.npz` with its binned cuts; `_live/` = scratch folder of the running
 scan, emptied at each start), `trend_data/` (CSV saved from a trend).
