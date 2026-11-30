@@ -11,7 +11,8 @@
 #
 # The mode is the word "read" or "write" in ~/.antares_access (missing = read). srv11 and srv12 share the home
 # folder: it holds for both. Windows already open keep their mode until they are closed and started again.
-# The Beamtime Assistant and the viewers always stay read only. Every change: logs/access_switch.log.
+# On WRITE the Beamtime Assistant may act too (each move and scan through its safety checks, approved in its window);
+# the viewers stay read only. Every change: logs/access_switch.log. Failed or refused writes: error_logs/.
 FILE="$HOME/.antares_access"
 REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 
@@ -47,9 +48,10 @@ case "$1" in
         if [ "$new" = write ]; then
             text="Now: READ ONLY.
 
-Switch to WRITE? The ANTARES programs started from now on (main panel, panels, Data acquisition)
-can then move motors, change set-points, send commands and run scans on the beamline.
-Each action is still confirmed and logged. Windows already open keep their mode until restarted."
+Switch to WRITE? The ANTARES programs started from now on (main panel, panels, Data acquisition,
+Beamtime Assistant) can then move motors, change set-points, send commands and run scans on the beamline.
+Each action is still confirmed and logged; failed writes go to error_logs/. Windows already open keep
+their mode until restarted."
         else
             text="Now: WRITE (control enabled).
 

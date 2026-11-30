@@ -14,6 +14,14 @@ State of this repository for the next session. 中文摘要在最后。
   through `run.sh`; the launcher / access-switch rules and the sitecustomize fixes pass `tests/` (22 tests).
   **Not yet run on srv12.**
 
+- 2026-11-30, for the write tests on the servers: the access switch on WRITE now opens all the hardware, the
+  Beamtime Assistant included (`site/sitecustomize.py` patches `beamtime_assistant.settings.load`: tango
+  read_only false, allow_unlock and agent_control_enabled true; on READ all three locked). New folder
+  `error_logs/`: every failed or refused command / write of Python Control's gateway (and its two copies in the
+  assistant) with the Tango reason, traceback, calling code, server and program, `write_errors_<date>.log`
+  (README there; `.log` not committed); `check.sh` shows the last lines and ignores the switch.
+  Tests: 32 in `tests/`.
+
 ## 2. Facts about srv11 / srv12 (from the user's reports, 2026-11-27)
 
 - CentOS 7.9, glibc 2.17, 64 cores, 32 GB. Home `/home/experiences/antares/com-antares` on NFS, **shared by srv11
@@ -54,11 +62,15 @@ State of this repository for the next session. 中文摘要在最后。
   (`site/sitecustomize.py`, `run.sh`, `launchers/`).
 - Numbers in the standard format (`1234.5`), never the system locale. Documentation in English.
 - Safety: Tango read only by default; writing only with the access switch on WRITE (`launchers/Access_switch.sh`,
-  `~/.antares_access`), and then through Python Control's own confirmations; the Beamtime Assistant stays read
-  only with agent control off.
+  `~/.antares_access`), and then through Python Control's own confirmations, or for the Beamtime Assistant through
+  its safety checks and approval queue (its own Motor positions / Data acquisition windows stay read only).
+  On READ (or no switch) the assistant is forced read only with agent control off, whatever its assistant.json.
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- 2026-11-30：access switch 设为 WRITE 时开放所有硬件的写入控制（包括 Beamtime Assistant，其移动/扫描仍经过安全检查
+  和窗口批准）；新增 `error_logs/` 文件夹，记录硬件写入操作的报错（失败或被拒绝），每天一个文件。
 
 - **规则：每次更新之后都 merge 到 `main` 并推送。**
 - 2026-11-29 srv11 的 check：6 个程序都正常；只读测试因 `check.sh` 以脚本方式运行 `readonly_test.py`

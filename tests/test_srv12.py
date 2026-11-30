@@ -67,6 +67,96 @@ def test_access_switch(tmp_path, access, argv, read_only, unlock):
     assert out.split() == [str(read_only), str(unlock)]
 
 
+ASSISTANT = os.path.join(REPO, "programs", "beamtime_advisor")
+
+
+def run_python(code, cwd, extra_path="", **env):
+    environ = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "ANTARES_ACCESS", "ANTARES_ERROR_LOGS")}
+    environ.update(PYTHONPATH=os.path.join(REPO, "site") + extra_path, **env)
+    out = subprocess.run([sys.executable, "-c", textwrap.dedent(code)], cwd=cwd, env=environ,
+                         capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr
+    return out.stdout
+
+
+@pytest.mark.parametrize("access, backend, open_", [
+    ("", "tango", False),                         # no switch: read only, agent control off
+    ("read", "tango", False),
+    ("write", "tango", True),                     # may act: still the safety checks and the approval queue
+    ("WRITE", "tango", False),                    # only the exact word
+    ("write", "twin", False),                     # the tango section only matters on Tango
+])
+def test_access_switch_beamtime_assistant(access, backend, open_):
+    out = run_python("""
+        from beamtime_assistant import settings
+        t = settings.load(None, {"backend": %r})["tango"]
+        print(t["read_only"], t["allow_unlock"], t["agent_control_enabled"])
+    """ % backend, ASSISTANT, ":" + os.path.join(ASSISTANT, "src"), ANTARES_ACCESS=access)
+    assert out.split() == [str(not open_), str(open_), str(open_)]
+
+
+GATEWAY_TEST = """
+    import glob, os, sys
+    {imports}
+    gw_module.ROOT = os.environ["ANTARES_ERROR_LOGS"]          # its own logs/actions.log: not in the repository
+    class Backend:
+        name, host = "fake", "nowhere"
+        def write_attribute(self, device, attribute, value):
+            raise RuntimeError("Tango said no")
+        def command(self, device, name, argument=None):
+            return None
+    gw = Gateway(Backend(), read_only=False, allow_unlock=True)
+    gw.command("a/b/c", "On")                                  # OK: not logged
+    try:
+        gw.write_attribute("i12-c-cx1/ex/st", "position", 1.5)
+    except RuntimeError:
+        pass
+    try:
+        gw.emergency_command("a/b/c", "Stop", "test")          # OK
+    except Exception:
+        pass
+    gw.set_read_only(True)
+    try:
+        gw.command("a/b/c", "Off")
+    except ReadOnlyError:
+        pass
+    print(open(glob.glob(os.path.join(os.environ["ANTARES_ERROR_LOGS"], "write_errors_*.log"))[0]).read())
+"""
+
+
+@pytest.mark.parametrize("where", ["python_control", "assistant_vendor", "assistant_apps"])
+def test_write_errors_logged(tmp_path, where):
+    if where == "python_control":
+        cwd, extra, imports = CONTROL, "", "from tango_access import gateway as gw_module"
+    elif where == "assistant_vendor":
+        cwd, extra = ASSISTANT, ":" + os.path.join(ASSISTANT, "src")
+        imports = "from beamtime_assistant._vendor.antares_control.tango_access import gateway as gw_module"
+    else:
+        cwd = ASSISTANT
+        extra = ":" + os.path.join(ASSISTANT, "src", "beamtime_assistant", "_apps", "antares_control")
+        imports = "from tango_access import gateway as gw_module"
+    imports += "\n    Gateway, ReadOnlyError = gw_module.Gateway, gw_module.ReadOnlyError"
+    logs = tmp_path / "error_logs"
+    out = run_python(GATEWAY_TEST.format(imports=imports), cwd, extra, ANTARES_ERROR_LOGS=str(logs),
+                     ANTARES_ACCESS="write")
+    entries = [e for e in out.strip().split("\n\n") if e.strip()]
+    assert len(entries) == 2, out
+    failed, refused = entries
+    assert " FAILED write i12-c-cx1/ex/st/position = 1.5 | RuntimeError: Tango said no" in failed
+    assert "where: " in failed and "(write)" in failed
+    assert "Traceback" in failed and "    RuntimeError: Tango said no" in failed.splitlines()
+    assert " REFUSED command a/b/c/Off() | ReadOnlyError" in refused
+    assert "Traceback" not in refused
+    for entry in entries:                         # who asked: the line of the test that called the gateway
+        assert "called from (innermost last):" in entry and "<string>:" in entry
+
+
+def test_error_logs_folder():
+    assert os.path.isfile(os.path.join(REPO, "error_logs", "README.md"))
+    ignored = subprocess.run(["git", "-C", REPO, "check-ignore", "-q", "error_logs/write_errors_2026-01-01.log"])
+    assert ignored.returncode == 0
+
+
 SWITCH = os.path.join(REPO, "launchers", "Access_switch.sh")
 
 

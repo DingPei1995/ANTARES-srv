@@ -18,7 +18,7 @@ exec > >(tee "$REPORT") 2>&1
 
 section() { echo; echo "=================== $*"; }
 clean() {   # the environment as run.sh gives it to the programs
-    env -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD -u QT_PLUGIN_PATH PYTHONPATH="$REPO/site$1" \
+    env -u ANTARES_ACCESS -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD -u QT_PLUGIN_PATH PYTHONPATH="$REPO/site$1" \
         PYTHONNOUSERSITE=1 "${@:2}"
 }
 
@@ -71,6 +71,16 @@ for access, argv in (("read", ["--tango"]), ("write", ["--tango"]), ("write", ["
         access, " ".join(argv), s["backend"], s["read_only"], s["allow_unlock_in_ui"]))
 PY
 )
+(cd "$REPO/programs/beamtime_advisor" && clean ":$PWD/src" "$PY" - <<'PY'
+import os
+from beamtime_assistant import settings
+for access in ("read", "write"):
+    os.environ["ANTARES_ACCESS"] = access
+    t = settings.load(None, {"backend": "tango"})["tango"]
+    print("access switch %-5s Beamtime Assistant --tango: read_only %s, allow_unlock %s, agent control %s" % (
+        access, t["read_only"], t["allow_unlock"], t["agent_control_enabled"]))
+PY
+)
 
 section "Each program, started read only in an invisible window for 25 s"
 PC="$REPO/programs/python_control"
@@ -82,7 +92,7 @@ start() {   # title, folder, extra PYTHONPATH, command...
     log="$(mktemp)"
     snap="$(mktemp)"
     find "$PC/logs" "$BA/logs" -name '*.log' -printf '%p %s\n' 2>/dev/null >"$snap"
-    (cd "$dir" && QT_QPA_PLATFORM=offscreen timeout 25 env -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
+    (cd "$dir" && QT_QPA_PLATFORM=offscreen timeout 25 env -u ANTARES_ACCESS -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
         PYTHONPATH="$REPO/site$extra" PYTHONNOUSERSITE=1 "$@" >"$log" 2>&1)
     local code=$?
     local news
@@ -117,6 +127,15 @@ if [ $QUICK -eq 0 ]; then
         [ -f "$f" ] && { echo "--- ${f#$REPO/} (first 60 lines)"; head -60 "$f"; }
     done
 fi
+
+section "Hardware write errors (error_logs/, the last 3 days)"
+found=0
+for f in $(ls -1 "$REPO"/error_logs/write_errors_*.log 2>/dev/null | tail -3); do
+    found=1
+    echo "--- ${f#$REPO/}: $(grep -c -E '^[0-9-]+ [0-9:.]+ FAILED' "$f") failed, $(grep -c -E '^[0-9-]+ [0-9:.]+ REFUSED' "$f") refused (last 40 lines)"
+    tail -40 "$f"
+done
+[ $found -eq 0 ] && echo "none"
 
 section "Done"
 echo "Report: $REPORT"

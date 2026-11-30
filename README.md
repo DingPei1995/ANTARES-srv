@@ -13,6 +13,7 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 | `check.sh` | Read-only check of everything; writes a report to send |
 | `run.sh` | Used by every launcher: the environment, the window scale, detached start |
 | `site/sitecustomize.py` | What the servers need on top of the programs (see "Differences") |
+| `error_logs/` | Errors of hardware write operations (failed or refused commands and writes), one file per day |
 | `environment.yml` | The packages of the environment |
 | `HANDOFF.md` | State of the work and the servers' facts, for the next session |
 | `devtools/sync_programs.py` | Copies the programs from their repositories (development machine); `UPSTREAM.md` records the commits |
@@ -44,7 +45,7 @@ Double-click an icon on the desktop (`/home/experiences/antares/com-antares/Desk
 | `launchers/Data_Acquisition.sh` | Data acquisition: dry runs and readings; on WRITE also scans, recording and motor moves |
 | `launchers/Data_Viewer.sh` | Python Control's Data viewer (result files only, never Tango) |
 | `launchers/apps/*.sh` | One panel alone: Vacuum, Prep chamber sample stage, Undulator, Beamline optics, Main chamber positions, Homing, Trend |
-| `launchers/BeamtimeAssistant.sh` | The Beamtime Assistant, reading the beamline through Tango (read only, agent control off: `programs/beamtime_advisor/configs/assistant.json`) |
+| `launchers/BeamtimeAssistant.sh` | The Beamtime Assistant on Tango: read only, agent control off; on WRITE its moves and scans can be sent (each one through its safety checks and approved in its window) |
 | `launchers/ARPES_viewer.sh` | ARPES viewer |
 
 ### The access switch (read only / write)
@@ -55,13 +56,26 @@ asking. The mode is the word in `~/.antares_access` (missing = read only), so it
 (shared home).
 
 - **READ ONLY** (default): Python Control is locked; nothing can be sent to the beamline.
-- **WRITE**: Python Control (main panel, panels, Data acquisition) starts with control enabled: set-points,
-  commands, motor moves and scans are sent, each one still confirmed and logged by Python Control
-  (`programs/python_control/logs/actions.log`); the read-only switch of the window can lock it again.
+- **WRITE**: write control of all the hardware. Python Control (main panel, panels, Data acquisition) starts
+  with control enabled: set-points, commands, motor moves and scans are sent, each one still confirmed and logged
+  by Python Control (`programs/python_control/logs/actions.log`); the read-only switch of the window can lock it
+  again. The Beamtime Assistant may act (`tango.read_only` false, `allow_unlock` and `agent_control_enabled`
+  true, whatever its `configs/assistant.json` says): every move and scan still goes through its safety checks
+  (order, limits, anti-collision) and waits for approval in its window (autonomy L1).
 
 A window takes the mode when it starts: after switching, close the open windows and start them again. Every
-change is written to `logs/access_switch.log`. The Beamtime Assistant and the viewers stay read only in both
-modes, and `check.sh` always reads only (`--read-only` always locks).
+change is written to `logs/access_switch.log`. The viewers read only in both modes; the Beamtime Assistant's
+own Motor positions and Data acquisition windows stay read only (use Python Control's launchers to act by
+hand); `check.sh` always reads only (`--read-only` always locks, and it ignores the switch).
+
+### Errors of hardware write operations (error_logs/)
+
+Every command or attribute write that **fails** (Tango answers with an error) or is **refused** (read-only
+switch, exclusive group / interlock), from any program started here, is written to
+`error_logs/write_errors_<YYYY-MM-DD>.log`: time, what was sent, the Tango reason, the Python traceback, the
+code that asked for it, the server, program and access mode (`error_logs/README.md`). `check.sh` shows the last
+lines of the last three files: send them with the report. Successful actions stay in the programs' own
+`actions.log`.
 
 The program is detached from the terminal (the launcher returns at once; closing the terminal leaves the
 program running). Messages of a program that cannot start: `logs/launcher_errors.log` (a box says so), and
@@ -73,8 +87,10 @@ the program's own `programs/<program>/logs/`. To keep it in the terminal: `ANTAR
   and `LD_LIBRARY_PATH`; they break the environment's numpy, so `run.sh` clears both for the programs (nothing
   changes for the other programs of the servers).
 - **Tango only, reading by default**: every launcher passes `--tango`; read or write comes from the access
-  switch (`~/.antares_access` -> `ANTARES_ACCESS` in `run.sh` -> `site/sitecustomize.py`); `--read-only`
-  always wins.
+  switch (`~/.antares_access` -> `ANTARES_ACCESS` in `run.sh` -> `site/sitecustomize.py`, for Python Control's
+  `config/settings.json` and the Beamtime Assistant's `configs/assistant.json`); `--read-only` always wins.
+- **Write errors**: the gateway of Python Control (and its two copies in the Beamtime Assistant) also writes
+  every failed or refused command / write to `error_logs/` (`ANTARES_ERROR_LOGS`: another folder).
 - **Tango Java tools**: ATKPanel, Jive and Astor are started with the Linux scripts of TangoRoot
   (`$TANGO_ROOT`, else `/usr/Local/TangoRoot`, `bin/linux/`), read only with their own option.
 - **Python Control's read-only test** (`tools/readonly_test.py`, run by `check.sh`): `WARNING_CATEGORIES`,
@@ -112,6 +128,8 @@ python -m pytest tests                    # srv12's own files
 > `programs/` 里是 Python Control 和 Beamtime Assistant（Advisor）的原样拷贝，不要直接改，改上游后用
 > `devtools/sync_programs.py` 同步。所有程序只连真实 Tango，默认只读；读/写由桌面上的 **ANTARES access** 图标切换
 > （`launchers/Access_switch.sh`，双击即可；WRITE 时程序启动后直接可以动电机、扫描，每个操作仍会确认并记日志；
-> 切换后要把已开的窗口关掉重开）。服务器登录环境里的 `PYTHONPATH`/`LD_LIBRARY_PATH` 指向旧的 Python 3.6 包，
+> 切换后要把已开的窗口关掉重开）。WRITE 时开放所有硬件的写入控制：Python Control 全部窗口，以及 Beamtime Assistant
+> （它的移动和扫描仍经过安全检查并在窗口里批准）。硬件写入操作的报错（失败或被拒绝的命令/写入，含 Tango 原因和
+> traceback）记录在 `error_logs/write_errors_<日期>.log`，`check.sh` 会显示最近的内容。服务器登录环境里的 `PYTHONPATH`/`LD_LIBRARY_PATH` 指向旧的 Python 3.6 包，
 > `run.sh` 只对这些程序清掉，不影响服务器上别的程序。界面发虚：PC 上 X server 程序设 "替代高 DPI 缩放行为 = 应用程序"，
 > 服务器上 `echo 1.5 > ~/.antares_ui_scale`。以前的 Python 3.6 + Tk 版本已移除。
