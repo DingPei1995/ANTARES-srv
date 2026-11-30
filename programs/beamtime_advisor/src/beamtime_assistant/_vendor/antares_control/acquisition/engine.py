@@ -27,7 +27,7 @@ import time
 
 from beamtime_assistant._vendor.antares_control.tango_access.gateway import ReadOnlyError
 
-from . import livedata, modes, scanserver, storage
+from . import livedata, modes, preflight, scanserver, storage
 from .analyser import AnalyserError, make_analyser, region_mode
 
 log = logging.getLogger("antares.scan")
@@ -467,6 +467,40 @@ class ScanManager(object):
         dry-run folder (a dry run measures nothing: it must never replace what the viewer shows)."""
         return self._live_dry if self._dry else self._live_real
 
+    # ---- the beam shutter VS.10 (CX0): open before the analyser / MCP measure --------------------------------
+    def shutter_config(self):
+        return dict({"device": "i12-m-cx0/vi/vs.10", "label": "VS.10 (CX0)", "open_command": "Open",
+                     "open_states": ["OPEN"], "wait_s": 20.0}, **(self.config.get("beam_shutter") or {}))
+
+    def beam_needed(self, scan_ids):
+        """True when one of these scans measures with the analyser or the MCP (not the photodiodes)."""
+        return any(getattr(self.scans.get(s), "needs_beam", False) for s in scan_ids)
+
+    def beam_shutter(self):
+        """{"device", "label", "state", "open", "known"} of VS.10, read now (reading only)."""
+        cfg = self.shutter_config()
+        out = {"device": cfg["device"], "label": cfg["label"], "state": "?", "open": False, "known": False}
+        try:
+            state = self.gateway.read_state(cfg["device"])
+            state = state[0] if isinstance(state, (tuple, list)) else state
+            out.update(state=str(state).upper(), known=True,
+                       open=str(state).upper() in [s.upper() for s in cfg["open_states"]])
+        except Exception as exc:                        # noqa: BLE001 (not read: the window says so)
+            out["state"] = "not read (%s)" % str(exc).strip().splitlines()[0][:120]
+        return out
+
+    def open_beam_shutter(self):
+        """Open VS.10 (through the Gateway: refused in read-only mode, logged) and wait until it is open."""
+        cfg = self.shutter_config()
+        self.gateway.command(cfg["device"], cfg["open_command"])
+        end = time.time() + float(cfg["wait_s"])
+        while time.time() < end:
+            if self.beam_shutter()["open"]:
+                return self.beam_shutter()
+            time.sleep(0.2)
+        state = self.beam_shutter()
+        raise ScanError("%s was asked to open but is %s after %g s" % (cfg["label"], state["state"], cfg["wait_s"]))
+
     def beamline_scan(self):
         """Is the ScanServer running a scan that this program did not start (COOX)? Reads its state only.
         Simulation: never (the ScanServer is not simulated)."""
@@ -616,6 +650,15 @@ class ScanManager(object):
             if count <= 0:
                 raise ScanError("%sNothing to do: no point in this scan (check the enabled rows and the ranges)"
                                 % ("" if single else "Step %d (%s): " % (number, scan.title)))
+            try:                                        # on the positions read now: anti-collision, 2D size
+                params["_preflight"] = scan.preflight(self.gateway, self.config, params)
+            except preflight.PreflightError as exc:
+                raise ScanError(str(exc) if single else "Step %d (%s): %s" % (number, scan.title, exc))
+            if getattr(scan, "needs_beam", False):      # analyser / MCP: is VS.10 open? (a note; the window asks)
+                shutter = self.beam_shutter()
+                if shutter["known"] and not shutter["open"]:
+                    params["_preflight"].append("WARNING: %s is %s: no beam on the sample / the MCP"
+                                                % (shutter["label"], shutter["state"]))
             total += count
             plan.append((scan, params, count))
         if total > int(self.config.get("max_points", 20000)):
@@ -697,9 +740,9 @@ class ScanManager(object):
         grand_total = sum(c for _, _, c in plan)
         for number, (scan, params, count) in enumerate(plan, 1):
             # first: the Data viewer learns that a scan (or a step of the list) starts; its log lines follow
-            self._view, self._last_frame = scan.view, 0.0
+            self._view, self._last_frame = scan.view_for(params), 0.0
             self.live.write("start", {"scan": scan.id, "title": scan.title, "dry_run": dry, "step": number,
-                                      "view": scan.view,
+                                      "view": self._view,
                                       "steps": len(plan), "saved": bool(scan.save_result and not dry),
                                       "started": time.strftime("%Y-%m-%d %H:%M:%S"),
                                       "backend": self.gateway.backend.name, "total": grand_total,
@@ -711,6 +754,8 @@ class ScanManager(object):
                     self._status["queue"] = {"index": number, "count": len(plan), "title": scan.title}
                 self._log("---- step %d of %d: %s" % (number, len(plan), scan.title))
             self._log("%s%s" % (scan.title, "  (dry run: nothing is sent)" if dry else ""))
+            for note in params.get("_preflight") or []:
+                self._log("checked before the start: %s" % note)
             self._offset = done_before
             first_point = len(self.points)
             try:

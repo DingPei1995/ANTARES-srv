@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import os
 
-from ._qt import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, application
 from .._vendor.quickalignment.core.calibration import CalibrationStore
 from .._vendor.quickalignment.core.geometry import SampleLayout
 from .._vendor.quickalignment.core.session import Session
@@ -124,7 +124,7 @@ def samples_window(assistant, plate, optic, on_done, ask=heights_question):
 def main_window_app(assistant, extra=(), guard="main") -> int:
     """The main panel, until it is closed (closing it closes everything opened from it)."""
     from .main_panel import MainPanel
-    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    app = application()
     panel = MainPanel(assistant, extra=extra, guard=guard)
     panel.show()
     return app.exec_()

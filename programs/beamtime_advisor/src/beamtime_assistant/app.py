@@ -31,9 +31,9 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     from .ui import _qt  # noqa: F401  (standard numbers before any widget)
     if not args.agent:
-        from PyQt5 import QtWidgets
         from .ui import single_instance
-        QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+        from .ui._qt import application
+        application(sys.argv)
         if single_instance.show_running("main"):          # the main panel is open already: it comes to the front
             return 0
     from . import settings as settings_module

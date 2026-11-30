@@ -3,9 +3,11 @@
 The Data acquisition program (Data_Acquisition.pyw): its own process, with its
 own Gateway, poller and scan engine. Nothing is shared with the main panel.
 
-Its launcher window has eight push buttons; each opens its own window:
-    1 Analyser (GenAcqTE.vi, ui/analyser_page.py)   2 Map/Cut Scan   3 Photon Energy Scan   4 SPEM
-    5 Focus Scan   6 Beamline Alignment   7 Custom scan (user)   8 Data storage
+Its launcher window has ten push buttons; each opens its own window:
+    1 Analyser (GenAcqTE.vi, ui/analyser_page.py)   2 Motor scan (any 1-2 axes, S-Rn / S-Rz keeping the sample point)
+    3 Map/Cut Scan   4 Photon Energy Scan   5 SPEM   6 Focus Scan   7 Beamline Alignment   8 SigRay vs MCP
+    9 Custom scan (user)   10 Data storage
+All the scans are the same generic scan (acquisition/generic.py); each window is a quick form for it.
 and a ninth, Data viewer, which starts the viewer program (ui/viewer.py).
 
 A window reads its devices only while it is open; closing the launcher closes them all.
@@ -29,10 +31,10 @@ from .windows import BaseWindow, confirm_close
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECORDING_MANAGER = "storage/management/recordingmanager.1"
-TAB_ORDER = ["map_cut", "photon_energy", "spem", "focus", "beamline_alignment"]
+TAB_ORDER = ["motor_scan", "map_cut", "photon_energy", "spem", "focus", "beamline_alignment", "sigray_mcp"]
 # The four measurements that drive the analyser: only ONE of their windows can be open at a time,
 # so that two forms can never send different settings to the analyser.
-EXCLUSIVE = ["map_cut", "photon_energy", "spem", "focus"]
+EXCLUSIVE = ["motor_scan", "map_cut", "photon_energy", "spem", "focus"]
 
 
 def summary_of(scan_id, params):
@@ -84,7 +86,8 @@ class QueuePage(QWidget):
         sub.setWordWrap(True)
         body.addWidget(sub)
         self.run = RunPanel("custom", "the scan list", ctx, self.scope,
-                            lambda dry: self.manager.start_queue(self.items, dry_run=dry), summary=self._summary)
+                            lambda dry: self.manager.start_queue(self.items, dry_run=dry), summary=self._summary,
+                            beam_scans=lambda: [item["scan"] for item in self.items])
         body.addWidget(self.run)                        # Start / Pause / Resume / STOP above the list
         columns = QHBoxLayout()
         left = QVBoxLayout()
@@ -503,8 +506,8 @@ class AcquisitionWindow(BaseWindow):
         body = QVBoxLayout(page)
         body.setContentsMargins(18, 14, 18, 14)
         body.setSpacing(10)
-        sub = label("Each button opens its own window. Closing this window closes them all. Only one of the four "
-                    "analyser measurements (Map/Cut, Photon Energy, SPEM, Focus) can be open at a time: opening "
+        sub = label("Each button opens its own window. Closing this window closes them all. Only one of the "
+                    "analyser measurements (Motor, Map/Cut, Photon Energy, SPEM, Focus) can be open at a time: opening "
                     "another one closes the first (its settings are kept).", "pageSub")
         sub.setWordWrap(True)
         body.addWidget(sub)

@@ -13,7 +13,8 @@ Every card opens one window, a child of the main panel:
   folder;
 * AI assistant: a window of the main panel (ui/assistant_window.py), apart from ARPES viewer, that monitors all the
   cards: the prompt for an AI app, the agent's steps, what waits for approval, the journal;
-* Motor positions: Python Control's Main Chamber Positions (ui/chamber.py);
+* Motor positions: Python Control's Main Chamber Positions (ui/chamber.py); with "python_control": {"launch": [...]}
+  (the beamline servers) Python Control's own program instead (one window for both programs);
 * Targets & positions: the Beamtime Assistant's own window (ui/chamber.py);
 * Data acquisition: Python Control's Data acquisition program, its own windows (ui/acquisition.py): read only on
   Tango, simulated devices otherwise.
@@ -160,6 +161,7 @@ class MainPanel(QtWidgets.QMainWindow):
         holder = QtWidgets.QWidget()
         flow = FlowLayout(holder, 0, 12)
         self.cards: dict[str, Card] = {}
+        launch = self.launch_command()
         specs = [
             ("samples", "Samples & devices",
              "QuickAlignment: the plate and the optic, the plate photo, the samples and devices with their heights, "
@@ -171,15 +173,21 @@ class MainPanel(QtWidgets.QMainWindow):
              "Monitors all the cards: the prompt for an AI app, the agent's steps with the motors each one moved, "
              "what waits for approval, the journal. Independent of ARPES viewer.", self.open_assistant),
             ("motors", "Motor positions",
+             "Python Control's Main Chamber Positions: its own program, the same window as its launcher (reading and "
+             "writing as that program)." if launch else
              "Python Control's Main Chamber Positions, read only: the beamline through PyTango, or the file in ARPES "
              "viewer (settings); the next positions in its set-point fields.", self.open_motors),
             ("positions", "Targets & positions",
              "The target and its first position, what to do next, the answers to the Beamtime Assistant's buttons "
              "of ARPES viewer.", self.open_positions),
             ("acquisition", "Data acquisition",
-             "Python Control's Data acquisition: Analyser, Map/Cut, Photon energy, SPEM, Focus, Beamline alignment, "
-             "Custom scan, Data storage, Data viewer. Read only on Tango.", self.open_acquisition),
+             "Python Control's Data acquisition: Analyser, Motor scan, Map/Cut, Photon energy, SPEM, Focus, Beamline "
+             "alignment, SigRay vs MCP, Custom scan, Data storage, Data viewer. " + (
+                 "Its own program, the same window as its launcher." if launch else "Read only on Tango."),
+             self.open_acquisition),
         ]
+        if not (self.a.settings.get("ui") or {}).get("ai_assistant", True):
+            specs = [s for s in specs if s[0] != "assistant"]  # hidden until the AI assistant is opened to users
         for spec in self.extra.values():
             specs.append((spec["key"], spec["title"], spec["text"], lambda k=spec["key"]: self.open_extra(k)))
         for key, title, text, action in specs:
@@ -218,12 +226,18 @@ class MainPanel(QtWidgets.QMainWindow):
         c["viewer"].set_facts(up)
         agent = "paused" if self.positions.agent.paused else "ready"
         waiting = len(self.a.proposals.pending())
-        c["assistant"].set_facts(f"agent {agent}" + (f" · {waiting} waiting" if waiting else ""))
-        c["motors"].set_facts("read only · " + ("Tango" if self.chamber.source == "tango" else "file"))
+        if "assistant" in c:
+            c["assistant"].set_facts(f"agent {agent}" + (f" · {waiting} waiting" if waiting else ""))
+        if self.launch_command():
+            c["motors"].set_facts("Python Control's program")
+        else:
+            c["motors"].set_facts("read only · " + ("Tango" if self.chamber.source == "tango" else "file"))
         c["positions"].set_facts(f"{len(self.a.stage.target_names())} targets")
         acq = self.acquisition
         if self.a.beamline.manual:
             c["acquisition"].set_facts("not on this PC (manual mode)")
+        elif self.launch_command():
+            c["acquisition"].set_facts("Python Control's program")
         else:
             c["acquisition"].set_facts(("read only · Tango" if acq.backend == "tango" else "simulation")
                                        + (" · scan running" if acq.busy() else ""))
@@ -350,7 +364,8 @@ class MainPanel(QtWidgets.QMainWindow):
         self._viewer_busy = True
         self.positions.status.setText("ARPES viewer: starting …")
         self.cards["viewer"].button.setEnabled(False)
-        self.cards["assistant"].button.setEnabled(False)
+        if "assistant" in self.cards:
+            self.cards["assistant"].button.setEnabled(False)
 
         def work():
             message = self.link.start()
@@ -360,7 +375,8 @@ class MainPanel(QtWidgets.QMainWindow):
         def done(message, error):
             self._viewer_busy = False
             self.cards["viewer"].button.setEnabled(True)
-            self.cards["assistant"].button.setEnabled(True)
+            if "assistant" in self.cards:
+                self.cards["assistant"].button.setEnabled(True)
             callbacks, self._after_start = self._after_start, []
             if error is not None:
                 self.positions.status.setText(f"<span style='color:#c00'>{error}</span>")
@@ -395,7 +411,25 @@ class MainPanel(QtWidgets.QMainWindow):
         return self.raise_window(self.assistant)
 
     # ------------------------------------------------------------------ the other windows
+    def launch_command(self) -> list:
+        return list((self.a.settings.get("python_control") or {}).get("launch") or [])
+
+    def launch_control(self, module: str, title: str):
+        """Python Control's own program for `module` (its single-instance rule: an open one comes to the front)."""
+        import subprocess
+        command = self.launch_command() + ["--module", module]
+        try:
+            subprocess.Popen(command, close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+        except OSError as exc:
+            self.say(f"<span style='color:#c00'>{title}: Python Control could not be started ({exc})</span>")
+            return None
+        self.say(f"{title}: Python Control's own window (started, or brought to the front if open).")
+        return command
+
     def open_motors(self):
+        if self.launch_command():
+            return self.launch_control("chamber", "Motor positions")
         return self.chamber.show()
 
     def open_positions(self):
@@ -406,6 +440,8 @@ class MainPanel(QtWidgets.QMainWindow):
             self.say("Manual mode: no data acquisition on this PC. Measure on the beamline PC; the new files of the "
                      "data folder are read here.")
             return None
+        if self.launch_command():
+            return self.launch_control("acquisition", "Data acquisition")
         try:
             return self.acquisition.open()
         except Exception as exc:                            # noqa: BLE001 (no pytango, no TANGO_HOST ...)

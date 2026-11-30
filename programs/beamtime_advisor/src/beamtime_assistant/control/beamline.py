@@ -90,6 +90,10 @@ class Beamline:
         original = engine.make_analyser
         mine = self.analyser
         engine.make_analyser = (lambda gw, cfg: mine) if mine is not None else original
+        # Python Control's own anti-collision check before a scan (acquisition/preflight.py, its stage_model/) is
+        # off here: every move and scan of the assistant goes through control/safety.py (QuickAlignment model,
+        # order, limits). Its other checks (limits, size of 2D scans) stay.
+        self.config.setdefault("collision_check", {})["enabled"] = False
         self.gateway = Gateway(backend, read_only=read_only, allow_unlock=allow_unlock)
         self.scans = engine.ScanManager(self.gateway, self.config)
         self._stop = threading.Event()

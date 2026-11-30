@@ -48,7 +48,12 @@ DEFAULTS = {
     # the panels of ANTARES Python Control (bundled): Motor positions, Undulator, Beamline optics.
     # "positions_from": "file" = the experiment info of the file shown in ARPES viewer; "tango" = read the beamline
     # through PyTango (reading only, whatever "tango" above allows; TANGO_HOST or tango.tango_host)
-    "python_control": {"path": "", "positions_from": "file"},
+    # "launch": a command starting ANTARES Python Control's OWN program (e.g. ["run.sh", "control", "--tango"] on the
+    # beamline servers): Motor positions and Data acquisition then open its windows (one copy of each, brought to the
+    # front when open; reading / writing as that program), not this program's read-only copies. [] = the copies.
+    "python_control": {"path": "", "positions_from": "file", "launch": []},
+    # what the main panel shows: "ai_assistant" false hides the AI assistant card (until it is opened to users)
+    "ui": {"ai_assistant": True},
     # the local model: llama.cpp's llama-server (OpenAI-compatible, start it with --jinja for tool calls)
     "llm": {"base_url": "http://127.0.0.1:8080/v1", "model": "qwen3.8-27b", "api_key": "",
             "temperature": 0.3, "max_tokens": 2048, "timeout_s": 600, "vision": True,

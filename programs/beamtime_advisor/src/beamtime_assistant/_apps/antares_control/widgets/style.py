@@ -100,10 +100,27 @@ QHeaderView::section { background: #f8fafc; border: none; border-bottom: 1px sol
 
 
 # Pressure colours (config/vacuum.json gives the limits): level -> (background, text)
-LEVEL_STYLE = {"good": ("#dcfce7", "#14532d"), "warning": ("#fef08a", "#713f12"),
+LEVEL_STYLE = {"good": ("#dcfce7", "#14532d"), "alarm": ("#fdba74", "#7c2d12"), "warning": ("#fef08a", "#713f12"),
                "bad": ("#fecaca", "#7f1d1d"), "unknown": ("#e5e7eb", MUTED)}
 
 
 def pill(colors, extra=""):
     return ("background:%s; color:%s; border:1px solid %s; border-radius:10px; padding:1px 8px;"
             "font-weight:600; font-size:8.5pt; %s" % (colors[0], colors[1], colors[2], extra))
+
+
+def install_dialog_order(app):
+    """Every confirmation box and dialog of the program: Yes / OK on the left, No / Cancel on the right (the
+    usual order, as on Windows), whatever the desktop of the computer (on Linux, Qt follows GNOME / KDE,
+    which put No first). Only the place of the buttons changes: the default button stays the same."""
+    from PyQt5.QtWidgets import QDialogButtonBox, QProxyStyle, QStyle
+
+    class YesFirst(QProxyStyle):
+        def styleHint(self, hint, option=None, widget=None, data=None):
+            if hint == QStyle.SH_DialogButtonLayout:
+                return QDialogButtonBox.WinLayout
+            return super(YesFirst, self).styleHint(hint, option, widget, data)
+
+    style = YesFirst()
+    app.setStyle(style)
+    return style

@@ -2,12 +2,22 @@
 """
 The scans of the Data acquisition program:
 
+    motor_scan          Motor scan          one or two axes (any motor, DeflX, hv) x the analyser, as the ScanServer
+                                            (sequences LineScan, Multi_LineScan, AzimuthalMBS); E vs K, EDC or total per
+                                            point; an S-Rn / S-Rz axis keeps the sample point on the beam (QuickAlignment)
+    sigray_mcp          SigRay vs MCP       capillary (SigRay) alignment: 2D scan (PI X x PI Z) x the MCP intensity of the
+                                            CX0 camera, optionally at several photon energies (sequence SigRay_hv_MCP)
     map_cut             Map/Cut Scan        (COOX screen view_Multi_Arpes_DeflX, sequence Multi_Arpes_DeflX)
     photon_energy       Photon Energy Scan  (COOX screen view_PhD, sequence PhD)
     spem                SPEM                (COOX screen view_microscope, sequence SPEM)
     focus               Focus Scan          (COOX screen view_Align_ZP_OSA)
     beamline_alignment  Beamline Alignment  (COOX screen view_Beamline_Homing_Alig2: M1A scan on two diodes)
     set_beam            photon energy / polarisation step, only for the custom scan list (queue)
+
+ALL OF THEM ARE THE SAME SCAN (acquisition/generic.py, as the ScanServer: 0-2 axes x a sensor, an optional outer
+loop of positions or photon energies): each window here only turns its form into a generic Plan (plan()), and
+generic.execute runs it; generic.check makes the checks before the start. The windows are quick forms for the
+usual cases; the Motor scan is the general one.
 
 The PARAMETERS are those of the COOX screens. The ORDER OF OPERATIONS follows
 the Passerelle sequences (.moml), written as step scans in Python: Python
@@ -23,8 +33,10 @@ detector window + deflector). They reach the analyser only through
 acquisition/analyser.py (today the MBS Tango device; later its LabVIEW program).
 
 Each scan gives: schema() for the forms and the API, clean() to validate
-parameters, count() the number of points, run() the scan itself.
+parameters, count() the number of points, preflight() the checks made on the positions read just before
+it starts (anti-collision, size of 2D scans: acquisition/preflight.py), run() the scan itself.
 """
+from . import generic
 from .analyser import MODES, region_mode
 from .engine import ScanError, check_axis_value
 
@@ -115,10 +127,18 @@ def _image_point(image, energies, angles):
     return out
 
 
+KEEP_CHOICES = generic.KEEP_CHOICES
+
+
 class Scan(object):
     id, title, description, source = "", "", "", ""
     fields, tables = [], []
     uses_analyser = True
+
+    @property
+    def needs_beam(self):
+        """Measures the beam with the analyser or the MCP: VS.10 (CX0) must be open (config "beam_shutter")."""
+        return self.uses_analyser
     queue_only = False                  # True: no tab of its own, only a step of the custom scan list
     save_result = True                  # False: a test run, no result file
     in_queue = False                    # True: can be added to the custom scan list
@@ -157,6 +177,27 @@ class Scan(object):
     def check(self, params, config):
         pass
 
+    def view_for(self, params):
+        """What the Data viewer draws for these parameters (default: the class's view)."""
+        return self.view
+
+    def plan(self, params, config, now):
+        """The plan of this scan for the generic scan (acquisition/generic.py); `now`: the positions read before it
+        (only those needs_positions asks for). None: a scan with its own run() (SetBeam, AnalyserTest)."""
+        return None
+
+    def needs_positions(self, params):
+        """True when the plan needs the positions read before the start (a rotation keeping the sample point)."""
+        return False
+
+    def preflight(self, gateway, config, params):
+        """Checks on the positions read now, before anything moves (dry runs too): limits, anti-collision, size of
+        2D scans (generic.check). Returns notes for the scan log; raises preflight.PreflightError."""
+        from . import preflight
+        now = preflight.read_positions(gateway, config)
+        plan = self.plan(params, config, now)
+        return [] if plan is None else generic.check(gateway, config, plan, now)
+
     def photon_energies(self, params, current):
         """Photon energies (eV) this scan uses, for the polarisation warnings; current: the energy now."""
         return [current] if current is not None else []
@@ -165,7 +206,10 @@ class Scan(object):
         raise NotImplementedError
 
     def run(self, ctx, params):
-        raise NotImplementedError
+        """The generic scan, with the plan of this scan window."""
+        from . import preflight
+        now = preflight.read_positions(ctx.gateway, ctx.config) if self.needs_positions(params) else {}
+        return generic.execute(ctx, self.plan(params, ctx.config, now))
 
     @staticmethod
     def detector(params):
@@ -238,7 +282,7 @@ class MapCutScan(Scan):
                 raise ScanError("Region %d is measured at sample position %s, but that position is switched off"
                                 % (i, where))
 
-    def _plan(self, params):
+    def _positions(self, params):
         """[(row number of the position, position, [(row number of the region, region), ...]), ...]"""
         plan = []
         for p_index, position in enumerate(params["positions"], 1):
@@ -252,39 +296,18 @@ class MapCutScan(Scan):
 
     def count(self, params):
         return sum(len(frange(r["deflx_from"], r["deflx_to"], r["deflx_step"]))
-                   for _, _, regions in self._plan(params) for _, r in regions)
+                   for _, _, regions in self._positions(params) for _, r in regions)
 
-    def run(self, ctx, params):
-        plan = self._plan(params)
-        total, done = self.count(params), 0
-        ctx.start_recording(self.id)
-        for p_index, position, regions in plan:
-            ctx.say("sample position %d: region(s) %s" % (p_index, ", ".join(str(i) for i, _ in regions)))
-            for axis in self.AXES:
-                ctx.move(axis, position.get(axis))
-            for r_index, region in regions:            # order of Multi_ARPES_DeflX.moml
-                ctx.new_entry()
-                ctx.configure(region, self.detector(params))
-                ctx.start_region(r_index, region)
-                values = frange(region["deflx_from"], region["deflx_to"], region["deflx_step"])
-                if ctx.points_by_scanserver:           # as COOX: the ScanServer steps DeflX (scanserver.py)
-                    def on_point(k, value, image, energies, angles, p_index=p_index, r_index=r_index):
-                        record = {"position": p_index, "region": r_index, "x": value, "x_label": "DeflX (deg)",
-                                  "by": "scanserver"}
-                        record.update(_image_point(image, energies, angles))
-                        ctx.point(record, done + k + 1, total)
-                    seen = ctx.scanserver_line(values, region_seconds(region), on_point)
-                    done += seen
-                    ctx.checkpoint()
-                    continue
-                for value in values:
-                    ctx.set_deflector_x(value)
-                    result = ctx.acquire(dwell_s=(region["step_time_ms"] or 0) / 1000.0)
-                    done += 1
-                    ctx.point(dict({"position": p_index, "region": r_index, "x": value, "x_label": "DeflX (deg)",
-                                    "total": result["total"], "spectrum": result["spectrum"],
-                                    "axis": result["axis"]}, **cut_of(result)), done, total)
-        ctx.end_recording()
+    def plan(self, params, config, now):
+        """Outer loop: the sample positions (with their regions); regions OUTSIDE the DeflX points (order of
+        Multi_ARPES_DeflX.moml); on the beamline the ScanServer may step DeflX (scanserver.py)."""
+        outer = [{"say": "sample position %d: region(s) %s" % (p_index, ", ".join(str(i) for i, _ in regions)),
+                  "moves": [(axis, position.get(axis)) for axis in self.AXES], "record": {"position": p_index},
+                  "regions": regions} for p_index, position, regions in self._positions(params)]
+        deflx = generic.Axis("DeflX", lambda region: frange(region["deflx_from"], region["deflx_to"],
+                                                            region["deflx_step"]))
+        return generic.Plan(self.id, [deflx], regions=[], detector=self.detector(params), region_loop="outside",
+                            outer=outer)
 
 
 # --------------------------------------------------------------------------
@@ -316,28 +339,12 @@ class PhotonEnergyScan(Scan):
         return len(frange(params["hv_start"], params["hv_end"], params["hv_step"])) * \
             len([r for r in params["regions"] if r["enabled"]])
 
-    def run(self, ctx, params):
-        regions = [r for r in params["regions"] if r["enabled"]]
-        total, done = self.count(params), 0
-        ctx.start_recording(self.id)
-        if params["deflx"] is not None:
-            ctx.set_deflector_x(params["deflx"])
-        configured = None
-        ctx.warn_beam(self.photon_energies(params, None))
-        for hv in frange(params["hv_start"], params["hv_end"], params["hv_step"]):
-            ctx.set_photon_energy(hv)
-            for r_index, region in enumerate(regions, 1):
-                ctx.new_entry()
-                if configured != r_index:               # with one region the analyser is set once
-                    ctx.configure(region, self.detector(params))
-                    configured = r_index
-                ctx.start_region(r_index, region)
-                result = ctx.acquire(dwell_s=(region["step_time_ms"] or 0) / 1000.0)
-                done += 1
-                ctx.point(dict({"region": r_index, "x": hv, "x_label": "Photon energy (eV)", "total": result["total"],
-                                "spectrum": result["spectrum"], "axis": result["axis"]}, **cut_of(result)),
-                          done, total)
-        ctx.end_recording()
+    def plan(self, params, config, now):
+        """hv x the regions INSIDE (at every energy each region; set once with one region), as PhD.moml."""
+        regions = list(enumerate([r for r in params["regions"] if r["enabled"]], 1))
+        hv = frange(params["hv_start"], params["hv_end"], params["hv_step"])
+        return generic.Plan(self.id, [generic.Axis("hv", hv)], regions=regions, detector=self.detector(params),
+                            deflx=params["deflx"], warn_energies=hv)
 
 
 # --------------------------------------------------------------------------
@@ -348,9 +355,6 @@ class RasterScan(Scan):
 
     def _axes(self, params, config):
         raise NotImplementedError
-
-    def before(self, ctx, params):
-        """Moves made once, before the first point."""
 
     def _range_fields(self):
         return [
@@ -383,32 +387,23 @@ class RasterScan(Scan):
         return len(frange(params["x_from"], params["x_to"], params["x_step"])) * \
             len(frange(params["y_from"], params["y_to"], params["y_step"]))
 
-    def run(self, ctx, params):
+    def before_moves(self, params):
+        """The moves made once before the first point (SPEM rough image: the piezo stage to its centre)."""
+        return dict(params.get("_before") or {})
+
+    def plan(self, params, config, now):
+        """2D raster, X slow, Y fast, the analyser in fixed mode: the total intensity and the cut of every point."""
         x_axis, y_axis = params["_x_axis"], params["_y_axis"]
-        xs = frange(params["x_from"], params["x_to"], params["x_step"])
-        ys = frange(params["y_from"], params["y_to"], params["y_step"])
-        total, done = len(xs) * len(ys), 0
-        ctx.say("X (slow) = %s, Y (fast) = %s" % (x_axis, y_axis))
-        self.before(ctx, params)
-        ctx.start_recording(self.id)
-        ctx.new_entry()
         region = {"mode": "Fixed", "fix_energy": params["fix_energy"], "lens_mode": params["lens_mode"],
                   "pass_energy": params["pass_energy"], "n_scans": params["n_scans"],
                   "step_time_ms": (params["dwell_s"] or 0) * 1000.0}
-        ctx.configure(region, self.detector(params))
-        if params.get("deflx") is not None:
-            ctx.set_deflector_x(params["deflx"])
-        ctx.start_region(1, region)
-        for ix, x in enumerate(xs):                     # slow axis
-            ctx.move(x_axis, x)
-            for iy, y in enumerate(ys):                 # fast axis
-                ctx.move(y_axis, y)
-                result = ctx.acquire(dwell_s=params["dwell_s"], x=x, y=y)
-                done += 1
-                ctx.point(dict({"ix": ix, "iy": iy, "x": x, "y": y, "nx": len(xs), "ny": len(ys),
-                                "total": result["total"], "x_label": x_axis, "y_label": y_axis}, **cut_of(result)),
-                          done, total)
-        ctx.end_recording()
+        axes = [generic.Axis(x_axis, frange(params["x_from"], params["x_to"], params["x_step"]), x_axis),
+                generic.Axis(y_axis, frange(params["y_from"], params["y_to"], params["y_step"]), y_axis)]
+        return generic.Plan(self.id, axes, regions=[(1, region)], keep=generic.TOTAL_AND_CUT,
+                            detector=self.detector(params), region_loop="outside", before=self.before_moves(params),
+                            deflx=params.get("deflx"), optic=params.get("optic"), acquire_xy=True,
+                            says=["X (slow) = %s, Y (fast) = %s" % (x_axis, y_axis)],
+                            size_regions=[{"mode": "Fixed", "fix_energy": params.get("fix_energy")}])
 
 
 class SpemScan(RasterScan):
@@ -453,10 +448,6 @@ class SpemScan(RasterScan):
         spec = self.modes(config)[params["mode"]]
         params["_before"] = dict(spec.get("before") or {})
         return spec["x"], spec["y"]
-
-    def before(self, ctx, params):
-        for axis, value in (params.get("_before") or {}).items():   # rough image: piezo stage to its centre
-            ctx.move(axis, value)
 
 
 class FocusScan(RasterScan):
@@ -516,39 +507,29 @@ class BeamlineAlignment(Scan):
     def count(self, params):
         return int(params["n_steps"]) + 1
 
-    def run(self, ctx, params):
-        n = int(params["n_steps"])
-        start, end = params["m1a_from"], params["m1a_to"]
-        diodes = {k: v for k, v in ctx.config["diodes"].items() if isinstance(v, dict)}
+    def plan(self, params, config, now):
+        """M1A x the two photodiodes (read after the integration time); the peak of the chosen diode reported."""
+        n, start, end = int(params["n_steps"]), params["m1a_from"], params["m1a_to"]
+        diodes = {k: v for k, v in config["diodes"].items() if isinstance(v, dict)}
         chosen = "CX0" if params["use_cx0_diode"] else "C05"
-        ctx.say("diode used for the result: %s (%s)" % (chosen, diodes[chosen].get("label", "")))
-        ctx.record("StartRecording")
-        ctx.record("NewFile")
-        ctx.say("M1A to the start position %g" % start)
-        curve = []
-        for i in range(n + 1):
-            position = start + (end - start) * i / float(n)
-            ctx.move("M1A", position)
-            ctx.wait(params["integration_s"])
-            record = {"x": position, "x_label": "M1A position", "series": {}}
-            for name, spec in diodes.items():
-                value = ctx.read_value(spec["device"], spec["attribute"])
-                record["diode_" + name] = value
-                record["series"]["Diode %s" % name] = value
-            record["total"] = record["diode_" + chosen] or 0.0
-            curve.append((position, record["total"]))
-            ctx.point(record, i + 1, n + 1)
-        ctx.record("RecordDefaultList")
-        ctx.record("RecordPostAcqList")
-        ctx.record("EndRecording")
-        if ctx.dry:
-            return None
-        best = max(curve, key=lambda c: c[1])
-        base = min(c[1] for c in curve)
-        weight = sum(c[1] - base for c in curve)
-        centre = sum(c[0] * (c[1] - base) for c in curve) / weight if weight > 0 else best[0]
-        return "Diode %s maximum %.4g at M1A = %.6g  (weighted centre %.6g). M1A was left at %.6g." % (
-            chosen, best[1], best[0], centre, end)
+
+        def peak(points, ctx):
+            if ctx.dry:
+                return None
+            curve = [(p["x"], p["total"]) for p in points]
+            best = max(curve, key=lambda c: c[1])
+            base = min(c[1] for c in curve)
+            weight = sum(c[1] - base for c in curve)
+            centre = sum(c[0] * (c[1] - base) for c in curve) / weight if weight > 0 else best[0]
+            return "Diode %s maximum %.4g at M1A = %.6g  (weighted centre %.6g). M1A was left at %.6g." % (
+                chosen, best[1], best[0], centre, end)
+        values = [start + (end - start) * i / float(n) for i in range(n + 1)]
+        return generic.Plan(self.id, [generic.Axis("M1A", values, "M1A position")], sensor="attributes",
+                            recording="commands", dwell_s=params["integration_s"], post=peak,
+                            attributes={"items": diodes, "prefix": "diode_", "series_label": "Diode %s",
+                                        "result": "diode_" + chosen},
+                            says=["diode used for the result: %s (%s)" % (chosen, diodes[chosen].get("label", "")),
+                                  "M1A to the start position %g" % start])
 
 
 # --------------------------------------------------------------------------
@@ -613,4 +594,241 @@ class AnalyserTest(Scan):
         return "total counts %.6g, %d channels" % (result["total"], len(result["spectrum"]))
 
 
-ALL = [MapCutScan(), PhotonEnergyScan(), SpemScan(), FocusScan(), BeamlineAlignment(), SetBeam(), AnalyserTest()]
+# --------------------------------------------------------------------------
+SPECIAL_AXES = generic.SPECIAL_AXES             # the analyser deflector and the photon energy
+
+
+class MotorScan(Scan):
+    """As the ScanServer: one or two actuators (any motor of config/acquisition.json, the analyser deflector DeflX,
+    the photon energy hv) x the analyser. X is the slow axis, Y the fast one."""
+    id, title, source, in_queue = "motor_scan", "Motor scan", "LineScan / Multi_LineScan (ScanServer)", True
+    description = ("One or two axes x the analyser, as the ScanServer: any motor of the beamline, the deflector "
+                   "DeflX or the photon energy hv. At every point each enabled region is acquired (2D: one region). "
+                   "Kept per point: the E vs K cut, the EDC, or only the total intensity. An S-Rn or S-Rz axis "
+                   "(azimuth / rotation scan, AzimuthalMBS) keeps the sample point on the beam and in focus: S-T, S-N, "
+                   "S-Z follow the angle (QuickAlignment, newest calibration of the optic in use). Before the start: "
+                   "limits and anti-collision (the extremes of translations, every angle of a rotation); a 2D scan "
+                   "keeping the cuts is limited in size (combine the slices to 20).")
+    tables = [{"key": "regions", "label": "Energy regions (a 2D scan uses one region)", "max_rows": 4,
+               "columns": REGION_COLUMNS, "group": ANALYSER, "default_rows": [{"enabled": True, "fix_energy": 95.0}]}]
+
+    def _fields(self, config):
+        axes = list(config["motors"]["axes"]) + list(SPECIAL_AXES)
+        rng = []
+        for a, title in (("x", "X (slow)"), ("y", "Y (fast)")):
+            rng += [{"key": "%s_from" % a, "label": "%s from" % title, "type": "number", "default": None,
+                     "group": "Axes"},
+                    {"key": "%s_to" % a, "label": "%s to" % title, "type": "number", "default": None, "group": "Axes"},
+                    {"key": "%s_step" % a, "label": "%s step" % title, "type": "number", "default": None,
+                     "group": "Axes"}]
+        return ([{"key": "x_axis", "label": "X axis (slow)", "type": "choice", "choices": axes, "default": "S-T",
+                  "group": "Axes"},
+                 {"key": "y_axis", "label": "Y axis (fast; none = 1D scan)", "type": "choice",
+                  "choices": ["none"] + axes, "default": "none", "group": "Axes"}] + rng +
+                [{"key": "keep", "label": "Kept per point", "type": "choice", "choices": KEEP_CHOICES,
+                  "default": "E vs K (image)", "group": ANALYSER},
+                 {"key": "keep_point", "label": "S-Rn / S-Rz axis: keep the same sample point on the beam "
+                  "(S-T, S-N, S-Z follow the angle; QuickAlignment)", "type": "bool", "default": True,
+                  "group": "Axes"},
+                 {"key": "optic", "label": "Focusing optic in use (anti-collision model, sample point)",
+                  "type": "choice", "choices": ["ZP", "Capillary"],
+                  "default": (config.get("collision_check") or {}).get("optic", "ZP"), "group": "Axes"},
+                 DEFLX_FIXED])
+
+    def two_d(self, params):
+        return params["y_axis"] != "none"
+
+    def view_for(self, params):
+        if self.two_d(params):
+            return "raster"
+        return "map" if params["keep"] == "E vs K (image)" else "curve"
+
+    def check(self, params, config):
+        self.check_regions(params["regions"])
+        regions = [r for r in params["regions"] if r["enabled"]]
+        if not regions:
+            raise ScanError("Enable at least one energy region")
+        axes = [("X", params["x_axis"], "x")] + ([("Y", params["y_axis"], "y")] if self.two_d(params) else [])
+        if self.two_d(params):
+            if params["x_axis"] == params["y_axis"]:
+                raise ScanError("The X and Y axes must be different")
+            if len(regions) > 1:
+                raise ScanError("A 2D scan uses one energy region (%d enabled)" % len(regions))
+        rotation = self._rotation(params)
+        if rotation and self.two_d(params):
+            other = params["y_axis"] if params["x_axis"] == rotation else params["x_axis"]
+            if other in ("S-T", "S-N", "S-Z", "S-Rn", "S-Rz"):
+                raise ScanError("Keeping the sample point during %s: the other axis cannot be %s (it moves with "
+                                "the rotation); choose another axis or switch the option off" % (rotation, other))
+        for name, axis, a in axes:
+            if params["%s_from" % a] is None or params["%s_to" % a] is None:
+                raise ScanError("%s (%s): from and to are needed" % (name, axis))
+            if axis in config["motors"]["axes"]:
+                for key in ("%s_from" % a, "%s_to" % a):
+                    check_axis_value(config, axis, params[key], name)
+
+    def _values(self, params, a):
+        return frange(params["%s_from" % a], params["%s_to" % a], params["%s_step" % a])
+
+    def count(self, params):
+        n = len(self._values(params, "x")) * (len(self._values(params, "y")) if self.two_d(params) else 1)
+        return n * (1 if self.two_d(params) else len([r for r in params["regions"] if r["enabled"]]))
+
+    def photon_energies(self, params, current):
+        if "hv" in (params["x_axis"], params["y_axis"]):
+            return self._values(params, "x" if params["x_axis"] == "hv" else "y")
+        return super(MotorScan, self).photon_energies(params, current)
+
+    def _rotation(self, params):
+        """The rotation axis whose sample point is kept, or None."""
+        axes = [params["x_axis"]] + ([params["y_axis"]] if self.two_d(params) else [])
+        rotations = [a for a in axes if a in generic.ROTATIONS]
+        return rotations[0] if rotations and params["keep_point"] else None
+
+    def needs_positions(self, params):
+        return self._rotation(params) is not None
+
+    def plan(self, params, config, now):
+        """1 or 2 axes x the analyser: 1D: regions INSIDE (every region at every point); 2D: one region OUTSIDE.
+        An S-Rn / S-Rz axis keeps the sample point on the beam (generic.Tracking)."""
+        regions = [(i, r) for i, r in enumerate(params["regions"], 1) if r["enabled"]]
+        axes = [generic.Axis(params["x_axis"], self._values(params, "x"))]
+        if self.two_d(params):
+            axes.append(generic.Axis(params["y_axis"], self._values(params, "y")))
+        rotation = self._rotation(params)
+        tracking = None
+        if rotation:
+            angles = self._values(params, "x" if params["x_axis"] == rotation else "y")
+            tracking = generic.Tracking(rotation, angles, params["optic"], now)
+        # NeXus names: those of AzimuthalMBS (config recording.names.rotation) when an S-Rn / S-Rz axis is scanned
+        scan_id = "rotation" if any(a.name in generic.ROTATIONS for a in axes) else self.id
+        return generic.Plan(scan_id, axes, regions=regions[:1] if self.two_d(params) else regions,
+                            keep=params["keep"], detector=self.detector(params),
+                            region_loop="outside" if self.two_d(params) else "inside", tracking=tracking,
+                            optic=params["optic"], deflx=params.get("deflx"), acquire_xy=self.two_d(params),
+                            says=["same sample point kept: %s" % tracking.stage.describe()] if tracking else [])
+
+
+class SigRayMcpScan(Scan):
+    """Alignment of the capillary (SigRay), as SigRay_hv_MCP.moml: a 2D scan (X slow, Y fast; PI X x PI Z) and, at every
+    point, the intensity of the MCP seen by the CX0 camera (config/acquisition.json "mcp"); optionally repeated at
+    several photon energies, the exposure time going linearly from its first to its last value with the energy."""
+    id, title, source, in_queue = "sigray_mcp", "SigRay vs MCP (capillary alignment)", "SigRay_hv_MCP", True
+    uses_analyser = False
+    needs_beam = True                          # the MCP sees the beam through VS.10
+    view = "raster"
+    description = ("Capillary alignment: raster two axes (default PI X slow, PI Z fast, as SigRay_hv_MCP) and read the "
+                   "MCP intensity on the CX0 camera at every point (sum of its image, or of a ROI): the image of the "
+                   "MCP intensity on the 2D plane. Photon energies (optional): the raster is repeated at each energy, "
+                   "the exposure time going linearly from 'first' to 'last'. The analyser is not used.")
+    tables = []
+
+    def _fields(self, config):
+        axes = list(config["motors"]["axes"])
+        return [
+            {"key": "x_axis", "label": "X axis (slow)", "type": "choice", "choices": axes,
+             "default": "PI X" if "PI X" in axes else axes[0], "group": "Scan"},
+            {"key": "x_from", "label": "X from", "type": "number", "default": 110.0, "group": "Scan"},
+            {"key": "x_to", "label": "X to", "type": "number", "default": 190.0, "group": "Scan"},
+            {"key": "x_step", "label": "X step", "type": "number", "default": 1.0, "group": "Scan"},
+            {"key": "y_axis", "label": "Y axis (fast)", "type": "choice", "choices": axes,
+             "default": "PI Z" if "PI Z" in axes else axes[-1], "group": "Scan"},
+            {"key": "y_from", "label": "Y from", "type": "number", "default": 50.0, "group": "Scan"},
+            {"key": "y_to", "label": "Y to", "type": "number", "default": 250.0, "group": "Scan"},
+            {"key": "y_step", "label": "Y step", "type": "number", "default": 10.0, "group": "Scan"},
+            {"key": "hv_from", "label": "Photon energy first (eV; empty = as it is, one raster)", "type": "number",
+             "default": None, "group": "Photon energy and exposure"},
+            {"key": "hv_to", "label": "Photon energy last (eV)", "type": "number", "default": None,
+             "group": "Photon energy and exposure"},
+            {"key": "hv_step", "label": "Photon energy step (eV)", "type": "number", "default": 25.0,
+             "group": "Photon energy and exposure"},
+            {"key": "exposure_first_ms", "label": "MCP exposure at the first energy (ms; empty = as it is)",
+             "type": "number", "default": None, "group": "Photon energy and exposure"},
+            {"key": "exposure_last_ms", "label": "MCP exposure at the last energy (ms)", "type": "number",
+             "default": None, "group": "Photon energy and exposure"},
+            {"key": "roi", "label": "ROI of the camera image: x, y, width, height (empty = whole image)",
+             "type": "text", "default": "", "group": "Photon energy and exposure"},
+            {"key": "optic", "label": "Focusing optic in use (anti-collision model)", "type": "choice",
+             "choices": ["Capillary", "ZP"], "default": "Capillary", "group": "Scan"},
+        ]
+
+    def check(self, params, config):
+        if params["x_axis"] == params["y_axis"]:
+            raise ScanError("The X and Y axes must be different")
+        for name, a in (("X", "x"), ("Y", "y")):
+            for key in ("%s_from" % a, "%s_to" % a):
+                if params[key] is None:
+                    raise ScanError("%s: from and to are needed" % name)
+                check_axis_value(config, params["%s_axis" % a], params[key], name)
+        if (params["hv_from"] is None) != (params["hv_to"] is None):
+            raise ScanError("Give both photon energies (first and last), or none")
+        params["_roi"] = self._roi(params["roi"])
+
+    @staticmethod
+    def _roi(text):
+        text = str(text or "").strip()
+        if not text:
+            return None
+        try:
+            x, y, w, h = [int(float(v)) for v in text.replace(";", ",").split(",")]
+        except ValueError:
+            raise ScanError("ROI: four numbers x, y, width, height (or empty)")
+        if w <= 0 or h <= 0:
+            raise ScanError("ROI: the width and the height must be positive")
+        return x, y, w, h
+
+    def _energies(self, params):
+        if params["hv_from"] is None:
+            return [None]
+        return frange(params["hv_from"], params["hv_to"], params["hv_step"])
+
+    def _exposure(self, params, k, n):
+        first, last = params["exposure_first_ms"], params["exposure_last_ms"]
+        if first is None:
+            return None
+        if last is None or n <= 1:
+            return float(first)
+        return float(first) + (float(last) - float(first)) * k / float(n - 1)
+
+    def photon_energies(self, params, current):
+        energies = [e for e in self._energies(params) if e is not None]
+        return energies or super(SigRayMcpScan, self).photon_energies(params, current)
+
+    def count(self, params):
+        return len(self._energies(params)) * len(frange(params["x_from"], params["x_to"], params["x_step"])) * \
+            len(frange(params["y_from"], params["y_to"], params["y_step"]))
+
+    intensity = staticmethod(generic.intensity)
+
+    def plan(self, params, config, now):
+        """Outer loop: the photon energies (with the exposure time of each); PI X x PI Z x the MCP intensity."""
+        mcp = dict(DEFAULT_MCP, **(config.get("mcp") or {}))
+        energies = self._energies(params)
+        outer = []
+        for k, hv in enumerate(energies):
+            exposure = self._exposure(params, k, len(energies))
+            outer.append({"hv": hv, "exposure_ms": exposure,
+                          "record": {"hv": hv, "exposure_ms": exposure} if hv is not None else {}})
+        axes = [generic.Axis(params["x_axis"], frange(params["x_from"], params["x_to"], params["x_step"]),
+                             params["x_axis"]),
+                generic.Axis(params["y_axis"], frange(params["y_from"], params["y_to"], params["y_step"]),
+                             params["y_axis"])]
+        xs, ys = axes[0].values(), axes[1].values()
+
+        def summary(points, ctx):
+            return "MCP intensity on %d x %d points%s" % (len(xs), len(ys), (" at %d photon energies" % len(energies))
+                                                          if energies != [None] else "")
+        return generic.Plan(self.id, axes, sensor="mcp", outer=outer, recording=None, mcp=mcp, roi=params["_roi"],
+                            optic=params["optic"], post=summary,
+                            warn_energies=[e for e in energies if e is not None] or None,
+                            says=["MCP: %s (image %s%s)" % (mcp["camera"], mcp["image_attribute"],
+                                                            ", ROI %s" % (params["_roi"],) if params["_roi"] else "")])
+
+
+DEFAULT_MCP = {"camera": "i12-m-cx0/dt/vg.1-lima", "exposure_attribute": "exposureTime", "image_attribute": "image",
+               "frame_attribute": "currentFrame", "start_command": "Start", "stop_command": "Stop", "running_states": ["RUNNING"],
+               "frame_timeout_s": 5.0, "settle_s": 0.1, "default_exposure_ms": 100.0}
+
+
+ALL = [MotorScan(), MapCutScan(), PhotonEnergyScan(), SpemScan(), FocusScan(), BeamlineAlignment(),
+       SigRayMcpScan(), SetBeam(), AnalyserTest()]

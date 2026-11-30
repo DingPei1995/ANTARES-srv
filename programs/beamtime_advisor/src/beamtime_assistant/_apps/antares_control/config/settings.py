@@ -10,8 +10,8 @@ ROOT = os.path.dirname(HERE)
 DEFAULTS = {
     "backend": "simulation",        # "simulation" or "tango"
     "tango_host": "",               # empty = use the TANGO_HOST variable of this PC ; or "host:port"
-    "read_only": True,              # True: no command, no attribute write, ever
-    "allow_unlock_in_ui": False,    # False: the read-only switch cannot be turned off from the window
+    "read_only": False,             # True: no command, no attribute write, ever (also --read-only)
+    "allow_unlock_in_ui": True,     # the gateway may be unlocked (the window has no read-only switch any more)
     "agent_control_enabled": False, # False: the API and the MCP server can read but never act
     "api_enabled": True,            # local HTTP API, started with the window
     "api_host": "127.0.0.1",        # keep 127.0.0.1: reachable from this computer only
@@ -24,6 +24,7 @@ DEFAULTS = {
     "retry_failed_after_s": 20,
     "tango_root": "",               # TangoRoot folder for the ATK buttons; empty = \\\\deviceservers\\tango-root, then ../TangoSetting
     "java": "",                     # full path of javaw.exe for ATK / Jive / Astor; empty = javaw found in the PATH
+    "trend_tool": "atk",            # Trend on Tango: "atk" = the ATK Trend of TangoRoot (runtime/atk_trend.py), "python" = ui/trend.py
     "log_read_errors": True,        # failed reads go to logs/tango_read_errors.log
     "release_connections_after_s": 60,   # Tango connections of devices no open window shows are dropped after this
     "staff_password": "",           # Homing (staff only): empty = a simple "are you staff?" question

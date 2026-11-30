@@ -297,7 +297,7 @@ def test_data_acquisition_card_opens_python_controls_windows_and_runs_nothing(ma
     assert launcher.styleSheet() == style.SHEET                             # Python Control's cards, as there
     assert panel.open_acquisition() is launcher                             # one launcher, raised again
     # Python Control's own cards, unchanged; opening each sends nothing and starts no scan nor dry run
-    assert launcher.keys[:2] == ["@analyser", "map_cut"] and "@recording" in launcher.keys
+    assert launcher.keys[:3] == ["@analyser", "motor_scan", "map_cut"] and "@recording" in launcher.keys
     for key in ("map_cut", "spem", "beamline_alignment", "@custom", "@recording"):
         assert launcher.open_key(key) is not None
         _pump(q, 0.2)
@@ -484,3 +484,31 @@ def test_motor_positions_read_tango_when_asked_and_never_write(make_assistant, m
     panel.refresh()
     assert "Tango" in panel.cards["motors"].facts.text()
     panel.close()
+
+
+def test_python_control_launch_and_hidden_ai_assistant(make_assistant, monkeypatch):
+    """Beamline servers: "python_control": {"launch": [...]} makes Motor positions and Data acquisition start Python
+    Control's own program (one window for both programs, no read-only copy); "ui": {"ai_assistant": false} hides the
+    AI assistant card."""
+    import subprocess
+    from beamtime_assistant.ui.main_panel import MainPanel
+    started = []
+
+    class FakePopen:
+        def __init__(self, command, **kwargs):
+            started.append(command)
+    monkeypatch.setattr(subprocess, "Popen", FakePopen)
+    app()
+    a = make_assistant(python_control={"path": "", "positions_from": "file", "launch": ["run.sh", "control", "--tango"]},
+                       ui={"ai_assistant": False})
+    panel = MainPanel(a, confirm=False, guard=None)
+    panel.refresh()
+    assert "assistant" not in panel.cards
+    assert list(panel.cards) == ["samples", "viewer", "motors", "positions", "acquisition"]
+    panel.open_motors()
+    panel.open_acquisition()
+    assert started == [["run.sh", "control", "--tango", "--module", "chamber"],
+                       ["run.sh", "control", "--tango", "--module", "acquisition"]]
+    assert not panel.chamber.ctx.windows and panel.acquisition.ctx is None       # no copy opened in this program
+    assert panel.cards["motors"].facts.text() == "Python Control's program"
+    panel.shutdown()

@@ -314,6 +314,9 @@ class TangoBackend(object):
             "type": type_name,
             "data_format": str(cfg.data_format).split(".")[-1],
         }
+        alarms = _alarm_range(cfg)
+        if alarms:                                      # the alarm limits of the attribute (the colour of COOX)
+            out["alarms"] = alarms
         labels = list(getattr(cfg, "enum_labels", None) or [])
         if labels and isinstance(value, int) and 0 <= value < len(labels):
             out["enum_label"] = labels[value]
@@ -438,3 +441,17 @@ class TangoBackend(object):
         self.stats["writes_sent"] += 1
         self._proxy(device).write_attribute(cfg.name, converted)
         return converted
+
+
+def _alarm_range(cfg):
+    """{"min_alarm", "max_alarm", "min_warning", "max_warning"} of the attribute configuration, the numbers only
+    (Tango writes "Not specified" for a limit not set). The Tango quality of a reading is ALARM / WARNING outside
+    them: what COOX coloured orange (srv11, 2026-11-30)."""
+    alarms = getattr(cfg, "alarms", None)
+    out = {}
+    for key in ("min_alarm", "max_alarm", "min_warning", "max_warning"):
+        try:
+            out[key] = float(str(getattr(alarms, key, "")).strip())
+        except (TypeError, ValueError):
+            continue
+    return out
