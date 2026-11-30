@@ -234,9 +234,13 @@ not analyser test runs) writes one `<YYYYmmdd_HHMMSS>_<scan>.nxs` (HDF5) in the 
 viewer's loader reads (2D scans: `scan_data/data_12` [y][x][angle][energy] with `scan_config/trajectory`; 1D:
 `actuator_1_1`, `data_04..09`, `data_11`; photon energy: one `Phd_NNNN` entry per hv; scans without a cut: one
 number per point and sensor), point by point: the file is opened, one point written and closed at every point, so
-a scan stopped, failed or cut by a crash keeps every point measured (file attribute `state`). After the scan the
-closed files are copied, checksum-checked, to the data storage (`acquisition/data_sync.py`, config `data_sync`:
-`<spoolProjectPath>/python_control`, e.g. `/nfs/srv5/spool1/tangorecorder/<project>/python_control`). Folder: `ANTARES_NEXUS_DIR` (beamline servers: `test_data/` of ANTARES-srv), else
+a scan stopped, failed or cut by a crash keeps every point measured (file attribute `state`). The points are written
+from a background thread (the scan never waits for the disk). WITHOUT the SOLEIL recording chain, the file goes where
+the data storage always wrote: `<spoolProjectPath>/<dataSubDirectory>/<rootFileName>_<YYYY-MM-DD_HH-MM-SS>.nxs`, e.g.
+`/nfs/srv5/spool1/tangorecorder/20262169/30TMG/S30TMG_2026-11-24_14-19-32.nxs` (names read from the RecordingManager,
+read only, else remembered; `acquisition/data_sync.py`, config `data_sync`); when that folder cannot be written, the
+local fallback folder, copied there after a later scan; the files are then copied to Ruche
+(`<storageProjectPath>/<dataSubDirectory>`, `data_sync.to_ruche`), SHA-256 checked. Folder: `ANTARES_NEXUS_DIR` (beamline servers: `test_data/` of ANTARES-srv), else
 `nexus_file.folder`, else `scan_results/nexus/`. The scan is refused when the file cannot be created
 (`nexus_file.required`, needs h5py). Start options for tests: `--open <window>` and `--setup <setup>`.
 

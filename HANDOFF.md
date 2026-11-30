@@ -68,7 +68,28 @@ Data acquisition (Python Control, `acquisition/`):
   of the assistant starts in that spool folder (viewer_side.start_in_beamline_data) and its dialogs put Yes left.
   NOT verified: /nfs mounted on srv11/srv12, writable by the antares account, FileTransfer taking our subfolder to
   Ruche -> tests/scan_tests/Test_Data_sync.sh after the scan tests.
-- NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh; uploads the reports.
+- Owner's decision (2026-11-30, late): data on srv5 at the same path as before, but NOT through the RecordingManager
+  (it crashes often), and nothing heavy on srv11. So: nexus_file writes directly to
+  <spoolProjectPath>/<dataSubDirectory>/<rootFileName>_<YYYY-MM-DD_HH-MM-SS>.nxs (names read from the RecordingManager
+  at each scan start, read only, else ~/.antares_data_paths.json, else newest project of spool_root + config
+  sub_directory / root_file_name), from a background writer thread (queue_points 20), HDF5 file locking off (NFS);
+  test_data/ only as fallback when srv5 cannot be written (copied to srv5 after a later scan); then copy to Ruche
+  (<storageProjectPath>/<dataSubDirectory>, to_ruche true), SHA-256 checked. ARPES viewer starts in that srv5 folder.
+- **TO CONSIDER (owner's reminder, 2026-11-30): the memory and CPU of the data work on srv11.** Now the Data
+  acquisition program on srv11 holds every cut in memory until the writer thread has sent it (queue_points 20; a cut
+  800 x 1000 int32 = 3.2 MB), compresses it (gzip level 4: CPU on srv11) and sends it to srv5 over NFS; it also keeps
+  binned copies on srv11 (scan_results/*.json + .npz, the live files of the Data viewer, the full frame about once a
+  second), and the Data viewer process holds the cuts it shows. The SOLEIL data recorder (TangoRecorder) did this work
+  on its own server (which host: Test_Resources.sh says). Ways to move the heavy work to srv5, to decide after the
+  measurements: (a) a small writer service on srv5 (Python, or a Tango device) that reads Image32 from
+  i12-m-cx1/ex/mbs itself and writes the .nxs locally on srv5, Data acquisition only telling it "scan / point N /
+  positions" - needs an account, Python and permission on srv5 (IT); (b) srv11 sends the raw cuts to that service
+  over a socket instead of NFS; (c) meanwhile, lighter on srv11: no gzip (or lzf), no second binned copy, fewer live
+  frames. Measurements first: tests/scan_tests/Test_Resources.sh (hosts of the data devices, srv11 memory, NFS speed,
+  ssh to srv5, the cost of the writing) and the srv11 load now recorded by every scan test (scan_test.sh). Nothing of
+  the scan code was changed for this.
+- NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh and Test_Resources.sh;
+  uploads the reports; then decide the memory question above.
 
 NOT verified yet (the real tests should check them, with short scans first):
 1. NeXus recording through the RecordingManager (`recording.enabled` false): file and entries as COOX? the names
@@ -187,6 +208,13 @@ NOT verified yet (the real tests should check them, with short scans first):
 
 ## 中文摘要
 
+- **需要考虑（用户提醒）：数据处理占用 srv11 的内存和 CPU。** 现在每张 cut 在 srv11 上的 Data acquisition 进程里排队、压缩
+  （gzip，占 CPU），再经 NFS 写到 srv5；srv11 本地还有缩小的副本和 Data viewer 的实时文件。原来的数据记录器（TangoRecorder）
+  在它自己的服务器上做这些。可否把重的工作搬到 srv5（在 srv5 上跑一个写文件的小服务，直接从 MBS 的 Tango 设备读图像）
+  要先测量：双击 tests/scan_tests/Test_Resources.sh；每次扫描测试也会记录 srv11 的内存。没有为此改动扫描代码。
+- 2026-11-30（最后）：按用户决定，数据直接写到 srv5，和以前相同的路径
+  （/nfs/srv5/spool1/tangorecorder/<项目>/<子目录>/<根文件名>_<时间>.nxs），不经过 RecordingManager；后台线程写入，
+  不拖慢 srv11；srv5 写不了时临时存 test_data/，之后补传；再复制到 Ruche。ARPES viewer 默认打开这个 srv5 目录。
 - 2026-11-30（晚上）：新增 tests/scan_tests/Test_*.sh（每个扫描窗口一个，双击运行）：选择 setup，打开对应扫描窗口，
   后台记录运行情况，关闭 Data acquisition 后在 reports/ 生成报告。每次真实扫描都在 test_data/ 生成一个 .nxs 文件，
   逐点写入，中途中断也保留已测的点。下一步：传输到 Ruche（尚未开始）。

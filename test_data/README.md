@@ -1,20 +1,20 @@
-# test_data/: NeXus files of the scans (server tests)
+# test_data/: local fallback folder of the NeXus files
 
-Every real scan of Python Control's Data acquisition writes ONE NeXus file here (`<YYYYmmdd_HHMMSS>_<scan>.nxs`,
-HDF5) in the ANTARES (COOX) layout that ARPES viewer reads (`scan_data/data_NN`, `actuator_N_1`,
-`scan_config/trajectory`, one `Phd_NNNN` entry per photon energy), point by point: the file is opened, one point
-written and closed again at every point, so a scan stopped, failed or cut by a crash keeps every point measured
-(file attribute `state`: finished, stopped, failed, or running when the program could not close it). Layout:
-`programs/python_control/acquisition/nexus_file.py`.
+Every real scan of Python Control's Data acquisition writes ONE NeXus file (.nxs, HDF5, the ANTARES layout ARPES viewer
+reads) **on srv5, where the data storage always wrote**, without the SOLEIL recording chain (no RecordingManager /
+TangoRecorder; their folder names are only read):
 
-After every scan the closed files are copied, checksum-checked, to the data storage's spool
-`/nfs/srv5/spool1/tangorecorder/<project>/python_control/` (project read from the RecordingManager;
-`acquisition/data_sync.py`, config `data_sync`; `.sync_ledger.json` here lists what went where).
+    /nfs/srv5/spool1/tangorecorder/<project>/<dataSubDirectory>/<rootFileName>_<YYYY-MM-DD_HH-MM-SS>.nxs
 
-The folder is set by `site/sitecustomize.py` (`ANTARES_NEXUS_DIR`) for every program started through `run.sh`.
-The scan tests (`tests/scan_tests/Test_*.sh`) list the files they made in their report.
+The points are written from a background thread (srv11 only sends them over NFS; the scan never waits for the disk),
+one point at a time with the file closed in between: a stopped, failed or crashed scan keeps the points written.
 
-The `.nxs` files are not committed (`.gitignore`). Test of the sync: `tests/scan_tests/Test_Data_sync.sh`.
+**This folder is used only when srv5 cannot be written** (not mounted, not writable); the scan log says so with a
+WARNING, and after every later scan these files are copied to srv5 (checksum-checked; `.sync_ledger.json` lists the
+copies). The files of this program are also copied from srv5 to Ruche
+(`/nfs/ruche-antares/antares-users/<project>/<dataSubDirectory>`, config `data_sync.to_ruche`).
+Code: `programs/python_control/acquisition/nexus_file.py`, `acquisition/data_sync.py`. The `.nxs` files are not
+committed. Test: `tests/scan_tests/Test_Data_sync.sh`.
 
-中文：每次真实扫描都在这里生成一个 .nxs 文件（ARPES viewer 能直接打开的 ANTARES 格式），逐点写入；扫描中断时已测的点也保留。
-扫描结束后自动同步到 /nfs/srv5/spool1/tangorecorder/<project>/python_control/（校验和检查）。
+中文：扫描数据直接写到 srv5（和以前数据存储链相同的路径），不经过 RecordingManager；只有 srv5 写不了时才临时存在这里，
+之后自动补传到 srv5，再复制到 Ruche（校验和检查）。

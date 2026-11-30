@@ -24,8 +24,9 @@ programs/ stay as they are upstream; when one of the modules below is imported, 
   files of the hardware operations (OperationsLog, a week kept) go to operation_logs/ of this repository
   (``ANTARES_OPERATION_LOGS``: another folder) instead of each program's logs/operations/: one place for all.
 
-* the NeXus files of Python Control's scans (one per scan, acquisition/nexus_file.py) go to test_data/ of this
-  repository: ``ANTARES_NEXUS_DIR`` is set to it unless already set.
+* the NeXus files of Python Control's scans (one per scan, acquisition/nexus_file.py) are written on srv5 (the data
+  storage's folder); when srv5 cannot be written, in test_data/ of this repository: ``ANTARES_NEXUS_FALLBACK`` is
+  set to it unless already set.
 
 Nothing else is written to disk and no other module is touched.
 """
@@ -265,6 +266,6 @@ class _Finder(importlib.abc.MetaPathFinder):
 
 if os.environ.get("ANTARES_SRV12_PATCHES", "1") != "0":
     sys.meta_path.insert(0, _Finder())
-    # the NeXus file of every scan of Python Control's Data acquisition (acquisition/nexus_file.py): test_data/ of
-    # this repository (ANTARES_NEXUS_DIR set before: that folder)
-    os.environ.setdefault("ANTARES_NEXUS_DIR", os.path.join(REPO, "test_data"))
+    # the NeXus file of every scan of Python Control's Data acquisition (acquisition/nexus_file.py) is written on
+    # srv5; when srv5 cannot be written, here: test_data/ of this repository (copied to srv5 after the scan)
+    os.environ.setdefault("ANTARES_NEXUS_FALLBACK", os.path.join(REPO, "test_data"))

@@ -206,7 +206,8 @@ def test_shell_scripts_parse():
     for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh", "tools/find_tango_trend.sh",
                                                        "tools/server_test.sh", "tools/test_trend_launcher.sh",
                                                        "tools/test_new_scans.sh", "tools/test_vacuum_colours.sh",
-                                                       "tools/scan_test.sh", "tools/data_sync_test.sh")]
+                                                       "tools/scan_test.sh", "tools/data_sync_test.sh",
+                                                       "tools/resource_test.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
@@ -346,9 +347,10 @@ def test_scan_test_files(name):
     assert os.access(path, os.X_OK)
     subprocess.run(["bash", "-n", path], check=True)
     line = [l for l in open(path, encoding="utf-8").read().splitlines() if l.startswith("exec ")][0]
-    if name == "Test_Data_sync.sh":
-        rel = re.search(r'\)/(\S*data_sync_test\.sh)"', line).group(1)
-        assert os.path.normpath(os.path.join(SCAN_TESTS, rel)) == os.path.join(REPO, "tools", "data_sync_test.sh")
+    if name in ("Test_Data_sync.sh", "Test_Resources.sh"):
+        tool = {"Test_Data_sync.sh": "data_sync_test.sh", "Test_Resources.sh": "resource_test.sh"}[name]
+        rel = re.search(r'\)/(\S*%s)"' % re.escape(tool), line).group(1)
+        assert os.path.normpath(os.path.join(SCAN_TESTS, rel)) == os.path.join(REPO, "tools", tool)
         return
     rel = re.search(r'\)/(\S*scan_test\.sh)"', line).group(1)
     assert os.path.normpath(os.path.join(SCAN_TESTS, rel)) == os.path.join(REPO, "tools", "scan_test.sh")
@@ -365,13 +367,15 @@ def test_scan_test_script():
     assert "ANTARES_FOREGROUND=1" in text and "test_data" in text
 
 
-def test_nexus_folder_is_test_data(tmp_path):
+def test_nexus_fallback_folder_is_test_data(tmp_path):
+    """On the servers the NeXus files go to srv5; test_data/ is the local fallback (site/sitecustomize.py)."""
     out, _ = run_in_control("""
         import os
         from acquisition import nexus_file
-        print(nexus_file.folder_of({}))
+        print(nexus_file.local_folder({}))
+        print(os.environ.get("HDF5_USE_FILE_LOCKING"))
         """, tmp_path)
-    assert out.strip() == os.path.join(REPO, "test_data")
+    assert out.split() == [os.path.join(REPO, "test_data"), "FALSE"]
 
 
 NEXUS_RUNS = r"""
@@ -497,7 +501,7 @@ def test_data_sync_test_in_simulation(tmp_path):
     config.write_text(json.dumps({"project": "20262169", "spool": str(spool / "20262169"),
                                   "ruche": str(tmp_path / "ruche" / "20262169")}))
     environ = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "ANTARES_ACCESS")}
-    environ.update(PYTHONPATH=os.path.join(REPO, "site"), ANTARES_TEST_SIMULATE="1", ANTARES_NEXUS_DIR=str(data),
+    environ.update(PYTHONPATH=os.path.join(REPO, "site"), ANTARES_TEST_SIMULATE="1", ANTARES_NEXUS_FALLBACK=str(data),
                    ANTARES_DATA_PATHS_FILE=str(config), QT_QPA_PLATFORM="offscreen")
     out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "data_sync_test.py")], cwd=CONTROL, env=environ,
                          capture_output=True, text=True, timeout=120)
@@ -505,3 +509,16 @@ def test_data_sync_test_in_simulation(tmp_path):
     assert "storageProjectPath   /nfs/ruche-antares/antares-users/20262169" in out.stdout
     # the snapshot's paths are not mounted here: reported, nothing copied
     assert "FAILED" in out.stdout and "not mounted" in out.stdout and out.returncode == 1
+
+
+def test_resource_test_in_simulation():
+    """tools/resource_test.py (Test_Resources.sh) measures only: srv11's memory, the mounts, the writing speed, a
+    simulated NeXus writing (memory and time per point)."""
+    environ = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "ANTARES_ACCESS")}
+    environ.update(PYTHONPATH=os.path.join(REPO, "site"), ANTARES_TEST_SIMULATE="1", ANTARES_RESOURCE_MB="2",
+                   QT_QPA_PLATFORM="offscreen")
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "resource_test.py")], cwd=CONTROL, env=environ,
+                         capture_output=True, text=True, timeout=300)
+    assert out.returncode == 0, out.stderr
+    for text in ("=== 1. srv11 now", "=== 4. Writing speed", "20 points: handed to the writer", "peak"):
+        assert text in out.stdout, out.stdout

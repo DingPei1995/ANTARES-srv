@@ -4,13 +4,19 @@ One NeXus file (.nxs, HDF5) per scan, written by this program point by point IN 
 ARPES viewer's loader reads (arpes_viewer/loader/beamlines/antares.py): the files open there like the files of the
 beamline. Config: config/acquisition.json "nexus_file". Dry runs and analyser test runs write none.
 
-Where: $ANTARES_NEXUS_DIR (on the beamline servers site/sitecustomize.py sets it to test_data/ of the repository),
-else nexus_file.folder (relative to Python Control's folder), else scan_results/nexus/.
-Name:  <YYYYmmdd_HHMMSS>_<scan id>.nxs
+Where (choose_folder; the SOLEIL recording chain is NOT used, acquisition/data_sync.py):
+    on srv5, as the data storage always wrote:  <spoolProjectPath>/<dataSubDirectory>/<rootFileName>_<YYYY-MM-DD_
+    HH-MM-SS>.nxs, e.g. /nfs/srv5/spool1/tangorecorder/20262169/30TMG/S30TMG_2026-11-24_14-19-32.nxs (names read from
+    the RecordingManager, read only, else remembered); when srv5 cannot be written: the local fallback folder
+    ($ANTARES_NEXUS_FALLBACK, test_data/ on the servers; else nexus_file.fallback_folder; else scan_results/nexus),
+    copied to srv5 after the scan. $ANTARES_NEXUS_DIR forces one folder (tests).
+    Without a root file name: <YYYYmmdd_HHMMSS>_<scan id>.nxs.
 
-The file is OPENED, ONE POINT WRITTEN AND CLOSED again at every point: between two points it is a complete, closed
-HDF5 file, so a scan stopped, failed or cut by a crash keeps every point measured before. Points not measured keep
-0 (as in the beamline's files of a stopped scan; the loader cuts them off).
+The points are handed to a BACKGROUND THREAD that writes them (the scan never waits for the network disk; at most
+nexus_file.queue_points points wait in memory). The file is OPENED, ONE POINT WRITTEN AND CLOSED again at every
+point: between two points it is a complete, closed HDF5 file, so a scan stopped, failed or cut by a crash keeps
+every point written before. HDF5 file locking is off (it fails on NFS). Points not measured keep 0 (as in the
+beamline's files of a stopped scan; the loader cuts them off).
 
 One top-level entry per region (and per sample position / photon energy of the outer loop), as COOX's NewFile.
 The layout of an entry follows what the scan measures (the loader's case numbers):
@@ -36,9 +42,13 @@ parameters (JSON), creator.
 import json
 import logging
 import os
+import queue
+import threading
 import time
 
 from . import livedata
+
+os.environ.setdefault("HDF5_USE_FILE_LOCKING", "FALSE")    # HDF5's file locks fail on NFS (/nfs/srv5)
 
 log = logging.getLogger("antares.nexus")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -50,13 +60,43 @@ PREFIX = {"map_cut": "MapCut", "photon_energy": "Phd", "spem": "SPEM", "focus": 
           "rotation": "Rotation", "beamline_alignment": "Alignment", "sigray_mcp": "SigRay"}
 
 
-def folder_of(config):
+def h5open(path, mode):
+    import h5py
+    try:
+        return h5py.File(path, mode, locking=False)
+    except TypeError:                                   # h5py older than 3.5: HDF5_USE_FILE_LOCKING above
+        return h5py.File(path, mode)
+
+
+def local_folder(config):
+    """The local fallback folder (srv5 not writable): $ANTARES_NEXUS_FALLBACK, else nexus_file.fallback_folder
+    (relative to Python Control's folder), else scan_results/nexus."""
     spec = config.get("nexus_file") or {}
-    folder = os.environ.get("ANTARES_NEXUS_DIR") or spec.get("folder")
+    folder = os.environ.get("ANTARES_NEXUS_FALLBACK") or spec.get("fallback_folder")
     if not folder:
         from . import engine                            # scan_results/ (moved by the tests)
         return os.path.join(engine.RESULTS, "nexus")
     return folder if os.path.isabs(folder) else os.path.join(ROOT, folder)
+
+
+def choose_folder(config, paths):
+    """(folder, where) for the file of the scan starting now: $ANTARES_NEXUS_DIR; srv5 (the data storage's folder of
+    the project); or the local fallback folder, with the reason."""
+    from . import data_sync
+    if os.environ.get("ANTARES_NEXUS_DIR"):
+        return os.environ["ANTARES_NEXUS_DIR"], "ANTARES_NEXUS_DIR"
+    spool = data_sync.data_folder(paths, "spool")
+    ok, why = data_sync.writable_folder(spool)
+    if ok:
+        return spool, "srv5 (data storage folder of project %s)" % (paths.get("project") or "?")
+    return local_folder(config), "LOCAL fallback: srv5 not usable (%s); copied to srv5 after the scan when it is" % why
+
+
+def folder_of(config):
+    """Where the files go, in words (dry runs, messages)."""
+    if os.environ.get("ANTARES_NEXUS_DIR"):
+        return os.environ["ANTARES_NEXUS_DIR"]
+    return "<spoolProjectPath>/<dataSubDirectory> on srv5 (else %s)" % local_folder(config)
 
 
 def enabled(config):
@@ -100,12 +140,18 @@ def _sensors(record):
 
 
 class NexusFile(object):
-    def __init__(self, config):
+    def __init__(self, config, folder=None, root_name=""):
         import h5py                                     # noqa: F401 (fails early when h5py is missing)
         self.config = config
-        self.folder = folder_of(config)
+        self.folder = folder or os.environ.get("ANTARES_NEXUS_DIR") or local_folder(config)
+        self.root_name = root_name
         self.path = None
         self.count = 0
+        spec = config.get("nexus_file") or {}
+        self._queue = queue.Queue(maxsize=max(1, int(spec.get("queue_points", 20))))
+        self._error = None
+        self._thread = None
+        self.flush_timeout_s = float(spec.get("flush_timeout_s", 300))
         self.scan_id = ""
         self.entries = {}                               # key -> {"name", "kind", ...} of the entries written
         self.regions = {}                               # region number -> settings
@@ -129,16 +175,16 @@ class NexusFile(object):
 
     # ---- the steps of a scan -----------------------------------------------------------------------------
     def begin(self, scan, params, info):
-        import h5py
         os.makedirs(self.folder, exist_ok=True)
         self.scan_id = info.get("scan_id") or scan.id
-        stem = "%s_%s" % (time.strftime("%Y%m%d_%H%M%S"), self.scan_id)
+        stem = ("%s_%s" % (self.root_name, time.strftime("%Y-%m-%d_%H-%M-%S")) if self.root_name
+                else "%s_%s" % (time.strftime("%Y%m%d_%H%M%S"), self.scan_id))
         self.path = os.path.join(self.folder, stem + ".nxs")
         k = 2
         while os.path.exists(self.path):                # two steps in the same second
             self.path = os.path.join(self.folder, "%s_%d.nxs" % (stem, k))
             k += 1
-        with h5py.File(self.path, "w") as fh:
+        with h5open(self.path, "w") as fh:
             fh.attrs.update({"NX_class": "NXroot", "creator": "ANTARES Python Control (acquisition/nexus_file.py)",
                              "file_time": _now(), "scan": scan.id, "title": scan.title, "state": "running",
                              "message": "", "points_done": 0, "setup": info.get("setup", ""),
@@ -146,20 +192,58 @@ class NexusFile(object):
                              "start_time": _now(), "end_time": "",
                              "parameters": json.dumps({k: _jsonable(v) for k, v in params.items()
                                                        if not k.startswith("_")})})
+        self._thread = threading.Thread(target=self._work, name="nexus-writer", daemon=True)
+        self._thread.start()
         return self.path
 
+    # ---- the background writer ---------------------------------------------------------------------------
+    def _work(self):
+        while True:
+            item = self._queue.get()
+            try:
+                if item is None:
+                    return
+                if self._error is None:
+                    try:
+                        item[0](*item[1:])
+                    except Exception as exc:            # noqa: BLE001 (given to the scan at its next point)
+                        log.exception("NeXus file %s", self.path)
+                        self._error = exc
+            finally:
+                self._queue.task_done()
+
+    def _put(self, *item):
+        if self._error is not None:
+            raise self._error
+        self._queue.put(item)                           # waits only when queue_points points are not written yet
+
+    def pending(self):
+        return self._queue.qsize()
+
+    def wait(self):
+        """Until every point handed over so far is in the file (tests, the server test)."""
+        self._queue.join()
+
     def region(self, number, region):
-        self.regions[number] = dict(region or {})
+        self._put(self._region, number, dict(region or {}))
+
+    def _region(self, number, region):
+        self.regions[number] = region
         self.region_now = number
 
     def point(self, index, record, plan=None):
-        import h5py
-        np = livedata.np
+        """Hand one point to the writer thread (the image is taken now: the engine moves it away after this)."""
         from .storage import _raw_image
         image = _raw_image(record.get("image"))
+        light = {k: v for k, v in record.items() if k != "image"}
+        self._put(self._point, index, light, image, plan)
+
+    def _point(self, index, record, image, plan):
+        import h5py
+        np = livedata.np
         if record.get("photon_energy") is not None:
             self.photon_energy = record["photon_energy"]
-        with h5py.File(self.path, "a") as fh:
+        with h5open(self.path, "a") as fh:
             entry = self._entry(fh, record, image, plan)
             kind = entry["kind"]
             g = fh[entry["name"]]
@@ -188,10 +272,18 @@ class NexusFile(object):
             fh.attrs["end_time"] = _now()
 
     def end(self, state, message):
-        import h5py
-        with h5py.File(self.path, "a") as fh:
+        """Wait until the writer has written every point (flush_timeout_s at most), then the final state."""
+        self._queue.put(None)
+        if self._thread is not None:
+            self._thread.join(self.flush_timeout_s)
+            if self._thread.is_alive():
+                raise OSError("%d point(s) still not written after %g s (network disk?); they are written as the "
+                              "disk answers, the state stays 'running'" % (self.pending(), self.flush_timeout_s))
+        with h5open(self.path, "a") as fh:
             fh.attrs.update({"state": state, "message": message or "", "points_done": self.count,
                              "end_time": _now()})
+        if self._error is not None:
+            raise OSError("some points were not written: %s" % self._error)
         return self.path
 
     # ---- helpers -------------------------------------------------------------------------------------
@@ -352,8 +444,7 @@ class NexusFile(object):
 def summary(path):
     """A few lines about one .nxs file (server tests): state, points, the entries and their data. Never raises."""
     try:
-        import h5py
-        with h5py.File(path, "r") as fh:
+        with h5open(path, "r") as fh:
             a = fh.attrs
 
             def text(name):
