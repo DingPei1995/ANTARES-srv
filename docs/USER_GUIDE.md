@@ -270,6 +270,11 @@ with its cards and the same windows (only its title says where it reads).
   (combine the slices to 20). Its own anti-collision check is off here: the assistant's moves and scans go through
   its safety checks (QuickAlignment model) instead.
 - How each window works: Python Control's `README.md`, section *Data acquisition*.
+- **On the beamline servers** (ANTARES-srv) `configs/assistant.json` gets `"python_control": {"launch": [...]}`: the
+  *Motor positions* and *Data acquisition* cards then start Python Control's own program (the same windows as its
+  launchers; one copy of each, brought to the front when already open; reading and writing as that program), not the
+  read-only copies of this program. `"ui": {"ai_assistant": false}` hides the *AI assistant* card (srv: until it is
+  opened to the users).
 
 ## 9. The AI assistant and the agent (optional)
 

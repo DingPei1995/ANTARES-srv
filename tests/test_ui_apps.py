@@ -484,3 +484,31 @@ def test_motor_positions_read_tango_when_asked_and_never_write(make_assistant, m
     panel.refresh()
     assert "Tango" in panel.cards["motors"].facts.text()
     panel.close()
+
+
+def test_python_control_launch_and_hidden_ai_assistant(make_assistant, monkeypatch):
+    """Beamline servers: "python_control": {"launch": [...]} makes Motor positions and Data acquisition start Python
+    Control's own program (one window for both programs, no read-only copy); "ui": {"ai_assistant": false} hides the
+    AI assistant card."""
+    import subprocess
+    from beamtime_assistant.ui.main_panel import MainPanel
+    started = []
+
+    class FakePopen:
+        def __init__(self, command, **kwargs):
+            started.append(command)
+    monkeypatch.setattr(subprocess, "Popen", FakePopen)
+    app()
+    a = make_assistant(python_control={"path": "", "positions_from": "file", "launch": ["run.sh", "control", "--tango"]},
+                       ui={"ai_assistant": False})
+    panel = MainPanel(a, confirm=False, guard=None)
+    panel.refresh()
+    assert "assistant" not in panel.cards
+    assert list(panel.cards) == ["samples", "viewer", "motors", "positions", "acquisition"]
+    panel.open_motors()
+    panel.open_acquisition()
+    assert started == [["run.sh", "control", "--tango", "--module", "chamber"],
+                       ["run.sh", "control", "--tango", "--module", "acquisition"]]
+    assert not panel.chamber.ctx.windows and panel.acquisition.ctx is None       # no copy opened in this program
+    assert panel.cards["motors"].facts.text() == "Python Control's program"
+    panel.shutdown()
