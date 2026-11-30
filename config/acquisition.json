@@ -375,6 +375,17 @@
         "expName": "IMG",
         "acqName": "Scan2D",
         "rootNode": "img1_[fc]"
+      },
+      "_new_scans": "motor_scan from LineScan.moml (AcquisitionName LineScan, NXEntryName LS_[fc]); rotation from AzimuthalMBS.moml (AcquisitionName H). Their expName and the rootNode of rotation are not taken from COOX: check them with the data storage.",
+      "motor_scan": {
+        "expName": "LineScan",
+        "acqName": "LineScan",
+        "rootNode": "LS_[fc]"
+      },
+      "rotation": {
+        "expName": "Azimuthal",
+        "acqName": "H",
+        "rootNode": "Azi_[fc]"
       }
     },
     "chain": [
@@ -395,6 +406,13 @@
     "PI Z"
   ],
   "max_points": 20000,
+  "_collision_check": "Before every scan (dry runs too) its stage states are checked with the QuickAlignment model (stage_model/, newest calibration of the optic in config/stage_alignment/): the extremes of translations, every angle of a rotation. optic: ZP or Capillary, the default of the scan forms (Motor and Rotation scans choose it). acquisition/preflight.py.",
+  "collision_check": {
+    "enabled": true,
+    "optic": "ZP"
+  },
+  "_max_2d_file_mb": "A 2D scan keeping the cut (E vs K) of every point is refused above this size (points x slices x energy channels x 4 bytes); the message advises to combine the slices to 20.",
+  "max_2d_file_mb": 2000,
   "live_data": {
     "max_angles": 200,
     "max_energies": 500,

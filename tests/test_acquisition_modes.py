@@ -592,6 +592,7 @@ def run(tmp):
     snapshot_checks(tmp)
     follower_checks(tmp)
     dry_run_checks(tmp)
+    preflight_checks(tmp)
 
 
 def _read_live(live_dir):
@@ -961,6 +962,81 @@ def analyser_page_checks(tmp):
     pump(0.2)
     check("page: closing it ends every reading", poller.counts()[0] == 0, poller.counts())
     fake.close()
+
+
+REGION = [{"enabled": True, "mode": "Fixed", "lens_mode": "L4Ang0d8", "pass_energy": "PE050", "fix_energy": 95.0,
+           "step_time_ms": 10, "n_scans": 1}]
+
+
+def preflight_checks(tmp):
+    """Motor scan, Rotation scan (the same sample point kept), the anti-collision check and the size limit of 2D
+    scans, made before the start on the positions read now (acquisition/preflight.py)."""
+    from acquisition import preflight
+    from stage_model.calibration import CalibrationStore
+    cfg = base_config("tango", None, tmp)
+    gw = gateway_module.Gateway(SimBackend(None, snapshot=False), read_only=False, allow_unlock=True,
+                                log_read_errors=False)
+    manager = engine.ScanManager(gw, cfg)
+    ref = CalibrationStore().latest("zone plate + OSA").optics      # the stage as in the ZP configuration
+    axes = cfg["motors"]["axes"]
+    for key, axis in preflight.STAGE_AXES:
+        gw.write_attribute(axes[axis]["device"], axes[axis]["attribute"], float(getattr(ref.motors, key)))
+    gw.write_attribute(axes["ZP S"]["device"], axes["ZP S"]["attribute"], float(ref.current_position))
+    for name, value in (("NoSlices", 800), ("StartX", 1), ("EndX", 1000)):     # the detector as on the beamline
+        gw.write_attribute("i12-m-cx1/ex/mbs", name, value)
+
+    def start(scan_id, params, dry=False):
+        try:
+            manager.start(scan_id, params, dry_run=dry)
+            return wait_scan(manager, 120), ""
+        except engine.ScanError as exc:
+            return None, str(exc)
+
+    status, refused = start("rotation", {"axis": "S-Rn", "angle_from": 120, "angle_to": 60, "angle_step": 20,
+                                         "regions": REGION})
+    points = list(manager.points)
+    now = preflight.read_positions(gw, cfg)
+    stage = preflight.Stage("ZP", dict(now, **{"S-Rn": 120.0, "S-T": ref.motors.st, "S-N": ref.motors.sn,
+                                               "S-Z": ref.motors.sz}))
+    (u, v, w), place = stage.sample_point()
+    kept = [stage.model.plate_to_lab(stage.motors({"S-Rn": p["x"], "S-T": p["S-T"], "S-N": p["S-N"], "S-Z": p["S-Z"]}),
+                                     u, v, w) for p in points]
+    check("rotation S-Rn 120 -> 60: 4 angles, S-T / S-Z follow, the same sample point stays at the same lab place",
+          status and status["state"] == "finished" and len(points) == 4
+          and abs(points[-1]["S-T"] - points[0]["S-T"]) > 1.0
+          and max(float(abs(k - place).max()) for k in kept) < 1e-6, (refused, [(p["x"], p["S-T"]) for p in points]))
+    check("rotation: what was checked before the start is in the scan log (same point, anti-collision)",
+          any("same sample point" in line for line in status["log"])
+          and any("anti-collision" in line for line in status["log"]), status["log"][:4])
+    status, refused = start("rotation", {"axis": "S-Rz", "angle_from": 0, "angle_to": 90, "angle_step": 10,
+                                         "regions": REGION}, dry=True)
+    check("rotation S-Rz 0 -> 90 (zone plate): refused before the start, the body named, nothing moved (dry run too)",
+          status is None and "ANTI-COLLISION" in refused and "OSA" in refused and "NOT started" in refused, refused)
+    status, refused = start("motor_scan", {"x_axis": "S-N", "x_from": 0, "x_to": -8, "x_step": 4,
+                                           "regions": REGION}, dry=True)
+    check("motor scan S-N 0 -> -8: the extreme collides, refused", status is None and "ANTI-COLLISION" in refused,
+          refused)
+    status, refused = start("motor_scan", {"x_axis": "S-T", "x_from": 1.0, "x_to": 2.0, "x_step": 0.5,
+                                           "regions": REGION + [dict(REGION[0], fix_energy=90.0)],
+                                           "keep": "EDC"})
+    points = list(manager.points)
+    check("motor scan 1D (S-T, 2 regions, EDC): 6 points with their EDC, no cut kept",
+          status and status["state"] == "finished" and len(points) == 6 and all("spectrum" in p for p in points)
+          and not any("image" in p or "cut" in p for p in points), (refused, status and status["message"]))
+    grid = {"x_axis": "PI X", "x_from": 0, "x_to": 300, "x_step": 10, "y_axis": "PI Y", "y_from": 0, "y_to": 300,
+            "y_step": 10, "regions": REGION}
+    status, refused = start("motor_scan", grid, dry=True)
+    check("2D scan keeping the cuts: too large with 800 slices, the message asks to combine the slices to 20",
+          status is None and "Combine the slices to 20" in refused and "NOT started" in refused, refused)
+    gw.write_attribute("i12-m-cx1/ex/mbs", "NoSlices", 20)
+    status, refused = start("motor_scan", grid, dry=True)
+    check("... with 20 slices it starts (dry run); with Total intensity no limit", status is not None
+          and status["state"] == "finished" and start("motor_scan", dict(grid, keep="Total intensity"), dry=True)[0]
+          is not None, refused)
+    status, refused = start("motor_scan", {"x_axis": "DeflX", "x_from": -1, "x_to": 1, "x_step": 1,
+                                           "regions": REGION, "keep": "Total intensity"})
+    check("motor scan on DeflX (no motion): runs, no anti-collision needed", status and status["state"] == "finished"
+          and len(manager.points) == 3, refused)
 
 
 if __name__ == "__main__":

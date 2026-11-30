@@ -3,9 +3,9 @@
 The Data acquisition program (Data_Acquisition.pyw): its own process, with its
 own Gateway, poller and scan engine. Nothing is shared with the main panel.
 
-Its launcher window has eight push buttons; each opens its own window:
-    1 Analyser (GenAcqTE.vi, ui/analyser_page.py)   2 Map/Cut Scan   3 Photon Energy Scan   4 SPEM
-    5 Focus Scan   6 Beamline Alignment   7 Custom scan (user)   8 Data storage
+Its launcher window has ten push buttons; each opens its own window:
+    1 Analyser (GenAcqTE.vi, ui/analyser_page.py)   2 Motor scan   3 Rotation scan (S-Rn / S-Rz)   4 Map/Cut Scan
+    5 Photon Energy Scan   6 SPEM   7 Focus Scan   8 Beamline Alignment   9 Custom scan (user)   10 Data storage
 and a ninth, Data viewer, which starts the viewer program (ui/viewer.py).
 
 A window reads its devices only while it is open; closing the launcher closes them all.
@@ -29,10 +29,10 @@ from .windows import BaseWindow, confirm_close
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECORDING_MANAGER = "storage/management/recordingmanager.1"
-TAB_ORDER = ["map_cut", "photon_energy", "spem", "focus", "beamline_alignment"]
+TAB_ORDER = ["motor_scan", "rotation", "map_cut", "photon_energy", "spem", "focus", "beamline_alignment"]
 # The four measurements that drive the analyser: only ONE of their windows can be open at a time,
 # so that two forms can never send different settings to the analyser.
-EXCLUSIVE = ["map_cut", "photon_energy", "spem", "focus"]
+EXCLUSIVE = ["motor_scan", "rotation", "map_cut", "photon_energy", "spem", "focus"]
 
 
 def summary_of(scan_id, params):
@@ -503,8 +503,8 @@ class AcquisitionWindow(BaseWindow):
         body = QVBoxLayout(page)
         body.setContentsMargins(18, 14, 18, 14)
         body.setSpacing(10)
-        sub = label("Each button opens its own window. Closing this window closes them all. Only one of the four "
-                    "analyser measurements (Map/Cut, Photon Energy, SPEM, Focus) can be open at a time: opening "
+        sub = label("Each button opens its own window. Closing this window closes them all. Only one of the "
+                    "analyser measurements (Motor, Rotation, Map/Cut, Photon Energy, SPEM, Focus) can be open at a time: opening "
                     "another one closes the first (its settings are kept).", "pageSub")
         sub.setWordWrap(True)
         body.addWidget(sub)
