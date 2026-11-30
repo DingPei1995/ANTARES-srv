@@ -3,9 +3,10 @@
 The Data acquisition program (Data_Acquisition.pyw): its own process, with its
 own Gateway, poller and scan engine. Nothing is shared with the main panel.
 
-Its launcher window has ten push buttons; each opens its own window:
+Its launcher window has eleven push buttons; each opens its own window:
     1 Analyser (GenAcqTE.vi, ui/analyser_page.py)   2 Motor scan   3 Rotation scan (S-Rn / S-Rz)   4 Map/Cut Scan
-    5 Photon Energy Scan   6 SPEM   7 Focus Scan   8 Beamline Alignment   9 Custom scan (user)   10 Data storage
+    5 Photon Energy Scan   6 SPEM   7 Focus Scan   8 Beamline Alignment   9 SigRay vs MCP   10 Custom scan (user)
+    11 Data storage
 and a ninth, Data viewer, which starts the viewer program (ui/viewer.py).
 
 A window reads its devices only while it is open; closing the launcher closes them all.
@@ -29,7 +30,8 @@ from .windows import BaseWindow, confirm_close
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECORDING_MANAGER = "storage/management/recordingmanager.1"
-TAB_ORDER = ["motor_scan", "rotation", "map_cut", "photon_energy", "spem", "focus", "beamline_alignment"]
+TAB_ORDER = ["motor_scan", "rotation", "map_cut", "photon_energy", "spem", "focus", "beamline_alignment",
+             "sigray_mcp"]
 # The four measurements that drive the analyser: only ONE of their windows can be open at a time,
 # so that two forms can never send different settings to the analyser.
 EXCLUSIVE = ["motor_scan", "rotation", "map_cut", "photon_energy", "spem", "focus"]

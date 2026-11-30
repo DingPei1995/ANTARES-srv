@@ -413,6 +413,19 @@
   },
   "_max_2d_file_mb": "A 2D scan keeping the cut (E vs K) of every point is refused above this size (points x slices x energy channels x 4 bytes); the message advises to combine the slices to 20.",
   "max_2d_file_mb": 2000,
+  "_mcp": "SigRay vs MCP (capillary alignment, scans.py SigRayMcpScan, as SigRay_hv_MCP.moml): the MCP is seen by the CX0 camera (LimaDetector, screen view_Align_MCP). The camera runs (start_command if it is not in running_states); at every point the scan waits for two new frames (frame_attribute) and sums image_attribute (or the ROI of the scan window). NOT VERIFIED: that 'image' of this Lima device can be read this way; COOX read the MCP through the Salsa configuration KnifeMCP_PIXZ (its sensor is not in the sequence).",
+  "mcp": {
+    "verified": false,
+    "camera": "i12-m-cx0/dt/vg.1-lima",
+    "exposure_attribute": "exposureTime",
+    "image_attribute": "image",
+    "frame_attribute": "currentFrame",
+    "start_command": "Start",
+    "running_states": ["RUNNING"],
+    "frame_timeout_s": 5.0,
+    "settle_s": 0.1,
+    "default_exposure_ms": 100.0
+  },
   "live_data": {
     "max_angles": 200,
     "max_energies": 500,

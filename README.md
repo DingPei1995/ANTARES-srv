@@ -185,7 +185,7 @@ refuses commands and set-points for the other one (`config/state.json` keeps the
 ## Data acquisition
 
 `Data_Acquisition.pyw`, a separate program (the button of the main panel only starts it).
-Its window has ten cards; each Open button opens its own window (closing the launcher closes
+Its window has eleven cards; each Open button opens its own window (closing the launcher closes
 them; the parameters typed in a scan window are kept while the program runs). Opening a card sends
 nothing and runs nothing: a scan, a dry run or a test run only starts from its own button.
 **Only one of the analyser measurements (Motor, Rotation, Map/Cut, Photon Energy, SPEM, Focus) can
@@ -202,6 +202,7 @@ another one closes the first, and is refused while the first one is scanning.
 | SPEM | Image with the analyser in fixed mode. Rough: X (slow) = S-T, Y (fast) = S-Z. Fine: X = PI X, Y = PI Y |
 | Focus Scan | Zone plate: X (slow) = ZP S. Capillary: X = CAP-MT-TS. Y (fast): S-Z, PI X or PI Y |
 | Beamline Alignment | M1 motors and photodiodes (readings, positions, Go, ATK); scan: M1A to the start, then both diodes read at each M1A position and drawn. Tango only, no analyser |
+| SigRay vs MCP (capillary alignment) | As `SigRay_hv_MCP.moml`: raster two axes (default PI X slow, PI Z fast) and read the **MCP intensity on the CX0 camera** at every point (sum of its image or of a ROI): the image of the MCP intensity on the 2D plane. Optional photon energies: the raster is repeated at each energy, the exposure time going linearly from "first" to "last". No analyser. Camera and attributes: `mcp` in `config/acquisition.json` (not verified on the beamline) |
 | Custom scan (user) | A list of measurements run in order. "Add …" opens the window of one of the four measurements; set it up there and press **Add these settings to the custom scan list**: it is recorded as the next step. Also a step "photon energy / polarisation" (see "Polarisation" below). Move, remove, save / load the list |
 | Data storage | The SOLEIL RecordingManager: paths, sub directory, file names, counters, experimental frame; NeXus recording switch |
 | Data viewer | Starts `Data_Viewer.pyw` (a separate program, see below) |

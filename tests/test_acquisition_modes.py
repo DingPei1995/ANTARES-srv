@@ -1038,6 +1038,30 @@ def preflight_checks(tmp):
     check("motor scan on DeflX (no motion): runs, no anti-collision needed", status and status["state"] == "finished"
           and len(manager.points) == 3, refused)
 
+    # SigRay vs MCP: PI X x PI Z, the MCP intensity (sum of the camera image or of a ROI), at 2 photon energies
+    import numpy as np
+    from acquisition.scans import SigRayMcpScan
+    image = np.arange(12, dtype=float).reshape(3, 4)
+    check("MCP intensity: the sum of the image, or of the ROI (x, y, w, h)",
+          SigRayMcpScan.intensity(image, None) == 66.0 and SigRayMcpScan.intensity(image, (1, 1, 2, 2)) == 5 + 6 + 9 + 10
+          and SigRayMcpScan.intensity(7.5, None) == 7.5 and SigRayMcpScan.intensity(None, None) is None)
+    camera = cfg["mcp"]["camera"]
+    writes = []
+    upstream_write = gw.write_attribute
+    gw.write_attribute = lambda d, a, v: (writes.append((d, a, v)) if d == camera else None) or upstream_write(d, a, v)
+    try:
+        status, refused = start("sigray_mcp", {"x_from": 110, "x_to": 112, "x_step": 1, "y_from": 50, "y_to": 60,
+                                               "y_step": 10, "hv_from": 100, "hv_to": 125, "hv_step": 25,
+                                               "exposure_first_ms": 25, "exposure_last_ms": 150, "roi": "0, 0, 4, 4"})
+    finally:
+        gw.write_attribute = upstream_write
+    points = list(manager.points)
+    check("SigRay vs MCP: 2 energies x 3 x 2 points, raster of the MCP intensity, exposure 25 -> 150 ms with hv",
+          status and status["state"] == "finished" and len(points) == 12 and points[0]["x_label"] == "PI X"
+          and points[0]["y_label"] == "PI Z" and {p["hv"] for p in points} == {100.0, 125.0}
+          and [v for d, a, v in writes if a == cfg["mcp"]["exposure_attribute"]] == [25.0, 150.0]
+          and all("mcp_intensity" in p for p in points), (refused, status and status["message"], writes))
+
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -8,7 +8,7 @@ Checks of the windows, in simulation, without a screen (QT_QPA_PLATFORM=offscree
 - closing a parent window closes its child windows;
 - opening and closing every panel many times does not grow the memory;
 - trend: two axes, unit rule, config file round trip, CSV data;
-- Data acquisition: ten push buttons (Analyser page first), one window each, dry runs of the
+- Data acquisition: eleven push buttons (Analyser page first), one window each, dry runs of the
   five scans and of a scan list, and a real (simulated) beamline alignment.
 
     python tests/test_ui_panels.py            add --shots to write docs/screenshots/*.png
@@ -407,9 +407,10 @@ def main():
     acq.show()
     pump(0.5)
     titles = [acq.titles_by_key[k] for k in acq.keys]
-    check("ten push buttons, the Analyser page first, then Motor and Rotation scans", titles == [
+    check("eleven push buttons, the Analyser page first, then Motor and Rotation scans", titles == [
         "Analyser (GenAcqTE.vi)", "Motor scan", "Rotation scan (S-Rn / S-Rz)", "Map/Cut Scan", "Photon Energy Scan",
-        "SPEM", "Focus Scan", "Beamline Alignment", "Custom scan (user)", "Data storage"], titles)
+        "SPEM", "Focus Scan", "Beamline Alignment", "SigRay vs MCP (capillary alignment)", "Custom scan (user)",
+        "Data storage"], titles)
     check("a ninth card starts the Data viewer program", "@viewer" in acq.buttons and "@viewer" not in acq.keys)
     check("the launcher reads nothing by itself", poller.counts()[0] == 0 and not ctx.windows, poller.counts())
     if SHOTS:
@@ -574,7 +575,7 @@ def main():
     check("scan running: only Map/Cut and the settings (Analyser, Data storage, Data viewer) can be opened",
           open_ == sorted(["map_cut", "@analyser", "@recording", "@viewer"])
           and locked == sorted(["motor_scan", "rotation", "photon_energy", "spem", "focus", "beamline_alignment",
-                                "@custom"]), (open_, locked))
+                                "sigray_mcp", "@custom"]), (open_, locked))
     refused_window = acq.open_key("spem")
     allowed_window = acq.open_key("@analyser")
     pump(0.3)
