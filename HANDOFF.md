@@ -44,7 +44,8 @@ State of this repository for the next session. 中文摘要在最后。
   intensity of the CX0 camera i12-m-cx0/dt/vg.1-lima, sum of `image` after two new frames; config "mcp" NOT
   verified). Before every scan (acquisition/preflight.py): limits, anti-collision (extremes of translations, every
   angle of rotations), 2D scans keeping cuts above 2000 MB refused with "combine the slices to 20". Not yet run on
-  the beamline: next server tests = a dry run of each, then a short SigRay vs MCP (does `image` read?).
+  the beamline. Current server test: tools/test_new_scans.sh (dry runs on the real positions, the MCP camera read
+  only): waiting for its report (reports/new_scans_*.txt). Then a short real SigRay vs MCP.
   Note: advisor's `devtools/screenshots.py` fails with its backend "manual" (it needs the twin): not fixed.
 
 ## 2. Facts about srv11 / srv12 (from the user's reports, 2026-11-27)

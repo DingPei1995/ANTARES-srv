@@ -16,6 +16,7 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 | `error_logs/` | Errors of hardware write operations (failed or refused commands and writes), one file per day |
 | `operation_logs/` | Every hardware operation, one file per day, the last week kept |
 | `launchers/Server_test.sh` | **ANTARES server test** (desktop icon): the test of the current development step, read only; asks what was seen; report in `reports/` to upload to GitHub |
+| `tools/test_new_scans.sh` | The current server test: the new scans of Data acquisition (Rotation, Motor, SigRay vs MCP) as dry runs on the real positions, and a read-only look at the MCP camera; report in `reports/` |
 | `tools/find_tango_trend.sh` | Read-only test: finds the trend of the Tango Java tools (ATK `Trend`) and opens it on two values; report in `logs/tango_trend_test/` |
 | `environment.yml` | The packages of the environment |
 | `HANDOFF.md` | State of the work and the servers' facts, for the next session |

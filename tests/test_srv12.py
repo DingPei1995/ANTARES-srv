@@ -191,7 +191,8 @@ def test_launchers(path):
 
 def test_shell_scripts_parse():
     for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh", "tools/find_tango_trend.sh",
-                                                       "tools/server_test.sh", "tools/test_trend_launcher.sh")]
+                                                       "tools/server_test.sh", "tools/test_trend_launcher.sh",
+                                                       "tools/test_new_scans.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
@@ -280,12 +281,30 @@ def test_trend_is_the_atk_trend_on_the_servers(tmp_path):
     assert lines[1] == str([root + "/bin/linux/atktrend", "f.txt"])
 
 
-def test_server_test_is_the_trend_launcher(tmp_path):
-    """The current server test: the Trend icon. Without DISPLAY it starts nothing and still writes its report."""
-    assert "test_trend_launcher.sh" in open(os.path.join(REPO, "tools", "server_test.sh")).read()
+def test_trend_launcher_test_without_display(tmp_path):
+    """tools/test_trend_launcher.sh: without DISPLAY it starts nothing and still writes its report."""
     env = {k: v for k, v in os.environ.items() if k != "DISPLAY"}
     env["ANTARES_REPORTS"] = str(tmp_path)
-    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    out = subprocess.run([os.path.join(REPO, "tools", "test_trend_launcher.sh")], env=env, capture_output=True,
+                         text=True, timeout=60, stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stderr
     assert "DISPLAY is not set: nothing started" in out.stdout and '"trend_tool": "atk"' in out.stdout
     assert len(list(tmp_path.glob("trend_launcher_*.txt"))) == 1
+
+
+def test_server_test_is_the_new_scans_check(tmp_path):
+    """The current server test (icon "ANTARES server test"): the new scans, read only, dry runs. In simulation here:
+    every section runs, the gateway is read only, the 2D size check and the rotation trajectory are reported."""
+    assert "test_new_scans.sh" in open(os.path.join(REPO, "tools", "server_test.sh")).read()
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS")}
+    env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
+               ANTARES_OPTIC="ZP")
+    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
+    assert out.returncode == 0, out.stderr
+    text = out.stdout
+    assert "READ ONLY: True" in text and "exit code: 0" in text
+    for part in ("=== 1.", "=== 2.", "=== 3.", "=== 4.", "=== 5.", "=== 6."):
+        assert part in text
+    assert "computed to keep the sample point" in text and "Combine the slices to 20" in text
+    assert "SigRay vs MCP" in text and "dry run: finished" in text and "[dry run] start the MCP camera" in text
+    assert len(list(tmp_path.glob("new_scans_*.txt"))) == 1
