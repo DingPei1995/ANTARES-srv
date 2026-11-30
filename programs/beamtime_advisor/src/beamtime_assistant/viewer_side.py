@@ -215,6 +215,14 @@ def adapt_launcher(ui, window):
 
 def install(main_window_module, app_module, windows_module):
     """Patch ARPES viewer's modules (in memory) before its window is built."""
+    from arpes_viewer.ui.common import platform_style
+    apply_style = platform_style.apply_style
+
+    def apply_style_yes_first(app):                     # its dialogs: Yes / OK left, No / Cancel right
+        apply_style(app)
+        from .ui._qt import yes_first
+        yes_first(app)
+    platform_style.apply_style = apply_style_yes_first
     setup = main_window_module.Ui_MainWindow.setupUi
 
     def setupUi(self, window):
@@ -243,6 +251,55 @@ def install(main_window_module, app_module, windows_module):
         return out
     windows_module.ViewerWindow.build_toolbar = build_toolbar
     experiment_session(app_module, main_window_module)
+    start_in_beamline_data(app_module)
+
+
+def beamline_data_folder() -> str:
+    """The folder of the beamline's data for this beamtime: the data storage's spool project folder
+    (/nfs/srv5/spool1/tangorecorder/<project>, where the TangoRecorder writes the .nxs files) as Python Control
+    last read it from the RecordingManager (~/.antares_data_paths.json, acquisition/data_sync.py), else the newest
+    project folder of the spool root (configs/acquisition.json "data_sync"); "" when none is reachable here."""
+    path = os.environ.get("ANTARES_DATA_PATHS_FILE") or os.path.join(os.path.expanduser("~"),
+                                                                      ".antares_data_paths.json")
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            saved = json.load(fh)
+        for key in ("spool", "ruche"):
+            if saved.get(key) and os.path.isdir(saved[key]):
+                return saved[key]
+    except (OSError, ValueError):
+        pass
+    try:
+        from .settings import CONFIGS
+        with open(CONFIGS / "acquisition.json", "r", encoding="utf-8") as fh:
+            spec = json.load(fh).get("data_sync") or {}
+    except (OSError, ValueError, ImportError):
+        spec = {}
+    for root in (spec.get("spool_root"), spec.get("ruche_root")):
+        try:
+            names = [n for n in os.listdir(root) if n.isdigit() and os.path.isdir(os.path.join(root, n))]
+        except (OSError, TypeError):
+            continue
+        if names:
+            return os.path.join(root, max(names, key=lambda n: (os.path.getmtime(os.path.join(root, n)), n)))
+    return ""
+
+
+def start_in_beamline_data(app_module):
+    """ARPES viewer's folder (its 'File path' line, where Browse / Pick files start) is the beamline's data folder
+    of this beamtime when one is reachable, unless the folder it remembers is already inside it."""
+    initialise = app_module.InitializeUIWidgets
+
+    def initialise_in_data(*args, **kwargs):
+        values = initialise(*args, **kwargs)
+        folder = beamline_data_folder()
+        if folder:
+            now = app_module.ui.FilePathLE.displayText()
+            inside = os.path.abspath(now or "/").startswith(os.path.abspath(folder) + os.sep)
+            if not inside:
+                app_module.ui.FilePathLE.setText(folder)
+        return values
+    app_module.InitializeUIWidgets = initialise_in_data
 
 
 CLOSE_TEXT = ("Closing ARPES viewer closes its windows and the AI assistant. The main panel, Motor positions and "

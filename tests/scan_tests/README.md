@@ -9,6 +9,7 @@
 | `Test_Scan_sequence.sh` | Scan sequence (combine scans) |
 | `Test_Motor_scan.sh` | Motor scan (staff) |
 | `Test_SigRay_MCP.sh` | SigRay vs MCP (staff) |
+| `Test_Data_sync.sh` | (after the scan tests) the data sync: where the data storage writes (RecordingManager, read only), the folders under `/nfs/srv5` (spool) and `/nfs/ruche-antares`, the copy of `test_data/` to `<spool project>/python_control` with checksums, and whether the files reach Ruche (run it again later); report `reports/data_sync_<server>_<time>.txt` |
 
 Each one (`tools/scan_test.sh <window>`):
 
@@ -20,6 +21,8 @@ Each one (`tools/scan_test.sh <window>`):
 4. when you **close the Data acquisition program**, the report is written:
    `reports/scan_test_<window>_<server>_<time>.txt` with the setup, every line of every scan, the NeXus files of
    the test checked (state, points, data shapes, size) and the errors logged; a last box asks what was seen.
+
+The files open in ARPES viewer (its ANTARES loader), which starts in the spool folder of the beamtime.
 
 Upload the report to GitHub (ANTARES-srv, folder `reports/`) and tell Claude.
 

@@ -27,7 +27,7 @@ import time
 
 from tango_access.gateway import ReadOnlyError
 
-from . import livedata, modes, nexus_file, preflight, scanserver, storage
+from . import data_sync, livedata, modes, nexus_file, preflight, scanserver, storage
 from .analyser import AnalyserError, make_analyser, region_mode
 
 log = logging.getLogger("antares.scan")
@@ -201,6 +201,7 @@ class ScanContext(object):
         self.server = storage.ServerStorage(self)       # RecordingManager commands (tango mode)
         self.store = storage.NoStorage()                # where the points of the current step are written
         self.nexus = None                               # the .nxs file of the current step (nexus_file.py)
+        self.plan = None                                # the generic plan being run (generic.execute)
         self._acquired = False                          # the next point() follows an analyser acquisition
 
     # ---- the storage of one scan step ---------------------------------------
@@ -229,7 +230,7 @@ class ScanContext(object):
                 self.store = storage.LocalStorage(self.config, self.config["_mode"].get("label", "direct"))
                 self.store.begin(scan, params)
                 self.say("data saved on this PC: %s" % self.store.where)
-        self.nexus = None
+        self.nexus, self.plan = None, None
         if scan.save_result and nexus_file.enabled(self.config):
             if self.dry:
                 self.say("[dry run] a NeXus file would be written in %s" % nexus_file.folder_of(self.config))
@@ -259,7 +260,8 @@ class ScanContext(object):
                 self.say("NeXus file closed: %s (%d points, %s)" % (path, self.nexus.count, state))
             except Exception as exc:                    # noqa: BLE001 (its points are already in the file)
                 self.say("NeXus file: closing failed (%s); its points are in the file" % exc)
-            self.nexus = None
+            folder, self.nexus = self.nexus.folder, None
+            self.manager.sync_thread = data_sync.sync_after_scan(self.gateway, self.config, folder, self.say)
         return where
 
     @property
@@ -303,7 +305,7 @@ class ScanContext(object):
                 raise ScanError("local data of point %d not written: %s" % (done, exc))
             if self.nexus is not None:
                 try:
-                    self.nexus.point(done, record)
+                    self.nexus.point(done, record, getattr(self, "plan", None))
                 except Exception as exc:                # noqa: BLE001 (the points before stay in the file)
                     raise ScanError("NeXus file: point %d not written (%s: %s)" % (done, type(exc).__name__, exc))
         self.manager._point(record, done, total)
@@ -504,6 +506,7 @@ class ScanManager(object):
         self._dry = False
         self._actions = None                # the list of the actions of a dry run (text file)
         self._data_seen = False             # the first cut / point of the scan has been announced ("data" event)
+        self.sync_thread = None             # the copy of the NeXus files after the last scan (data_sync.py)
         self.setup = SETUPS[0] if self.config.get("setup") not in SETUPS else self.config["setup"]
 
     # ---- the setup of the end station: normal, or a test without beam and without focusing optic -----------
