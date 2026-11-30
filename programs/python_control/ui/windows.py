@@ -284,7 +284,8 @@ class MainPanel(BaseWindow):
                 facts = "%d valves, pumps and gauges" % len({e["device"].lower() for e in data["equipment"].values()
                                                              if e["vacuum"]})
             elif panel["kind"] == "trend":
-                facts = "a new window at each click"
+                facts = ("ATK Trend (Tango tool), read only" if ctx.gateway.backend.name == "tango"
+                         and ctx.settings.get("trend_tool", "atk") == "atk" else "a new window at each click")
             elif panel["kind"] == "homing":
                 facts = "%d procedures" % len([g for g in panel["groups"] if g["instructions"]])
             else:

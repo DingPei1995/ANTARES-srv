@@ -32,7 +32,12 @@ State of this repository for the next session. 中文摘要在最后。
   (= TangoRoot-26.4.x) has bin/linux/atktrend (TangoRoot's own start script of the Trend), atkpanel sources
   $(dirname $0)/common.sh and passes only $1; share/java = ATK 9.3.31 / JTango 9.7.4 (Java 8), share/java6 =
   old ATK 4.5.26. The first run opened nothing: copy of atkpanel lost common.sh, java -cp used share/java6.
-  Fixed: atktrend first, the copy keeps TangoRoot's common.sh, -cp share/java. Waiting for the second run.
+  Fixed: atktrend first, the copy keeps TangoRoot's common.sh, -cp share/java. Second run on srv11: YES (the
+  Trends window opened with the curves moving).
+- 2026-11-30: Python Control a152d0e: the Trend on Tango is the ATK Trend (runtime/atk_trend.py, settings
+  "trend_tool": "atk"; Linux: TangoRoot's bin/linux/atktrend <settings file>); the Python trend window when it
+  cannot start, in simulation, and "Open in ATK Trend" in it. Synced (advisor 9730c15). Current server test:
+  tools/test_trend_launcher.sh (the Trend icon opens the ATK Trend?). Waiting for its report.
   Note: advisor's `devtools/screenshots.py` fails with its backend "manual" (it needs the twin): not fixed.
 
 ## 2. Facts about srv11 / srv12 (from the user's reports, 2026-11-27)

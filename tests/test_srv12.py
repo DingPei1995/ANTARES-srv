@@ -191,7 +191,7 @@ def test_launchers(path):
 
 def test_shell_scripts_parse():
     for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh", "tools/find_tango_trend.sh",
-                                                       "tools/server_test.sh")]
+                                                       "tools/server_test.sh", "tools/test_trend_launcher.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
@@ -245,7 +245,7 @@ def test_find_tango_trend(tmp_path):
     env = {k: v for k, v in os.environ.items() if k != "DISPLAY"}
     env.update(TANGO_ROOT=str(root), ANTARES_PYTHON=sys.executable)
     env["ANTARES_REPORTS"] = str(tmp_path / "reports")
-    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    out = subprocess.run([os.path.join(REPO, "tools", "find_tango_trend.sh")], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stderr
     assert "FOUND fr.esrf.tangoatk.widget.attribute.Trend in " in out.stdout
     assert "RESULT: the ATK Trend class is there" in out.stdout
@@ -259,3 +259,33 @@ def test_find_tango_trend(tmp_path):
     assert subprocess.run(["git", "-C", REPO, "check-ignore", "-q", "reports/trend_srv12_x.txt"]).returncode == 0
     settings = open(os.path.join(REPO, "logs", "tango_trend_test", "antares_test_trend.txt")).read()
     assert "dv0_name:'ans/ca/machinestatus/current'" in settings and "dv_number:2" in settings
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the servers are Linux")
+def test_trend_is_the_atk_trend_on_the_servers(tmp_path):
+    """Python Control's Trend on Tango starts TangoRoot's bin/linux/atktrend (found through site/sitecustomize.py's
+    TangoRoot search, as on srv11)."""
+    out, root = run_in_control("""
+        import os
+        from runtime import atk, atk_trend
+        from config import settings
+        script = os.path.join(os.environ["TANGO_ROOT"], "bin", "linux", "atktrend")
+        open(script, "w").write("#!/bin/sh\\n")
+        os.chmod(script, 0o755)
+        print(settings.DEFAULTS["trend_tool"])
+        print(atk_trend.command_line(atk.find_tango_root({}), "f.txt"))
+    """, tmp_path)
+    lines = out.splitlines()
+    assert lines[0] == "atk"
+    assert lines[1] == str([root + "/bin/linux/atktrend", "f.txt"])
+
+
+def test_server_test_is_the_trend_launcher(tmp_path):
+    """The current server test: the Trend icon. Without DISPLAY it starts nothing and still writes its report."""
+    assert "test_trend_launcher.sh" in open(os.path.join(REPO, "tools", "server_test.sh")).read()
+    env = {k: v for k, v in os.environ.items() if k != "DISPLAY"}
+    env["ANTARES_REPORTS"] = str(tmp_path)
+    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    assert out.returncode == 0, out.stderr
+    assert "DISPLAY is not set: nothing started" in out.stdout and '"trend_tool": "atk"' in out.stdout
+    assert len(list(tmp_path.glob("trend_launcher_*.txt"))) == 1

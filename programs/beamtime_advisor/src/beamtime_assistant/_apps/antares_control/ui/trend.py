@@ -398,11 +398,17 @@ class TrendWindow(BaseWindow):
         for text, slot, tip in (("Load config...", self.load_config, "Curves and settings from a JSON file"),
                                 ("Save config...", self.save_config, "Curves and every setting to a JSON file"),
                                 ("Save data...", self.save_data, "The recorded values as a CSV file"),
-                                ("Clear data", self.clear_data, "Forget the recorded values (the curves stay)")):
+                                ("Clear data", self.clear_data, "Forget the recorded values (the curves stay)"),
+                                ("Open in ATK Trend", self.open_in_atk,
+                                 "The curves of this window in the Trends window of the Tango Java tools (ATK):\n"
+                                 "written to config/trends/atk/ (ATK's own format), then opened. Real Tango only.")):
             button = QPushButton(text)
             button.setToolTip(tip)
             button.clicked.connect(slot)
             bar.addWidget(button)
+            if slot == self.open_in_atk:
+                self.atk_button = button
+                button.setEnabled(ctx.gateway.backend.name == "tango")
         outer.addLayout(bar)
 
         splitter = QSplitter(Qt.Vertical)
@@ -687,6 +693,22 @@ class TrendWindow(BaseWindow):
         for curve in self.curves:
             curve.times, curve.values = [], []
         self.plot.update()
+
+    def open_in_atk(self):
+        """The curves of this window in the ATK Trend (runtime/atk_trend.py)."""
+        from runtime import atk, atk_trend
+        if not any(c.enabled for c in self.curves):
+            self.message.setText("Add a curve first.")
+            return
+        name = os.path.splitext(os.path.basename(self.config_path))[0] if self.config_path else "trend"
+        text = atk_trend.settings_text([c.to_dict() for c in self.curves], self.interval.value(), self.axes,
+                                       "ANTARES %s" % name)
+        path = atk_trend.write_settings(text, "%s_%s.txt" % (name, time.strftime("%Y%m%d_%H%M%S")))
+        try:
+            self.statusBar().showMessage(atk_trend.start(self.ctx.gateway, self.ctx.settings, path), 10000)
+        except (atk.AtkError, OSError) as exc:
+            QMessageBox.warning(self, "ATK Trend", "The ATK Trend could not be started:\n%s\n\nSettings written: %s"
+                                % (exc, path))
 
     # ---- files ---------------------------------------------------------------
     def config(self):

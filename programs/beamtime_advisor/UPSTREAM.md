@@ -11,7 +11,7 @@ parts of ANTARES Python Control that its panels and Data acquisition need, copie
 |---|---|---|
 | ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 8677842 2026-11-29 Add files via upload |
 | ARPES-viewer | DingPei1995/ARPES-viewer | 3fc25b9 2026-11-26 Merge: the ANTARES experiment log by default (focus ZPS/CPS, many files at once), the cursor readout off the cursor |
-| ANTARES-Python-Control | DingPei1995/ANTARES-Python-Control | 5e71aae 2026-11-30 Set-points: "Go", the typed value stays; logs/operations/ one file per day (a week kept); Yes left, No right |
+| ANTARES-Python-Control | DingPei1995/ANTARES-Python-Control | a152d0e 2026-11-30 Trend on Tango = the ATK Trend (runtime/atk_trend.py), checked on srv11 |
 
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;
 stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);

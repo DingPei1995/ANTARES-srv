@@ -27,5 +27,7 @@
   "_tango_root": "Folder of the Tango Java tools, used by the ATK buttons. Empty = \\\\deviceservers\\tango-root, then ../TangoSetting",
   "tango_root": "",
   "_java": "Full path of javaw.exe for the ATK buttons, Jive and Astor. Empty = javaw (or java) found in the PATH",
-  "java": ""
+  "java": "",
+  "_trend_tool": "Trend on the real Tango system: atk = the Trends window of the Tango Java tools (ATK, read only; starts with config/trends/atk/default.txt when it exists), python = this program's trend window. In simulation, and when the ATK Trend cannot start, the python one opens.",
+  "trend_tool": "atk"
 }

@@ -98,10 +98,34 @@ class AppContext(object):
                 return None
         if panel["kind"] == "trend":
             from .trend import TrendWindow
-            return self.open_window("trend", lambda parent: TrendWindow(self, parent, standalone=standalone),
-                                    parent_window, unique=False)
+            note = self._open_atk_trend(parent_window)
+            if note is True:
+                return None                                     # the ATK Trend is open: nothing more here
+            window = self.open_window("trend", lambda parent: TrendWindow(self, parent, standalone=standalone),
+                                      parent_window, unique=False)
+            if window is not None and note:
+                window.statusBar().showMessage(note, 15000)
+            return window
         return self.open_window("panel:" + panel_id, lambda parent: pages.panel_window(
             self, panel, parent, standalone), parent_window)
+
+    def _open_atk_trend(self, parent_window):
+        """The Trend on Tango is the ATK Trend (settings "trend_tool": "atk", runtime/atk_trend.py).
+        True: it started. Otherwise the Python trend opens: None, or the reason why ATK could not start."""
+        if self.settings.get("trend_tool", "atk") != "atk" or self.gateway.backend.name != "tango":
+            return None
+        from runtime import atk, atk_trend
+        default = os.path.join(atk_trend.FOLDER, "default.txt")
+        try:
+            text = atk_trend.start(self.gateway, self.settings, default if os.path.isfile(default) else None)
+        except (atk.AtkError, OSError) as exc:
+            log.warning("ATK Trend not started: %s", exc)
+            QMessageBox.warning(parent_window, "ATK Trend",
+                                "The ATK Trend could not be started:\n%s\n\nThis program's trend window opens "
+                                "instead." % exc)
+            return "ATK Trend not available: this program's trend window instead"
+        _status(self, text)
+        return True
 
     def _staff_gate(self, parent, title):
         if self.staff_ok:

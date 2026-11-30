@@ -173,6 +173,7 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 | `runtime/emergency.py` | `EmergencyManager`: priority queue (front end first), parallel stop commands, result summary | Critical | Simulation |
 | `config/tango_corrections.json`, `config/corrections.py` | What the real Tango system showed (missing attributes, read-only attributes, renamed commands, commands needing an argument); applied to `data/interface.json` when it is loaded | Important | From the read-only test of 2026-11-12 |
 | `runtime/atk.py` | Starts ATKPanel for a device; finds TangoRoot and Java (`tango_root`, `java` settings) | Important | Not on the operation PC |
+| `runtime/atk_trend.py` | The Trend on Tango: ATK's Trends window (TangoRoot `bin/linux/atktrend`, or java with the Trend class); writes ATK settings files from trend curves (`config/trends/atk/`) | Important | srv11 (2026-11-30) |
 | `runtime/tango_tools.py` | Starts Jive / Astor (cards of the main panel), read-only while the program is; `availability()` for the API and the ATK test | Important | Not on the operation PC |
 | `runtime/crash_guard.py`, `runtime/launcher.py` | Logs and hooks that keep the program alive; used by the `.pyw` files | Critical / Supporting | Yes |
 | `tools/readonly_test.py` | **Read-only test of the Tango connection**; also checks that the commands of the STOP and emergency buttons exist | Critical | Simulation, local Tango devices |

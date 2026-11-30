@@ -47,7 +47,7 @@ Double-click an icon on the desktop (`/home/experiences/antares/com-antares/Desk
 | `launchers/ANTARES.sh` | Python Control's main panel; the panels and the Data acquisition it opens follow the same mode |
 | `launchers/Data_Acquisition.sh` | Data acquisition: dry runs and readings; on WRITE also scans, recording and motor moves |
 | `launchers/Data_Viewer.sh` | Python Control's Data viewer (result files only, never Tango) |
-| `launchers/apps/*.sh` | One panel alone: Vacuum, Prep chamber sample stage, Undulator, Beamline optics, Main chamber positions, Homing, Trend |
+| `launchers/apps/*.sh` | One panel alone: Vacuum, Prep chamber sample stage, Undulator, Beamline optics, Main chamber positions, Homing, Trend (= the ATK Trend of TangoRoot, read only) |
 | `launchers/BeamtimeAssistant.sh` | The Beamtime Assistant on Tango: read only, agent control off; on WRITE its moves and scans can be sent (each one through its safety checks and approved in its window) |
 | `launchers/ARPES_viewer.sh` | ARPES viewer |
 
@@ -151,6 +151,7 @@ python -m pytest tests                    # srv12's own files
 > 切换后要把已开的窗口关掉重开）。WRITE 时开放所有硬件的写入控制：Python Control 全部窗口，以及 Beamtime Assistant
 > （它的移动和扫描仍经过安全检查并在窗口里批准）。硬件写入操作的报错（失败或被拒绝的命令/写入，含 Tango 原因和
 > traceback）记录在 `error_logs/write_errors_<日期>.log`，`check.sh` 会显示最近的内容。
+> Trend 图标（以及主面板的 Trend）现在打开 TangoRoot 自带的 ATK Trend（只读）；打不开时退回 Python Control 自己的趋势窗口。
 > 所有硬件操作按天记录在 `operation_logs/operations_<日期>.log`，保留一周。设定值输入后按 **Go**，输入的值保留在框里；
 > 确认框 Yes 在左、No 在右。服务器登录环境里的 `PYTHONPATH`/`LD_LIBRARY_PATH` 指向旧的 Python 3.6 包，
 > `run.sh` 只对这些程序清掉，不影响服务器上别的程序。界面发虚：PC 上 X server 程序设 "替代高 DPI 缩放行为 = 应用程序"，

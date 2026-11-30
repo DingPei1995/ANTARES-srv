@@ -126,7 +126,7 @@ EOF
     icon Main_chamber_positions "Main Chamber Positions" launchers/apps/Main_chamber_positions.sh \
          "Optics and sample stage of the main chamber"
     icon Homing "Homing (staff only)" launchers/apps/Homing.sh "Homing procedures"
-    icon Trend "Trend" launchers/apps/Trend.sh "Trend of Tango attributes"
+    icon Trend "Trend" launchers/apps/Trend.sh "Trend of Tango attributes (the ATK Trend of TangoRoot)"
     icon ARPES_viewer "ARPES viewer" launchers/ARPES_viewer.sh "ANTARES data"
     icon BeamtimeAssistant "Beamtime Assistant" launchers/BeamtimeAssistant.sh "ANTARES beamtime assistant (read only)"
     icon Server_test "ANTARES server test" launchers/Server_test.sh \

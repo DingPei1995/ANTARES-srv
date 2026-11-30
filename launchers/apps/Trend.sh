@@ -1,3 +1,4 @@
 #!/bin/bash
-# Double-click (file manager: Run) or start from a terminal: Trend alone, on the real Tango system, read only, or able to act when the access switch (Access_switch.sh) is on WRITE.
+# Double-click (file manager: Run) or start from a terminal: the Trend on the real Tango system = the ATK Trend of TangoRoot (read only;
+# Python Control's runtime/atk_trend.py); Python Control's own trend window when the ATK Trend cannot start.
 exec "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../run.sh" control --module trend --tango "$@"

@@ -55,7 +55,7 @@ details), then one card per panel with its Open button, in this order:
 | Undulator (id `source`) | Machine (read only), beamline energy with the monochromator energy beside it, undulator in use (only the selected undulator is shown) |
 | Beamline optics | Mirror M1 (buttons "Temperature" and "Cooling" open their own windows), slits, Wolter mirrors, monochromator |
 | Main Chamber Positions | Left: optics (zone plate, OSA, capillary, pinhole). Right: sample stage, piezo stage, sample temperature. **Stage schematic** (button beside the title): the QuickAlignment drawing of ANTARES-stage-alignment (top view + sample plane) from the live positions (ST, SN, SZ, SRn, SRz, PIX, PIY, ZP S or CAP S), with the directions of +ST, +SN, +SZ, PIX, PIY and the analyser slit (along ST); "Axis definitions (figure)" opens the axis figure of ANTARES-stage-alignment. Needs matplotlib |
-| Trend | A new trend window at each click |
+| Trend | On Tango: the ATK Trend (Tango Java tools); in simulation: a new trend window at each click |
 | Homing (staff only) | One push button per equipment; each opens the COOX instructions and the motors in its own window |
 | Data acquisition | Starts the separate Data acquisition program |
 | Jive | Starts Jive (Tango database browser) |
@@ -128,7 +128,15 @@ every move (current → target) → Yes starts.
 
 ## Trend
 
-Each click on "Trend" opens a new window. Curves are added from the list of devices or
+**On the real Tango system the Trend is the ATK Trend**, the Trends window of the Tango Java tools
+(`fr.esrf.tangoatk.widget.attribute.Trend`, the trend of ATKPanel and Jive; `runtime/atk_trend.py`): on Linux
+TangoRoot's `bin/linux/atktrend`, on Windows `javaw -cp <tango_root>\share\java\* ...Trend`. It only reads.
+It starts with `config/trends/atk/default.txt` when that file exists (save one from its "Save configuration");
+its own buttons add attributes, choose Y1 / Y2, log scale, and load / save configurations. Checked on srv11
+(2026-11-30). `"trend_tool": "python"` in `config/settings.json` keeps this program's trend window below; it also
+opens in simulation and when the ATK Trend cannot start (a box says why).
+
+This program's trend window: each click on "Trend" opens a new window. Curves are added from the list of devices or
 by typing a device and an attribute. Two value axes: Y1 (left) and Y2 (right); a curve
 can only join an axis that has its unit (the first curve fixes the unit), so e.g.
 temperatures on Y1 and pressures on Y2. Per axis: linear or log, automatic or fixed range.
@@ -137,6 +145,8 @@ Per curve: colour, width, on/off. Interval from 0.2 s; shown time span.
 - **Save config / Load config**: curves and all settings, JSON, in `config/trends/`.
 - **Save data**: CSV in `trend_data/` (one line per sample time; the settings are in the header).
 - Each window has its own reader thread, stopped when the window closes.
+- **Open in ATK Trend**: the curves of the window (axis, colour, width, interval, log axes) written to
+  `config/trends/atk/` in ATK's format and opened in the ATK Trend (Tango only).
 
 ## Homing
 
