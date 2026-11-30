@@ -94,12 +94,11 @@ MAIN CHAMBER POSITIONS
         . OSA S                    i12-m-cx1/op/osa-mt_os                   set: position
         . OSA X                    i12-m-cx1/op/osa-mt_ox                   set: position
         . OSA Z                    i12-m-cx1/op/osa-mt_oz                   set: position
-    - Capillary  (5)  [one STOP = cap-mt-ts/Stop, cap-mt-tx/Stop, cap-mt-rz/Stop, cap_rx/Stop, cap_rz/Stop]
+    - Capillary  (4)  [one STOP = cap-mt-ts/Stop, cap-mt-tx/Stop, cap-mt-rz/Stop, cap_rx/Stop]
         . Cap S (Ts)               i12-m-cx1/op/cap-mt-ts                   set: position
         . Cap X (Tx)               i12-m-cx1/op/cap-mt-tx                   set: position
-        . Cap Rz (motor)           i12-m-cx1/op/cap-mt-rz                   set: position
+        . Cap Rz                   i12-m-cx1/op/cap-mt-rz                   set: position
         . Cap Rx                   i12-m-cx1/op/cap_rx                      set: position
-        . Cap Rz                   i12-m-cx1/op/cap_rz                      set: position
     - Pinhole  (3)  [one STOP = pinhole-statecomposer/StopAll]
         . Pinhole S                i12-m-cx1/op/pin-mt_ps                   set: position
         . Pinhole X                i12-m-cx1/op/pin-mt_px                   set: position

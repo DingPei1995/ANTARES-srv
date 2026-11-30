@@ -320,6 +320,11 @@
       "CAP X": {
         "device": "i12-m-cx1/op/cap-mt-tx",
         "attribute": "position"
+      },
+      "CAP RZ": {
+        "device": "i12-m-cx1/op/cap-mt-rz",
+        "attribute": "position",
+        "_note": "capillary rotation Rz: the Galil motor CAP-MT-RZ (2026-11-30, the user: Cap Rz is this motor; the ANC350 piezo i12-m-cx1/op/cap_rz, in ALARM, is no longer used)"
       }
     },
     "_limits": "limits: lowest and highest position a scan may ask for (motor limits given by the beamline scientist 2026-11-12). A scan with a value outside is refused before anything is sent."
