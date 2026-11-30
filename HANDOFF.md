@@ -103,6 +103,14 @@ Data acquisition (Python Control, `acquisition/`):
   port, and through ssh (key only): system, CPUs, memory, disks, account and groups, Python / conda / Java / TangoRoot
   / PyTango / h5py / numpy, the recorder's process (command line, memory), write rights (home, /spool1), crontab /
   systemd --user, TANGO_HOST, same home as srv11.
+  **Load of srv5 (owner, 2026-11-30: Astor shows many Tango devices running on srv5).** Before adding our writer there,
+  check that srv5 is not already loaded: the same test lists every device server of that host with its devices and
+  the answer time of its admin device (ping, read only, no ssh needed: slow or missing answers = a busy host), and,
+  through ssh, the load average over 30 s, vmstat (CPU, I/O wait, swapping), the processes by CPU and memory, the sum
+  of the Java / Tango processes, iostat (is the spool disk the limit?) and the NFS server. To weigh: our writer would
+  add about the work the TangoRecorder did for a scan (receive the cuts, compress, write), and srv5 also serves the
+  spool to every server over NFS. If srv5 is loaded, keep the writer on srv11 (lighter: no gzip) or ask IT for
+  another host near the storage.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 
@@ -233,6 +241,9 @@ NOT verified yet (the real tests should check them, with short scans first):
   Tango 设备服务器（srv5 有 Python + PyTango 就用 PyTango，否则 Java），由 srv5 的 Starter 启动——这需要束线控制组 / IT 配合
   （数据库登记、Starter、账号）。另一种是 antares 账号经 ssh 在 srv5 上跑 Python 进程（需要密钥、h5py / numpy / PyTango、
   长时间运行的权限）。测试会查清这些条件。
+  **srv5 的负载**（用户在 Astor 里看到很多设备在 srv5 上运行）：同一个测试列出 srv5 上每个设备服务器、设备数和响应时间
+  （只读 ping，不需要 ssh），并经 ssh 记录 30 秒负载、CPU / 磁盘等待 / swap、最占 CPU 和内存的进程、全部 Java / Tango 进程
+  合计、磁盘和 NFS 服务器情况。若 srv5 已经很忙，就先把写文件留在 srv11（去掉 gzip 减负），或请 IT 另找靠近存储的机器。
 - 2026-11-30（最后）：按用户决定，数据直接写到 srv5，和以前相同的路径
   （/nfs/srv5/spool1/tangorecorder/<项目>/<子目录>/<根文件名>_<时间>.nxs），不经过 RecordingManager；后台线程写入，
   不拖慢 srv11；srv5 写不了时临时存 test_data/，之后补传；再复制到 Ruche。ARPES viewer 默认打开这个 srv5 目录。
