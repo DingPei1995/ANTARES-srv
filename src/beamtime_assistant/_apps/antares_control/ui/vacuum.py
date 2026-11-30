@@ -10,7 +10,7 @@ ChamberPage   one chamber: every valve, pump and gauge, by type, with
               commands and ATK.
 ValveDialog   the window opened by a click on a valve: state, Open, Close.
 
-Pressure colours: config/vacuum.json (green / yellow / red), see config/vacuum.py.
+Pressure colours: config/vacuum.json (as COOX: green / orange from the Tango quality; or limits), see config/vacuum.py.
 """
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget)
@@ -65,7 +65,9 @@ def legend():
     row = QHBoxLayout()
     row.setSpacing(8)
     row.addWidget(label("Pressure", "sectionTitle"))
-    for level, text in (("good", "good"), ("warning", "warning"), ("bad", "bad"), ("unknown", "no value")):
+    levels = ((("good", "normal"), ("alarm", "alarm (Tango)"), ("unknown", "no value")) if vacuum_config.mode() == "coox"
+              else (("good", "good"), ("warning", "warning"), ("bad", "bad"), ("unknown", "no value")))
+    for level, text in levels:
         chip = QLabel(text)
         chip.setStyleSheet("background:%s; color:%s; border-radius:4px; padding:2px 8px; font-weight:600;"
                            % style.LEVEL_STYLE[level])
@@ -80,8 +82,13 @@ def legend():
     row.addStretch(1)
     column.addLayout(row)
     limits = vacuum_config.load()
-    column.addWidget(label("Pressure limits per gauge: config/vacuum.json%s. The Tango alarm quality also counts." % (
-        "" if limits.get("verified") else " (starting values, NOT yet adjusted to the beamline)"), "muted"))
+    if vacuum_config.mode() == "coox":
+        column.addWidget(label("Pressure colours as COOX: orange when Tango reports ALARM / WARNING (the alarm limits of "
+                               "each attribute in the Tango database; tooltip of a reading). config/vacuum.json, mode.",
+                               "muted"))
+    else:
+        column.addWidget(label("Pressure limits per gauge: config/vacuum.json%s. The Tango alarm quality also counts." % (
+            "" if limits.get("verified") else " (starting values, NOT yet adjusted to the beamline)"), "muted"))
     return box
 
 

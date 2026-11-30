@@ -86,7 +86,8 @@ class QueuePage(QWidget):
         sub.setWordWrap(True)
         body.addWidget(sub)
         self.run = RunPanel("custom", "the scan list", ctx, self.scope,
-                            lambda dry: self.manager.start_queue(self.items, dry_run=dry), summary=self._summary)
+                            lambda dry: self.manager.start_queue(self.items, dry_run=dry), summary=self._summary,
+                            beam_scans=lambda: [item["scan"] for item in self.items])
         body.addWidget(self.run)                        # Start / Pause / Resume / STOP above the list
         columns = QHBoxLayout()
         left = QVBoxLayout()

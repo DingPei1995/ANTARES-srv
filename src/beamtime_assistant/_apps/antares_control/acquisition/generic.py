@@ -125,10 +125,25 @@ def _points(axes, region):
 class Tracking(object):
     """S-T / S-N / S-Z for every angle of a rotation axis, from the positions read when the plan was made."""
 
+    MAX_HEIGHT_MM = 30.0                         # a sample point higher than this above the back face: not on the plate
+
     def __init__(self, axis, angles, optic, now):
         self.axis, self.now = axis, dict(now)
         self.stage = preflight.Stage(optic, now)
+        self.check_on_plate()
         self.targets = {a: t for a, t in zip(angles, self.stage.tracking(axis, angles))}
+
+    def check_on_plate(self):
+        """The optic focus must be on the sample plate now, else there is no sample point to keep (srv11 2026-11-30:
+        S-N 62, ZP S -20 gave a point 120 mm above the plate, and S-Z 18 mm away after 20 deg)."""
+        (u, v, w), _ = self.stage.sample_point()
+        plate = self.stage.layout.plate
+        if abs(u) > plate.width / 2.0 or abs(v) > plate.height / 2.0 or not -1.0 <= w <= self.MAX_HEIGHT_MM:
+            raise preflight.PreflightError(
+                "Keep the same sample point: the focus of the optic is NOT on the sample plate now (plate point u %.1f, "
+                "v %.1f, height %.1f mm; S-N %s, %s %s).\nBring the sample into the beam and focus it first, or switch "
+                "'keep the same sample point' off. The scan was NOT started." % (
+                    u, v, w, self.now.get("S-N"), self.stage.optic_axis, self.now.get(self.stage.optic_axis)))
 
     @staticmethod
     def order(current, target):
@@ -267,8 +282,12 @@ class _Runner(object):
             ctx.set_deflector_x(plan.deflx)             # Photon Energy, 1D scans: DeflX once, before everything
         if plan.warn_energies:
             ctx.warn_beam(plan.warn_energies)
-        for item in plan.outer_items():
-            self.run_item(item)
+        try:
+            for item in plan.outer_items():
+                self.run_item(item)
+        finally:
+            if plan.sensor == "mcp":
+                self.stop_camera()
         if plan.recording == "standard":
             ctx.end_recording()
         elif plan.recording == "commands":
@@ -277,13 +296,24 @@ class _Runner(object):
         return plan.post(self.points, ctx) if plan.post is not None else None
 
     def start_camera(self):
+        """Start the camera (continuous frames) if it is not running; it is stopped again at the end of the scan
+        (srv11 2026-11-30: STANDBY, acquisitionMode SINGLE, currentFrame not moving, image readable)."""
         ctx, mcp = self.ctx, self.plan.mcp
+        self.camera_started = False
         if mcp.get("start_command") and ctx._act("start the MCP camera (%s %s)" % (mcp["camera"],
                                                                                    mcp["start_command"])):
             state = ctx.gateway.read_state(mcp["camera"])
             state = state[0] if isinstance(state, (tuple, list)) else state
             if str(state).upper() not in [s.upper() for s in mcp.get("running_states", ["RUNNING"])]:
                 ctx.gateway.command(mcp["camera"], mcp["start_command"])
+                self.camera_started = True
+
+    def stop_camera(self):
+        ctx, mcp = self.ctx, self.plan.mcp
+        if getattr(self, "camera_started", False) and mcp.get("stop_command"):
+            if ctx._act("stop the MCP camera again (%s %s)" % (mcp["camera"], mcp["stop_command"])):
+                ctx.gateway.command(mcp["camera"], mcp["stop_command"])
+            self.camera_started = False
 
     def run_item(self, item):
         plan, ctx = self.plan, self.ctx

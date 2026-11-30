@@ -11,6 +11,8 @@
     "verified=false: THE NUMBERS BELOW ARE STARTING VALUES CHOSEN FOR THIS PROGRAM, not taken from COOX.",
     "Adjust them per chamber (by_device) and set verified to true."
   ],
+  "_mode": "coox (default): the colours of COOX, from the Tango quality only: green VALID, ORANGE ALARM / WARNING (the alarm limits of the attribute configuration in the Tango database, min_alarm / max_alarm: orange outside them, also when the pressure is lower than min_alarm), grey no value. Checked on srv11 2026-11-30 (ANTARES-srv tools/check_vacuum_colours.py). limits: the limits below (green / yellow / red).",
+  "mode": "coox",
   "verified": false,
   "default":  {"good_below": 5e-9, "warn_below": 1e-7},
   "by_type": {
