@@ -992,8 +992,8 @@ def preflight_checks(tmp):
         except engine.ScanError as exc:
             return None, str(exc)
 
-    status, refused = start("rotation", {"axis": "S-Rn", "angle_from": 120, "angle_to": 60, "angle_step": 20,
-                                         "regions": REGION})
+    status, refused = start("motor_scan", {"x_axis": "S-Rn", "x_from": 120, "x_to": 60, "x_step": 20,
+                                           "regions": REGION})
     points = list(manager.points)
     now = preflight.read_positions(gw, cfg)
     stage = preflight.Stage("ZP", dict(now, **{"S-Rn": 120.0, "S-T": ref.motors.st, "S-N": ref.motors.sn,
@@ -1001,15 +1001,15 @@ def preflight_checks(tmp):
     (u, v, w), place = stage.sample_point()
     kept = [stage.model.plate_to_lab(stage.motors({"S-Rn": p["x"], "S-T": p["S-T"], "S-N": p["S-N"], "S-Z": p["S-Z"]}),
                                      u, v, w) for p in points]
-    check("rotation S-Rn 120 -> 60: 4 angles, S-T / S-Z follow, the same sample point stays at the same lab place",
+    check("Motor scan on S-Rn 120 -> 60: 4 angles, S-T / S-Z follow, the same sample point stays at the same lab place",
           status and status["state"] == "finished" and len(points) == 4
           and abs(points[-1]["S-T"] - points[0]["S-T"]) > 1.0
           and max(float(abs(k - place).max()) for k in kept) < 1e-6, (refused, [(p["x"], p["S-T"]) for p in points]))
     check("rotation: what was checked before the start is in the scan log (same point, anti-collision)",
           any("same sample point" in line for line in status["log"])
           and any("anti-collision" in line for line in status["log"]), status["log"][:4])
-    status, refused = start("rotation", {"axis": "S-Rz", "angle_from": 0, "angle_to": 90, "angle_step": 10,
-                                         "regions": REGION}, dry=True)
+    status, refused = start("motor_scan", {"x_axis": "S-Rz", "x_from": 0, "x_to": 90, "x_step": 10,
+                                           "regions": REGION}, dry=True)
     check("rotation S-Rz 0 -> 90 (zone plate): refused before the start, the body named, nothing moved (dry run too)",
           status is None and "ANTI-COLLISION" in refused and "OSA" in refused and "NOT started" in refused, refused)
     status, refused = start("motor_scan", {"x_axis": "S-N", "x_from": 0, "x_to": -8, "x_step": 4,
@@ -1037,6 +1037,26 @@ def preflight_checks(tmp):
                                            "regions": REGION, "keep": "Total intensity"})
     check("motor scan on DeflX (no motion): runs, no anti-collision needed", status and status["state"] == "finished"
           and len(manager.points) == 3, refused)
+    status, refused = start("motor_scan", {"x_axis": "S-Rn", "x_from": 120, "x_to": 110, "x_step": 5, "y_axis": "S-T",
+                                           "y_from": 1, "y_to": 2, "y_step": 1, "regions": REGION}, dry=True)
+    check("keeping the sample point: the other axis of a 2D scan cannot be a stage translation",
+          status is None and "cannot be S-T" in refused, refused)
+    status, refused = start("motor_scan", {"x_axis": "S-Rn", "x_from": 120, "x_to": 100, "x_step": 10, "y_axis": "DeflX",
+                                           "y_from": -1, "y_to": 1, "y_step": 1, "keep": "Total intensity",
+                                           "regions": REGION})
+    check("2D S-Rn x DeflX keeping the sample point: 9 points (raster), S-T / S-Z follow the angle",
+          status and status["state"] == "finished" and len(manager.points) == 9, (refused, status and status["message"]))
+
+    # every scan window is the generic scan (acquisition/generic.py): it only fills a plan
+    from acquisition import generic, scans as scans_module
+    plans = {s.id: s.plan(s.clean(p, cfg), cfg, preflight.read_positions(gw, cfg)) for s, p in (
+        (manager.scans["map_cut"], MAP_PARAMS), (manager.scans["photon_energy"], {"hv_start": 100, "hv_end": 101}),
+        (manager.scans["spem"], {}), (manager.scans["focus"], {}),
+        (manager.scans["beamline_alignment"], {"m1a_from": 0, "m1a_to": 1}), (manager.scans["sigray_mcp"], {}),
+        (manager.scans["motor_scan"], {"x_axis": "S-T", "x_from": 1, "x_to": 2, "regions": REGION}))}
+    check("every scan window gives a generic plan (one loop, one set of checks); no Rotation scan of its own",
+          all(isinstance(p, generic.Plan) for p in plans.values()) and "rotation" not in manager.scans
+          and not hasattr(scans_module, "RotationScan"), {k: type(v).__name__ for k, v in plans.items()})
 
     # SigRay vs MCP: PI X x PI Z, the MCP intensity (sum of the camera image or of a ROI), at 2 photon energies
     import numpy as np
