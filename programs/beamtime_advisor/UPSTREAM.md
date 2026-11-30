@@ -11,7 +11,7 @@ parts of ANTARES Python Control that its panels and Data acquisition need, copie
 |---|---|---|
 | ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 8677842 2026-11-29 Add files via upload |
 | ARPES-viewer | DingPei1995/ARPES-viewer | 3fc25b9 2026-11-26 Merge: the ANTARES experiment log by default (focus ZPS/CPS, many files at once), the cursor readout off the cursor |
-| ANTARES-Python-Control | DingPei1995/ANTARES-srv (programs/python_control) | 31e0b35 2026-11-30 This repository is the source of Python Control and the Beamtime Assistant; Windows site; downstream repositories |
+| ANTARES-Python-Control | DingPei1995/ANTARES-srv (programs/python_control) | 62129d3 2026-11-30 Data acquisition: new card order, staff-only Motor scan / SigRay, viewer on first data, setups without optic / beam |
 
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;
 stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);
