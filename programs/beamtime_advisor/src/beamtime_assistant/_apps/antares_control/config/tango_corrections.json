@@ -1,0 +1,170 @@
+{
+  "_comment": "Corrections from the REAL Tango system, applied to data/interface.json when it is loaded (config/corrections.py). data/interface.json itself comes from the COOX project and is not edited, so a new extraction keeps these corrections. Source of every line: read-only test on antares-pc6, 2026-11-12 (logs/tango_test/error_log_20261112_142801.log).",
+  "devices": {
+    "ans/ca/machinestatus": {
+      "remove_attrs": [
+        "currentPolarization"
+      ],
+      "readonly_attrs": [
+        "fillingMode",
+        "functionMode"
+      ]
+    },
+    "i12-m-c02/op/cryocooler": {
+      "remove_attrs": [
+        "aperture",
+        "automatic",
+        "frequency",
+        "level",
+        "pressure",
+        "temperature"
+      ],
+      "remove_commands": [
+        "On",
+        "Off"
+      ],
+      "_note": "Second read-only test: the device has comErrorCounter, comOKCounter, enabled, heaterCableConnected, info, log, noAlarm, ready, sensorCableConnected, stopFunction, upsNoPowerFail, valveCableConnected; commands Init only. Shown: ready, enabled, noAlarm, stopFunction.",
+      "add_attrs": {
+        "enabled": "bool",
+        "noAlarm": "bool",
+        "stopFunction": "bool"
+      }
+    },
+    "i12-m-c02/op/t5": {
+      "remove_attrs": [
+        "level"
+      ],
+      "_note": "t5 is a temperature sensor: highLimitTripped, highSetpoint, lowLimitTripped, lowSetpoint, temperature. Shown: temperature.",
+      "add_attrs": {
+        "temperature": "number"
+      }
+    },
+    "i12-m-c02/op/lt19": {
+      "remove_attrs": [
+        "decayModeOn",
+        "manModeOn",
+        "topupModeOn"
+      ],
+      "_note": "Read-only in Tango and not readable: 'Mode state only defined for V2 protocol'. The device also has SetDecayMode/SetManMode/SetTopupMode commands (not shown)."
+    },
+    "i12-m-c04/op/mono1": {
+      "remove_attrs": [
+        "position",
+        "i12-m-c04/op/fent_v.1"
+      ],
+      "argument_commands": {
+        "ChooseBehaviour": "DevULong",
+        "ChooseSlot": "DevULong"
+      },
+      "_note": "COOX buttons 'Modified Petersen Mode' (ChooseBehaviour) and '600' (ChooseSlot) carried a fixed argument that is not in the COOX files; the button now asks for it.",
+      "readonly_attrs": [
+        "resolution"
+      ]
+    },
+    "i12-m-c04/op/mono1-mt_rx.1": {
+      "remove_attrs": [
+        "current"
+      ]
+    },
+    "i12-m-c04/op/mono1-mt_rx.2": {
+      "remove_attrs": [
+        "current"
+      ]
+    },
+    "i12-m-c04/op/mono1-mt_tx.1": {
+      "remove_attrs": [
+        "current"
+      ]
+    },
+    "i12-m-c08/dt/dtc_diode.1": {
+      "remove_attrs": [
+        "intensity"
+      ],
+      "_note": "the diode current is 'value' (A)"
+    },
+    "i12-m-cx0/dt/dtc_diode.1": {
+      "remove_attrs": [
+        "intensity"
+      ],
+      "_note": "the diode current is 'value' (A)"
+    },
+    "i12-m-c03/dt/xbpm_diode.1-mt_ts.1": {
+      "remove_attrs": [
+        "current"
+      ]
+    },
+    "i12-m-c07/dt/xbpm_diode.1-mt_ts.1": {
+      "remove_attrs": [
+        "intensity"
+      ]
+    },
+    "i12-m-cx1/vi/jpen.2": {
+      "readonly_attrs": [
+        "pressure"
+      ]
+    },
+    "i12-m-cx1/ex/mbs": {
+      "readonly_attrs": [
+        "AddFMS"
+      ]
+    },
+    "i12-m-c00/ex/scan.1": {
+      "readonly_attrs": [
+        "scanDuration",
+        "scanRemainingTime"
+      ]
+    },
+    "i12-m-cx1/ex/dataslicer.1": {
+      "readonly_attrs": [
+        "angle_max",
+        "angle_min",
+        "energy_max",
+        "energy_min",
+        "trajectory_max",
+        "trajectory_min"
+      ]
+    },
+    "tdl-i12-m/vi/tdl.1": {
+      "remove_attrs": [
+        "beamLinePSSInterlock",
+        "gapX",
+        "gapZ",
+        "positionX",
+        "positionZ"
+      ],
+      "_note": "Not on the device. Similar names: beamLineInterlock, beamLineOccInterlock, beamStopperPSSInterlock (not substituted: meaning not confirmed)."
+    },
+    "ans-c12/ei/m-hu60.1_energy": {
+      "kind_attrs": {
+        "polarisation": "number"
+      },
+      "add_attrs": {
+        "enableSafety": "bool",
+        "phaseCtrlMode": "number"
+      },
+      "_note": "ATK panel 2026-11-26: polarisation is an integer (format %1d): 1 LH, 2 LV, 3 CL, 4 CR, 5 TILT0 (config/acquisition.json, 'polarisation'); enableSafety, phaseCtrlMode exist."
+    },
+    "ans-c12/ei/m-hu256.1_energy": {
+      "add_attrs": {
+        "energy": "number",
+        "freeze": "bool",
+        "polarisation": "number",
+        "polarisationName": "string",
+        "currentPolarisation": "string",
+        "currentBX1": "number",
+        "computedCurrentBX1": "number",
+        "currentBZP": "number",
+        "computedCurrentBZP": "number"
+      },
+      "_note": "ATK panel 2026-11-26 (COOX lists no attribute). Shown read only here. polarisation is an integer (format %1d): 0 LV, 1 LH, 2 AV, 3 AH, 4 CR, 5 CL (config/acquisition.json, 'polarisation')."
+    }
+  },
+  "patterns": {
+    "i12-m-*/vi/jaull.*": {
+      "rename_commands": {
+        "DegasOff": "DegasStop"
+      },
+      "_note": "COOX button 'Degas Stop' was extracted as DegasOff; the gauges have Degas and DegasStop."
+    }
+  }
+}

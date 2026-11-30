@@ -1,0 +1,176 @@
+{
+ "_comment": [
+  "Homing procedures. The instruction texts are copied word for word from the COOX screens named in \"source\"",
+  "(spelling included). Do not correct them here without checking on the beamline.",
+  "sequences: the Passerelle sequences COOX started with one button. They are NOT available in this program:",
+  "the sequence files (.moml) are not in the project, so their steps are unknown.",
+  "Where the devices of each procedure are shown is set in config/layout.json, module \"homing\"."
+ ],
+ "procedures": {
+  "m1": {
+   "title": "Mirror M1",
+   "sequences": [
+    {
+     "name": "HomingM1",
+     "label": "Automatic homing of M1",
+     "coox_screen": "view_Homing_M1",
+     "parameters": [
+      "HU60 ( YES/NO )"
+     ]
+    }
+   ],
+   "note": "",
+   "instructions": [
+    {
+     "title": "Configurations",
+     "source": "view_homing_M1_manual",
+     "text": "                              Low Energy  @ 2.5°\nConfigurations:\n                              High Energy @ 5°"
+    },
+    {
+     "title": "Manual homing - steps motor configuration",
+     "source": "view_homing_M1_manual",
+     "text": "1 - Rz1 M1 (A+B+C) : go Backward to BWDLS\n2 - Define position as -20786\n3 - Go to -17558 @2,5°  or   +40555@5°\n4 - Rz2 M1A :  go Backward to BWDLS\n5 - Define position as -22476\n6 - Go to +921@2,5°  or  +1600@5°\n7 - Make a Salsa Scan of RZ2 to optimize alignment"
+    },
+    {
+     "title": "Manual homing - coders motor configuration",
+     "source": "view_homing_M1_manual",
+     "text": "1 - Rz1 M1 (A+B+C) : InitializeReferencePosition => home=0\n2 - RZ1 go to -46820 @2,5°  or   +15207@5°\n3 - Rz2 M1A :   InitializeReferencePosition => home=0\n4 - RZ2 go to +2303@2,5°  or  +4000@5°\n5 - Make a Salsa Scan of RZ2 to optimize alignment"
+    }
+   ]
+  },
+  "mono": {
+   "title": "Monochromator and slits",
+   "sequences": [
+    {
+     "name": "HomingMono",
+     "label": "Gratings and mirror",
+     "coox_screen": "view_Homing_Mono"
+    },
+    {
+     "name": "HomingVSlits",
+     "label": "Vertical slits",
+     "coox_screen": "view_Homing_Mono"
+    },
+    {
+     "name": "HorizontalSlits_TEST",
+     "label": "Horizontal slits",
+     "coox_screen": "view_Homing_Mono"
+    }
+   ],
+   "note": "",
+   "instructions": [
+    {
+     "title": "New procedure (button \"Homing Monoch - New procedure\")",
+     "source": "NiewWay_homing_monoch",
+     "text": "In order to avoid any risk off collision between RX1 and RX2,\ndo the homing in this way 1) 2) and 3)\n1) Grating Rotation : MT RX1\nAxisPositionRatio = 0.00000555616\nAxisInitType : LSBWD:1 ; FI:1\nAcceleration/deceleration : 0.3°/sec²\nVelocity : 0.1°/sec\nAccurancy = 0.00002 degree\nAfter InitializeReferencePosition, \"home\" sets to 0.81675552\nReturn to horizontal position:  go to 0°\n2) Grating Translation : MT TX1\nAxisPositionRatio to 0.00005\nAxisInitType : LSFWD1;FI:-1\nAcceleration/Deceleration : 5mms/sec²\nVelocity : 2.75mm/sec\nAfter InitializeReferencePosition, \"home\" sets to 0\n3) Mirror Rotation : MT RX2\nAxisPositionRatio = 0.00000555372\nAxisInitType : LSBWD:1;FI:1\nAcceleration/Deceleration : 0.3°/sec²\nVelocity : 0.1°/sec\nAccurancy = 0.00002 degree\nAfter InitializeReferencePosition, \"home\" sets to -0.45540504\nReturn to horizoltale position: go to 0°\nHorizontals Slits: FENT_V.1-MT_EC\n   Initialize Reference position (expert mode)\n   After InitialReferencePosition, \"home sets to 0\n   Go to EC=80000  (=340µm)\nHorizontals Slits: FENT_V.1-MT_Tx.1\n   Initialize Reference position (expert mode)\n   After InitialReferencePosition, \"home sets to 0\n   Go to Tx=62000  (Theoretical value)\nHorizontals Slits: FENT_H.1-MT_EC\n   Initialize Reference position (expert mode)\n   After InitialReferencePosition, \"home sets to 0"
+    },
+    {
+     "title": "Older procedure (user units)",
+     "source": "view_homing_mono_auto_manuel",
+     "text": "Grating Rotation : MT RX1\nAxisPositionRatio = 1\nAxisInitType : LSBWD:1 ; FI:1\nAcceleration/deceleration : 30000 Userunits/sec²\nVelocity : 10000 Userunits/sec\nAfter InitializeReferencePosition, \"home\" sets to 0\nTo return to horizontal position go to -147000\nOnce at this position, set DefinePosition to 0\nSet AxisPositionRatio to 0.00000555616\nAccurancy = 0.00002 degree\nGrating Translation : MT TX1\nAxisPositionRatio = 1\nAxisInitType : LSFWD1;FI:-1\nAcceleration/Deceleration : 55000 Userunits/sec²\nVelocity : 20000/sec\nAfter InitializeReferencePosition, \"home\" sets to 0\nThen set AxisPositionRatio to 0.00005\nMirror Rotation : MT RX2\nAxisPositionRatio = 1\nAxisInitType : LSBWD:1;FI:1\nAcceleration/Deceleration : 30000 Userunits/sec²\nVelocity : 10000 Userunits/sec\nAfter InitializeReferencePosition, \"home\" sets to 0\nTo return to horizontal position go to +82000\nOnce at this position, set DefinePosition to 0\nThen set AxisPositionRatio to 0.00000555372\nAccurancy = 0.000011 degree\nHorizontals Slits: FENT_V.1-MT_EC\n   Initialize Reference position (expert mode)\n   After InitialReferencePosition, \"home sets to 0\n   Go to EC=80000  (=340µm)\nHorizontals Slits: FENT_V.1-MT_Tx.1\n   Initialize Reference position (expert mode)\n   After InitialReferencePosition, \"home sets to 0\n    Go to Tx=62000  (Theoretical value)\nHorizontals Slits: FENT_H.1-MT_EC\n   Initialize Reference position (expert mode)\n   After InitialReferencePosition, \"home sets to 0"
+    },
+    {
+     "title": "Horizontal slits, manual",
+     "source": "view_homing_H_slits_manual",
+     "text": "1 - Pinhole H :\n   Initialize Reference position (expert mode)"
+    }
+   ]
+  },
+  "wolter": {
+   "title": "Wolter mirrors M3 M4",
+   "sequences": [
+    {
+     "name": "HomingWolter",
+     "label": "Automatic homing of the Wolter mirrors",
+     "coox_screen": "view_Homing_Wolter"
+    }
+   ],
+   "note": "The COOX project has no written manual procedure for the Wolter mirrors.",
+   "instructions": []
+  },
+  "pinhole": {
+   "title": "Pinhole",
+   "sequences": [
+    {
+     "name": "HomingPinhole",
+     "label": "Automatic homing of the pinhole",
+     "coox_screen": "view_Homing_Pinhole"
+    }
+   ],
+   "note": "",
+   "instructions": [
+    {
+     "title": "Manual homing",
+     "source": "view_homing_pinhole_manual",
+     "text": "1 - Pinhole H :\n   Initialize Reference position (expert mode)\n2 - Pinhole V :\nInitialize Reference position x2 (expert mode)\n          (to go out of the limit switch)\n3 - S moving : InitializeReferencePosition"
+    }
+   ]
+  },
+  "zp_osa": {
+   "title": "Zone plate and OSA",
+   "sequences": [
+    {
+     "name": "HomingZPOSA",
+     "label": "Automatic homing of ZP and OSA",
+     "coox_screen": "view_Homing_HEASON"
+    }
+   ],
+   "note": "",
+   "instructions": [
+    {
+     "title": "Manual homing (expert view)",
+     "source": "view_homing_OSAZP_manual",
+     "text": "New Procedure  February 2023 : New OSA installed, ZPs LSBWD modified\n1- Move SN to +65\n2- Init all motors ZP and OSA and motors ON (if it's not already done)\n3- Initialize Reference Position ZPs => ZPs=-22.3\n4-  Initialize Reference Position ZPx => ZPx=-0.975\n5- Forward ZPz (Forward Limit Swith reached)\n6- Forward OSAx\n7- Initialize Reference Position OSAz => OSAz=-6.466\n8- Initialize Reference Position OSAs => Backward Limit Swith reached\n   and OSAs=-1.85\n9- Move OSAs to 80\n10- Initialize Reference Position OSAx => OSAx=-4.659\n11- Go to OSAx=1.5\n12- Goto OSAz=0\n13- Go to ZPx=0.0\n14- Initialize Reference Position ZPz => ZPz=-4.12\n15- Go ZPz=+10\n16- Go to ZPs=-15\n17- Go to OSAs=20\nEND"
+    }
+   ]
+  },
+  "sample": {
+   "title": "Sample motors (HEASON manipulator)",
+   "sequences": [
+    {
+     "name": "HomingHeason",
+     "label": "Automatic homing of the sample manipulator",
+     "coox_screen": "view_Homing_HEASON"
+    }
+   ],
+   "note": "",
+   "instructions": [
+    {
+     "title": "Manual homing (expert view)",
+     "source": "view_homing_heason_manual",
+     "text": "1 - Forward SN\n2 - Forward SZ\n3 - InitializeReferencePosition ST = -25.115\n4 - Go ST to 0.0\n5 - InitializeReferencePosition SRz (-63)\n6 - Go SRz to 0.0\n7 - InitializeReferencePosition SRn (0.0)\n8 - Go SRn to 120\n9 - InitializeReferencePosition SZ (-9.749)\n10 - Go SZ to 40\n11 - InitializeReferencePosition SN (-11.67)\n        Check velocity = 5mm/s\n12 - Go SN to 65"
+    }
+   ]
+  },
+  "prevac": {
+   "title": "PREVAC manipulator",
+   "sequences": [
+    {
+     "name": "Homing_PREVAC_manipulator",
+     "label": "Automatic homing of the PREVAC manipulator",
+     "coox_screen": "HomingPrevacManipulator"
+    }
+   ],
+   "note": "",
+   "instructions": [
+    {
+     "title": "Manual homing (expert view)",
+     "source": "ManualHomingPrevacManipulator",
+     "text": "New Procedure  16/09/2022\n.In the expert mode\n1- Initialize Reference Position PREVAC_MT_Z => Backward Limit Swith reached\n     PREVAC-MT-Z=-1.7\n2- Go to PREVAC-MT-Z=64\n3- Initialize Reference Position PREVAC_MT_X => Backward Limit Swith reached\n     PREVAC-MT-X=-28.747\n4- Go to PREVAC-MT-X=0\n5- Initialize Reference Position PREVAC_MT_Y => Backward Limit Swith reached\n     PREVAC-MT-Y=-21.500\n6- Go to PREVAC-MT-Y=0\n7- Initialize Reference Position PREVAC_MT_R1 => Backward Limit Swith reached\n     PREVAC-MT-R1=-184.52\n8- Go to PREVAC-MT-R1=-90"
+    }
+   ]
+  },
+  "capillary": {
+   "title": "Capillary (Sigray)",
+   "sequences": [],
+   "note": "COOX has no automatic sequence for the capillary.",
+   "instructions": [
+    {
+     "title": "Manual homing (expert view)",
+     "source": "Manual_Homing_Capillary_Sigray",
+     "text": "Only after homing of ZP and OSA is done\n1- Move SN to +65\n2- Go to ZPx=0.0\n3- Go to ZPs=0.0\n4- Go to OSAx=0.5\n5-Go to OSAz=0\n6-Go to OSAs=20\n7- Go to ZPz=2\n8- Initialize Reference Position Cap Tx =>CapTx=-1\n9- Go to CapTx=0 (to remove from limit switch)\n10- Initialize Reference Position Cap Ts =>CapTs=-1\n11-  Go to CapTs=0 (to remove from limit switch)"
+    }
+   ]
+  }
+ }
+}
