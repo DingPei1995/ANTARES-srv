@@ -205,7 +205,8 @@ def test_launchers(path):
 def test_shell_scripts_parse():
     for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh", "tools/find_tango_trend.sh",
                                                        "tools/server_test.sh", "tools/test_trend_launcher.sh",
-                                                       "tools/test_new_scans.sh", "tools/test_vacuum_colours.sh")]
+                                                       "tools/test_new_scans.sh", "tools/test_vacuum_colours.sh",
+                                                       "tools/scan_test.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
@@ -332,3 +333,64 @@ def test_server_test_is_the_new_scans_check(tmp_path):
     assert "orange on the COOX vacuum screen now (the user): PI.2 C04" in vacuum and "=== Summary" in vacuum
     assert "i12-m-cx1/vi/jpen.2" in vacuum and "Python Control today" in vacuum and "exit code: 0" in vacuum
     assert "Upload these reports" in text and report[0].name in text
+
+
+SCAN_TESTS = os.path.join(REPO, "tests", "scan_tests")
+
+
+@pytest.mark.parametrize("name", sorted(n for n in os.listdir(SCAN_TESTS) if n.endswith(".sh")))
+def test_scan_test_files(name):
+    """tests/scan_tests/Test_*.sh: one double-click each; tools/scan_test.sh with a window Data acquisition knows."""
+    path = os.path.join(SCAN_TESTS, name)
+    assert os.access(path, os.X_OK)
+    subprocess.run(["bash", "-n", path], check=True)
+    line = [l for l in open(path, encoding="utf-8").read().splitlines() if l.startswith("exec ")][0]
+    rel = re.search(r'\)/(\S*scan_test\.sh)"', line).group(1)
+    assert os.path.normpath(os.path.join(SCAN_TESTS, rel)) == os.path.join(REPO, "tools", "scan_test.sh")
+    window = line.split('scan_test.sh"')[1].split()[0]
+    assert window in ("spem", "focus", "map_cut", "photon_energy", "sequence", "motor_scan", "sigray_mcp")
+
+
+def test_scan_test_script():
+    script = os.path.join(REPO, "tools", "scan_test.sh")
+    assert os.access(script, os.X_OK)
+    subprocess.run(["bash", "-n", script], check=True)
+    text = open(script, encoding="utf-8").read()
+    assert "--module acquisition --tango --open" in text and "ANTARES_SCAN_SESSION" in text
+    assert "ANTARES_FOREGROUND=1" in text and "test_data" in text
+
+
+def test_nexus_folder_is_test_data(tmp_path):
+    out, _ = run_in_control("""
+        import os
+        from acquisition import nexus_file
+        print(nexus_file.folder_of({}))
+        """, tmp_path)
+    assert out.strip() == os.path.join(REPO, "test_data")
+
+
+def test_scan_test_report(tmp_path):
+    """tools/scan_test_report.py: the session record, the .nxs files of the test checked, one per real scan."""
+    data = tmp_path / "test_data"
+    session = tmp_path / "session.log"
+    session.write_text("2026-11-30 10:00:01  SPEM\n2026-11-30 10:00:09  FINISHED: 4 points\n"
+                       "2026-11-30 [dry run] 10:01:00  DRY RUN: FINISHED: 4 points\n")
+    run_in_control("""
+        import numpy as np
+        from acquisition import nexus_file
+        class S(object):
+            id, title = "spem", "SPEM"
+        w = nexus_file.NexusFile({})
+        w.begin(S(), {}, {"setup": "no_beam_no_optic"})
+        for k in range(1, 5):
+            w.point(k, {"ix": k // 2, "iy": k % 2, "total": 1.0 * k, "image": np.ones((3, 4), dtype=np.int32)})
+        w.end("finished", "4 points")
+        """, tmp_path, ANTARES_NEXUS_DIR=str(data))
+    environ = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "scan_test_report.py"), "--session",
+                          str(session), "--data", str(data), "--since", "2000-01-01 00:00:00", "--repo", str(tmp_path)],
+                         cwd=CONTROL, env=environ, capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    assert "FINISHED: 4 points" in out.stdout and "2 scan(s) ended: 1 real, 1 dry run(s)" in out.stdout
+    assert "spem, state finished, 4 point(s)" in out.stdout and "data/data: shape [4, 3, 4] int32" in out.stdout
+    assert "1 file(s)\n" in out.stdout

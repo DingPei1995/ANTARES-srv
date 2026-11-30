@@ -50,6 +50,11 @@ def load(argv=None):
     parser.add_argument("--read-only", action="store_true",
                         help="force read-only mode, whatever settings.json says")
     parser.add_argument("--module", help="open one panel alone: vacuum, prep, source, optics, chamber, trend, homing, acquisition")
+    parser.add_argument("--open", help="Data acquisition: the window opened at the start (analyser, spem, focus, "
+                                       "map_cut, photon_energy, sequence, beamline_alignment, recording, motor_scan, "
+                                       "sigray_mcp)")
+    parser.add_argument("--setup", help="Data acquisition: the setup at the start (normal, beam_no_optic, "
+                                        "no_beam_no_optic)")
     args = parser.parse_args(argv)
 
     if args.simulate:
@@ -63,4 +68,5 @@ def load(argv=None):
         settings["read_only"] = True
         settings["allow_unlock_in_ui"] = False
     settings["module"] = args.module
+    settings["open"], settings["setup"] = args.open, args.setup
     return settings

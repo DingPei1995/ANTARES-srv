@@ -27,7 +27,7 @@ import time
 
 from beamtime_assistant._vendor.antares_control.tango_access.gateway import ReadOnlyError
 
-from . import livedata, modes, preflight, scanserver, storage
+from . import livedata, modes, nexus_file, preflight, scanserver, storage
 from .analyser import AnalyserError, make_analyser, region_mode
 
 log = logging.getLogger("antares.scan")
@@ -200,6 +200,7 @@ class ScanContext(object):
         self.scan_id = None
         self.server = storage.ServerStorage(self)       # RecordingManager commands (tango mode)
         self.store = storage.NoStorage()                # where the points of the current step are written
+        self.nexus = None                               # the .nxs file of the current step (nexus_file.py)
         self._acquired = False                          # the next point() follows an analyser acquisition
 
     # ---- the storage of one scan step ---------------------------------------
@@ -228,6 +229,22 @@ class ScanContext(object):
                 self.store = storage.LocalStorage(self.config, self.config["_mode"].get("label", "direct"))
                 self.store.begin(scan, params)
                 self.say("data saved on this PC: %s" % self.store.where)
+        self.nexus = None
+        if scan.save_result and nexus_file.enabled(self.config):
+            if self.dry:
+                self.say("[dry run] a NeXus file would be written in %s" % nexus_file.folder_of(self.config))
+            else:
+                try:
+                    self.nexus = nexus_file.NexusFile(self.config)
+                    self.nexus.begin(scan, params, {"setup": self.manager.setup, "backend": self.gateway.backend.name,
+                                                    "mode": self.config.get("_mode", {}).get("mode", "")})
+                    self.say("NeXus file (written point by point): %s" % self.nexus.path)
+                except Exception as exc:                # noqa: BLE001 (no h5py, no folder, disk full...)
+                    self.nexus = None
+                    if (self.config.get("nexus_file") or {}).get("required", True):
+                        raise ScanError("the NeXus file cannot be written (%s: %s); the scan was NOT started. "
+                                        "Folder: %s" % (type(exc).__name__, exc, nexus_file.folder_of(self.config)))
+                    self.say("WARNING: NO NeXus file for this scan (%s: %s)" % (type(exc).__name__, exc))
         return self.store
 
     def end_scan(self, state, message):
@@ -236,6 +253,13 @@ class ScanContext(object):
         except Exception as exc:                        # the scan is over: report, never raise
             self.say("local data: closing failed (%s)" % exc)
         where, self.store = self.store.where, storage.NoStorage()
+        if self.nexus is not None:
+            try:
+                path = self.nexus.end(state, message)
+                self.say("NeXus file closed: %s (%d points, %s)" % (path, self.nexus.count, state))
+            except Exception as exc:                    # noqa: BLE001 (its points are already in the file)
+                self.say("NeXus file: closing failed (%s); its points are in the file" % exc)
+            self.nexus = None
         return where
 
     @property
@@ -277,6 +301,11 @@ class ScanContext(object):
                 self.store.point(done, record)
             except Exception as exc:                    # a full disk must not leave the analyser running
                 raise ScanError("local data of point %d not written: %s" % (done, exc))
+            if self.nexus is not None:
+                try:
+                    self.nexus.point(done, record)
+                except Exception as exc:                # noqa: BLE001 (the points before stay in the file)
+                    raise ScanError("NeXus file: point %d not written (%s: %s)" % (done, type(exc).__name__, exc))
         self.manager._point(record, done, total)
 
     # ---- motion ----------------------------------------------------------
@@ -436,6 +465,11 @@ class ScanContext(object):
         self.server.start_region(region_number)
         if not self.dry:
             self.store.region(region_number, region)
+            if self.nexus is not None:
+                try:
+                    self.nexus.region(region_number, region)
+                except Exception as exc:                # noqa: BLE001 (only the settings of the region)
+                    self.say("NeXus file: region %s not written (%s)" % (region_number, exc))
 
     def end_recording(self):
         self.server.finish()
@@ -892,6 +926,13 @@ class ScanManager(object):
             self._status["log"].append(line)
             del self._status["log"][:-500]
         log.info(text)
+        session = os.environ.get("ANTARES_SCAN_SESSION")     # the server tests: every line of every scan, in a file
+        if session:
+            try:
+                with open(session, "a", encoding="utf-8") as fh:
+                    fh.write("%s %s%s\n" % (time.strftime("%Y-%m-%d"), "[dry run] " if self._dry else "", line))
+            except OSError:
+                pass
         self.live.write("log", {"line": line})
         if self._actions is not None:
             try:

@@ -17,6 +17,8 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 | `operation_logs/` | Every hardware operation, one file per day, the last week kept |
 | `launchers/Server_test.sh` | **ANTARES server test** (desktop icon): the tests of the current development step one after the other, read only; each asks what was seen; a last box lists the reports in `reports/` to upload to GitHub |
 | `tools/test_vacuum_colours.sh` | Server test: how COOX colours the vacuum readings (green / orange): for every gauge and ion pump the reading, its Tango quality, the alarm limits of the attribute configuration, the device's own thresholds and properties; report in `reports/` |
+| `tests/scan_tests/Test_*.sh` | **Scan tests**, one double-click per scan window (SPEM, Focus, Map/Cut, Photon energy, Scan sequence, Motor scan, SigRay): asks the setup, opens Data acquisition with that window, records every scan; after the program is closed, the report `reports/scan_test_<window>_<server>_<time>.txt` (tools/scan_test.sh, tests/scan_tests/README.md) |
+| `test_data/` | One NeXus file (.nxs) per real scan of Data acquisition, written point by point (a stopped / cut scan keeps its points); not in git (test_data/README.md) |
 | `tools/test_new_scans.sh` | The current server test: the new scans of Data acquisition (Rotation, Motor, SigRay vs MCP) as dry runs on the real positions, and a read-only look at the MCP camera; report in `reports/` |
 | `tools/find_tango_trend.sh` | Read-only test: finds the trend of the Tango Java tools (ATK `Trend`) and opens it on two values; report in `logs/tango_trend_test/` |
 | `environment.yml` | The packages of the environment |

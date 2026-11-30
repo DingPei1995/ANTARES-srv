@@ -593,6 +593,90 @@ def run(tmp):
     livedata_checks()
     dry_run_checks(tmp)
     preflight_checks(tmp)
+    nexus_checks(tmp)
+
+
+def nexus_checks(tmp):
+    """acquisition/nexus_file.py: one .nxs per scan, written point by point; a stopped scan keeps its points; a
+    scan cut without closing (crash) leaves a readable file; the session record of the server tests."""
+    import h5py
+    from acquisition import nexus_file
+    cfg = base_config("tango", None, tmp)
+    folder = os.path.join(tmp, "test_data")
+    session = os.path.join(tmp, "session.log")
+    os.environ["ANTARES_NEXUS_DIR"], os.environ["ANTARES_SCAN_SESSION"] = folder, session
+    try:
+        gw = gateway_module.Gateway(SimBackend(None, snapshot=False), read_only=False, allow_unlock=True,
+                                    log_read_errors=False)
+        manager = engine.ScanManager(gw, cfg)
+        manager.start("map_cut", MAP_PARAMS)
+        status = wait_scan(manager, 60)
+        files = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+        ok = False
+        if files:
+            with h5py.File(os.path.join(folder, files[-1]), "r") as fh:
+                e = fh["entry"]
+                ok = (e["state"][()].decode() == "finished" and int(e["points_done"][()]) == 3
+                      and e["data/data"].shape[0] == 3 and e["data/data"].ndim == 3
+                      and list(e["data/point"][()]) == [1, 2, 3] and list(e["points/x"][()]) == [-1.0, 0.0, 1.0]
+                      and e["scan"][()].decode() == "map_cut" and "region_1" in e["instrument/analyser"]
+                      and e.attrs["NX_class"] == "NXentry" and e["data"].attrs["signal"] == "data")
+        check("NeXus: one .nxs per scan in ANTARES_NEXUS_DIR, 3 cuts [point][angle][energy], x, region, state "
+              "finished", status["state"] == "finished" and len(files) == 1 and files[0].endswith("_map_cut.nxs")
+              and ok, (files, status["message"]))
+        manager.start("map_cut", MAP_PARAMS, dry_run=True)
+        wait_scan(manager, 60)
+        check("NeXus: no file for a dry run", len(os.listdir(folder)) == 1, os.listdir(folder))
+
+        long_map = json.loads(json.dumps(MAP_PARAMS))
+        long_map["regions"][0].update(deflx_from=-10.0, deflx_to=10.0, deflx_step=0.5, step_time_ms=100)
+        manager.start("map_cut", long_map)
+        end = time.time() + 30
+        while len(manager.points) < 3 and time.time() < end:
+            time.sleep(0.05)
+        manager.stop()
+        status = wait_scan(manager, 30)
+        path = sorted(os.path.join(folder, f) for f in os.listdir(folder))[-1]
+        with h5py.File(path, "r") as fh:
+            e = fh["entry"]
+            stopped = (e["state"][()].decode(), int(e["points_done"][()]), e["data/data"].shape[0])
+        check("NeXus: a scan stopped in the middle keeps the points measured (state stopped)",
+              status["state"] == "stopped" and stopped[0] == "stopped" and stopped[1] == len(manager.points) >= 3
+              and stopped[2] == stopped[1], (stopped, len(manager.points)))
+
+        # a crash: points written, the file never closed by the scan
+        class Step(object):
+            id, title = "spem", "SPEM"
+        writer = nexus_file.NexusFile(cfg)
+        writer.begin(Step(), {"x_from": 1}, {"setup": "no_beam_no_optic"})
+        for k in range(1, 3):
+            writer.point(k, {"x": float(k), "total": 10.0 * k, "positions": {"S-T": 1.5},
+                             "image": np.ones((4, 5), dtype=np.int32) * k, "energies": [1, 2, 3, 4, 5],
+                             "angles": [0, 1, 2, 3]})
+        lines = nexus_file.summary(writer.path)
+        with h5py.File(writer.path, "r") as fh:
+            e = fh["entry"]
+            crash = (e["state"][()].decode(), e["data/data"].shape, float(e["data/data"][1].sum()),
+                     list(e["points/positions_S-T"][()]), list(e["data/energy"][()]))
+        check("NeXus: a scan cut without closing (crash) leaves a readable file with its points (state running)",
+              crash == ("running", (2, 4, 5), 40.0, [1.5, 1.5], [1.0, 2.0, 3.0, 4.0, 5.0])
+              and "2 point(s)" in lines[0] and "setup no_beam_no_optic" in lines[0], (crash, lines))
+        text = open(session, encoding="utf-8").read()
+        check("session record (ANTARES_SCAN_SESSION): every line of the scans, dry runs marked",
+              "FINISHED" in text and "STOPPED" in text and "[dry run]" in text and "NeXus file closed" in text,
+              text[-300:])
+        cfg_off = dict(cfg, nexus_file={"enabled": True, "required": True})
+        os.environ["ANTARES_NEXUS_DIR"] = os.path.join(tmp, "a_file")
+        open(os.environ["ANTARES_NEXUS_DIR"], "w").close()      # a file where the folder should be
+        manager = engine.ScanManager(gw, cfg_off)
+        manager.start("map_cut", MAP_PARAMS)
+        status = wait_scan(manager, 30)
+        check("NeXus file impossible: the scan fails before any point, with the reason",
+              status["state"] == "failed" and "NeXus file cannot be written" in status["message"]
+              and not manager.points, status["message"])
+    finally:
+        os.environ.pop("ANTARES_NEXUS_DIR", None)
+        os.environ.pop("ANTARES_SCAN_SESSION", None)
 
 
 def _read_live(live_dir):

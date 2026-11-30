@@ -411,6 +411,12 @@
     "PI Z"
   ],
   "max_points": 20000,
+  "_nexus_file": "One NeXus file (.nxs, HDF5) per scan step, written by this program point by point (opened, one point appended, closed): a scan stopped or cut by a crash keeps every point measured. Folder: $ANTARES_NEXUS_DIR (beamline servers: test_data/ of the repository, site/sitecustomize.py), else 'folder' (relative to Python Control's folder), else scan_results/nexus. required: the scan is refused when the file cannot be created (no h5py, folder not writable). Not for dry runs and analyser test runs. acquisition/nexus_file.py.",
+  "nexus_file": {
+    "enabled": true,
+    "folder": "",
+    "required": true
+  },
   "_setup": "The end station at the start of the Data acquisition program (changed in its launcher window, 'Setup'): normal = beam on the sample, ZP or capillary in place; beam_no_optic = beam, but ZP and capillary in their parking positions: the anti-collision model has no optic body, S-Rn / S-Rz scans keep no sample point, VS.10 asked as usual; no_beam_no_optic = a test without beam and without ZP / capillary: VS.10 is not asked, the anti-collision model has no optic body (the plate against the analyser only), S-Rn / S-Rz scans do not keep a sample point (no focus).",
   "setup": "normal",
   "_collision_check": "Before every scan (dry runs too) its stage states are checked with the QuickAlignment model (stage_model/, newest calibration of the optic in config/stage_alignment/): the extremes of translations, every angle of a rotation. optic: ZP or Capillary, the default of the scan forms (Motor and Rotation scans choose it). acquisition/preflight.py.",

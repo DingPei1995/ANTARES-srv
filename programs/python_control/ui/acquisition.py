@@ -780,6 +780,16 @@ class AcquisitionWindow(BaseWindow):
             self.ctx, title, self._factory(key), parent, width=1460, height=900,
             emergency=key not in ("@recording", "@analyser")), self)
 
+    def open_start(self, name):
+        """The window asked on the command line (--open): spem, focus, map_cut, photon_energy, sequence, analyser,
+        recording, beamline_alignment, motor_scan, sigray_mcp. Staff-only windows open too (the tests)."""
+        key = {"analyser": "@analyser", "sequence": "@custom", "custom": "@custom", "recording": "@recording",
+               "viewer": "@viewer"}.get(name, name)
+        if key not in self.keys + ["@viewer"]:
+            self.statusBar().showMessage("--open %s: unknown window (%s)" % (name, ", ".join(self.keys)), 15000)
+            return None
+        return self.open_key(key)
+
     def ensure_page(self, key):
         """The page of a scan, its window opened now if it was not."""
         window = self.open_key(key)
