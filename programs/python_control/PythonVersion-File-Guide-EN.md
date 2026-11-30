@@ -124,6 +124,7 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 | File | Function | Importance | Tested |
 |---|---|---|---|
 | `scans.py` | The scans: `map_cut`, `photon_energy`, `spem`, `focus`, `beamline_alignment`, and `set_beam` (step of a scan list). Parameters (schema), validation, loop; `view` = what the Data viewer draws; recording order of the COOX `.moml` | Important | Simulation, dry runs |
+| `generic.py` | The generic scan of Data acquisition (as the ScanServer): every scan window fills a Plan (axes, sensor, regions, outer loop), `execute` runs it, `check` makes the checks before the start | Critical | Simulation |
 | `preflight.py` | Checks before every scan on the positions read now: anti-collision with the QuickAlignment model, the same sample point kept during S-Rn / S-Rz scans, size limit of 2D scans (combine the slices to 20) | Critical | Simulation |
 | `engine.py` | `ScanManager`: one scan or one **list of scans** at a time (start, pause, resume, stop, log, result files + `.npz` of the cuts); writes the live file and the cuts for the Data viewer; `ScanContext`: what a scan may do | Important | Simulation |
 | `livedata.py` | The 2D cuts between the programs: Image32 -> float32 array, binning, axes `[first, step, n]`, atomic `.npy` writes in `scan_results/_live/` | Important | Simulation |

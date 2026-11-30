@@ -1,6 +1,6 @@
 #!/bin/bash -l
 # Server test (2026-11-30): the new scans of Data acquisition on the real positions - READ ONLY, dry runs only
-# (tools/check_new_scans.py): Rotation scan S-Rn / S-Rz (the S-T / S-N / S-Z computed to keep the sample point, the
+# (tools/check_new_scans.py): Motor scan on S-Rn / S-Rz (the S-T / S-N / S-Z computed to keep the sample point, the
 # anti-collision check), Motor scan 1D / 2D (the size check), SigRay vs MCP, and a read-only look at the MCP camera.
 # Report: reports/new_scans_<server>_<time>.txt (ANTARES_REPORTS: elsewhere). Nothing is sent to the beamline.
 REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"

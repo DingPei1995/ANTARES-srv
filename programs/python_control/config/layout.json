@@ -28,6 +28,10 @@
   ],
   "exclude": [
     {
+      "pattern": "i12-m-cx1/op/cap_rz",
+      "reason": "old ANC350 piezo of the capillary Rz (in ALARM): Cap Rz is the Galil motor i12-m-cx1/op/cap-mt-rz (user, 2026-11-30)"
+    },
+    {
       "pattern": "*statecomposer*",
       "reason": "state composers are not displayed (used by the STOP buttons)"
     },
@@ -197,9 +201,9 @@
     "i12-m-cx1/op/osa-mt_oz": "OSA Z",
     "i12-m-cx1/op/cap-mt-ts": "Cap S (Ts)",
     "i12-m-cx1/op/cap-mt-tx": "Cap X (Tx)",
-    "i12-m-cx1/op/cap-mt-rz": "Cap Rz (motor)",
+    "i12-m-cx1/op/cap-mt-rz": "Cap Rz",
     "i12-m-cx1/op/cap_rx": "Cap Rx",
-    "i12-m-cx1/op/cap_rz": "Cap Rz",
+    "i12-m-cx1/op/cap_rz": "Cap Rz (old ANC350 piezo, not used)",
     "i12-m-cx1/op/pin-mt_ps": "Pinhole S",
     "i12-m-cx1/op/pin-mt_px": "Pinhole X",
     "i12-m-cx1/op/pin-mt_pz": "Pinhole Z",
@@ -467,8 +471,7 @@
             "i12-m-cx1/op/cap-mt-ts",
             "i12-m-cx1/op/cap-mt-tx",
             "i12-m-cx1/op/cap-mt-rz",
-            "i12-m-cx1/op/cap_rx",
-            "i12-m-cx1/op/cap_rz"
+            "i12-m-cx1/op/cap_rx"
           ]
         },
         {

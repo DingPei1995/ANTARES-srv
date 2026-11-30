@@ -306,5 +306,7 @@ def test_server_test_is_the_new_scans_check(tmp_path):
     for part in ("=== 1.", "=== 2.", "=== 3.", "=== 4.", "=== 5.", "=== 6."):
         assert part in text
     assert "computed to keep the sample point" in text and "Combine the slices to 20" in text
+    assert "Motor scan on S-Rn (keep the sample point), dry run" in text and "REFUSED" not in text.split("=== 4.")[0]
+    assert "i12-m-cx1/op/cap-mt-rz" in text
     assert "SigRay vs MCP" in text and "dry run: finished" in text and "[dry run] start the MCP camera" in text
     assert len(list(tmp_path.glob("new_scans_*.txt"))) == 1

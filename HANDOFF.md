@@ -46,6 +46,11 @@ State of this repository for the next session. 中文摘要在最后。
   angle of rotations), 2D scans keeping cuts above 2000 MB refused with "combine the slices to 20". Not yet run on
   the beamline. Current server test: tools/test_new_scans.sh (dry runs on the real positions, the MCP camera read
   only): waiting for its report (reports/new_scans_*.txt). Then a short real SigRay vs MCP.
+- 2026-11-30: Python Control 670a60d: ONE generic scan (acquisition/generic.py); every Data acquisition window only
+  fills its plan (dry-run actions unchanged, checked case by case); the Rotation scan is the Motor scan on S-Rn /
+  S-Rz ("keep the same sample point"). Cap Rz = Galil motor i12-m-cx1/op/cap-mt-rz (the user wrote
+  "I12-CM-CX1 ... CAP-MT-Rz": taken as i12-m-cx1, the only CAP-MT-RZ known; the server test reads both names);
+  the ANC350 piezo i12-m-cx1/op/cap_rz (ALARM) is excluded from the panels; axis CAP RZ for the Motor scan.
   Note: advisor's `devtools/screenshots.py` fails with its backend "manual" (it needs the twin): not fixed.
 
 ## 2. Facts about srv11 / srv12 (from the user's reports, 2026-11-27)

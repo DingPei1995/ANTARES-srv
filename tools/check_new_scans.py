@@ -66,6 +66,13 @@ def main():
         hits = safe("collision now", lambda: stage.collisions({}))
         print("  collision at the positions NOW (model): %s" % (", ".join(hits) if hits else "none"))
 
+    print("  Cap Rz (Galil motor CAP-MT-RZ, axis CAP RZ):")
+    for device in ("i12-m-cx1/op/cap-mt-rz", "i12-cm-cx1/op/cap-mt-rz", "i12-m-cx1/op/cap_rz"):
+        state = safe(device, lambda d=device: gateway.read_state(d))
+        position = safe(device + "/position", lambda d=device: gateway.read_attribute(d, "position")["value"])
+        if state is not None or position is not None:
+            print("    %-26s state %s, position %s" % (device, state, position))
+
     section("2. Analyser detector window (size of 2D scans)")
     slices, width = preflight.detector_now(gateway, config)
     print("  NoSlices %s, energy channels (EndX - StartX + 1) %s" % (slices, width))
@@ -97,14 +104,14 @@ def main():
     region = [{"enabled": True, "mode": "Fixed", "lens_mode": "L4Ang0d8", "pass_energy": "PE050", "fix_energy": 95.0,
                "step_time_ms": 100, "n_scans": 1}]
 
-    section("3. Rotation scans around the angles now (dry runs)")
+    section("3. Motor scans on S-Rn / S-Rz (rotation, the sample point kept) around the angles now (dry runs)")
     for axis, span, step in (("S-Rn", 20.0, 5.0), ("S-Rz", 6.0, 2.0)):
         a0 = now.get(axis)
         if a0 is None:
             print("--- %s not read: skipped" % axis)
             continue
-        params = {"axis": axis, "angle_from": round(a0, 3), "angle_to": round(a0 + span, 3), "angle_step": step,
-                  "optic": optic, "keep": "EDC", "regions": region}
+        params = {"x_axis": axis, "x_from": round(a0, 3), "x_to": round(a0 + span, 3), "x_step": step,
+                  "keep_point": True, "optic": optic, "keep": "EDC", "regions": region}
         if stage is not None:
             targets = safe("trajectory", lambda: stage.tracking(axis, preflight.angles(a0, a0 + span, step)))
             if targets:
@@ -112,7 +119,7 @@ def main():
                 for t in targets:
                     print("    %s %8.3f   S-T %8.4f   S-N %8.4f   S-Z %8.4f" % (axis, t[axis], t["S-T"], t["S-N"],
                                                                          t["S-Z"]))
-        dry("rotation", params, "Rotation scan %s, dry run" % axis)
+        dry("motor_scan", params, "Motor scan on %s (keep the sample point), dry run" % axis)
 
     section("4. Motor scans (dry runs)")
     if now.get("S-T") is not None:

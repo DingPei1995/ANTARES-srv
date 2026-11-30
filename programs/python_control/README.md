@@ -185,18 +185,20 @@ refuses commands and set-points for the other one (`config/state.json` keeps the
 ## Data acquisition
 
 `Data_Acquisition.pyw`, a separate program (the button of the main panel only starts it).
-Its window has eleven cards; each Open button opens its own window (closing the launcher closes
+Its window has ten cards; each Open button opens its own window (closing the launcher closes
 them; the parameters typed in a scan window are kept while the program runs). Opening a card sends
 nothing and runs nothing: a scan, a dry run or a test run only starts from its own button.
-**Only one of the analyser measurements (Motor, Rotation, Map/Cut, Photon Energy, SPEM, Focus) can
-be open at a time**, so that two forms never send different settings to the analyser: opening
+**Every scan is the same generic scan** (`acquisition/generic.py`, as the SOLEIL ScanServer: 0-2 axes x a sensor -
+the analyser, the MCP camera or Tango attributes - with an optional outer loop of sample positions or photon
+energies): the Motor scan is the general form, the other windows are quick forms for the usual cases (each fills a
+generic plan; one loop and one set of checks for all). **Only one of the analyser measurements (Motor, Map/Cut,
+Photon Energy, SPEM, Focus) can be open at a time**, so that two forms never send different settings to the analyser: opening
 another one closes the first, and is refused while the first one is scanning.
 
 | Button | Content |
 |---|---|
 | Analyser (GenAcqTE.vi) | The MBS analyser as on the front panel of GenAcqTE.vi (see "Analyser page" below) |
-| Motor scan | As the ScanServer: one or two axes x the analyser. An axis is any motor of `config/acquisition.json`, the deflector DeflX or the photon energy hv (X slow, Y fast; Y = none: 1D, several regions). Kept per point: the E vs K cut, the EDC or the total intensity |
-| Rotation scan (S-Rn / S-Rz) | S-Rn (azimuth) or S-Rz x the analyser. **The sample point on the beam at the start stays on the beam and in focus**: at every angle S-T, S-N, S-Z are recomputed with the QuickAlignment model (newest calibration of the optic in use); the optic does not move |
+| Motor scan | The general scan, as the ScanServer: one or two axes x the analyser. An axis is any motor of `config/acquisition.json`, the deflector DeflX or the photon energy hv (X slow, Y fast; Y = none: 1D, several regions). Kept per point: the E vs K cut, the EDC or the total intensity. **An S-Rn or S-Rz axis (azimuth / rotation scan) keeps the sample point on the beam and in focus**: at every angle S-T, S-N, S-Z are recomputed with the QuickAlignment model (newest calibration of the optic in use; option "keep the same sample point", on by default); the optic does not move |
 | Map/Cut Scan | For each sample position and energy region: step DeflX (from = to: one cut; a range: a map). Live sample position with "Add the current position to the table"; current DeflX |
 | Photon Energy Scan | Steps the beamline energy (same device as the Undulator panel); shows the current beamline and mono energy; "hv initial = current energy" |
 | SPEM | Image with the analyser in fixed mode. Rough: X (slow) = S-T, Y (fast) = S-Z. Fine: X = PI X, Y = PI Y |
@@ -213,8 +215,9 @@ when a check fails** (`acquisition/preflight.py`):
 - **Anti-collision** with the QuickAlignment model (`stage_model/`, the newest calibration of the focusing optic
   in `config/stage_alignment/`; "Focusing optic in use" of the Motor / Rotation scan, else `collision_check.optic`):
   for translations the extremes (the ends of a 1D range, the corners of a 2D one, the rows of a position table,
-  the moves from the positions now to the first point); for a rotation every angle and every move between two
-  angles (S-T / S-N / S-Z follow the angle, so the closest approach can lie between the ends). The message names
+  the moves from the positions now to the first point); for a rotation (S-Rn, S-Rz) every angle and every move
+  between two angles (the plate turns on an arc, and S-T / S-N / S-Z follow the angle when the sample point is
+  kept, so the closest approach can lie between the ends). The message names
   the point and the body (analyser, OSA, zone plate, capillary ...). The model knows the standard plate WITHOUT
   samples: keep a margin for tall samples. `collision_check.enabled: false` switches it off.
 - **Limits** of every axis the scan moves to (rotation: also the S-T / S-N / S-Z computed for each angle).

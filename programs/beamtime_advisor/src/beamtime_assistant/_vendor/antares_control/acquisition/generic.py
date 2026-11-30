@@ -1,0 +1,429 @@
+# -*- coding: utf-8 -*-
+"""
+THE scan of the Data acquisition program, as the SOLEIL ScanServer: every scan window (Motor scan, Map/Cut, Photon
+Energy, SPEM, Focus, Beamline Alignment, SigRay vs MCP) only fills a Plan from its own form (scans.py); this module
+runs it (execute) and checks it before the start (preflight). One loop, one set of checks for all of them.
+
+A Plan is:
+    axes        0, 1 or 2 actuators (X slow, Y fast): any motor of config/acquisition.json, the analyser deflector
+                "DeflX" or the photon energy "hv". The values may depend on the energy region (Map/Cut: DeflX range
+                per region). A rotation axis (S-Rn, S-Rz) with Plan.tracking keeps the sample point on the beam:
+                S-T / S-N / S-Z follow the angle (QuickAlignment, preflight.Stage.tracking).
+    outer       optional outer loop: one item per sample position (Map/Cut table) or per photon energy (SigRay: with
+                the MCP exposure time of that energy); an item moves / sets things, says a line, adds fields to the
+                points, and may restrict the regions (Map/Cut: region "Sample position").
+    sensor      "mbs" (the analyser: energy regions, kept per point: E vs K cut / EDC / total; regions either OUTSIDE
+                the points - one region configured, then all its points: Map/Cut and every 2D scan - or INSIDE -
+                at every point each region in turn, configured only when it changes: Photon Energy, 1D scans),
+                "mcp" (the MCP of the CX0 camera, sum of its image or of a ROI) or "attributes" (Tango attributes
+                read after a dwell time, e.g. the photodiodes of the beamline alignment).
+    before      moves made once before everything (SPEM rough image: the piezo stage to its centre).
+    recording   "standard" (RecordingManager: expName / acqName / rootNode, StartRecording ... EndRecording),
+                "commands" (StartRecording, NewFile ... RecordDefaultList, RecordPostAcqList, EndRecording, as the
+                beamline alignment) or None.
+    post        optional function of the points: the one-line result (beamline alignment: the peak).
+
+The order of operations of every scan window is the one it had before this module (checked action by action
+on dry runs, 2026-11-30), i.e. that of its Passerelle sequence.
+"""
+import time
+
+from . import preflight
+
+SPECIAL_AXES = ("DeflX", "hv")
+ROTATIONS = ("S-Rn", "S-Rz")
+KEEP_CHOICES = ["E vs K (image)", "EDC", "Total intensity"]
+TOTAL_AND_CUT = "total + cut"                  # SPEM / Focus: the total intensity and the cut, no EDC
+
+
+def cut_of(result):
+    """The 2D part of an analyser result, to put into a point record (the engine moves it to a file)."""
+    return {k: result[k] for k in ("image", "energies", "angles") if result.get(k) is not None}
+
+
+def keep_fields(result, keep):
+    """What a point record keeps of an analyser result: the total always, the EDC, the cut (image)."""
+    out = {"total": result["total"]}
+    if keep in ("E vs K (image)", "EDC"):
+        out.update(spectrum=result["spectrum"], axis=result["axis"])
+    if keep in ("E vs K (image)", TOTAL_AND_CUT):
+        out.update(cut_of(result))
+    return out
+
+
+def axis_label(axis):
+    if axis in ROTATIONS:
+        return "%s (deg)" % axis
+    return {"DeflX": "DeflX (deg)", "hv": "Photon energy (eV)"}.get(axis, axis)
+
+
+class Axis(object):
+    """One actuator. values: a list, or a function of the region (Map/Cut: DeflX per region)."""
+
+    def __init__(self, name, values, label=None):
+        self.name, self._values = name, values
+        self.label = label or axis_label(name)
+
+    def values(self, region=None):
+        return self._values(region) if callable(self._values) else self._values
+
+    @property
+    def is_motor(self):
+        return self.name not in SPECIAL_AXES
+
+
+class Plan(object):
+    def __init__(self, scan_id, axes=(), sensor="mbs", regions=(), keep="E vs K (image)", detector=None,
+                 region_loop="inside", outer=None, before=None, deflx=None, tracking=None, optic=None,
+                 recording="standard", warn_energies=None, says=(), mcp=None, roi=None, attributes=None,
+                 dwell_s=None, acquire_xy=False, post=None, size_regions=None):
+        self.scan_id, self.axes, self.sensor = scan_id, list(axes), sensor
+        self.regions = list(regions)            # [(region number, region dict), ...]
+        self.keep, self.detector, self.region_loop = keep, detector, region_loop
+        self.outer = outer                      # [{"say", "moves": [(axis, value)], "hv", "exposure_ms", "record",
+        self.before = dict(before or {})        #   "regions": [(n, region)]}, ...] or None
+        self.deflx, self.tracking, self.optic = deflx, tracking, optic
+        self.recording, self.warn_energies, self.says = recording, warn_energies, list(says)
+        self.mcp, self.roi, self.attributes, self.dwell_s = mcp, roi, attributes, dwell_s
+        self.acquire_xy, self.post = acquire_xy, post
+        self.size_regions = size_regions        # regions for the size estimate of a 2D scan (default: regions)
+
+    @property
+    def two_d(self):
+        return len(self.axes) == 2
+
+    def outer_items(self):
+        return self.outer if self.outer is not None else [{}]
+
+    def count(self):
+        n = 0
+        for item in self.outer_items():
+            regions = item.get("regions", self.regions) if self.sensor == "mbs" else [(1, None)]
+            if self.sensor == "mbs" and (self.region_loop == "outside" or self.two_d):
+                for _, region in regions:
+                    n += _grid_size(self.axes, region)
+            else:
+                n += _grid_size(self.axes, None) * max(1, len(regions))
+        return n
+
+
+def _grid_size(axes, region):
+    n = 1
+    for axis in axes:
+        n *= len(axis.values(region))
+    return n
+
+
+def _points(axes, region):
+    """[(ix, iy, x, y)] in the scan order (X slow, Y fast); 1D: iy = y = None."""
+    xs = axes[0].values(region) if axes else [None]
+    ys = axes[1].values(region) if len(axes) > 1 else [None]
+    return [(ix, iy, x, y) for ix, x in enumerate(xs) for iy, y in enumerate(ys)]
+
+
+# ---- the sample point during a rotation ----------------------------------------------------------------------
+class Tracking(object):
+    """S-T / S-N / S-Z for every angle of a rotation axis, from the positions read when the plan was made."""
+
+    def __init__(self, axis, angles, optic, now):
+        self.axis, self.now = axis, dict(now)
+        self.stage = preflight.Stage(optic, now)
+        self.targets = {a: t for a, t in zip(angles, self.stage.tracking(axis, angles))}
+
+    @staticmethod
+    def order(current, target):
+        """Move order: S-N first when it goes away from the analyser (+SN), else last."""
+        keys = [k for k in target if k != "S-N"]
+        if "S-N" not in target:
+            return keys
+        away = current.get("S-N") is None or target["S-N"] > current["S-N"]
+        return (["S-N"] + keys) if away else (keys + ["S-N"])
+
+    def summary(self, angles):
+        first, last = self.targets[angles[0]], self.targets[angles[-1]]
+        return ("same sample point: S-T %.3f..%.3f, S-N %.3f..%.3f, S-Z %.3f..%.3f mm follow %s (%s)" % (
+            first["S-T"], last["S-T"], first["S-N"], last["S-N"], first["S-Z"], last["S-Z"], self.axis,
+            self.stage.describe()))
+
+
+# ---- run ---------------------------------------------------------------------------------------------------------
+class _Runner(object):
+    def __init__(self, ctx, plan):
+        self.ctx, self.plan = ctx, plan
+        self.done, self.total = 0, plan.count()
+        self.points = []
+        self.configured = None
+        self.current = dict(plan.tracking.now) if plan.tracking else {}
+        self.exposure = None
+
+    # the actuators
+    def set_axis(self, axis, value):
+        ctx = self.ctx
+        if axis.name == "DeflX":
+            ctx.set_deflector_x(value)
+        elif axis.name == "hv":
+            ctx.set_photon_energy(value)
+        elif self.plan.tracking and axis.name == self.plan.tracking.axis:
+            target = self.plan.tracking.targets[value]
+            for name in Tracking.order(self.current, target):
+                ctx.move(name, target[name])
+            self.current.update(target)
+        else:
+            ctx.move(axis.name, value)
+
+    def point(self, record):
+        self.done += 1
+        self.points.append(record)
+        self.ctx.point(record, self.done, self.total)
+
+    # the sensors
+    def measure(self, region, ix, iy, x, y, record):
+        plan, ctx = self.plan, self.ctx
+        if plan.sensor == "mbs":
+            dwell = (region["step_time_ms"] or 0) / 1000.0
+            result = ctx.acquire(dwell_s=dwell, x=x, y=y) if plan.acquire_xy else ctx.acquire(dwell_s=dwell)
+            record.update(keep_fields(result, plan.keep))
+        elif plan.sensor == "mcp":
+            value = self.mcp_intensity(self.exposure)
+            record.update(total=value if value is not None else 0.0, mcp_intensity=value)
+        else:                                           # Tango attributes after the dwell time
+            ctx.wait(plan.dwell_s)
+            series = {}
+            for name, spec in plan.attributes["items"].items():
+                value = ctx.read_value(spec["device"], spec["attribute"])
+                record["%s%s" % (plan.attributes.get("prefix", ""), name)] = value
+                series[plan.attributes.get("series_label", "%s") % name] = value
+            record["series"] = series
+            record["total"] = record.get(plan.attributes.get("result")) or 0.0
+        self.point(record)
+
+    def mcp_intensity(self, exposure_ms):
+        """Wait for a frame taken entirely after the last move (two new frames of currentFrame, at most
+        frame_timeout_s; without currentFrame, twice the exposure time), then sum the image (or the ROI)."""
+        ctx, mcp = self.ctx, self.plan.mcp
+        if ctx.dry:
+            ctx.say("[dry run] wait for two new MCP frames, read %s/%s" % (mcp["camera"], mcp["image_attribute"]))
+            return None
+        exposure = (exposure_ms or float(mcp.get("default_exposure_ms", 100))) / 1000.0
+        try:
+            first = ctx.read_value(mcp["camera"], mcp["frame_attribute"])
+        except Exception:                               # noqa: BLE001
+            first = None
+        if first is None:
+            ctx.wait(2 * exposure + float(mcp.get("settle_s", 0.1)))
+        else:
+            end = time.time() + max(float(mcp.get("frame_timeout_s", 5.0)), 4 * exposure)
+            while time.time() < end:
+                ctx.checkpoint()
+                time.sleep(min(0.05, exposure / 4 or 0.05))
+                try:
+                    now = ctx.read_value(mcp["camera"], mcp["frame_attribute"])
+                except Exception:                       # noqa: BLE001
+                    now = None
+                if now is None or now - first >= 2 or now < first:
+                    break
+        return intensity(ctx.read_value(mcp["camera"], mcp["image_attribute"]), self.plan.roi)
+
+    # the analyser settings of a region
+    def start_region(self, number, region, always=True):
+        ctx = self.ctx
+        ctx.new_entry()
+        if always or self.configured != number:
+            ctx.configure(region, self.plan.detector)
+            self.configured = number
+            if always and self.plan.deflx is not None:  # SPEM / Focus: DeflX after the analyser settings
+                ctx.set_deflector_x(self.plan.deflx)
+        ctx.start_region(number, region)
+
+    def base_record(self, item, ix, iy, x, y, region_number=None):
+        plan, record = self.plan, {}
+        record.update(item.get("record") or {})
+        if plan.two_d:
+            ax, ay = plan.axes
+            record.update(ix=ix, iy=iy, x=x, y=y, nx=len(ax.values(None)), ny=len(ay.values(None)),
+                          x_label=ax.label, y_label=ay.label)
+        elif plan.axes:
+            if region_number is not None:
+                record["region"] = region_number
+            record.update(x=x, x_label=plan.axes[0].label)
+        if plan.tracking and plan.axes and plan.axes[0].name == plan.tracking.axis and not plan.two_d:
+            record.update({k: v for k, v in plan.tracking.targets[x].items() if k in ("S-T", "S-N", "S-Z")})
+        return record
+
+    def run(self):
+        plan, ctx = self.plan, self.ctx
+        for text in plan.says:
+            ctx.say(text)
+        for axis, value in plan.before.items():
+            ctx.move(axis, value)
+        if plan.recording == "standard":
+            ctx.start_recording(plan.scan_id)
+        elif plan.recording == "commands":
+            ctx.record("StartRecording")
+            ctx.record("NewFile")
+        if plan.sensor == "mcp":
+            self.start_camera()
+        if plan.sensor == "mbs" and plan.region_loop == "inside" and plan.deflx is not None:
+            ctx.set_deflector_x(plan.deflx)             # Photon Energy, 1D scans: DeflX once, before everything
+        if plan.warn_energies:
+            ctx.warn_beam(plan.warn_energies)
+        for item in plan.outer_items():
+            self.run_item(item)
+        if plan.recording == "standard":
+            ctx.end_recording()
+        elif plan.recording == "commands":
+            for command in ("RecordDefaultList", "RecordPostAcqList", "EndRecording"):
+                ctx.record(command)
+        return plan.post(self.points, ctx) if plan.post is not None else None
+
+    def start_camera(self):
+        ctx, mcp = self.ctx, self.plan.mcp
+        if mcp.get("start_command") and ctx._act("start the MCP camera (%s %s)" % (mcp["camera"],
+                                                                                   mcp["start_command"])):
+            state = ctx.gateway.read_state(mcp["camera"])
+            state = state[0] if isinstance(state, (tuple, list)) else state
+            if str(state).upper() not in [s.upper() for s in mcp.get("running_states", ["RUNNING"])]:
+                ctx.gateway.command(mcp["camera"], mcp["start_command"])
+
+    def run_item(self, item):
+        plan, ctx = self.plan, self.ctx
+        if item.get("say"):
+            ctx.say(item["say"])
+        for axis, value in item.get("moves") or []:
+            ctx.move(axis, value)
+        if item.get("hv") is not None:
+            ctx.set_photon_energy(item["hv"])
+        self.exposure = item.get("exposure_ms")
+        if item.get("exposure_ms") is not None and ctx._act("MCP exposure time %.4g ms   (%s/%s)" % (
+                item["exposure_ms"], plan.mcp["camera"], plan.mcp["exposure_attribute"])):
+            ctx.gateway.write_attribute(plan.mcp["camera"], plan.mcp["exposure_attribute"],
+                                        float(item["exposure_ms"]))
+        if plan.sensor != "mbs":
+            self.loop(item, None, None)
+            return
+        regions = item.get("regions", plan.regions)
+        if plan.region_loop == "outside" or plan.two_d:
+            for number, region in regions:
+                self.start_region(number, region)
+                if self.scanserver_line(item, number, region):
+                    continue
+                self.loop(item, number, region)
+            return
+        for ix, iy, x, y in _points(plan.axes, None):  # INSIDE: at every point each region
+            if plan.axes:
+                self.set_axis(plan.axes[0], x)
+            for number, region in regions:
+                self.start_region(number, region, always=False)
+                record = self.base_record(item, ix, iy, x, y, number)
+                self.measure(region, ix, iy, x, y, record)
+
+    def loop(self, item, number, region):
+        plan = self.plan
+        for ix, iy, x, y in _points(plan.axes, region):
+            if plan.axes and (iy in (0, None) or not plan.two_d):
+                self.set_axis(plan.axes[0], x)
+            if plan.two_d:
+                self.set_axis(plan.axes[1], y)
+            record = self.base_record(item, ix, iy, x, y, number if not plan.two_d else None)
+            self.measure(region, ix, iy, x, y, record)
+
+    def scanserver_line(self, item, number, region):
+        """Map/Cut on the beamline: the ScanServer steps DeflX (scanserver.py), as COOX."""
+        plan, ctx = self.plan, self.ctx
+        if not (ctx.points_by_scanserver and len(plan.axes) == 1 and plan.axes[0].name == "DeflX"):
+            return False
+        from .scans import _image_point, region_seconds
+        values = plan.axes[0].values(region)
+        start = self.done
+
+        def on_point(k, value, image, energies, angles):
+            record = dict(item.get("record") or {}, region=number, x=value, x_label=plan.axes[0].label,
+                          by="scanserver")
+            record.update(_image_point(image, energies, angles))
+            ctx.point(record, start + k + 1, self.total)
+        self.done += ctx.scanserver_line(values, region_seconds(region), on_point)
+        ctx.checkpoint()
+        return True
+
+
+def execute(ctx, plan):
+    return _Runner(ctx, plan).run()
+
+
+def intensity(image, roi):
+    """Sum of a camera image (or of the ROI x, y, w, h); a scalar is taken as it is."""
+    if image is None:
+        return None
+    try:
+        import numpy as np
+        arr = np.asarray(image, dtype=float)
+    except (TypeError, ValueError):
+        return None
+    if arr.ndim < 2:
+        return float(arr.sum())
+    if roi:
+        x, y, w, h = roi
+        arr = arr[y:y + h, x:x + w]
+    return float(arr.sum())
+
+
+# ---- checks before the start --------------------------------------------------------------------------------
+def check(gateway, config, plan, now):
+    """Limits, anti-collision and size of a plan, on the positions `now`. Returns the notes for the scan log;
+    raises preflight.PreflightError."""
+    from .engine import ScanError, check_axis_value
+    notes = []
+    if plan.tracking:
+        notes.append(plan.tracking.summary(plan.axes[[a.name for a in plan.axes].index(plan.tracking.axis)]
+                                           .values(None)))
+    targets, order = [], None
+    if plan.before:
+        targets.append(dict(plan.before))
+    motor_axes = [a for a in plan.axes if a.is_motor and not (plan.tracking and a.name == plan.tracking.axis)]
+    for item in plan.outer_items():
+        base = dict(plan.before, **{axis: value for axis, value in item.get("moves") or [] if value is not None})
+        if item.get("moves"):
+            targets.append({axis: value for axis, value in item["moves"] if value is not None})
+        if plan.tracking:
+            angles = [a for a in plan.axes if a.name == plan.tracking.axis][0].values(None)
+            targets += [dict(base, **plan.tracking.targets[a]) for a in angles]
+            order = Tracking.order
+        elif motor_axes:
+            regions = item.get("regions", plan.regions) or [(None, None)]
+            for _, region in regions:
+                # translations: the two ends; a rotation (S-Rn, S-Rz): every angle (the plate turns on an arc)
+                ranges = []
+                for axis in motor_axes:
+                    values = axis.values(region)
+                    ranges.append((axis.name, values if axis.name in ROTATIONS else [values[0], values[-1]]))
+                if len(ranges) == 2:
+                    combos = [dict(base, **{ranges[0][0]: a, ranges[1][0]: b}) for a in ranges[0][1]
+                              for b in ranges[1][1]]
+                else:
+                    combos = [dict(base, **{ranges[0][0]: a}) for a in ranges[0][1]]
+                targets += [t for t in combos if t not in targets]
+    targets = [t for t in targets if t]
+    if targets:
+        for i, state in enumerate(targets, 1):          # limits of the values moved to
+            for axis, value in state.items():
+                if axis in config["motors"]["axes"]:
+                    try:
+                        check_axis_value(config, axis, value, "move %d" % i)
+                    except ScanError as exc:
+                        raise preflight.PreflightError(str(exc))
+        settings = preflight.settings(config)
+        if not settings["enabled"]:
+            notes.append("anti-collision check OFF (config/acquisition.json, collision_check.enabled)")
+        else:
+            stage = plan.tracking.stage if plan.tracking else preflight.Stage(plan.optic or settings["optic"], now)
+            start = {k: v for k, v in now.items() if k in {a for t in targets for a in t}}
+            states = [s for s, _ in preflight.path(targets, start=start, order=order)]
+            n = preflight.check_collisions(stage, states, label=lambda i: "move %d of %d" % (i + 1, len(states)))
+            if n:
+                notes.append("anti-collision: %d stage state(s) checked, no contact (%s)" % (n, stage.describe()))
+    if plan.sensor == "mbs" and plan.two_d and plan.keep in ("E vs K (image)", TOTAL_AND_CUT):
+        slices, width = preflight.detector_now(gateway, config)
+        points = _grid_size(plan.axes, None) * len(plan.outer_items())
+        mb = preflight.check_size(config, points, plan.size_regions or [r for _, r in plan.regions], slices, width)
+        notes.append("2D scan: about %.0f MB of cuts (%d points, %s slices)" % (mb, points, slices or "?"))
+    return notes
