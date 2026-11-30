@@ -187,6 +187,21 @@ The undulator is not controlled by the beamline: changing it is done by the cont
 In the Undulator panel, select the undulator in use: only its functions are shown and this program
 refuses commands and set-points for the other one (`config/state.json` keeps the choice).
 
+## Where it runs: the site switch
+
+`config/site.json` (`"site"`) chooses the place; `config/sites/<site>.json` holds what changes there, put over
+`config/settings.json` (`"settings"`) and `config/acquisition.json` (`"acquisition"`); the environment variable
+`ANTARES_SITE` wins over the file (`config/site.py`).
+
+| Site | Where | What |
+|---|---|---|
+| `analyser_pc` (default) | the Windows PC of the analyser | Tango backend (TANGO_HOST of the PC, TangoRoot `\\deviceservers\tango-root`); double-click `ANTARES.pyw`, `Data_Acquisition.pyw`, `Data_Viewer.pyw` (`Setup_Python.bat` once). `"acquisition_mode": "direct"` in its file: the analyser's LabVIEW TCP server without Tango |
+| `srv` | the beamline servers srv11 / srv12 | set by ANTARES-srv's `run.sh`; its `site/sitecustomize.py` adds the Linux specifics |
+| `development` | a PC without the beamline | the simulated devices |
+
+This program lives in **ANTARES-srv** (`programs/python_control/`) since 2026-11-30: one repository for the
+servers and the Windows PC; on Windows, copy or clone ANTARES-srv and use this folder.
+
 ## Data acquisition
 
 `Data_Acquisition.pyw`, a separate program (the button of the main panel only starts it).

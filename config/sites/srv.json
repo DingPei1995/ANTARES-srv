@@ -1,0 +1,7 @@
+{
+  "_comment": "The beamline servers srv11 / srv12 (ANTARES-srv: run.sh sets ANTARES_SITE=srv and passes --tango; site/sitecustomize.py adds the Linux specifics: TangoRoot scripts, the access switch, error and operation logs).",
+  "settings": {
+    "backend": "tango"
+  },
+  "acquisition": {}
+}

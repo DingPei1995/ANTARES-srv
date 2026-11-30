@@ -276,6 +276,25 @@ def main():
     check("operations: a week kept (today and the 6 days before), other files left alone",
           left == ["notes.txt", "operations_2026-01-02.log", "operations_2026-01-08.log"], left)
 
+    # ---- the place (config/site.json, config/sites/<site>.json) ---------------------------------------
+    from config import site
+    saved = os.environ.pop("ANTARES_SITE", None)
+    try:
+        default = (site.name(), settings_module.load([])["backend"], settings_module.load(["--simulate"])["backend"])
+        os.environ["ANTARES_SITE"] = "development"
+        development = (site.name(), settings_module.load([])["backend"])
+        os.environ["ANTARES_SITE"] = "srv"
+        srv = settings_module.load([])
+    finally:
+        os.environ.pop("ANTARES_SITE", None)
+        if saved is not None:
+            os.environ["ANTARES_SITE"] = saved
+    check("site switch: config/site.json = analyser_pc (Tango); ANTARES_SITE wins (development: simulation, srv: "
+          "Tango); --simulate still wins; comments of the place files left out",
+          default == ("analyser_pc", "tango", "simulation") and development == ("development", "simulation")
+          and srv["site"] == "srv" and srv["backend"] == "tango" and not any(k.startswith("_") for k in srv)
+          and site.merge({"a": {"b": 1, "c": 2}}, {"a": {"b": 3}}) == {"a": {"b": 3, "c": 2}}, (default, development))
+
     failed = CHECKS.count(False)
     print("\n%s" % ("ALL %d CHECKS PASSED" % len(CHECKS) if not failed else "%d of %d CHECKS FAILED" % (failed, len(CHECKS))))
     return 1 if failed else 0
