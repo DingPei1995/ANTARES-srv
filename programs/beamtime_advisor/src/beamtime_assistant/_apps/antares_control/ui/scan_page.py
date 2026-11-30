@@ -113,14 +113,16 @@ class RunPanel(QFrame):
     state. The progress and the log of the scan are shown by the Data viewer, not here.
     "Dry run" is only present in the test phase (show_dry_run)."""
 
-    def __init__(self, scan_id, title, ctx, scope, launch, also=(), summary=None):
+    def __init__(self, scan_id, title, ctx, scope, launch, also=(), summary=None, beam_scans=None):
         """launch(dry_run) starts the scan; it may raise ReadOnlyError or ScanError.
         also: other scan ids shown by this panel (the analyser test run).
-        summary(): text of the settings, shown in the confirmation window of Start."""
+        summary(): text of the settings, shown in the confirmation window of Start.
+        beam_scans(): the scan ids Start will run (the scan list: its steps), for the VS.10 check."""
         super(RunPanel, self).__init__()
         self.setObjectName("card")
         self.scan_id, self.title, self.ctx, self.manager, self.launch = scan_id, title, ctx, ctx.scans, launch
         self.scan_ids, self.summary = (scan_id,) + tuple(also), summary
+        self.beam_scans = beam_scans or (lambda: [scan_id])
         row = QHBoxLayout(self)
         row.setContentsMargins(14, 8, 14, 8)
         row.setSpacing(8)
@@ -196,12 +198,48 @@ class RunPanel(QFrame):
             box.button(QMessageBox.No).setText("Go back")
             if box.exec_() != QMessageBox.Yes:
                 return
+            if not self.check_beam_shutter():
+                return
         try:
             self.launch(dry_run)
         except ReadOnlyError as exc:
             QMessageBox.information(self, "Read-only mode", str(exc))
         except ScanError as exc:
             QMessageBox.warning(self, "Not started", str(exc))
+
+    def check_beam_shutter(self):
+        """Analyser / MCP scans: VS.10 (CX0) must be open. Closed: open it, start anyway, or cancel. True: go on."""
+        try:
+            if not self.manager.beam_needed(self.beam_scans()):
+                return True
+            shutter = self.manager.beam_shutter()
+        except Exception:                               # noqa: BLE001 (a check that fails never blocks)
+            return True
+        if shutter["open"]:
+            return True
+        box = QMessageBox(QMessageBox.Warning, "Beam shutter %s" % shutter["label"],
+                          "%s is %s: the beam does not reach the sample / the MCP.\n\nOpen it before the scan?"
+                          % (shutter["label"], shutter["state"]), QMessageBox.NoButton, self)
+        opened = box.addButton("Open %s, then start" % shutter["label"], QMessageBox.YesRole)
+        anyway = box.addButton("Start with it closed", QMessageBox.NoRole)
+        cancel = box.addButton("Cancel", QMessageBox.RejectRole)
+        box.setDefaultButton(cancel)
+        box.exec_()
+        if box.clickedButton() is anyway:
+            return True
+        if box.clickedButton() is not opened:
+            return False
+        try:
+            self.manager.open_beam_shutter()
+        except (ReadOnlyError, ScanError) as exc:
+            QMessageBox.warning(self, "Beam shutter %s" % shutter["label"], "Not opened: %s\n\nThe scan was NOT "
+                                "started." % exc)
+            return False
+        except Exception as exc:                        # noqa: BLE001 (Tango error)
+            QMessageBox.warning(self, "Beam shutter %s" % shutter["label"], "Not opened: %s\n\nThe scan was NOT "
+                                "started." % str(exc).strip().splitlines()[0])
+            return False
+        return True
 
     def _on_event(self, event, payload):
         try:

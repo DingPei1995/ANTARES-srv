@@ -134,6 +134,11 @@ class Scan(object):
     id, title, description, source = "", "", "", ""
     fields, tables = [], []
     uses_analyser = True
+
+    @property
+    def needs_beam(self):
+        """Measures the beam with the analyser or the MCP: VS.10 (CX0) must be open (config "beam_shutter")."""
+        return self.uses_analyser
     queue_only = False                  # True: no tab of its own, only a step of the custom scan list
     save_result = True                  # False: a test run, no result file
     in_queue = False                    # True: can be added to the custom scan list
@@ -710,6 +715,7 @@ class SigRayMcpScan(Scan):
     several photon energies, the exposure time going linearly from its first to its last value with the energy."""
     id, title, source, in_queue = "sigray_mcp", "SigRay vs MCP (capillary alignment)", "SigRay_hv_MCP", True
     uses_analyser = False
+    needs_beam = True                          # the MCP sees the beam through VS.10
     view = "raster"
     description = ("Capillary alignment: raster two axes (default PI X slow, PI Z fast, as SigRay_hv_MCP) and read the "
                    "MCP intensity on the CX0 camera at every point (sum of its image, or of a ROI): the image of the "
@@ -820,7 +826,7 @@ class SigRayMcpScan(Scan):
 
 
 DEFAULT_MCP = {"camera": "i12-m-cx0/dt/vg.1-lima", "exposure_attribute": "exposureTime", "image_attribute": "image",
-               "frame_attribute": "currentFrame", "start_command": "Start", "running_states": ["RUNNING"],
+               "frame_attribute": "currentFrame", "start_command": "Start", "stop_command": "Stop", "running_states": ["RUNNING"],
                "frame_timeout_s": 5.0, "settle_s": 0.1, "default_exposure_ms": 100.0}
 
 

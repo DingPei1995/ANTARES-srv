@@ -418,6 +418,14 @@
   },
   "_max_2d_file_mb": "A 2D scan keeping the cut (E vs K) of every point is refused above this size (points x slices x energy channels x 4 bytes); the message advises to combine the slices to 20.",
   "max_2d_file_mb": 2000,
+  "_beam_shutter": "Before a scan measuring with the analyser or the MCP (not the photodiodes of the beamline alignment) the Start of the scan windows reads the state of this valve; when it is not open it asks whether to open it (Open command, through the Gateway), to start anyway, or to cancel. The scan log also notes it (API, dry runs).",
+  "beam_shutter": {
+    "device": "i12-m-cx0/vi/vs.10",
+    "label": "VS.10 (CX0)",
+    "open_command": "Open",
+    "open_states": ["OPEN"],
+    "wait_s": 20.0
+  },
   "_mcp": "SigRay vs MCP (capillary alignment, scans.py SigRayMcpScan, as SigRay_hv_MCP.moml): the MCP is seen by the CX0 camera (LimaDetector, screen view_Align_MCP). The camera runs (start_command if it is not in running_states); at every point the scan waits for two new frames (frame_attribute) and sums image_attribute (or the ROI of the scan window). NOT VERIFIED: that 'image' of this Lima device can be read this way; COOX read the MCP through the Salsa configuration KnifeMCP_PIXZ (its sensor is not in the sequence).",
   "mcp": {
     "verified": false,
@@ -426,6 +434,8 @@
     "image_attribute": "image",
     "frame_attribute": "currentFrame",
     "start_command": "Start",
+    "stop_command": "Stop",
+    "_checked": "srv11 2026-11-30 (read only): the camera answers (STANDBY, acquisitionMode SINGLE, exposure 20 ms, ROI 445 x 415 of 659 x 494); 'image' reads as the ROI image (415 x 445 integers, sum 2.5e7). Not yet tried: Start / Stop and frames during a scan.",
     "running_states": ["RUNNING"],
     "frame_timeout_s": 5.0,
     "settle_s": 0.1,

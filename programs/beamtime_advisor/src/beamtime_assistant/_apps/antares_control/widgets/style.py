@@ -100,7 +100,7 @@ QHeaderView::section { background: #f8fafc; border: none; border-bottom: 1px sol
 
 
 # Pressure colours (config/vacuum.json gives the limits): level -> (background, text)
-LEVEL_STYLE = {"good": ("#dcfce7", "#14532d"), "warning": ("#fef08a", "#713f12"),
+LEVEL_STYLE = {"good": ("#dcfce7", "#14532d"), "alarm": ("#fdba74", "#7c2d12"), "warning": ("#fef08a", "#713f12"),
                "bad": ("#fecaca", "#7f1d1d"), "unknown": ("#e5e7eb", MUTED)}
 
 

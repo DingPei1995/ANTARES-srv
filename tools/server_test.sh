@@ -4,9 +4,9 @@
 # Read only, like every test here. A last box lists the reports to upload.
 #   2026-11-30 (1) find_tango_trend.sh: the ATK Trend of TangoRoot opens (srv11: YES)
 #   2026-11-30 (2) test_trend_launcher.sh: the Trend icon opens the ATK Trend (pending, the user tests it later)
-#   2026-11-30 (3) test_new_scans.sh: Motor scan on S-Rn / S-Rz, Motor / SigRay vs MCP scans (dry runs on the real
+#   2026-11-30 (3) test_new_scans.sh (srv11 report 14:14: OK): Motor scan on S-Rn / S-Rz, Motor / SigRay vs MCP (dry runs on the real
 #                  positions), the MCP camera and Cap Rz read only                                   <- current
-#   2026-11-30 (4) test_vacuum_colours.sh: how COOX colours the vacuum readings (green / orange)    <- current
+#   2026-11-30 (4) test_vacuum_colours.sh (srv11 report 14:15: COOX = Tango quality): vacuum colours          <- current
 HERE="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPO="$(cd "$HERE/.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"

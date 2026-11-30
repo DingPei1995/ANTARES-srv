@@ -109,10 +109,13 @@ moves motors (`config/emergency.json`).
 
 ### Pressure colours
 
-`config/vacuum.json`: green below `good_below`, yellow below `warn_below`, red above;
-limits per device, per equipment type, or default. The Tango alarm quality also counts
-(this is all COOX had: its fields used the Tango alarm, without limits of their own).
-**The numbers in the file are starting values chosen for this program**; adjust them.
+**As COOX** (`config/vacuum.json`, `"mode": "coox"`, the default): green when Tango reports the reading VALID,
+**orange** when it reports ALARM or WARNING, grey without a value. The quality comes from the alarm limits of each
+attribute in the Tango database (`min_alarm` / `max_alarm`): orange outside them, **also when the pressure is lower
+than `min_alarm`** (C02 PI.2: 2e-9 < 5e-9). Found on srv11, 2026-11-30 (ANTARES-srv `tools/check_vacuum_colours.py`):
+13 of the 34 gauges and ion pumps have such limits, the others are always green; `alarmPressure` /
+`prealarmPressure` of the devices are interlock thresholds, not colours. The tooltip of a reading gives its limits.
+`"mode": "limits"`: the limits of the file instead (green below `good_below`, yellow below `warn_below`, red above).
 
 ## One-key positions
 
@@ -220,6 +223,11 @@ when a check fails** (`acquisition/preflight.py`):
   kept, so the closest approach can lie between the ends). The message names
   the point and the body (analyser, OSA, zone plate, capillary ...). The model knows the standard plate WITHOUT
   samples: keep a margin for tall samples. `collision_check.enabled: false` switches it off.
+- **Beam shutter VS.10 (CX0)** (`beam_shutter`): before a scan measuring with the analyser or the MCP (not the
+  photodiodes of the beamline alignment), Start reads its state; when it is not open a box asks: open it (Open,
+  through the gateway, then waits until OPEN), start with it closed, or cancel. The scan log notes it too.
+- **Keep the same sample point**: refused when the focus of the optic is not on the sample plate (bring the sample
+  into the beam and focus it first).
 - **Limits** of every axis the scan moves to (rotation: also the S-T / S-N / S-Z computed for each angle).
 - **Size of 2D scans** keeping the cut of every point (SPEM, Focus, a 2D Motor scan with E vs K): points x slices
   x energy channels x 4 bytes, read on the analyser now; above `max_2d_file_mb` (2000 MB) the scan is refused

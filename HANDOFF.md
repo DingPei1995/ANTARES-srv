@@ -1,8 +1,40 @@
-# Handoff: srv11 / srv12 (2026-11-27)
+# Handoff: srv11 / srv12 (2026-11-30, end of session)
 
-State of this repository for the next session. 中文摘要在最后。
+State for the next session: **real tests of Data acquisition on the beamline**. 中文摘要在最后。
 
-**Rule from the owner: after every update, merge it into `main` (and push).**
+**Rules from the owner: after every update, merge into `main` (and push). Every test on the servers is ONE
+double-click (desktop icon "ANTARES server test" = `launchers/Server_test.sh` -> `tools/server_test.sh`); it asks
+what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads the reports; then fix and merge.**
+
+## 0. Now (2026-11-30)
+
+Commits: Python Control 2c645c5, beamtime-advisor 767b9bc, this repository (programs/ synced to both). Branches
+`claude/funny-lovelace-nrqque` = `main` in all four repositories (+ DingPei1995/Test-data: COOX sequences sorted
+into implemented/ and not_implemented/, MOML_FILES.md).
+
+Data acquisition (Python Control, `acquisition/`):
+- ONE generic scan (`generic.py`, as the ScanServer): 0-2 axes (any motor, DeflX, hv) x a sensor (analyser, MCP
+  camera, Tango attributes), optional outer loop (positions, photon energies). Every window (Motor scan, Map/Cut,
+  Photon Energy, SPEM, Focus, Beamline Alignment, SigRay vs MCP) only fills a Plan (`scans.py`). Motor scan on
+  S-Rn / S-Rz keeps the sample point (QuickAlignment `stage_model/`), refused when the focus is not on the plate.
+- Checks before every start (`preflight.py`, `generic.check`): limits; anti-collision (ends of translations, every
+  angle of rotations); 2D scans keeping cuts above 2000 MB refused ("combine the slices to 20"); VS.10 (CX0)
+  asked before analyser / MCP scans (not the photodiodes): open / start anyway / cancel.
+- Verified on srv11 (read only, dry runs, reports of 2026-11-30): positions and calibrations read, rotation
+  trajectories, size check (20 slices: 76 MB), MCP camera i12-m-cx0/dt/vg.1-lima `image` readable (415 x 445 ROI),
+  Cap Rz = i12-m-cx1/op/cap-mt-rz (i12-cm-cx1 does not exist), vacuum colours = Tango quality (alarm limits of the
+  attribute configuration; Python Control now the same, mode "coox").
+- Write access: the owner moved a motor, stopped the capillary and opened / closed vacuum valves (access switch on
+  WRITE) - OK.
+
+NOT verified yet (the real tests should check them, with short scans first):
+1. NeXus recording through the RecordingManager (`recording.enabled` false): file and entries as COOX? the names
+   of motor_scan / rotation axes (expName / rootNode) are not from COOX.
+2. A real analyser acquisition from the scans (Map/Cut, Photon Energy, SPEM, Focus, Motor scan) and the Data viewer.
+3. ScanServer mode (`scanserver.points_by`, default python): not tried; its actuatorsDelay 2 s per point.
+4. SigRay vs MCP for real: Start / Stop of the camera, two new frames per point, the intensity.
+5. VS.10 Open from the box; the rotation with the sample point kept on a real sample (focus on the plate).
+6. ATK Trend launcher test (`tools/test_trend_launcher.sh`, the Trend icon): pending, the owner tests it later.
 
 ## 1. Where it stands
 
@@ -109,6 +141,11 @@ State of this repository for the next session. 中文摘要在最后。
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- 2026-11-30 本 session 结束时：Data acquisition 统一为一个通用扫描（generic.py），各窗口只是快捷表单；Motor scan 选 S-Rn/S-Rz
+  时保持同一样品点；开始前检查限位、防碰撞、2D 文件大小、VS.10（分析器 / MCP 扫描）。真空颜色已与 COOX 一致（Tango quality）。
+  Cap Rz = i12-m-cx1/op/cap-mt-rz。下一个 session：Data acquisition 实测，先做第 0 节列出的未验证项（NeXus 录制、真实采集、
+  ScanServer 模式、SigRay 实测、VS.10 打开、实际样品上的转动），都用短扫描。
 
 - 2026-11-30：access switch 设为 WRITE 时开放所有硬件的写入控制（包括 Beamtime Assistant，其移动/扫描仍经过安全检查
   和窗口批准）；新增 `error_logs/` 文件夹，记录硬件写入操作的报错（失败或被拒绝），每天一个文件。
