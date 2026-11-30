@@ -29,6 +29,20 @@ Data acquisition (Python Control, `acquisition/`):
 - Write access: the owner moved a motor, stopped the capillary and opened / closed vacuum valves (access switch on
   WRITE) - OK.
 
+2026-11-30 (later), Data acquisition launcher reworked:
+- Order of the cards: Analyser, SPEM, Focus Scan, Map/Cut, Photon Energy, Scan sequence (was "Custom scan (user)":
+  combines the scans above, run one after the other), Beamline Alignment, Data storage, Data viewer; then Motor scan
+  and SigRay vs MCP, shown only in staff mode (header check box).
+- A scan window no longer opens the Data viewer when it opens: the viewer opens when its scan has the first data
+  (engine event "data", first frame or point; never for dry runs). The "Data viewer" button still opens it any time.
+- "Follow the beamline scan (COOX)" removed (viewer check box, acquisition/follower.py, tools/beamline_follow.py,
+  the follower state of the API): the scans are made by this program's own scan engine. The lock while the
+  ScanServer runs a scan not started here stays (a safety check).
+- "Setup" line in the launcher (config/acquisition.json "setup", default normal): normal (beam, ZP or capillary);
+  beam_no_optic (beam, ZP and capillary parked); no_beam_no_optic (test: no beam, no ZP / capillary). Without optic:
+  anti-collision against the analyser only (optic "None" in preflight.py), S-Rn / S-Rz turn without keeping a
+  sample point. Without beam: VS.10 not asked. The setup is in the Start box, the scan log and the result file.
+
 NOT verified yet (the real tests should check them, with short scans first):
 1. NeXus recording through the RecordingManager (`recording.enabled` false): file and entries as COOX? the names
    of motor_scan / rotation axes (expName / rootNode) are not from COOX.
@@ -145,6 +159,12 @@ NOT verified yet (the real tests should check them, with short scans first):
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- 2026-11-30（之后）：Data acquisition 启动窗口顺序改为 Analyser、SPEM、Focus Scan、Map/Cut、Photon Energy、
+  Scan sequence（原 Custom scan，把前面的扫描组合起来依次运行）、Beamline Alignment、Data storage、Data viewer；
+  Motor scan 和 SigRay vs MCP 放在最后，只在 staff mode 显示。打开扫描窗口不再自动打开 Data viewer，扫描出现第一个
+  数据时才打开。删除了 Data viewer 的 "Follow the beamline scan (COOX)"。新增 "Setup"：正常 / 有 beam 无 optics
+  （ZP 和 capillary 在 parking position）/ 测试：无 beam 无 ZP、capillary（不问 VS.10，防碰撞只算分析器，转动不保持样品点）。
 
 - 2026-11-30 本 session 结束时：Data acquisition 统一为一个通用扫描（generic.py），各窗口只是快捷表单；Motor scan 选 S-Rn/S-Rz
   时保持同一样品点；开始前检查限位、防碰撞、2D 文件大小、VS.10（分析器 / MCP 扫描）。真空颜色已与 COOX 一致（Tango quality）。

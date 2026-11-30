@@ -3,12 +3,16 @@
 The Data acquisition program (Data_Acquisition.pyw): its own process, with its
 own Gateway, poller and scan engine. Nothing is shared with the main panel.
 
-Its launcher window has ten push buttons; each opens its own window:
-    1 Analyser (GenAcqTE.vi, ui/analyser_page.py)   2 Motor scan (any 1-2 axes, S-Rn / S-Rz keeping the sample point)
-    3 Map/Cut Scan   4 Photon Energy Scan   5 SPEM   6 Focus Scan   7 Beamline Alignment   8 SigRay vs MCP
-    9 Custom scan (user)   10 Data storage
+Its launcher window has push buttons; each opens its own window:
+    1 Analyser (GenAcqTE.vi, ui/analyser_page.py)   2 SPEM   3 Focus Scan   4 Map/Cut Scan   5 Photon Energy Scan
+    6 Scan sequence (combine the scans above, run one after the other)   7 Beamline Alignment   8 Data storage
+    9 Data viewer (starts the viewer program, ui/viewer.py)
+    staff mode only (the header's "Staff mode"): 10 Motor scan (any 1-2 axes, S-Rn / S-Rz keeping the sample point)
+    11 SigRay vs MCP
 All the scans are the same generic scan (acquisition/generic.py); each window is a quick form for it.
-and a ninth, Data viewer, which starts the viewer program (ui/viewer.py).
+A scan window does not open the Data viewer by itself: the viewer opens when its scan has the first data.
+The "Setup" line chooses the end station: normal; beam without optic (ZP and capillary parked); or a test without
+beam and without ZP / capillary.
 
 A window reads its devices only while it is open; closing the launcher closes them all.
 """
@@ -31,10 +35,16 @@ from .windows import BaseWindow, confirm_close
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECORDING_MANAGER = "storage/management/recordingmanager.1"
-TAB_ORDER = ["motor_scan", "map_cut", "photon_energy", "spem", "focus", "beamline_alignment", "sigray_mcp"]
-# The four measurements that drive the analyser: only ONE of their windows can be open at a time,
+TAB_ORDER = ["spem", "focus", "map_cut", "photon_energy", "beamline_alignment", "motor_scan", "sigray_mcp"]
+# shown only in staff mode (the header's "Staff mode"), after the other cards
+STAFF_ONLY = ["motor_scan", "sigray_mcp"]
+# The measurements that drive the analyser: only ONE of their windows can be open at a time,
 # so that two forms can never send different settings to the analyser.
-EXCLUSIVE = ["motor_scan", "map_cut", "photon_energy", "spem", "focus"]
+EXCLUSIVE = ["spem", "focus", "map_cut", "photon_energy", "motor_scan"]
+SEQUENCE_TITLE = "Scan sequence (combine scans)"
+SETUP_TITLES = {"normal": "Normal: beam on the sample, ZP or capillary in place",
+                "beam_no_optic": "Beam, no optic: ZP and capillary parked",
+                "no_beam_no_optic": "Test: no beam, no ZP / capillary"}
 
 
 def summary_of(scan_id, params):
@@ -68,7 +78,7 @@ def summary_of(scan_id, params):
 
 
 class QueuePage(QWidget):
-    """Custom scan (user): an editor of a list of scans, run in order."""
+    """Scan sequence: an editor of a list of scans (set up in their own windows), run in order."""
 
     def __init__(self, ctx, window):
         super(QueuePage, self).__init__()
@@ -79,26 +89,30 @@ class QueuePage(QWidget):
         self.titles = {s["id"]: s["title"] for s in self.manager.describe()}
         body = QVBoxLayout(self)
         body.setContentsMargins(14, 10, 14, 12)
-        sub = label("A list of measurements to run one after the other, in the order of the list. 'Add ...' opens "
-                    "the window of that measurement: set it up there, then press 'Add these settings to the custom "
-                    "scan list' in that window; it is recorded here as the next step. "
+        sub = label("Combine the scans of the other windows into one sequence, run one after the other in the order "
+                    "of the list. 'Add ...' opens the window of that measurement: set it up there, then press 'Add "
+                    "these settings to the scan sequence' in that window; it is recorded here as the next step. "
                     "If a step fails or is stopped, the remaining steps are not run.", "pageSub")
         sub.setWordWrap(True)
         body.addWidget(sub)
-        self.run = RunPanel("custom", "the scan list", ctx, self.scope,
+        self.run = RunPanel("custom", "the scan sequence", ctx, self.scope,
                             lambda dry: self.manager.start_queue(self.items, dry_run=dry), summary=self._summary,
-                            beam_scans=lambda: [item["scan"] for item in self.items])
+                            beam_scans=lambda: [item["scan"] for item in self.items],
+                            viewer=("custom", SEQUENCE_TITLE))
         body.addWidget(self.run)                        # Start / Pause / Resume / STOP above the list
         columns = QHBoxLayout()
         left = QVBoxLayout()
         adds = QHBoxLayout()
+        self.staff_buttons = []
         for scan_id in EXCLUSIVE:
             button = QPushButton("Add %s..." % self.titles[scan_id])
             button.setObjectName("command")
-            button.setToolTip("Opens the %s window to set it up; its button 'Add these settings to the custom scan "
-                              "list' records it here" % self.titles[scan_id])
+            button.setToolTip("Opens the %s window to set it up; its button 'Add these settings to the scan "
+                              "sequence' records it here" % self.titles[scan_id])
             button.clicked.connect(lambda _=False, sid=scan_id: self.window_.open_key(sid))
             adds.addWidget(button)
+            if scan_id in STAFF_ONLY:
+                self.staff_buttons.append(button)
         beam = QPushButton("Add photon energy / polarisation...")
         beam.setObjectName("command")
         beam.clicked.connect(self.add_beam)
@@ -127,8 +141,18 @@ class QueuePage(QWidget):
         left.addWidget(self.info)
         columns.addLayout(left, 1)
         body.addLayout(columns, 1)
-        if getattr(ctx, "bind_viewer", True):           # data, progress and log: the Data viewer program
-            open_viewer(self, ctx, ("custom", "Custom scan (user)"))
+        # the Data viewer (data, progress and log) opens when the sequence has its first data (RunPanel)
+        self._staff_mode(getattr(ctx, "staff_mode", False))
+        if hasattr(ctx, "on_staff_mode"):
+            ctx.on_staff_mode(self._staff_mode)
+            self.scope.on_release(lambda: ctx.off_staff_mode(self._staff_mode))
+
+    def _staff_mode(self, flag):
+        try:
+            for button in self.staff_buttons:
+                button.setVisible(bool(flag))
+        except RuntimeError:
+            pass
 
     def _summary(self):
         lines = ["%d step(s), run in this order:" % len(self.items)]
@@ -256,7 +280,7 @@ class QueuePage(QWidget):
 
     def release(self):
         if getattr(self.ctx, "bind_viewer", True):
-            close_viewer("custom")
+            close_viewer("custom")                      # a Data viewer it opened closes with it
         self.run.release()
         self.scope.release()
 
@@ -479,7 +503,7 @@ def mode_banner_text(mode):
 
 
 class AcquisitionWindow(BaseWindow):
-    """The launcher of the Data acquisition program: seven push buttons, each opens its own
+    """The launcher of the Data acquisition program: push buttons, each opens its own
     window (a child: closing this window closes them). A window reads its devices only while
     it is open. The parameters typed in a scan window are kept when it is closed and come
     back when it is opened again (until the program is closed)."""
@@ -490,28 +514,33 @@ class AcquisitionWindow(BaseWindow):
         self.entries = [("@analyser", "Analyser (GenAcqTE.vi)", "The MBS analyser program as on its front panel: "
                          "region parameters, deflectors, detector window and parameters, scales, Start / Stop, "
                          "and the image E vs K. Compare it with LabVIEW; Set here.")]
-        self.entries += [(sid, self.schemas[sid]["title"], self.schemas[sid]["description"]) for sid in TAB_ORDER]
-        self.entries += [("@custom", "Custom scan (user)", "A list of scans (Map/Cut, Photon energy, SPEM, photon "
-                          "energy / polarisation) run one after the other."),
+        scan = lambda sid: (sid, self.schemas[sid]["title"], self.schemas[sid]["description"])   # noqa: E731
+        self.entries += [scan(sid) for sid in ("spem", "focus", "map_cut", "photon_energy")]
+        self.entries += [("@custom", SEQUENCE_TITLE, "Combine the scans above (SPEM, Focus, Map/Cut, Photon energy; "
+                          "photon energy / polarisation steps) into one sequence, run one after the other."),
+                         scan("beamline_alignment"),
                          ("@recording", "Data storage", "The SOLEIL data storage (RecordingManager): paths, sub "
                           "directory, file names, counters, experimental frame; NeXus recording switch."),
                          ("@viewer", "Data viewer", "Curves, images and spectra of the running scan and of saved "
                           "results. A separate program with its own memory: large data cannot slow the control "
-                          "windows down.")]
+                          "windows down. It also opens by itself when a scan has its first data.")]
+        self.entries += [scan(sid) for sid in STAFF_ONLY]   # last, and only in staff mode
         self.keys = [e[0] for e in self.entries if e[0] != "@viewer"]   # the windows of this program
         self.saved = {}                                 # scan id -> parameters of its window when it was closed
-        self.queue_items = []                           # the custom scan list (shown by 'Custom scan (user)')
+        self.queue_items = []                           # the scan sequence (shown by 'Scan sequence')
         page = QWidget()
         page.setObjectName("page")
         body = QVBoxLayout(page)
         body.setContentsMargins(18, 14, 18, 14)
         body.setSpacing(10)
         sub = label("Each button opens its own window. Closing this window closes them all. Only one of the "
-                    "analyser measurements (Motor, Map/Cut, Photon Energy, SPEM, Focus) can be open at a time: opening "
-                    "another one closes the first (its settings are kept).", "pageSub")
+                    "analyser measurements (SPEM, Focus, Map/Cut, Photon Energy, Motor scan) can be open at a time: "
+                    "opening another one closes the first (its settings are kept). The Data viewer opens when a scan "
+                    "has its first data. Motor scan and SigRay vs MCP: staff mode only (header).", "pageSub")
         sub.setWordWrap(True)
         body.addWidget(sub)
         body.addWidget(self._mode_banner())
+        body.addWidget(self._setup_row())
         from widgets.flow_layout import FlowLayout
         from .windows import panel_card
         holder = QWidget()
@@ -521,6 +550,8 @@ class AcquisitionWindow(BaseWindow):
             facts = "analyser measurement" if key in EXCLUSIVE else (
                 "Tango only" if key == "beamline_alignment" else ("separate program" if key == "@viewer" else (
                     "compare with LabVIEW" if key == "@analyser" else "")))
+            if key in STAFF_ONLY:
+                facts = "staff only" + (" · " + facts if facts else "")
             card, button = panel_card(title, text, facts, "Open", 330, 170)
             button.clicked.connect(lambda _=False, k=key: self.open_key(k))
             self.buttons[key] = button
@@ -556,6 +587,62 @@ class AcquisitionWindow(BaseWindow):
             self.launcher_scope.watch_state(device, self._beamline_state)
         ctx.bridge.event.connect(self._on_event)
         self._show(ctx.scans.status())
+        self._staff_mode(getattr(ctx, "staff_mode", False))
+        if hasattr(ctx, "on_staff_mode"):
+            ctx.on_staff_mode(self._staff_mode)
+
+    # ---- staff mode: Motor scan and SigRay vs MCP ----------------------------------------------
+    def _staff_mode(self, flag):
+        try:
+            for key in STAFF_ONLY:
+                self.cards[key].setVisible(bool(flag))
+        except RuntimeError:
+            self.ctx.off_staff_mode(self._staff_mode)
+
+    # ---- the setup of the end station: normal, or a test without beam and without ZP / capillary ------------
+    def _setup_row(self):
+        from PyQt5.QtWidgets import QComboBox
+        frame = QFrame()
+        frame.setObjectName("card")
+        row = QHBoxLayout(frame)
+        row.setContentsMargins(14, 6, 14, 6)
+        row.addWidget(label("Setup", "sectionTitle"))
+        self.setup = QComboBox()
+        for name, text in SETUP_TITLES.items():
+            self.setup.addItem(text, name)
+        self.setup.setCurrentIndex(max(0, self.setup.findData(self.ctx.scans.setup)))
+        self.setup.setToolTip("Without optic (ZP and capillary parked, with or without beam): the anti-collision "
+                              "model has no optic body (the plate against the analyser only), and S-Rn / S-Rz scans "
+                              "turn without keeping a sample point (no focus). Without beam (test): the Start of a "
+                              "scan does not ask for VS.10 either.")
+        self.setup.activated.connect(self._setup_chosen)
+        row.addWidget(self.setup)
+        self.setup_note = label("", "muted")
+        self.setup_note.setWordWrap(True)
+        row.addWidget(self.setup_note, 1)
+        self._setup_shown()
+        return frame
+
+    def _setup_chosen(self, _index):
+        try:
+            self.ctx.scans.set_setup(self.setup.currentData())
+            self.ctx.gateway.log_action("Data acquisition setup: %s" % self.setup.currentText())
+        except ScanError as exc:
+            QMessageBox.information(self, "Setup", str(exc))
+            self.setup.setCurrentIndex(max(0, self.setup.findData(self.ctx.scans.setup)))
+        self._setup_shown()
+
+    def _setup_shown(self):
+        test, no_optic = self.ctx.scans.no_beam(), self.ctx.scans.no_optic()
+        self.setup_note.setText(
+            "TEST SETUP: no beam, no ZP / capillary. VS.10 is not asked; anti-collision against the analyser only; no "
+            "sample point kept in rotations. Switch back to Normal for real measurements." if test else
+            "ZP and capillary must be in their parking positions: anti-collision against the analyser only; no sample "
+            "point kept in rotations. VS.10 is asked as usual." if no_optic else
+            "Start config: 'setup' in config/acquisition.json.")
+        self.setup_note.setObjectName("warn" if no_optic else "muted")
+        self.setup_note.style().unpolish(self.setup_note)
+        self.setup_note.style().polish(self.setup_note)
 
     # ---- one scan at a time: the other measurement cards are locked while a scan runs ----------
     def _beamline_state(self, payload):
@@ -587,11 +674,10 @@ class AcquisitionWindow(BaseWindow):
         busy = status["state"] in ("running", "paused", "stopping")
         if busy:
             what = self.schemas.get(status.get("scan"), {}).get("title") or (
-                "the custom scan list" if status.get("scan") == "custom" else "an analyser test run")
+                "the scan sequence" if status.get("scan") == "custom" else "an analyser test run")
             why = "%s is running in this program" % what
         else:
-            why = "a scan runs on the beamline (%s, e.g. started from COOX): follow it in the Data viewer" \
-                  % self.beamline_scan
+            why = "a scan runs on the beamline (%s, not started by this program, e.g. from COOX)" % self.beamline_scan
         for key, card in getattr(self, "cards", {}).items():
             locked = keep is not None and key not in keep
             card.setEnabled(not locked)
@@ -627,14 +713,14 @@ class AcquisitionWindow(BaseWindow):
         return build
 
     def add_to_queue(self, scan_id, values):
-        """Called by 'Add these settings to the custom scan list' of a measurement window."""
+        """Called by 'Add these settings to the scan sequence' of a measurement window."""
         scan = self.ctx.scans.scans[scan_id]
         try:
             points = scan.count(scan.clean(values, self.ctx.scans.config))
             if points <= 0:
                 raise ScanError("no point in this measurement (check the enabled rows and the ranges)")
         except ScanError as exc:
-            QMessageBox.warning(self.ctx.windows.get("acq:" + scan_id) or self, "Custom scan list",
+            QMessageBox.warning(self.ctx.windows.get("acq:" + scan_id) or self, "Scan sequence",
                                 "Not added: %s" % exc)
             return False
         self.queue_items.append({"scan": scan_id, "parameters": json.loads(json.dumps(values))})
@@ -643,7 +729,7 @@ class AcquisitionWindow(BaseWindow):
             queue.page.refresh()
         source = self.ctx.windows.get("acq:" + scan_id)
         if source is not None:
-            source.statusBar().showMessage("Added to the custom scan list as step %d (%d points)" % (
+            source.statusBar().showMessage("Added to the scan sequence as step %d (%d points)" % (
                 len(self.queue_items), points), 8000)
         return True
 
@@ -720,13 +806,12 @@ class AcquisitionWindow(BaseWindow):
         self._lock_cards(status)
         if self.beamline_scan and not busy:
             self.state.setText("A scan runs on the beamline (%s, not started by this program, e.g. from COOX). The "
-                               "measurement windows are locked until it ends; follow it in the Data viewer "
-                               "('Follow the beamline scan')." % self.beamline_scan)
+                               "measurement windows are locked until it ends." % self.beamline_scan)
             return
         if status["scan"] is None:
             self.state.setText("No scan running")
             return
-        title = self.schemas.get(status["scan"], {}).get("title", "Custom scan list")
+        title = self.schemas.get(status["scan"], {}).get("title", "Scan sequence")
         text = "%s: %s%s    %d / %d points" % (title, status["state"].upper(), "  (dry run)" if status["dry_run"] else "",
                                              status["done"], status["total"])
         if status.get("queue") and status["queue"]["index"]:
@@ -748,4 +833,6 @@ class AcquisitionWindow(BaseWindow):
             pass
         if self.launcher_scope is not None:
             self.launcher_scope.release()
+        if hasattr(self.ctx, "off_staff_mode"):
+            self.ctx.off_staff_mode(self._staff_mode)
         self.header.release()

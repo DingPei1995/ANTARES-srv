@@ -158,8 +158,7 @@ def pid_alive(pid):
 
 
 def claim(folder, info):
-    """Mark the live folder as written by this process (a scan of the Data acquisition program). The beamline
-    follower (acquisition/follower.py) writes nothing while such a mark of a living process is there."""
+    """Mark the live folder as written by this process (a scan of the Data acquisition program)."""
     try:
         import json
         os.makedirs(folder, exist_ok=True)

@@ -411,6 +411,8 @@
     "PI Z"
   ],
   "max_points": 20000,
+  "_setup": "The end station at the start of the Data acquisition program (changed in its launcher window, 'Setup'): normal = beam on the sample, ZP or capillary in place; beam_no_optic = beam, but ZP and capillary in their parking positions: the anti-collision model has no optic body, S-Rn / S-Rz scans keep no sample point, VS.10 asked as usual; no_beam_no_optic = a test without beam and without ZP / capillary: VS.10 is not asked, the anti-collision model has no optic body (the plate against the analyser only), S-Rn / S-Rz scans do not keep a sample point (no focus).",
+  "setup": "normal",
   "_collision_check": "Before every scan (dry runs too) its stage states are checked with the QuickAlignment model (stage_model/, newest calibration of the optic in config/stage_alignment/): the extremes of translations, every angle of a rotation. optic: ZP or Capillary, the default of the scan forms (Motor and Rotation scans choose it). acquisition/preflight.py.",
   "collision_check": {
     "enabled": true,
@@ -479,7 +481,7 @@
     "PI Y"
   ],
   "polarisation": {
-    "_comment": "Custom scan list, step 'Set photon energy / polarisation': the integer attribute 'polarisation' of the energy device of the undulator in use (selection 'undulator' of config/layout.json), as in its ATK panel. 'values': name -> number, from the ATK attribute property editors (2026-11-26); the two undulators number them differently. The lists of the ATK panels scroll: further values may exist. 'readback': attribute with the polarisation name now. Writing it has NOT been tried from this program yet. 'energy_ranges' (eV): where each polarisation gives flux, read from the ANTARES flux curves (HU256 aperture 0.7 x 0.7 mrad, HU60 0.4 x 0.4 mrad; HU60 flux falls above about 900-1000 eV; HU60 LH from 95 eV and HU256 CR = CL as given by the beamline staff, 2026-11-26). 'intensity_drop_above' (eV): above it the beam intensity of that undulator drops a lot (HU256 above 100 eV): warned whatever the polarisation. Outside its range, or for a polarisation without a range, the program WARNS (form, scan list, start box, scan log) but does not refuse.",
+    "_comment": "Scan sequence, step 'Set photon energy / polarisation': the integer attribute 'polarisation' of the energy device of the undulator in use (selection 'undulator' of config/layout.json), as in its ATK panel. 'values': name -> number, from the ATK attribute property editors (2026-11-26); the two undulators number them differently. The lists of the ATK panels scroll: further values may exist. 'readback': attribute with the polarisation name now. Writing it has NOT been tried from this program yet. 'energy_ranges' (eV): where each polarisation gives flux, read from the ANTARES flux curves (HU256 aperture 0.7 x 0.7 mrad, HU60 0.4 x 0.4 mrad; HU60 flux falls above about 900-1000 eV; HU60 LH from 95 eV and HU256 CR = CL as given by the beamline staff, 2026-11-26). 'intensity_drop_above' (eV): above it the beam intensity of that undulator drops a lot (HU256 above 100 eV): warned whatever the polarisation. Outside its range, or for a polarisation without a range, the program WARNS (form, scan list, start box, scan log) but does not refuse.",
     "verified": false,
     "attribute": "polarisation",
     "readback": "currentPolarisation",

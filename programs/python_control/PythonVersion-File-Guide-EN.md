@@ -158,7 +158,7 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 | `synoptic.py` | `BeamlineMap` of the main panel, `ValveMark` (clickable valve); `picture_label(..., same_height=True)` trims the white margins of a chamber drawing and scales it to a fixed height (all chamber drawings the same height) | Important |
 | `panels.py` | `ExclusiveBar` (undulator in use), `PresetPanel`, `InstructionPanel` | Important |
 | `trend.py` | `TrendWindow`, `TrendPlot`, `TrendSampler` (reader thread), add-curve dialog, config and CSV files | Important |
-| `acquisition.py` | `AcquisitionWindow` (seven cards; only one of the four analyser measurements open at a time; holds the custom scan list), `QueuePage`, `RecordingPage` | Important |
+| `acquisition.py` | `AcquisitionWindow` (cards in the order of the launcher, Motor scan and SigRay in staff mode only; only one of the analyser measurements open at a time; holds the scan sequence), `QueuePage`, `RecordingPage` | Important |
 | `scan_page.py` | `ScanPage`, `ScanForm` (built from the scan schema), `RunPanel`, `AnalyserStrip` (one read-only analyser line + button to the Analyser page), `Monitor` (live read-backs), `PlotWidget` | Important |
 | `analyser_page.py` | The Analyser page: GenAcqTE.vi as on its front panel (values in full, Set, Start / Stop), image E vs K, Save readings | Important |
 

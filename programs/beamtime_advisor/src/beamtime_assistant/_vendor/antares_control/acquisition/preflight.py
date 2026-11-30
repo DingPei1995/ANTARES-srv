@@ -14,6 +14,7 @@ Anti-collision (config/acquisition.json "collision_check")
         so the closest approach can lie between the ends: EVERY angle is checked, with the state after each
         single-axis move between two angles.
     A collision refuses the scan before anything moves, with the point and the bodies named.
+    Test setup without ZP / capillary (optic "None"): no optic body, the plate is checked against the analyser cone.
     Limits of the model: the standard plate WITHOUT samples (a tall sample is not seen: keep a margin), and
     only the axes of the model; other axes are checked against their limits only.
 
@@ -32,7 +33,8 @@ import math
 
 STAGE_AXES = (("st", "S-T"), ("sn", "S-N"), ("sz", "S-Z"), ("srn", "S-Rn"), ("srz", "S-Rz"), ("pix", "PI X"),
               ("piy", "PI Y"))
-OPTICS = {"ZP": ("zone plate + OSA", "ZP S"), "Capillary": ("capillary", "CAP S")}
+OPTICS = {"ZP": ("zone plate + OSA", "ZP S"), "Capillary": ("capillary", "CAP S"),
+          "None": ("no focusing optic", None)}   # test without ZP / capillary: the plate against the analyser only
 MODEL_AXES = {name for _, name in STAGE_AXES} | {"ZP S", "CAP S"}
 COMBINED_SLICES = 20
 
@@ -74,17 +76,22 @@ class Stage(object):
         from stage_model.stage import MotorPositions, StageModel
         self.optic = optic if optic in OPTICS else "ZP"
         self.optic_type, self.optic_axis = OPTICS[self.optic]
-        self.record = CalibrationStore().latest(self.optic_type)
+        # no optic: the stage constants of the newest ZP configuration, and no optic body in the model
+        self.record = CalibrationStore().latest(self.optic_type if self.optic_axis else OPTICS["ZP"][0])
         self.layout = SampleLayout()
         self.model = StageModel(self.record.config_for(self.layout.plate.key), self.layout.plate)
         self.cal = self.record.optics
         self.geo = self.record.collision_geometry()
+        if self.optic_axis is None:
+            import dataclasses
+            self.geo = dataclasses.replace(self.geo, optics=())
         self.fixed_y = self.cal.reference_y(self.model)
         self.now = dict(now)
         defaults = MotorPositions()
         self.missing = [name for key, name in STAGE_AXES if name not in now]
         self.m0 = MotorPositions(**{key: now.get(name, getattr(defaults, key)) for key, name in STAGE_AXES})
-        self.optic0 = now.get(self.optic_axis, self.cal.current_position)
+        self.optic0 = now.get(self.optic_axis, self.cal.current_position) if self.optic_axis \
+            else self.cal.current_position
 
     def motors(self, state):
         """MotorPositions of a state {axis: value} (the other axes as read now)."""
@@ -121,6 +128,10 @@ class Stage(object):
         return out
 
     def describe(self):
+        if self.optic_axis is None:
+            return ("no focusing optic (test without ZP / capillary): the plate against the analyser only; stage "
+                    "configuration %s%s" % (self.record.label, ("; not read, defaults used: " + ", ".join(self.missing))
+                                             if self.missing else ""))
         (u, v, w), place = self.sample_point()
         return ("%s, configuration %s; sample point u %.3f v %.3f w %.3f mm (plate), %.3f mm along the beam%s"
                 % (self.optic_type, self.record.label, u, v, w, place[1],

@@ -11,7 +11,7 @@ and `tango_access/gateway.py`.
 | `vacuum.py`, `synoptic.py` | Vacuum synoptic, chamber details, valve window; beamline map of the main panel |
 | `panels.py` | Undulator choice (HU60 / HU256), one-key positions, instruction text |
 | `trend.py` | Trend windows (own reader thread each) |
-| `acquisition.py`, `scan_page.py` | Data acquisition program: launcher window, scan windows, custom scan list, data storage |
+| `acquisition.py`, `scan_page.py` | Data acquisition program: launcher window, scan windows, scan sequence, data storage |
 | `viewer.py`, `imageview.py`, `plot.py` | Data viewer program (files only, never Tango): 2D cuts, maps, images, curves |
 | `stage_schematic.py` | Live drawing of the main-chamber sample stage (uses `stage_model/`) |
 

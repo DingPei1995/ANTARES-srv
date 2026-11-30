@@ -38,19 +38,18 @@ PREP CHAMBER SAMPLE STAGE
         . Z                        i12-m-cx1/prep/prevac_mt_z               set: position
 
 UNDULATOR
-    - Machine (read only)  (1)  [read only: no Go, no ATK]
+    - Machine (read only)  (1)  [read only: no Set, no ATK]
         . Machine status           ans/ca/machinestatus                     read: fillingMode, functionMode, current
     - Beamline energy  (2)
         . Beamline energy          i12-m-c00/ex/beamlineenergy              set: energy | read: currentConfiguration, currentCoupling
         . Monochromator            i12-m-c04/op/mono1                       read: energy
-    - Undulator  (5)  [only the selected option is shown]
+    - Undulator  (4)  [only the selected option is shown]
         - HU60  (2)  [shown when HU60 is selected]
             . HU60 gap / phase         ans-c12/ei/m-hu60.1                      set: phase, gap
-            . HU60 energy              ans-c12/ei/m-hu60.1_energy               set: freeze, polarisation, energy | read: computedgap, currentMode, currentPolarisation, computedPhase +1
-        - HU256  (3)  [shown when HU256 is selected]
+            . HU60 energy              ans-c12/ei/m-hu60.1_energy               set: freeze, polarisation, energy | read: computedgap, currentMode, currentPolarisation, computedPhase +3
+        - HU256  (2)  [shown when HU256 is selected]
             . HU256 currents           ans-c12/ei/m-hu256.2                     set: currentBX1, currentBZP
-            . HU256.1 energy           ans-c12/ei/m-hu256.1_energy              
-            . HU256.2 energy           ans-c12/ei/m-hu256.2_energy              
+            . HU256.1 energy           ans-c12/ei/m-hu256.1_energy              read: energy, freeze, polarisation, polarisationName +5
 
 BEAMLINE OPTICS
     - Mirror M1 (C02)  (11)  [one STOP = mir1-statecomposer/StopAll]
@@ -63,16 +62,14 @@ BEAMLINE OPTICS
             . M1 PT100.5               i12-m-c02/op/mir1-pt100.5                read: temperature
             . M1 PT100.6               i12-m-c02/op/mir1-pt100.6                read: temperature
         - Cooling  (4)  [push button -> own window]
-            . M1 cryo-cooler           i12-m-c02/op/cryocooler                  read: ready
+            . M1 cryo-cooler           i12-m-c02/op/cryocooler                  read: ready, enabled, noAlarm, stopFunction
             . LN2                      i12-m-c02/op/ln2                         read: power, flow
             . LN2 level (LT19)         i12-m-c02/op/lt19                        read: level
-            . T5                       i12-m-c02/op/t5                          
-    - Slits (C04 vertical, C05 horizontal)  (5)  [one STOP = fent_v.1-statecomposer/StopAll, fent_v.1/Stop, fent_h.1/Stop]
+            . T5                       i12-m-c02/op/t5                          read: temperature
+    - Slits (C04 vertical, C05 horizontal)  (3)  [one STOP = fent_v.1-statecomposer/StopAll]
         . V slits gap              i12-m-c04/op/fent_v.1-mt_ec              set: position
         . V slits pos.             i12-m-c04/op/fent_v.1-mt_tx.1            set: position
-        . V slits (gap/pos device) i12-m-c04/op/fent_v.1                    read: position
         . H slit gap               i12-m-c05/op/fent_h.1-mt_ec              set: position
-        . H slit (gap device)      i12-m-c05/op/fent_h.1                    read: current, position
     - Wolter mirrors M3 M4 (C08)  (3)  [one STOP = wolt-statecomposer/StopAll]
         . M3 / M3Z                 i12-m-c08/op/wolt-mt_tz.1                set: position
         . M4 / M4Z                 i12-m-c08/op/wolt-mt_tz.2                set: position
@@ -83,7 +80,7 @@ BEAMLINE OPTICS
         . Grating T. (Tx.1)        i12-m-c04/op/mono1-mt_tx.1               set: position
         . Mono temperature         i12-m-c04/op/mono1-tc.2                  read: temperature
     - Monochromator (C04)  (1)  [one STOP = mono1/Stop]
-        . Monochromator            i12-m-c04/op/mono1                       set: energy, exitSlitAperture, resolution, exitSlitPosition +1 | read: relativeGratingPosition, currentVGDCriterion, currentSlotName, currentResolutionCriterion +9 | cmd: ChooseBehaviour, ChooseSlot, GotoZeroOrder
+        . Monochromator            i12-m-c04/op/mono1                       set: energy, exitSlitAperture, exitSlitPosition, selectedResolution | read: relativeGratingPosition, currentVGDCriterion, currentSlotName, currentResolutionCriterion +10 | cmd: ChooseBehaviour, ChooseSlot, GotoZeroOrder
 
 MAIN CHAMBER POSITIONS
     - Zone plate (ZP)  (3)  [one STOP = osazp-statecomposer/StopAll]
@@ -197,12 +194,14 @@ HOMING (STAFF ONLY)  (staff only)
         . BAI 1317 MOS2 PBR        pbr/ca/bai.1317-mos.2                    cmd: Init
 
 DATA ACQUISITION  (separate program: Data_Acquisition.pyw)
-    - tab: Map/Cut Scan
-    - tab: Photon Energy Scan
     - tab: SPEM
     - tab: Focus Scan
+    - tab: Map/Cut Scan
+    - tab: Photon Energy Scan
     - tab: Beamline Alignment
-    - tab: Custom scan (user)
+    - tab: Motor scan
+    - tab: SigRay vs MCP (capillary alignment)
+    - tab: Scan sequence (combine scans)
     - tab: Scan server and data recording
 
 NOT CLASSIFIED YET  (0 devices; window 'Not classified yet' of the main panel)
@@ -213,7 +212,11 @@ SHOWN BY ANOTHER PART OF THE PROGRAM  (78 devices, config/layout.json 'exclude')
     - analyser: Data acquisition program  (3)
     - data recording: Data acquisition program  (4)
 
-REMOVED FROM THE INTERFACE  (64 devices, config/layout.json 'exclude')
+REMOVED FROM THE INTERFACE  (68 devices, config/layout.json 'exclude')
+    - not in the Tango database (read-only test on antares-pc6, 2026-11-12)  (3)
+        . ans-c12/ei/m-hu256.2_energy
+        . i12-m-c04/op/fent_v.1
+        . i12-m-c05/op/fent_h.1
     - diagnostics removed (the diodes used by Beamline Alignment are in Data acquisition)  (12)
         . i12-m-c01/dt/diagon.1-tc.1
         . i12-m-c01/dt/vg.1
@@ -289,4 +292,6 @@ REMOVED FROM THE INTERFACE  (64 devices, config/layout.json 'exclude')
         . i12-m-cx1/ex/mao.1
     - Scienta analyser is not used any more  (1)
         . i12-m-cx1/ex/scienta
+    - old ANC350 piezo of the capillary Rz (in ALARM): Cap Rz is the Galil motor i12-m-cx1/op/cap-mt-rz (user, 2026-11-30)  (1)
+        . i12-m-cx1/op/cap_rz
 ```

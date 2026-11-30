@@ -93,16 +93,6 @@ class ViewerWindow(QMainWindow):
         self.follow.setToolTip("Shows what the Data acquisition program (or the monitor) is measuring now.")
         self.follow.toggled.connect(self._follow_changed)
         row.addWidget(self.follow)
-        self.beamline = QCheckBox("Follow the beamline scan (COOX)")
-        self.beamline.setToolTip("Shows the scan running NOW on the beamline (a Map or a SPEM image started from "
-                                 "COOX, made by the ScanServer; or single analyser acquisitions). A separate "
-                                 "read-only program (tools/beamline_follow.py) reads it: nothing is sent, nothing "
-                                 "saved here. It pauses while the Data acquisition program runs a scan of its own.")
-        self.beamline.toggled.connect(self._beamline_toggled)
-        row.addWidget(self.beamline)
-        self.beamline_state = QLabel("")
-        self.beamline_state.setObjectName("muted")
-        row.addWidget(self.beamline_state)
         open_file = QPushButton("Open a saved result...")
         open_file.clicked.connect(self._open)
         row.addWidget(open_file)
@@ -302,70 +292,7 @@ class ViewerWindow(QMainWindow):
         log.info("viewer window closed (%s; windows still bound: %s)",
                  "its scan window was closed" if not self.owners and self.sender() is self.closing
                  else "by the user or the system", self.owners)
-        if self.beamline.isChecked():
-            self._stop_follower()
         super(ViewerWindow, self).closeEvent(event)
-
-    # ---- the beamline follower (a separate read-only process) -------------------
-    def _follower_status(self):
-        try:
-            with open(os.path.join(LIVE_DIR, "follower.json"), "r", encoding="utf-8") as fh:
-                status = json.load(fh)
-        except (OSError, ValueError):
-            return None
-        if status.get("state") != "error" and not livedata.pid_alive(status.get("pid")):
-            return None
-        return status
-
-    def _beamline_toggled(self, on):
-        if on:
-            self.follow.setChecked(True)                # its records arrive through the live file
-            status = self._follower_status()
-            if status is None or status.get("state") == "error":
-                self._start_follower()
-            self.beamline_state.setText("starting...")
-        else:
-            self._stop_follower()
-            self.beamline_state.setText("")
-
-    def _start_follower(self):
-        import subprocess
-        import sys
-        try:
-            os.remove(os.path.join(LIVE_DIR, "follower.json"))
-        except OSError:
-            pass
-        args = [sys.executable, os.path.join(ROOT, "tools", "beamline_follow.py"), "--until-pid", str(os.getpid())]
-        flags = 0x08000000 if os.name == "nt" else 0           # CREATE_NO_WINDOW
-        try:
-            subprocess.Popen(args, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, close_fds=True, creationflags=flags)
-            log.info("beamline follower started")
-        except OSError as exc:
-            self.beamline_state.setText("not started: %s" % exc)
-
-    def _stop_follower(self):
-        try:
-            os.makedirs(LIVE_DIR, exist_ok=True)
-            with open(os.path.join(LIVE_DIR, "follower.stop"), "w") as fh:
-                fh.write("stop")
-            log.info("beamline follower asked to stop")
-        except OSError:
-            pass
-
-    def _show_follower(self):
-        if not self.beamline.isChecked():
-            return
-        status = self._follower_status()
-        if status is None:
-            self.beamline_state.setText("starting...")
-            return
-        text = {"following": "following", "paused": "PAUSED", "waiting": "waiting for a scan",
-                "error": "ERROR"}.get(status.get("state"), str(status.get("state")))
-        self.beamline_state.setText("%s  (%s)" % (text, status.get("updated", "")))
-        self.beamline_state.setToolTip(str(status.get("message", "")))
-        if status.get("state") == "error":
-            self.note.setText("Beamline follower: %s" % status.get("message"))
 
     def _set_state(self, state, message=None):
         self.state.setText(str(state).upper())
@@ -720,9 +647,6 @@ class ViewerWindow(QMainWindow):
             self.header.setText("Waiting for a scan.")
 
     def _poll(self):
-        self._poll_count = getattr(self, "_poll_count", 0) + 1
-        if self._poll_count % 4 == 0:                   # every 2 s: the state of the beamline follower
-            self._show_follower()
         if not self.follow.isChecked():
             return
         try:
@@ -785,8 +709,6 @@ class ViewerWindow(QMainWindow):
             self.header.setText("%s      started %s      %s%s" % (
                 record.get("title", ""), record.get("started", ""), "RUNNING",
                 "" if record.get("saved") else
-                "      (followed from the beamline, read only: the data are saved by COOX / the ScanServer, not "
-                "here)" if record.get("followed") else
                 "      (read-only monitor: nothing saved here)" if record.get("scan") == "monitor"
                 else "      (test run: not saved)"))
         elif kind == "end":
