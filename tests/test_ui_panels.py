@@ -341,7 +341,44 @@ def main():
     check("config file brings back curves, axes, colours, widths and interval",
           [(c.device, c.axis, c.color, c.width) for c in trend.curves][0] == ("i12-m-cx1/vi/jba.2", "y2", "#ff00ff", 3.5)
           and len(trend.curves) == 3 and trend.axes["y2"]["log"] and abs(trend.interval.value() - 0.2) < 1e-9)
+
+    # ---- the ATK Trend (runtime/atk_trend.py): the trend on Tango -----------------------
+    from runtime import atk, atk_trend
+    text = atk_trend.settings_text([c.to_dict() for c in trend.curves], trend.interval.value(), trend.axes, "t")
+    check("ATK settings: the curves, their axis (Y2 = 3), colour, width, the interval and the log axis",
+          "dv_number:3" in text and "dv0_name:'i12-m-cx1/vi/jba.2/pressure'" in text and "dv0_selected:3" in text
+          and "dv0_linecolor:255,0,255" in text and "dv0_linewidth:4" in text and "dv1_selected:2" in text
+          and "refresh_time:200" in text and "y2scale:1" in text and "y1scale:0" in text, text)
+    fake_root = os.path.join(tmp, "TangoRoot")
+    os.makedirs(os.path.join(fake_root, "bin", "linux"))
+    script = os.path.join(fake_root, "bin", "linux", "atktrend")
+    with open(script, "w") as fh:
+        fh.write("#!/bin/sh\n")
+    os.chmod(script, 0o755)
+    check("ATK Trend command: TangoRoot's bin/linux/atktrend on Linux, else java with the Trend class",
+          atk_trend.command_line(fake_root, "f.txt") == [script, "f.txt"] if sys.platform != "win32"
+          else atk_trend.command_line(fake_root, "f.txt")[-2:] == [atk_trend.CLASS, "f.txt"])
+    check("simulation: the Trend card opens this program's trend window",
+          ctx._open_atk_trend(main_panel) is None and not trend.atk_button.isEnabled())
     trend.close()
+    started, upstream_start = [], atk_trend.start
+    ctx.gateway.backend.name = "tango"                  # as on the beamline (nothing reaches a real device)
+    try:
+        atk_trend.start = lambda gw, st, f=None, wait_s=2.0: started.append(f) or "ATK Trend started"
+        before = len(ctx.windows)
+        check("Tango: the Trend card starts the ATK Trend, no Python window",
+              ctx.open_panel("trend", main_panel) is None and started == [None] and len(ctx.windows) == before)
+
+        def refused(gw, st, f=None, wait_s=2.0):
+            raise atk.AtkError("no Java")
+        atk_trend.start = refused
+        fallback = ctx.open_panel("trend", main_panel)
+        check("Tango, ATK Trend not available: this program's trend window instead",
+              fallback is not None and "ATK Trend not available" in fallback.statusBar().currentMessage())
+        fallback.close()
+    finally:
+        atk_trend.start = upstream_start
+        del ctx.gateway.backend.name
     pump(0.2)
     check("a closed trend stops its reader thread", trend.sampler._stop.is_set())
 
