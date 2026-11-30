@@ -145,15 +145,15 @@ Three windows are used for the rest of the beamtime, each opened from its card o
 - **Where it reads** (`python_control.positions_from` in `configs/assistant.json`, or `--motors file|tango` on the command line):
   `"file"` (default) or `"tango"`. With **`tango`** the panel reads the beamline itself through PyTango
   (Python Control's own backend; `pytango` installed and `TANGO_HOST` set, or `tango.tango_host`): the pill says
-  *Tango: host:port*. It only **reads**: the gateway is read only whatever else is set, so no *Set*, command or scan
+  *Tango: host:port*. It only **reads**: the gateway is read only whatever else is set, so no *Go*, command or scan
   can leave this window. If PyTango or the database is not available the panel falls back to the file and the main
   panel says why. With Tango, the readings are the beamline's, not the file's; the next positions still go into the
   *New value* fields.
 - With `file`, its readings are those of the file the last answer came from (its experiment info: the stage, the piezo, the
   optic, the photon energy when it was measured). The pill says *Tango: experiment info of the file …*; values
   the file does not hold show `-----`.
-- It is **read only**: the *Set* buttons are greyed out; *STOP ALL MOTORS* and *CLOSE FRONT END* send nothing.
-- The next positions are written into its **New value** fields, highlighted in yellow, ready for the day *Set*
+- It is **read only**: the *Go* buttons are greyed out; *STOP ALL MOTORS* and *CLOSE FRONT END* send nothing.
+- The next positions are written into its **New value** fields, highlighted in yellow, ready for the day *Go*
   is allowed.
 
 **The Beamtime Assistant's window** (*targets and next positions*), apart from the hardware panel:
@@ -260,7 +260,7 @@ with its cards and the same windows (only its title says where it reads).
 - **Opening a card sends nothing and runs nothing.** A scan window starts the Data viewer beside it; a scan, a
   test run or a dry run only starts from its own button.
 - **Where it reads**: with `"backend": "tango"`, the beamline through PyTango, **read only** whatever the settings
-  say (readings, Dry run and the Data viewer work; Start, Set and the commands are refused: a move or a scan of the
+  say (readings, Dry run and the Data viewer work; Start, Go and the commands are refused: a move or a scan of the
   Beamtime Assistant goes through its safety checks and the approval of the agent window). On the digital twin,
   Python Control's simulated devices: nothing leaves the PC and the scans can be tried.
 - It has its own readings, apart from Motor positions. The Data viewer follows the scans of this Data acquisition

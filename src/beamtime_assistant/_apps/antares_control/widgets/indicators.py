@@ -51,7 +51,7 @@ class StatusText(QLabel):
 
 class ValueField(QLabel):
     """One attribute value. `unit_label` (optional) receives the unit.
-    The last payload is kept in `self.payload` for the "Set" dialogs."""
+    The last payload is kept in `self.payload` for the "Go" dialogs."""
 
     def __init__(self, device, attribute, scope, kind="number", unit_label=None, parent=None):
         super(ValueField, self).__init__("-----", parent)

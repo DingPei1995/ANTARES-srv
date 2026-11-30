@@ -33,3 +33,30 @@ def test_qt_uses_the_c_locale():
 def test_json_results_never_use_a_comma(twin_l2):
     out = json.dumps(twin_l2.status(), default=str)
     assert "," not in "".join(c for c in out.split('"') if c.replace(".", "").replace("-", "").isdigit())
+
+
+def test_dialogs_put_yes_on_the_left():
+    """On Linux desktops (GNOME / KDE) Qt puts No first: every window of the assistant puts Yes on the left."""
+    from beamtime_assistant.ui._qt import QtWidgets, application
+
+    class Gnome(QtWidgets.QProxyStyle):
+        def styleHint(self, hint, option=None, widget=None, data=None):
+            if hint == QtWidgets.QStyle.SH_DialogButtonLayout:
+                return QtWidgets.QDialogButtonBox.GnomeLayout
+            return super().styleHint(hint, option, widget, data)
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    old = app.style().objectName()
+    try:
+        app.setStyle(Gnome())
+        assert application() is app
+        box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Question, "t", "x",
+                                    QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No)
+        box.setDefaultButton(QtWidgets.QMessageBox.No)
+        box.show()
+        app.processEvents()
+        yes, no = box.button(QtWidgets.QMessageBox.Yes), box.button(QtWidgets.QMessageBox.No)
+        assert yes.x() < no.x() and box.defaultButton() is no
+        box.close()
+    finally:
+        app.setStyle(old or "fusion")

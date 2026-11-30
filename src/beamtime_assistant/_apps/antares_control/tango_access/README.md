@@ -2,7 +2,7 @@
 
 | File | Role |
 |---|---|
-| `gateway.py` | **The single door.** Read-only switch (lock 1), exclusive groups, `logs/actions.log`, read-error log |
+| `gateway.py` | **The single door.** Read-only switch (lock 1), exclusive groups, `logs/actions.log`, `logs/operations/` (one file per day, a week kept), read-error log |
 | `backend_tango.py` | The only file that imports PyTango. Proxies, timeouts, type conversion, **lock 2**, release of idle connections |
 | `backend_sim.py` | Fake devices for tests and screenshots |
 | `poller.py` | Background reading of what open windows show (thread pool, Qt signal back) |

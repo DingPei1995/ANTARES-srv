@@ -51,7 +51,7 @@ HINTS = {
     "COMMAND_NOT_FOUND": "The command name taken from the COOX screen does not exist on the device.",
     "READ_FAILED": "The device itself reports an error for this attribute (hardware or server side).",
     "INVALID_QUALITY": "The device answers but has no valid value for this attribute right now.",
-    "NOT_WRITABLE": "The interface offers a 'Set' button for an attribute Tango declares read-only.",
+    "NOT_WRITABLE": "The interface offers a 'Go' button for an attribute Tango declares read-only.",
     "CONFIG_ENCODING": "PyTango 10.3 cannot decode the latin-1 text (unit) of this attribute's configuration. "
                        "The value is read anyway; type and writability come from the read, the unit from "
                        "the undecodable bytes. Not a problem of the device.",
