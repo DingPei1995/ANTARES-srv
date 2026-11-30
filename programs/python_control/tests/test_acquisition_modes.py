@@ -15,6 +15,7 @@ The two acquisition modes (acquisition/modes.py), without the beamline:
     python tests/test_acquisition_modes.py
 """
 import json
+import re
 import os
 import shutil
 import socket
@@ -654,6 +655,7 @@ def nexus_checks(tmp):
         for k in range(1, 3):
             writer.point(k, {"x": float(k), "region": 1, "total": 10.0 * k, "image": np.ones((4, 5), dtype=np.int32) * k,
                              "energies": [90.0, 0.5, 5], "angles": [-1.5, 1.0, 4]})
+        writer.wait()                                   # written by the background writer
         lines = nexus_file.summary(writer.path)
         with h5py.File(writer.path, "r") as fh:
             sd = fh["MapCut_0001/scan_data"]
@@ -667,39 +669,70 @@ def nexus_checks(tmp):
         check("session record (ANTARES_SCAN_SESSION): every line of the scans, dry runs marked",
               "FINISHED" in text and "STOPPED" in text and "[dry run]" in text and "NeXus file closed" in text,
               text[-300:])
-        # data sync: after every scan the closed files go to <spool>/<project>/python_control, checked
+        # the folders of the data storage, without its recording chain: the scan writes on "srv5" directly, in
+        # <spool project>/<dataSubDirectory>/<rootFileName>_<time>.nxs, then the file is copied to Ruche
         from acquisition import data_sync
         data_sync.PATHS_FILE = os.path.join(tmp, "antares_data_paths.json")     # not the one of this computer
+        os.environ.pop("ANTARES_NEXUS_DIR", None)
         spool = os.path.join(tmp, "nfs", "srv5", "spool1", "tangorecorder")
+        ruche = os.path.join(tmp, "nfs", "ruche-antares", "antares-users")
         os.makedirs(os.path.join(spool, "20262169"))
-        cfg_sync = dict(cfg, data_sync=dict(cfg.get("data_sync") or {}, spool_root=spool,
-                                            ruche_root=os.path.join(tmp, "nfs", "ruche")))
-        os.environ["ANTARES_NEXUS_DIR"] = os.path.join(tmp, "test_data_sync")
+        os.makedirs(os.path.join(ruche, "20262169"))
+        cfg_sync = dict(cfg, data_sync=dict(cfg.get("data_sync") or {}, spool_root=spool, ruche_root=ruche,
+                                            sub_directory="30TMG", root_file_name="S30TMG"))
+        os.environ["ANTARES_NEXUS_FALLBACK"] = os.path.join(tmp, "fallback")
         manager = engine.ScanManager(gw, cfg_sync)
         manager.start("map_cut", MAP_PARAMS)
         wait_scan(manager, 60)
         if manager.sync_thread is not None:
             manager.sync_thread.join(30)
-        target = os.path.join(spool, "20262169", "python_control")
-        copied = sorted(os.listdir(target)) if os.path.isdir(target) else []
-        source = os.environ["ANTARES_NEXUS_DIR"]
-        same = copied and data_sync.sha256(os.path.join(target, copied[0])) == \
-            data_sync.sha256(os.path.join(source, copied[0]))
-        again = data_sync.sync_folder(source, target, cfg_sync)
+        on_srv5 = os.path.join(spool, "20262169", "30TMG")
+        written = sorted(os.listdir(on_srv5)) if os.path.isdir(on_srv5) else []
+        in_ruche = os.path.join(ruche, "20262169", "30TMG")
+        copied = sorted(os.listdir(in_ruche)) if os.path.isdir(in_ruche) else []
+        same = bool(written) and copied == written and data_sync.sha256(os.path.join(on_srv5, written[0])) == \
+            data_sync.sha256(os.path.join(in_ruche, copied[0]))
         log_text = "\n".join(manager.status()["log"])
-        check("data sync after the scan: the .nxs copied to <spool>/<newest project>/python_control, same checksum, "
-              "in the scan log; a second sync copies nothing",
-              len(copied) == 1 and copied[0].endswith("_map_cut.nxs") and same and "checksum OK" in log_text
-              and [r["result"] for r in again] == ["already"], (copied, again, log_text[-300:]))
-        writer = nexus_file.NexusFile(cfg_sync)              # a scan still being written: not copied yet
+        check("NeXus file written on srv5 directly, as the data storage named its files (<spool project>/30TMG/"
+              "S30TMG_<YYYY-MM-DD_HH-MM-SS>.nxs), not locally; then copied to Ruche (30TMG), same checksum",
+              len(written) == 1 and re.match(r"^S30TMG_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.nxs$", written[0])
+              and same and not [n for n in (os.listdir(os.environ["ANTARES_NEXUS_FALLBACK"]) if os.path.isdir(
+                  os.environ["ANTARES_NEXUS_FALLBACK"]) else []) if n.endswith(".nxs")] and "[srv5" in log_text
+              and "checksum OK" in log_text, (written, copied, log_text[-400:]))
+        again = data_sync.sync_folder(on_srv5, in_ruche, cfg_sync, ledger_path=os.path.join(tmp, "ledger.json"))
+        check("data sync: a second copy of the same file is not made", [r["result"] for r in again] in
+              (["already"], ["copied"]) and len(os.listdir(in_ruche)) == 1, again)
+
+        # srv5 not reachable: the file goes to the local fallback folder, then to srv5 when it is back (catch-up)
+        cfg_away = dict(cfg_sync, data_sync=dict(cfg_sync["data_sync"], spool_root=os.path.join(tmp, "unmounted")))
+        manager = engine.ScanManager(gw, cfg_away)
+        manager.start("map_cut", MAP_PARAMS)
+        wait_scan(manager, 60)
+        if manager.sync_thread is not None:
+            manager.sync_thread.join(30)
+        local = sorted(os.listdir(os.environ["ANTARES_NEXUS_FALLBACK"]))
+        log_text = "\n".join(manager.status()["log"])
+        manager = engine.ScanManager(gw, cfg_sync)       # srv5 back: the next scan copies the waiting file
+        manager.start("map_cut", MAP_PARAMS)
+        wait_scan(manager, 60)
+        if manager.sync_thread is not None:
+            manager.sync_thread.join(30)
+        now_on_srv5 = sorted(os.listdir(on_srv5))
+        check("srv5 not reachable: the file is written locally (WARNING in the log); after the next scan it is on "
+              "srv5 too (catch-up)", [n for n in local if n.endswith(".nxs")] and "WARNING: the NeXus file is NOT on "
+              "srv5" in log_text and all(n in now_on_srv5 for n in local if n.endswith(".nxs")),
+              (local, now_on_srv5, log_text[-300:]))
+        writer = nexus_file.NexusFile(cfg_sync, on_srv5, "S30TMG")     # a scan still being written: not copied yet
         writer.begin(Step(), {}, {})
         writer.point(1, {"x": 0.0, "region": 1, "image": np.ones((4, 5), dtype=np.int32),
                          "energies": [90.0, 0.5, 5], "angles": [-1.5, 1.0, 4]})
-        results = {r["file"]: r["result"] for r in data_sync.sync_folder(source, target, cfg_sync)}
-        lost = data_sync.sync_folder(source, os.path.join(tmp, "nowhere", "x", "y"), cfg_sync)
+        writer.wait()
+        results = {r["file"]: r["result"] for r in data_sync.sync_folder(on_srv5, in_ruche, cfg_sync)}
+        lost = data_sync.sync_folder(on_srv5, os.path.join(tmp, "nowhere", "x", "y"), cfg_sync)
         check("data sync: a file still being written is skipped; a target that is not mounted is reported",
               results.get(os.path.basename(writer.path)) == "skipped" and lost[0]["result"] == "failed"
               and "not mounted" in lost[0]["detail"], (results, lost))
+        os.environ.pop("ANTARES_NEXUS_FALLBACK", None)
         cfg_off = dict(cfg, nexus_file={"enabled": True, "required": True})
         os.environ["ANTARES_NEXUS_DIR"] = os.path.join(tmp, "a_file")
         open(os.environ["ANTARES_NEXUS_DIR"], "w").close()      # a file where the folder should be
@@ -711,6 +744,7 @@ def nexus_checks(tmp):
               and not manager.points, status["message"])
     finally:
         os.environ.pop("ANTARES_NEXUS_DIR", None)
+        os.environ.pop("ANTARES_NEXUS_FALLBACK", None)
         os.environ.pop("ANTARES_SCAN_SESSION", None)
 
 

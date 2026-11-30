@@ -9,9 +9,8 @@ closed .nxs of test_data/ are copied to the target folder of acquisition/data_sy
     1. the RecordingManager: project, spool and storage (Ruche) paths, file names, counters
     2. the folders on this computer: exist, readable, writable (a probe file made and removed at once); the newest
        files of the data recorder there
-    3. test_data/: the NeXus files and their state
-    4. the sync now: every file copied (or already there), SHA-256 of the copy = of the original
-    5. is each synced file also in Ruche (the FileTransfer of the data storage)? run the test again later to see
+    3. the NeXus files of this program in the srv5 folder and in the local fallback folder (test_data/)
+    4. the sync now, as after every scan: local fallback -> srv5, then srv5 -> Ruche (to_ruche); SHA-256 checked
 ANTARES_TEST_SIMULATE=1: the simulation backend (tests of this repository).
 """
 import datetime
@@ -107,9 +106,9 @@ def main():
     gateway = make_gateway(settings, _load_data())
     config = engine.ScanManager(gateway).config
     spec = data_sync.spec_of(config)
-    source = nexus_file.folder_of(config)
-    print("backend %s, READ ONLY %s; NeXus folder %s; target %s/<project>/%s" % (
-        gateway.backend.name, gateway.read_only, source, spec["target"], spec["subfolder"]))
+    local = nexus_file.local_folder(config)
+    print("backend %s, READ ONLY %s; local fallback folder %s; copy to Ruche: %s" % (
+        gateway.backend.name, gateway.read_only, local, spec["to_ruche"]))
 
     section("0. The devices of the data storage (read only: every attribute and property)")
     if SIMULATE:
@@ -131,54 +130,58 @@ def main():
             value = "NOT READ: %s" % str(exc).strip().splitlines()[0][:200]
         print("  %-20s %s" % (name, value))
     paths = data_sync.read_paths(gateway, config)
-    print("project %s   (from: %s)%s" % (paths.get("project") or "?", paths.get("source") or "nothing",
-                                          ("\n  " + paths["error"]) if paths.get("error") else ""))
+    print("project %s, sub directory %s, root file name %s   (from: %s)%s" % (
+        paths.get("project") or "?", paths.get("sub_directory") or "-", paths.get("root_file_name") or "-",
+        paths.get("source") or "nothing", ("\n  " + paths["error"]) if paths.get("error") else ""))
+    spool, ruche = data_sync.data_folder(paths, "spool"), data_sync.data_folder(paths, "ruche")
+    folder, where = nexus_file.choose_folder(config, paths)
+    print("a scan starting now writes in: %s   [%s]" % (folder, where))
 
-    section("2. Folders on this computer (%s)" % os.uname().nodename if hasattr(os, "uname") else "")
-    target = data_sync.target_folder(paths, config)
+    section("2. Folders on this computer (%s)" % (os.uname().nodename if hasattr(os, "uname") else ""))
     for label, path in (("spool root", spec["spool_root"]), ("spool project", paths.get("spool")),
-                        ("Ruche root", spec["ruche_root"]), ("Ruche project", paths.get("ruche")),
-                        ("sync target", target)):
+                        ("srv5 data folder", spool), ("Ruche root", spec["ruche_root"]),
+                        ("Ruche project", paths.get("ruche")), ("Ruche data folder", ruche),
+                        ("local fallback", local)):
         print(folder_line(label, path))
     for label, path in (("spool project", paths.get("spool")), ("Ruche project", paths.get("ruche"))):
         print("can this account write in the %s? %s" % (label, probe_write(path)))
-    for label, path in (("spool project", paths.get("spool")), ("Ruche project", paths.get("ruche"))):
+    for label, path in (("srv5 data folder", spool), ("Ruche data folder", ruche)):
         if path and os.path.isdir(path):
             print("newest files in the %s (the data recorder's and ours):" % label)
             print("\n".join(listing(path)))
 
-    section("3. NeXus files in %s" % source)
-    names = sorted(n for n in os.listdir(source) if n.endswith(".nxs")) if os.path.isdir(source) else []
-    for name in names:
-        print(nexus_file.summary(os.path.join(source, name))[0])
-    print("%d file(s)" % len(names))
+    section("3. NeXus files of this program")
+    for label, path in (("srv5", spool), ("local fallback", local)):
+        names = sorted(n for n in os.listdir(path) if n.endswith(".nxs")) if path and os.path.isdir(path) else []
+        ours = [n for n in names if data_sync._attrs(os.path.join(path, n))["creator"].startswith(data_sync.CREATOR)]
+        print("%s (%s): %d file(s) of this program, %d other(s)" % (label, path or "?", len(ours), len(names) - len(ours)))
+        for name in ours[-20:]:
+            print("  " + nexus_file.summary(os.path.join(path, name))[0])
 
-    section("4. Sync now -> %s" % (target or "(no target)"))
-    results = data_sync.sync_folder(source, target, config, say=lambda text: None)
-    for r in results:
-        print("  %-8s %s  %s" % (r["result"].upper(), r["file"], r["detail"]))
-    counts = {k: sum(1 for r in results if r["result"] == k) for k in ("copied", "already", "skipped", "failed")}
-    print("copied %(copied)d, already there %(already)d, skipped %(skipped)d, FAILED %(failed)d" % counts)
-    for r in results:
-        if r["result"] in ("copied", "already") and r["file"]:
-            copy = os.path.join(target, r["file"])
-            same = os.path.isfile(copy) and data_sync.sha256(copy) == data_sync.sha256(os.path.join(source, r["file"]))
-            print("  check %s: copy %s, checksum %s" % (r["file"], "present" if os.path.isfile(copy) else "MISSING",
-                                                        "OK" if same else "DIFFERENT"))
-
-    section("5. Also in Ruche (copied there by the data storage's FileTransfer)?")
-    ruche = paths.get("ruche")
-    if spec["target"] == "ruche":
-        print("target is ruche itself: nothing to check")
-    elif not ruche or not os.path.isdir(ruche):
-        print("Ruche project folder not reachable here: %s" % (ruche or "(unknown)"))
-    else:
+    section("4. Sync now (as after every scan)")
+    ledger = os.path.join(local, data_sync.LEDGER)
+    failed = 0
+    steps = [("local fallback -> srv5", local, spool)]
+    if spec["to_ruche"]:
+        steps.append(("srv5 -> Ruche", spool, ruche))
+    for label, source, target in steps:
+        print("%s: %s -> %s" % (label, source or "?", target or "?"))
+        if not source or not os.path.isdir(source):
+            print("  (no source folder)")
+            continue
+        results = data_sync.sync_folder(source, target, config, say=lambda text: None, ledger_path=ledger)
         for r in results:
+            print("  %-8s %s  %s" % (r["result"].upper(), r["file"], r["detail"]))
             if r["result"] in ("copied", "already") and r["file"]:
-                found = [os.path.join(root, r["file"]) for root, _d, files in os.walk(ruche) if r["file"] in files]
-                print("  %s: %s" % (r["file"], found[0] if found else "not (yet) in Ruche"))
-        print("(the FileTransfer may take a while: run this test again later)")
-    return 0 if not counts["failed"] else 1
+                copy = os.path.join(target, r["file"])
+                same = os.path.isfile(copy) and data_sync.sha256(copy) == data_sync.sha256(os.path.join(source,
+                                                                                                         r["file"]))
+                print("           check: copy %s, checksum %s" % ("present" if os.path.isfile(copy) else "MISSING",
+                                                                  "OK" if same else "DIFFERENT"))
+        failed += sum(1 for r in results if r["result"] == "failed")
+        print("  copied %d, already there %d, skipped %d, FAILED %d" % tuple(
+            sum(1 for r in results if r["result"] == k) for k in ("copied", "already", "skipped", "failed")))
+    return 0 if not failed else 1
 
 
 if __name__ == "__main__":

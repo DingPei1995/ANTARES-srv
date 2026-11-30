@@ -1,7 +1,7 @@
 #!/bin/bash -l
-# Server test of the data sync (tests/scan_tests/Test_Data_sync.sh), after the scan tests: where the data storage
-# writes (RecordingManager, read only), the folders under /nfs/srv5 (spool) and /nfs/ruche-antares, the sync of the
-# NeXus files of test_data/ to <spool project>/python_control (checksums), and whether they reach Ruche.
+# Server test of the data folders (tests/scan_tests/Test_Data_sync.sh), after the scan tests: where the data storage
+# wrote (RecordingManager, read only), the folders under /nfs/srv5 (spool) and /nfs/ruche-antares, the copies of the
+# NeXus files (local fallback -> srv5 -> Ruche, checksums).
 # Report: reports/data_sync_<server>_<time>.txt (ANTARES_REPORTS: elsewhere). Nothing is sent to Tango.
 REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"

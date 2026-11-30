@@ -52,10 +52,16 @@ def main():
     real = [line for line in ends if "[dry run]" not in line]
     print("\n%d scan(s) ended: %d real, %d dry run(s)" % (len(ends), len(real), len(ends) - len(real)))
 
-    section("NeXus files of this test (%s)" % args.data)
+    section("NeXus files of this test (named in the scan log; local fallback folder %s)" % args.data)
     from acquisition import nexus_file
-    files = sorted(p for p in glob.glob(os.path.join(args.data, "*.nxs"))
-                   if datetime.datetime.fromtimestamp(os.path.getmtime(p)) >= since)
+    named = [line.split("): ", 1)[1].split("   [", 1)[0].strip() for line in lines
+             if "NeXus file (written point by point" in line and "): " in line]
+    local = [p for p in glob.glob(os.path.join(args.data, "*.nxs"))
+             if datetime.datetime.fromtimestamp(os.path.getmtime(p)) >= since]
+    files = sorted(set(p for p in named if os.path.isfile(p)) | set(local))
+    for path in named:
+        if not os.path.isfile(path):
+            print("MISSING: %s (named in the scan log)" % path)
     for path in files:
         print("\n".join(nexus_file.summary(path)))
         print("   size %.1f MB" % (os.path.getsize(path) / 1e6))

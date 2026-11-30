@@ -236,10 +236,15 @@ class ScanContext(object):
                 self.say("[dry run] a NeXus file would be written in %s" % nexus_file.folder_of(self.config))
             else:
                 try:
-                    self.nexus = nexus_file.NexusFile(self.config)
+                    paths = data_sync.read_paths(self.gateway, self.config)     # the RecordingManager, read only
+                    folder, where = nexus_file.choose_folder(self.config, paths)
+                    self.nexus = nexus_file.NexusFile(self.config, folder, paths.get("root_file_name", ""))
                     self.nexus.begin(scan, params, {"setup": self.manager.setup, "backend": self.gateway.backend.name,
                                                     "mode": self.config.get("_mode", {}).get("mode", "")})
-                    self.say("NeXus file (written point by point): %s" % self.nexus.path)
+                    self.say("NeXus file (written point by point, in the background): %s   [%s; names from %s]" % (
+                        self.nexus.path, where, paths.get("source") or "nothing"))
+                    if where.startswith("LOCAL"):
+                        self.say("WARNING: the NeXus file is NOT on srv5: " + where)
                 except Exception as exc:                # noqa: BLE001 (no h5py, no folder, disk full...)
                     self.nexus = None
                     if (self.config.get("nexus_file") or {}).get("required", True):
@@ -261,7 +266,8 @@ class ScanContext(object):
             except Exception as exc:                    # noqa: BLE001 (its points are already in the file)
                 self.say("NeXus file: closing failed (%s); its points are in the file" % exc)
             folder, self.nexus = self.nexus.folder, None
-            self.manager.sync_thread = data_sync.sync_after_scan(self.gateway, self.config, folder, self.say)
+            self.manager.sync_thread = data_sync.sync_after_scan(self.gateway, self.config, folder,
+                                                                 nexus_file.local_folder(self.config), self.say)
         return where
 
     @property

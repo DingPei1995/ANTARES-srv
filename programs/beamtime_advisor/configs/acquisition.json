@@ -411,20 +411,23 @@
     "PI Z"
   ],
   "max_points": 20000,
-  "_nexus_file": "One NeXus file (.nxs, HDF5) per scan step, written by this program point by point (opened, one point appended, closed): a scan stopped or cut by a crash keeps every point measured. Folder: $ANTARES_NEXUS_DIR (beamline servers: test_data/ of the repository, site/sitecustomize.py), else 'folder' (relative to Python Control's folder), else scan_results/nexus. required: the scan is refused when the file cannot be created (no h5py, folder not writable). Not for dry runs and analyser test runs. acquisition/nexus_file.py.",
+  "_nexus_file": "One NeXus file (.nxs, HDF5, the ANTARES layout ARPES viewer reads) per scan step, written by this program point by point from a background thread (at most queue_points points wait in memory; end of scan: flush_timeout_s at most). WITHOUT the RecordingManager / TangoRecorder: written on srv5 where the data storage always wrote, <spoolProjectPath>/<dataSubDirectory>/<rootFileName>_<YYYY-MM-DD_HH-MM-SS>.nxs (names read from the RecordingManager, read only; data_sync). srv5 not writable: fallback_folder ($ANTARES_NEXUS_FALLBACK: test_data/ on the servers; else scan_results/nexus), copied to srv5 after the scan. required: the scan is refused when no file can be created. acquisition/nexus_file.py.",
   "nexus_file": {
     "enabled": true,
-    "folder": "",
-    "required": true
+    "fallback_folder": "",
+    "required": true,
+    "queue_points": 20,
+    "flush_timeout_s": 300
   },
-  "_data_sync": "After every scan the closed NeXus files of the NeXus folder (test_data/ on the servers) are copied, checked (SHA-256), to <target project folder>/<subfolder>: target spool = the data storage's spool (RecordingManager spoolProjectPath, /nfs/srv5/spool1/tangorecorder/<project>, where the TangoRecorder writes; its FileTransfer copies to Ruche), or ruche = storageProjectPath (/nfs/ruche-antares/antares-users/<project>). The project is read from the RecordingManager (read only), else the remembered one (~/.antares_data_paths.json), else the newest folder of spool_root. A computer without /nfs (the analyser PC) only logs that it was not done. acquisition/data_sync.py; test: tests/scan_tests/Test_Data_sync.sh.",
+  "_data_sync": "The folders of the data (acquisition/data_sync.py), the SOLEIL recording chain is not used: spool_root/<project> on srv5 (spoolProjectPath), ruche_root/<project> (storageProjectPath), dataSubDirectory, rootFileName: read from the RecordingManager at every scan start (read only; it crashes often: then the names it gave last time, ~/.antares_data_paths.json; else the newest project folder of spool_root with sub_directory / root_file_name below). After every scan: files of the local fallback folder -> srv5 (catch-up); to_ruche: the files of this program in the srv5 folder -> <ruche project>/<dataSubDirectory>. SHA-256 checked. Test: tests/scan_tests/Test_Data_sync.sh.",
   "data_sync": {
     "enabled": true,
-    "target": "spool",
-    "subfolder": "python_control",
     "spool_root": "/nfs/srv5/spool1/tangorecorder",
     "ruche_root": "/nfs/ruche-antares/antares-users",
-    "recording_manager": "storage/management/recordingmanager.1"
+    "recording_manager": "storage/management/recordingmanager.1",
+    "sub_directory": "",
+    "root_file_name": "",
+    "to_ruche": true
   },
   "_setup": "The end station at the start of the Data acquisition program (changed in its launcher window, 'Setup'): normal = beam on the sample, ZP or capillary in place; beam_no_optic = beam, but ZP and capillary in their parking positions: the anti-collision model has no optic body, S-Rn / S-Rz scans keep no sample point, VS.10 asked as usual; no_beam_no_optic = a test without beam and without ZP / capillary: VS.10 is not asked, the anti-collision model has no optic body (the plate against the analyser only), S-Rn / S-Rz scans do not keep a sample point (no focus).",
   "setup": "normal",

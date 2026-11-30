@@ -579,6 +579,8 @@ def test_arpes_viewer_starts_in_the_beamline_data_folder(tmp_path, monkeypatch):
     paths.write_text(json.dumps({"project": "20262169", "spool": str(spool), "ruche": "/nowhere"}))
     assert start("/home/x") == str(spool)
     assert start(str(spool / "python_control")) == str(spool / "python_control")
+    paths.write_text(json.dumps({"project": "20262169", "spool": str(spool), "sub_directory": "python_control"}))
+    assert start("/home/x") == str(spool / "python_control")
     paths.write_text(json.dumps({"spool": "/not/mounted"}))
     from beamtime_assistant import settings
     configs = tmp_path / "configs"

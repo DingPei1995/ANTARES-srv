@@ -255,9 +255,9 @@ def install(main_window_module, app_module, windows_module):
 
 
 def beamline_data_folder() -> str:
-    """The folder of the beamline's data for this beamtime: the data storage's spool project folder
-    (/nfs/srv5/spool1/tangorecorder/<project>, where the TangoRecorder writes the .nxs files) as Python Control
-    last read it from the RecordingManager (~/.antares_data_paths.json, acquisition/data_sync.py), else the newest
+    """The folder of the beamline's data for this beamtime: the data storage's spool project folder on srv5
+    (/nfs/srv5/spool1/tangorecorder/<project>[/<dataSubDirectory>], where Python Control writes the .nxs files) as
+    Python Control last read it from the RecordingManager (~/.antares_data_paths.json, acquisition/data_sync.py), else the newest
     project folder of the spool root (configs/acquisition.json "data_sync"); "" when none is reachable here."""
     path = os.environ.get("ANTARES_DATA_PATHS_FILE") or os.path.join(os.path.expanduser("~"),
                                                                       ".antares_data_paths.json")
@@ -266,7 +266,8 @@ def beamline_data_folder() -> str:
             saved = json.load(fh)
         for key in ("spool", "ruche"):
             if saved.get(key) and os.path.isdir(saved[key]):
-                return saved[key]
+                sub = os.path.join(saved[key], saved.get("sub_directory") or "")
+                return sub.rstrip(os.sep) if saved.get("sub_directory") and os.path.isdir(sub) else saved[key]
     except (OSError, ValueError):
         pass
     try:

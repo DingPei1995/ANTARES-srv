@@ -11,7 +11,7 @@ parts of ANTARES Python Control that its panels and Data acquisition need, copie
 |---|---|---|
 | ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 8677842 2026-11-29 Add files via upload |
 | ARPES-viewer | DingPei1995/ARPES-viewer | 3fc25b9 2026-11-26 Merge: the ANTARES experiment log by default (focus ZPS/CPS, many files at once), the cursor readout off the cursor |
-| ANTARES-Python-Control | DingPei1995/ANTARES-srv (programs/python_control) | 9450d39 2026-11-30 Scan tests (one double-click per scan window) and one NeXus file per scan, written point by point |
+| ANTARES-Python-Control | DingPei1995/ANTARES-srv (programs/python_control) | b9b031a 2026-11-30 NeXus files in the ANTARES layout of ARPES viewer; data sync to the data storage; ARPES viewer: Yes left, starts in the beamtime's data |
 
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;
 stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);
