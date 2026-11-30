@@ -38,7 +38,9 @@ It runs on the operation PC with Python 3.14.7 (2026-11-12). numpy is needed by 
 
 ## What you see
 
-**Title bar of every window**: title, data source, the READ-ONLY switch and, at the right,
+**Title bar of every window**: title, data source, the mode (CONTROL ENABLED / READ-ONLY), the **Staff mode**
+check box (ticked: Homing, Jive and Astor appear on the main panel; it asks once whether you are beamline staff,
+or the staff password) and, at the right,
 two emergency buttons (see "Emergency buttons"). They are only in windows that move motors:
 **not** in Vacuum, Undulator, the vacuum chamber windows (opened from Vacuum or from the
 beamline map), Trend, M1 temperature, M1 cooling, data recording (`"motors": false` in
@@ -56,10 +58,10 @@ details), then one card per panel with its Open button, in this order:
 | Beamline optics | Mirror M1 (buttons "Temperature" and "Cooling" open their own windows), slits, Wolter mirrors, monochromator |
 | Main Chamber Positions | Left: optics (zone plate, OSA, capillary, pinhole). Right: sample stage, piezo stage, sample temperature. **Stage schematic** (button beside the title): the QuickAlignment drawing of ANTARES-stage-alignment (top view + sample plane) from the live positions (ST, SN, SZ, SRn, SRz, PIX, PIY, ZP S or CAP S), with the directions of +ST, +SN, +SZ, PIX, PIY and the analyser slit (along ST); "Axis definitions (figure)" opens the axis figure of ANTARES-stage-alignment. Needs matplotlib |
 | Trend | On Tango: the ATK Trend (Tango Java tools); in simulation: a new trend window at each click |
-| Homing (staff only) | One push button per equipment; each opens the COOX instructions and the motors in its own window |
+| Homing (staff only) | Only in staff mode. One push button per equipment; each opens the COOX instructions and the motors in its own window |
 | Data acquisition | Starts the separate Data acquisition program |
-| Jive | Starts Jive (Tango database browser) |
-| Astor | Starts Astor (device servers of each host) |
+| Jive (staff only) | Only in staff mode. Starts Jive (Tango database browser) with write access (read-only while this program is read-only) |
+| Astor (staff only) | Only in staff mode. Starts Astor (device servers of each host) with write access (read-only while this program is read-only) |
 
 Jive and Astor are the Java tools of the TangoRoot folder (same folder as ATKPanel). They are
 opened **read-only** (`jive -r`, `astor -db_ro`) while this program is read-only; with control
@@ -359,8 +361,8 @@ setting, `Start`.
 
 | Setting (`config/settings.json`) | Default | Meaning |
 |---|---|---|
-| `read_only` | `true` | No command, no write, no real scan, no emergency command |
-| `allow_unlock_in_ui` | `false` | The "Read-only" box cannot be unticked in the window |
+| `read_only` | `false` (2026-11-30) | `true`: no command, no write, no real scan, no emergency command. The command line `--read-only` always locks; the window has no read-only switch any more |
+| `allow_unlock_in_ui` | `true` | The gateway may be unlocked by the program |
 | `agent_control_enabled` | `false` | The API and the MCP server can read and dry-run, never act |
 
 - `tango_access/gateway.py` is the only path to Tango and refuses actions in read-only mode.
@@ -508,9 +510,9 @@ Double-click `ANTARES_Tango_ReadOnly.pyw`. Failed reads go to `logs/tango_read_e
 
 ### Step 3: allow writing
 
-1. `config/settings.json`: `"backend": "tango"`, `"allow_unlock_in_ui": true`; keep
-   `"read_only": true` so that every start is locked.
-2. Start `ANTARES.pyw`, untick "Read-only" in the header and confirm.
+1. `config/settings.json`: `"backend": "tango"`, `"read_only": false` (the default since 2026-11-30).
+2. Start `ANTARES.pyw`: control is enabled (the header says CONTROL ENABLED); `--read-only` on the command line
+   locks it.
 3. Each command and each write still asks for confirmation. Check `logs/actions.log`.
 
 Values are converted to the Tango type of the attribute or command argument (boolean,

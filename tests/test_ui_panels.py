@@ -277,6 +277,20 @@ def main():
     dialog.done(0)
     pump(0.1)
 
+    # ---- staff mode: Homing, Jive and Astor only when "Staff mode" is ticked -----------------------------
+    staff = [main_panel.buttons[k].parentWidget() for k in ("homing", "jive", "astor")]
+    hidden_before = not any(card.isVisible() for card in staff)
+    main_panel.header.staff.click()                       # ctx.staff_ok: the staff question was answered
+    pump(0.1)
+    shown = all(card.isVisible() for card in staff) and ctx.staff_mode
+    main_panel.header.staff.click()
+    pump(0.1)
+    check("Staff mode (the header's check box, no read-only switch any more): Homing, Jive, Astor shown only then; "
+          "control enabled by default", hidden_before and shown and not any(card.isVisible() for card in staff)
+          and not ctx.staff_mode and not hasattr(main_panel.header, "lock") and not gw.read_only)
+    check("settings: write by default; --read-only still locks", settings_module.DEFAULTS["read_only"] is False
+          and settings_module.load(["--simulate", "--read-only"])["read_only"] is True)
+
     # ---- pressure colours ----------------------------------------------------------
     from config import vacuum as vacuum_config
     check("pressure colours as COOX (mode coox, default): green VALID, orange ALARM / WARNING (also a pressure below "
