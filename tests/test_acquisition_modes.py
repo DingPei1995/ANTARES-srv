@@ -945,7 +945,7 @@ def analyser_page_checks(tmp):
     check("page: Save readings writes .txt / .json / image .npy with what is shown",
           "Lens Mode" in text and "L4Ang0d8" in text and os.path.isfile(base + ".json")
           and os.path.isfile(base + "_image.npy"), text[:300])
-    check("page: Set disabled in read-only mode", not any(e.button.isEnabled() for e in page.findChildren(SetEntry)))
+    check("page: Go disabled in read-only mode", not any(e.button.isEnabled() for e in page.findChildren(SetEntry)))
     gw.set_read_only(False)
     page.scope.busy = lambda: True
     before = list(fake.sets)
@@ -953,7 +953,7 @@ def analyser_page_checks(tmp):
     check("page: nothing is written while a scan of this program runs", not sent and fake.sets == before)
     page.scope.busy = lambda: False
     sent = page.scope.write(page, device, "DeflX", 1.5)
-    check("page: Set after confirmation writes deflX over TCP", sent and fake.sets[-1] == ("deflX", "1.5"),
+    check("page: Go after confirmation writes deflX over TCP", sent and fake.sets[-1] == ("deflX", "1.5"),
           fake.sets[-3:])
     page.release()
     page.close()

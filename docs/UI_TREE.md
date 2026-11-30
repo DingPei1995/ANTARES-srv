@@ -38,7 +38,7 @@ PREP CHAMBER SAMPLE STAGE
         . Z                        i12-m-cx1/prep/prevac_mt_z               set: position
 
 UNDULATOR
-    - Machine (read only)  (1)  [read only: no Set, no ATK]
+    - Machine (read only)  (1)  [read only: no Go, no ATK]
         . Machine status           ans/ca/machinestatus                     read: fillingMode, functionMode, current
     - Beamline energy  (2)
         . Beamline energy          i12-m-c00/ex/beamlineenergy              set: energy | read: currentConfiguration, currentCoupling

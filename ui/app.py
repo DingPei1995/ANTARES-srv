@@ -191,6 +191,7 @@ def run(kind="main", argv=None):
     kind = settings.get("module") or kind
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     app = QApplication(sys.argv[:1])
+    style.install_dialog_order(app)             # Yes / OK left, No / Cancel right, on every desktop
     app.setStyleSheet(style.SHEET)
 
     # one copy of each program: a second start brings the first one to the front and exits

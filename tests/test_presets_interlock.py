@@ -260,6 +260,22 @@ def main():
     exc = raises(ApiError, lambda: service.exclusive_select("undulator", "HU60"))
     check("agent: exclusive selection refused without agent control", exc and exc.status == 403)
 
+    # ---- the day files of the hardware operations (logs/operations/) -------------------
+    from tango_access.gateway import OperationsLog
+    ops = os.path.join(tmp, "logs", "operations")
+    today = time.strftime("%Y-%m-%d")
+    text = open(os.path.join(ops, "operations_%s.log" % today), encoding="utf-8").read()
+    check("operations: today's file holds the actions with computer, process and program",
+          " SENT " in text and " OK " in text and (" pid %d " % os.getpid()) in text, text[-300:])
+    handler = OperationsLog(ops)
+    for day in ("2020-01-01", "2026-01-01", "2026-01-02", "2026-01-08"):
+        open(handler.path(day), "w").close()
+    open(os.path.join(ops, "notes.txt"), "w").close()
+    handler.prune("2026-01-08")
+    left = sorted(n for n in os.listdir(ops) if not n.startswith("operations_%s" % today))
+    check("operations: a week kept (today and the 6 days before), other files left alone",
+          left == ["notes.txt", "operations_2026-01-02.log", "operations_2026-01-08.log"], left)
+
     failed = CHECKS.count(False)
     print("\n%s" % ("ALL %d CHECKS PASSED" % len(CHECKS) if not failed else "%d of %d CHECKS FAILED" % (failed, len(CHECKS))))
     return 1 if failed else 0

@@ -77,12 +77,13 @@ are being read. There are no tabs anywhere: a function is a window opened by a p
 **One line per device** (`widgets/device_table.py`, a grid: every column lines up across the
 rows of a group, and a device with several values takes one row per value): name, state,
 the read-only value, and for a set-point a second field where the new value is typed, with
-`Set` (asks for confirmation, shows the current and the new value), commands, `ATK` (opens
+`Go` (asks for confirmation, shows the current and the new value; the typed value stays in the field
+afterwards, so the last value asked for is always visible), commands, `ATK` (opens
 the standard Tango panel). Every read value box has the same width (120 px) and is
 right-aligned, numbers and texts alike. **ATK sits right after the other buttons of its line**
 (the free space is after it), so it stays visible when the window is narrowed. The `Init`
 command is not a button anywhere except in Homing (`hide_commands_everywhere` in
-`config/layout.json`; Init stays available in ATK). Piezo stage: X, Y, Z with Set
+`config/layout.json`; Init stays available in ATK). Piezo stage: X, Y, Z with Go
 (Xmao, Ymao, Zmao not shown). Names are
 those of the COOX screens where they exist ("V slits gap", "M1A", "M3 / M3Z"); the Tango
 name is in the tooltip. State composers and attribute-list writers are not displayed.
@@ -188,7 +189,7 @@ another one closes the first, and is refused while the first one is scanning.
 | Photon Energy Scan | Steps the beamline energy (same device as the Undulator panel); shows the current beamline and mono energy; "hv initial = current energy" |
 | SPEM | Image with the analyser in fixed mode. Rough: X (slow) = S-T, Y (fast) = S-Z. Fine: X = PI X, Y = PI Y |
 | Focus Scan | Zone plate: X (slow) = ZP S. Capillary: X = CAP-MT-TS. Y (fast): S-Z, PI X or PI Y |
-| Beamline Alignment | M1 motors and photodiodes (readings, positions, Set, ATK); scan: M1A to the start, then both diodes read at each M1A position and drawn. Tango only, no analyser |
+| Beamline Alignment | M1 motors and photodiodes (readings, positions, Go, ATK); scan: M1A to the start, then both diodes read at each M1A position and drawn. Tango only, no analyser |
 | Custom scan (user) | A list of measurements run in order. "Add …" opens the window of one of the four measurements; set it up there and press **Add these settings to the custom scan list**: it is recorded as the next step. Also a step "photon energy / polarisation" (see "Polarisation" below). Move, remove, save / load the list |
 | Data storage | The SOLEIL RecordingManager: paths, sub directory, file names, counters, experimental frame; NeXus recording switch |
 | Data viewer | Starts `Data_Viewer.pyw` (a separate program, see below) |
@@ -285,7 +286,7 @@ MCP `get_acquisition_mode`.
 
 First card of Data acquisition, `ui/analyser_page.py`: every value of GenAcqTE.vi grouped as on its
 front panel (RegionParam, deflectors, detector window, DetectorPar, scales, lists), shown in full for a
-digit-by-digit comparison with LabVIEW; Set for the region, deflectors and detector window; Start / Stop /
+digit-by-digit comparison with LabVIEW; Go for the region, deflectors and detector window; Start / Stop /
 Start LD / Detector off; the image E vs K (Image32, energy vertical, angle horizontal) read every second
 while the window is open; **Save readings** to `logs/analyser_readings/`. The scan windows only show one
 read-only line of the analyser and a button to this page. Items: `acquisition/analyser_readout.py`
@@ -325,10 +326,14 @@ setting, `Start`.
 
 - `tango_access/gateway.py` is the only path to Tango and refuses actions in read-only mode.
   `backend_tango.py` checks a second time on its own.
-- Every command and write asks for confirmation ("No" is the default), except the red
+- Every command and write asks for confirmation ("No" is the default; "Yes" on the left, "No" on the right
+  in every box, on Windows and Linux alike), except the red
   STOP buttons and STOP ALL MOTORS, which are sent at once (CLOSE FRONT END asks once).
 - Every attempt is written to `logs/actions.log`: `REFUSED`, or `SENT` followed by `OK` /
   `FAILED`; emergency actions are marked `EMERGENCY`.
+- The same lines, with the computer, the process and the program, go to one file per day:
+  `logs/operations/operations_<YYYY-MM-DD>.log`, the hardware operations of the day; the files older than a
+  week (today and the 6 days before) are deleted (`OPERATIONS_KEEP_DAYS` in `tango_access/gateway.py`).
 - Every read that fails is written to `logs/tango_read_errors.log`.
 - **ATK buttons open ATKPanel, a separate program that talks to the device directly**: no
   confirmation box here, no line in `logs/actions.log`, no HU60/HU256 lock. While this

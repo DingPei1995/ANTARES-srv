@@ -223,7 +223,7 @@ def main():
     check("main panel: Jive and Astor cards come right after Data acquisition",
           titles[-3:] == ["Data acquisition", "Jive", "Astor"], titles)
 
-    # ---- set-points: read-only value + input field with Set ------------------------
+    # ---- set-points: read-only value + input field with Go (the typed value stays) -----
     from widgets.controls import SetEntry
     from widgets.indicators import ValueField
     prep = ctx.open_panel("prep", main_panel)
@@ -233,9 +233,11 @@ def main():
     entry.edit.setText("1.25")
     entry.send()                                    # the confirmation box is answered Yes by the test
     pump(0.6)
-    check("motor position: read-only value and a separate input + Set (%d in the prep panel)" % len(entries),
-          len(entries) == 4 and isinstance(entry.field, ValueField)
-          and gw.read_attribute("i12-m-cx1/prep/prevac_mt_x", "position")["value"] == 1.25 and entry.edit.text() == "")
+    check("motor position: read-only value and a separate input + Go (%d in the prep panel)" % len(entries),
+          len(entries) == 4 and isinstance(entry.field, ValueField) and entry.button.text() == "Go"
+          and gw.read_attribute("i12-m-cx1/prep/prevac_mt_x", "position")["value"] == 1.25)
+    check("the value sent stays in the input field (the last value asked for)",
+          entry.edit.text() == "1.25" and "Last value sent: 1.25" in entry.edit.toolTip())
     prep.close()
     pump(0.15)
 
