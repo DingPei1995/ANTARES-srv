@@ -26,7 +26,8 @@ def yes_first(app) -> None:
     the desktop (on Linux, Qt follows GNOME / KDE, which put No first), as Python Control's windows do. Only the
     place of the buttons changes, not the default button."""
     if not isinstance(app.style(), _YesFirst):
-        app.setStyle(_YesFirst())
+        current = app.style().objectName() if app.style() is not None else ""
+        app.setStyle(_YesFirst(current) if current else _YesFirst())    # the widget style in use is kept
 
 
 def application(argv=None):

@@ -377,6 +377,7 @@ class _Runner(object):
 
 
 def execute(ctx, plan):
+    ctx.plan = plan                                     # the NeXus file reads the axes of the scan from it
     return _Runner(ctx, plan).run()
 
 

@@ -597,8 +597,9 @@ def run(tmp):
 
 
 def nexus_checks(tmp):
-    """acquisition/nexus_file.py: one .nxs per scan, written point by point; a stopped scan keeps its points; a
-    scan cut without closing (crash) leaves a readable file; the session record of the server tests."""
+    """acquisition/nexus_file.py: one .nxs per scan in the ANTARES (COOX) layout of ARPES viewer's loader, written
+    point by point; a stopped scan keeps its points; a scan cut without closing (crash) leaves a readable file; the
+    session record of the server tests. (That ARPES viewer opens them: tests/test_srv12.py of ANTARES-srv.)"""
     import h5py
     from acquisition import nexus_file
     cfg = base_config("tango", None, tmp)
@@ -612,18 +613,19 @@ def nexus_checks(tmp):
         manager.start("map_cut", MAP_PARAMS)
         status = wait_scan(manager, 60)
         files = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
-        ok = False
+        ok = None
         if files:
             with h5py.File(os.path.join(folder, files[-1]), "r") as fh:
-                e = fh["entry"]
-                ok = (e["state"][()].decode() == "finished" and int(e["points_done"][()]) == 3
-                      and e["data/data"].shape[0] == 3 and e["data/data"].ndim == 3
-                      and list(e["data/point"][()]) == [1, 2, 3] and list(e["points/x"][()]) == [-1.0, 0.0, 1.0]
-                      and e["scan"][()].decode() == "map_cut" and "region_1" in e["instrument/analyser"]
-                      and e.attrs["NX_class"] == "NXentry" and e["data"].attrs["signal"] == "data")
-        check("NeXus: one .nxs per scan in ANTARES_NEXUS_DIR, 3 cuts [point][angle][energy], x, region, state "
-              "finished", status["state"] == "finished" and len(files) == 1 and files[0].endswith("_map_cut.nxs")
-              and ok, (files, status["message"]))
+                sd = fh["MapCut_0001/scan_data"]
+                ok = (fh.attrs["state"], int(fh.attrs["points_done"]), sd["data_11"].shape[0], sd["data_11"].ndim,
+                      list(sd["actuator_1_1"][()]), sd["actuator_1_1"].attrs["long_name"],
+                      "lens_mode" in fh["MapCut_0001/ANTARES/MBSAcquisition_1"],
+                      all("data_0%d" % k in sd for k in range(4, 10)))
+        check("NeXus: one .nxs per scan, ANTARES layout of a Map (MapCut_0001/scan_data: actuator_1_1 = DeflX, "
+              "data_04..09 scales, data_11 [point][angle][energy]), region settings, state finished",
+              status["state"] == "finished" and len(files) == 1 and files[0].endswith("_map_cut.nxs")
+              and ok == ("finished", 3, 3, 3, [-1.0, 0.0, 1.0], "i12-m-cx1/ex/mbs/deflx", True, True),
+              (files, ok, status["message"]))
         manager.start("map_cut", MAP_PARAMS, dry_run=True)
         wait_scan(manager, 60)
         check("NeXus: no file for a dry run", len(os.listdir(folder)) == 1, os.listdir(folder))
@@ -638,33 +640,66 @@ def nexus_checks(tmp):
         status = wait_scan(manager, 30)
         path = sorted(os.path.join(folder, f) for f in os.listdir(folder))[-1]
         with h5py.File(path, "r") as fh:
-            e = fh["entry"]
-            stopped = (e["state"][()].decode(), int(e["points_done"][()]), e["data/data"].shape[0])
+            stopped = (fh.attrs["state"], int(fh.attrs["points_done"]), fh["MapCut_0001/scan_data/data_11"].shape[0])
         check("NeXus: a scan stopped in the middle keeps the points measured (state stopped)",
               status["state"] == "stopped" and stopped[0] == "stopped" and stopped[1] == len(manager.points) >= 3
               and stopped[2] == stopped[1], (stopped, len(manager.points)))
 
         # a crash: points written, the file never closed by the scan
         class Step(object):
-            id, title = "spem", "SPEM"
+            id, title = "map_cut", "Map/Cut Scan"
         writer = nexus_file.NexusFile(cfg)
         writer.begin(Step(), {"x_from": 1}, {"setup": "no_beam_no_optic"})
+        writer.region(1, {"lens_mode": "L4Ang0d8"})
         for k in range(1, 3):
-            writer.point(k, {"x": float(k), "total": 10.0 * k, "positions": {"S-T": 1.5},
-                             "image": np.ones((4, 5), dtype=np.int32) * k, "energies": [1, 2, 3, 4, 5],
-                             "angles": [0, 1, 2, 3]})
+            writer.point(k, {"x": float(k), "region": 1, "total": 10.0 * k, "image": np.ones((4, 5), dtype=np.int32) * k,
+                             "energies": [90.0, 0.5, 5], "angles": [-1.5, 1.0, 4]})
         lines = nexus_file.summary(writer.path)
         with h5py.File(writer.path, "r") as fh:
-            e = fh["entry"]
-            crash = (e["state"][()].decode(), e["data/data"].shape, float(e["data/data"][1].sum()),
-                     list(e["points/positions_S-T"][()]), list(e["data/energy"][()]))
-        check("NeXus: a scan cut without closing (crash) leaves a readable file with its points (state running)",
-              crash == ("running", (2, 4, 5), 40.0, [1.5, 1.5], [1.0, 2.0, 3.0, 4.0, 5.0])
+            sd = fh["MapCut_0001/scan_data"]
+            crash = (fh.attrs["state"], sd["data_11"].shape, float(sd["data_11"][1].sum()),
+                     [float(sd[n][0]) for n in ("data_04", "data_05", "data_06", "data_07", "data_08", "data_09")])
+        check("NeXus: a scan cut without closing (crash) leaves a readable file with its points (state running); "
+              "the scales from the analyser's [first, step, n]",
+              crash == ("running", (2, 4, 5), 40.0, [90.0, 0.5, 92.0, -1.5, 1.0, 1.5])
               and "2 point(s)" in lines[0] and "setup no_beam_no_optic" in lines[0], (crash, lines))
         text = open(session, encoding="utf-8").read()
         check("session record (ANTARES_SCAN_SESSION): every line of the scans, dry runs marked",
               "FINISHED" in text and "STOPPED" in text and "[dry run]" in text and "NeXus file closed" in text,
               text[-300:])
+        # data sync: after every scan the closed files go to <spool>/<project>/python_control, checked
+        from acquisition import data_sync
+        data_sync.PATHS_FILE = os.path.join(tmp, "antares_data_paths.json")     # not the one of this computer
+        spool = os.path.join(tmp, "nfs", "srv5", "spool1", "tangorecorder")
+        os.makedirs(os.path.join(spool, "20262169"))
+        cfg_sync = dict(cfg, data_sync=dict(cfg.get("data_sync") or {}, spool_root=spool,
+                                            ruche_root=os.path.join(tmp, "nfs", "ruche")))
+        os.environ["ANTARES_NEXUS_DIR"] = os.path.join(tmp, "test_data_sync")
+        manager = engine.ScanManager(gw, cfg_sync)
+        manager.start("map_cut", MAP_PARAMS)
+        wait_scan(manager, 60)
+        if manager.sync_thread is not None:
+            manager.sync_thread.join(30)
+        target = os.path.join(spool, "20262169", "python_control")
+        copied = sorted(os.listdir(target)) if os.path.isdir(target) else []
+        source = os.environ["ANTARES_NEXUS_DIR"]
+        same = copied and data_sync.sha256(os.path.join(target, copied[0])) == \
+            data_sync.sha256(os.path.join(source, copied[0]))
+        again = data_sync.sync_folder(source, target, cfg_sync)
+        log_text = "\n".join(manager.status()["log"])
+        check("data sync after the scan: the .nxs copied to <spool>/<newest project>/python_control, same checksum, "
+              "in the scan log; a second sync copies nothing",
+              len(copied) == 1 and copied[0].endswith("_map_cut.nxs") and same and "checksum OK" in log_text
+              and [r["result"] for r in again] == ["already"], (copied, again, log_text[-300:]))
+        writer = nexus_file.NexusFile(cfg_sync)              # a scan still being written: not copied yet
+        writer.begin(Step(), {}, {})
+        writer.point(1, {"x": 0.0, "region": 1, "image": np.ones((4, 5), dtype=np.int32),
+                         "energies": [90.0, 0.5, 5], "angles": [-1.5, 1.0, 4]})
+        results = {r["file"]: r["result"] for r in data_sync.sync_folder(source, target, cfg_sync)}
+        lost = data_sync.sync_folder(source, os.path.join(tmp, "nowhere", "x", "y"), cfg_sync)
+        check("data sync: a file still being written is skipped; a target that is not mounted is reported",
+              results.get(os.path.basename(writer.path)) == "skipped" and lost[0]["result"] == "failed"
+              and "not mounted" in lost[0]["detail"], (results, lost))
         cfg_off = dict(cfg, nexus_file={"enabled": True, "required": True})
         os.environ["ANTARES_NEXUS_DIR"] = os.path.join(tmp, "a_file")
         open(os.environ["ANTARES_NEXUS_DIR"], "w").close()      # a file where the folder should be

@@ -512,3 +512,77 @@ def test_python_control_launch_and_hidden_ai_assistant(make_assistant, monkeypat
     assert not panel.chamber.ctx.windows and panel.acquisition.ctx is None       # no copy opened in this program
     assert panel.cards["motors"].facts.text() == "Python Control's program"
     panel.shutdown()
+
+
+def test_arpes_viewer_dialogs_put_yes_left(monkeypatch):
+    """The ARPES viewer started by the assistant (viewer_app): its widget style is ARPES viewer's own
+    (platform_style.apply_style), then its dialogs get Yes / OK on the left, No / Cancel on the right
+    (QDialogButtonBox.WinLayout), as Python Control's windows; the copy in _apps is not edited."""
+    import types
+    from beamtime_assistant import viewer_app, viewer_side
+    q = app()
+    monkeypatch.syspath_prepend(viewer_app.APPS)
+    from arpes_viewer.ui.common import platform_style
+    monkeypatch.setattr(platform_style, "apply_style", lambda a: a.setStyle("Fusion"))
+    fake = types.SimpleNamespace(Ui_MainWindow=type("U", (), {"setupUi": lambda self, w: None}))
+    windows = types.SimpleNamespace(ViewerWindow=type("V", (), {"build_toolbar": lambda self, extra=(): None}))
+    monkeypatch.setattr(viewer_side, "experiment_session", lambda *a: None)
+    viewer_side.install(fake, types.SimpleNamespace(InitializeUIWidgets=lambda: {}), windows)
+    q.setStyle("Windows")
+    platform_style.apply_style(q)                       # what ARPES viewer's main() calls
+    layout = q.style().styleHint(qt.QtWidgets.QStyle.SH_DialogButtonLayout)
+    assert layout == qt.QtWidgets.QDialogButtonBox.WinLayout
+    assert q.style().baseStyle().objectName().lower() == "fusion"      # its own widget style kept
+    box = qt.QtWidgets.QMessageBox(qt.QtWidgets.QMessageBox.Question, "Close", "Close?",
+                                   qt.QtWidgets.QMessageBox.Yes | qt.QtWidgets.QMessageBox.No)
+    box.show()
+    q.processEvents()
+    yes, no = box.button(qt.QtWidgets.QMessageBox.Yes), box.button(qt.QtWidgets.QMessageBox.No)
+    assert yes.mapToGlobal(yes.rect().topLeft()).x() < no.mapToGlobal(no.rect().topLeft()).x()
+    box.close()
+    qt.yes_first(q)
+
+
+def test_arpes_viewer_starts_in_the_beamline_data_folder(tmp_path, monkeypatch):
+    """ARPES viewer (started by the assistant) starts in the data storage's spool folder of this beamtime: the one
+    Python Control read from the RecordingManager (~/.antares_data_paths.json), else the newest project folder of
+    the spool root; a folder it remembers inside it is kept; nothing reachable: unchanged."""
+    import json
+    import types
+    from beamtime_assistant import viewer_side
+    spool = tmp_path / "spool" / "20262169"
+    (spool / "python_control").mkdir(parents=True)
+    paths = tmp_path / "paths.json"
+    monkeypatch.setenv("ANTARES_DATA_PATHS_FILE", str(paths))
+
+    class Line(object):
+        def __init__(self, text):
+            self.text = text
+
+        def displayText(self):
+            return self.text
+
+        def setText(self, text):
+            self.text = text
+
+    def start(remembered):
+        module = types.SimpleNamespace(InitializeUIWidgets=lambda: {"FilePathLE": remembered},
+                                       ui=types.SimpleNamespace(FilePathLE=Line(remembered)))
+        viewer_side.start_in_beamline_data(module)
+        module.InitializeUIWidgets()
+        return module.ui.FilePathLE.displayText()
+
+    monkeypatch.setattr(viewer_side, "beamline_data_folder", lambda: "")
+    assert start("/home/x") == "/home/x"
+    monkeypatch.undo()
+    monkeypatch.setenv("ANTARES_DATA_PATHS_FILE", str(paths))
+    paths.write_text(json.dumps({"project": "20262169", "spool": str(spool), "ruche": "/nowhere"}))
+    assert start("/home/x") == str(spool)
+    assert start(str(spool / "python_control")) == str(spool / "python_control")
+    paths.write_text(json.dumps({"spool": "/not/mounted"}))
+    from beamtime_assistant import settings
+    configs = tmp_path / "configs"
+    configs.mkdir()
+    (configs / "acquisition.json").write_text(json.dumps({"data_sync": {"spool_root": str(tmp_path / "spool")}}))
+    monkeypatch.setattr(settings, "CONFIGS", configs)
+    assert viewer_side.beamline_data_folder() == str(spool)

@@ -206,7 +206,7 @@ def test_shell_scripts_parse():
     for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh", "tools/find_tango_trend.sh",
                                                        "tools/server_test.sh", "tools/test_trend_launcher.sh",
                                                        "tools/test_new_scans.sh", "tools/test_vacuum_colours.sh",
-                                                       "tools/scan_test.sh")]
+                                                       "tools/scan_test.sh", "tools/data_sync_test.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
@@ -340,11 +340,16 @@ SCAN_TESTS = os.path.join(REPO, "tests", "scan_tests")
 
 @pytest.mark.parametrize("name", sorted(n for n in os.listdir(SCAN_TESTS) if n.endswith(".sh")))
 def test_scan_test_files(name):
-    """tests/scan_tests/Test_*.sh: one double-click each; tools/scan_test.sh with a window Data acquisition knows."""
+    """tests/scan_tests/Test_*.sh: one double-click each; tools/scan_test.sh with a window Data acquisition knows
+    (Test_Data_sync.sh: tools/data_sync_test.sh)."""
     path = os.path.join(SCAN_TESTS, name)
     assert os.access(path, os.X_OK)
     subprocess.run(["bash", "-n", path], check=True)
     line = [l for l in open(path, encoding="utf-8").read().splitlines() if l.startswith("exec ")][0]
+    if name == "Test_Data_sync.sh":
+        rel = re.search(r'\)/(\S*data_sync_test\.sh)"', line).group(1)
+        assert os.path.normpath(os.path.join(SCAN_TESTS, rel)) == os.path.join(REPO, "tools", "data_sync_test.sh")
+        return
     rel = re.search(r'\)/(\S*scan_test\.sh)"', line).group(1)
     assert os.path.normpath(os.path.join(SCAN_TESTS, rel)) == os.path.join(REPO, "tools", "scan_test.sh")
     window = line.split('scan_test.sh"')[1].split()[0]
@@ -369,6 +374,78 @@ def test_nexus_folder_is_test_data(tmp_path):
     assert out.strip() == os.path.join(REPO, "test_data")
 
 
+NEXUS_RUNS = r"""
+import json, os, sys, time, warnings
+sys.path.insert(0, os.environ["APPS"])
+from acquisition import engine, nexus_file
+engine.RESULTS = os.path.join(os.environ["TMP"], "res")
+engine.LIVE_DIR = os.path.join(engine.RESULTS, "_live")
+from tango_access import gateway as gwm
+from tango_access.backend_sim import SimBackend
+gw = gwm.Gateway(SimBackend(None, snapshot=False), read_only=False, allow_unlock=True, log_read_errors=False)
+m = engine.ScanManager(gw)
+m.set_setup("no_beam_no_optic")
+REG = {"enabled": True, "mode": "Fixed", "lens_mode": "L4Ang0d8", "pass_energy": "PE050", "fix_energy": 95.0,
+       "step_time_ms": 10, "n_scans": 1}
+runs = [("map_cut", {"regions": [dict(REG, position="All", deflx_from=-1.0, deflx_to=1.0, deflx_step=1.0)],
+                     "positions": [{"enabled": True}]}),
+        ("photon_energy", {"hv_start": 100, "hv_end": 100.5, "hv_step": 0.25, "regions": [REG]}),
+        ("spem", {"mode": "fine", "x_from": 100, "x_to": 102, "x_step": 1, "y_from": 100, "y_to": 101, "y_step": 1,
+                  "dwell_s": 0.01}),
+        ("focus", {"y_axis": "PI X", "x_from": -20, "x_to": -19, "x_step": 1, "y_from": 100, "y_to": 102,
+                   "y_step": 1, "dwell_s": 0.01}),
+        ("motor_scan", {"x_axis": "S-T", "x_from": 1, "x_to": 2, "x_step": 0.5, "regions": [REG],
+                        "keep": "Total intensity"}),
+        ("beamline_alignment", {"m1a_from": 0, "m1a_to": 1, "n_steps": 3, "integration_s": 0}),
+        ("sigray_mcp", {"x_from": 110, "x_to": 112, "x_step": 1, "y_from": 50, "y_to": 60, "y_step": 10})]
+out = {}
+for sid, params in runs + [("spem_stopped", None)]:
+    if params is None:                                  # a SPEM image stopped after 3 of 30 points
+        sid, params = "spem", dict(runs[2][1], x_to=109, y_to=102)
+        m.start(sid, params)
+        while len(m.points) < 3:
+            time.sleep(0.02)
+        m.stop()
+        key = "spem_stopped"
+    else:
+        m.start(sid, params)
+        key = sid
+    while m.is_busy():
+        time.sleep(0.05)
+    path = sorted(os.path.join(os.environ["ANTARES_NEXUS_DIR"], f) for f in os.listdir(os.environ["ANTARES_NEXUS_DIR"]))[-1]
+    from arpes_viewer.loader.beamlines import antares
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        scan = antares.load_soleil_nxs(path)
+        cube = scan.value4d if scan.value4d is not None else scan.value
+        out[key] = {"state": m.status()["state"], "kind": scan.kind, "shape": list(cube.shape),
+                    "sum": float(sum(float(abs(v).sum()) for v in [cube[i] for i in range(cube.shape[0])])),
+                    "labels": scan.labels}
+print(json.dumps(out))
+"""
+
+
+def test_nexus_files_open_in_arpes_viewer(tmp_path):
+    """Every scan of Data acquisition (simulation) writes a .nxs that ARPES viewer's own ANTARES loader opens, as
+    the beamline's files: Map, kz map (photon energy), SPEM (4D), focus, sensor curves and images; also a SPEM
+    image stopped after 3 points."""
+    apps = os.path.join(REPO, "programs", "beamtime_advisor", "src", "beamtime_assistant", "_apps")
+    out, _ = run_in_control(NEXUS_RUNS, tmp_path, APPS=apps, TMP=str(tmp_path),
+                            ANTARES_NEXUS_DIR=str(tmp_path / "test_data"))
+    import json
+    r = json.loads(out.strip().splitlines()[-1])
+    assert r["map_cut"]["kind"] == "map" and r["map_cut"]["shape"] == [3, 90, 120]
+    assert r["photon_energy"]["kind"] == "kz_map" and r["photon_energy"]["shape"][0] == 3
+    assert r["spem"]["kind"] == "spem_4d" and r["spem"]["shape"] == [2, 3, 90, 120]
+    assert r["spem"]["labels"]["x"] == "PIX (\u00b5m)" and r["spem"]["labels"]["y"] == "PIY (\u00b5m)"
+    assert r["focus"]["kind"] == "spem_4d" and r["focus"]["shape"] == [3, 2, 90, 120]
+    assert r["motor_scan"]["kind"] == "mdc" and r["beamline_alignment"]["kind"] == "mdc"
+    assert r["sigray_mcp"]["kind"] == "cut" and r["sigray_mcp"]["shape"] == [2, 3]
+    assert r["spem_stopped"]["state"] == "stopped" and r["spem_stopped"]["kind"] == "spem_4d"
+    assert r["spem_stopped"]["shape"][:2] == [3, 10] and r["spem_stopped"]["sum"] > 0
+    assert all(v["sum"] > 0 for v in r.values())
+
+
 def test_scan_test_report(tmp_path):
     """tools/scan_test_report.py: the session record, the .nxs files of the test checked, one per real scan."""
     data = tmp_path / "test_data"
@@ -383,7 +460,8 @@ def test_scan_test_report(tmp_path):
         w = nexus_file.NexusFile({})
         w.begin(S(), {}, {"setup": "no_beam_no_optic"})
         for k in range(1, 5):
-            w.point(k, {"ix": k // 2, "iy": k % 2, "total": 1.0 * k, "image": np.ones((3, 4), dtype=np.int32)})
+            w.point(k, {"ix": (k - 1) // 2, "iy": (k - 1) % 2, "nx": 2, "ny": 2, "x": 0.0, "y": 0.0, "total": 1.0 * k,
+                        "image": np.ones((3, 4), dtype=np.int32), "energies": [90.0, 0.1, 4], "angles": [0.0, 1.0, 3]})
         w.end("finished", "4 points")
         """, tmp_path, ANTARES_NEXUS_DIR=str(data))
     environ = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
@@ -392,5 +470,38 @@ def test_scan_test_report(tmp_path):
                          cwd=CONTROL, env=environ, capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     assert "FINISHED: 4 points" in out.stdout and "2 scan(s) ended: 1 real, 1 dry run(s)" in out.stdout
-    assert "spem, state finished, 4 point(s)" in out.stdout and "data/data: shape [4, 3, 4] int32" in out.stdout
+    assert "spem, state finished, 4 point(s)" in out.stdout and "scan_data/data_12 [2, 2, 3, 4]" in out.stdout
     assert "1 file(s)\n" in out.stdout
+
+
+def test_data_sync_test_in_simulation(tmp_path):
+    """tools/data_sync_test.py (Test_Data_sync.sh): the RecordingManager's paths (the snapshot of srv11: spool
+    /nfs/srv5/spool1/tangorecorder/20262169, Ruche /nfs/ruche-antares/antares-users/20262169), the folders, the
+    sync of test_data/ to a spool of this test, the checksums."""
+    data = tmp_path / "test_data"
+    spool = tmp_path / "spool"
+    (spool / "20262169").mkdir(parents=True)
+    run_in_control("""
+        import numpy as np
+        from acquisition import nexus_file
+        class S(object):
+            id, title = "map_cut", "Map/Cut Scan"
+        w = nexus_file.NexusFile({})
+        w.begin(S(), {}, {})
+        w.point(1, {"x": 0.0, "image": np.ones((3, 4), dtype=np.int32), "energies": [90.0, 0.1, 4],
+                    "angles": [0.0, 1.0, 3]})
+        w.end("finished", "1 point")
+        """, tmp_path, ANTARES_NEXUS_DIR=str(data))
+    config = tmp_path / "paths.json"
+    import json
+    config.write_text(json.dumps({"project": "20262169", "spool": str(spool / "20262169"),
+                                  "ruche": str(tmp_path / "ruche" / "20262169")}))
+    environ = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "ANTARES_ACCESS")}
+    environ.update(PYTHONPATH=os.path.join(REPO, "site"), ANTARES_TEST_SIMULATE="1", ANTARES_NEXUS_DIR=str(data),
+                   ANTARES_DATA_PATHS_FILE=str(config), QT_QPA_PLATFORM="offscreen")
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "data_sync_test.py")], cwd=CONTROL, env=environ,
+                         capture_output=True, text=True, timeout=120)
+    assert "spoolProjectPath     /nfs/srv5/spool1/tangorecorder/20262169" in out.stdout, out.stdout + out.stderr
+    assert "storageProjectPath   /nfs/ruche-antares/antares-users/20262169" in out.stdout
+    # the snapshot's paths are not mounted here: reported, nothing copied
+    assert "FAILED" in out.stdout and "not mounted" in out.stdout and out.returncode == 1

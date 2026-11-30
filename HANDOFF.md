@@ -55,8 +55,20 @@ Data acquisition (Python Control, `acquisition/`):
   stopped, failed, or running). Folder: `ANTARES_NEXUS_DIR`, set by site/sitecustomize.py to `test_data/` of the
   repository. Scan refused when the file cannot be created (`nexus_file.required`). Layout: entry/points (numbers of
   every point), entry/data [point][angle][energy] + point, angle, energy; entry/edc; entry/instrument/analyser.
-- NEXT: the owner runs the scan tests (first without beam and optic) and uploads the reports; then the data
-  transfer of test_data/ to Ruche (how: to be decided with the owner; not started).
+- Later the same evening: the .nxs files now use the ANTARES (COOX) layout of ARPES viewer's loader (2D scans with
+  cuts: case 2, scan_data/data_12 [y][x][angle][energy] + trajectory; 1D with cuts: case 4, actuator_1_1 + data_04..09
+  + data_11; photon energy: one Phd_NNNN entry per hv with MBS_0_0/Image32_1; no cut: case 7 sensors); checked by
+  tests/test_srv12.py (every scan type opened with the loader, also a stopped SPEM). Known: a Motor scan 1D with cuts
+  opens as a "Map" whose axis the loader titles "Angle, deflector" (the values are the motor's).
+- Data storage paths (RecordingManager, srv11 snapshot 2026-11-24): spoolProjectPath
+  /nfs/srv5/spool1/tangorecorder/20262169 (TangoRecorder writes here), storageProjectPath
+  /nfs/ruche-antares/antares-users/20262169 (FileTransfer copies here). acquisition/data_sync.py: after every scan the
+  closed .nxs of test_data/ are copied (SHA-256 checked) to <spool project>/python_control (config data_sync, target
+  spool or ruche); project read from the RecordingManager, remembered in ~/.antares_data_paths.json. The ARPES viewer
+  of the assistant starts in that spool folder (viewer_side.start_in_beamline_data) and its dialogs put Yes left.
+  NOT verified: /nfs mounted on srv11/srv12, writable by the antares account, FileTransfer taking our subfolder to
+  Ruche -> tests/scan_tests/Test_Data_sync.sh after the scan tests.
+- NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh; uploads the reports.
 
 NOT verified yet (the real tests should check them, with short scans first):
 1. NeXus recording through the RecordingManager (`recording.enabled` false): file and entries as COOX? the names

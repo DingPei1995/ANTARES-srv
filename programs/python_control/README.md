@@ -230,9 +230,13 @@ another one closes the first, and is refused while the first one is scanning.
 | SigRay vs MCP (capillary alignment) (staff mode only) | As `SigRay_hv_MCP.moml`: raster two axes (default PI X slow, PI Z fast) and read the **MCP intensity on the CX0 camera** at every point (sum of its image or of a ROI): the image of the MCP intensity on the 2D plane. Optional photon energies: the raster is repeated at each energy, the exposure time going linearly from "first" to "last". No analyser. Camera and attributes: `mcp` in `config/acquisition.json` (not verified on the beamline) |
 
 **NeXus file of every scan** (`acquisition/nexus_file.py`, config `nexus_file`): every real scan step (not dry runs,
-not analyser test runs) writes one `<YYYYmmdd_HHMMSS>_<scan>.nxs` (HDF5), point by point: the file is opened, one
-point appended and closed at every point, so a scan stopped, failed or cut by a crash keeps every point measured
-(`entry/state`). Folder: `ANTARES_NEXUS_DIR` (beamline servers: `test_data/` of ANTARES-srv), else
+not analyser test runs) writes one `<YYYYmmdd_HHMMSS>_<scan>.nxs` (HDF5) in the ANTARES (COOX) layout that ARPES
+viewer's loader reads (2D scans: `scan_data/data_12` [y][x][angle][energy] with `scan_config/trajectory`; 1D:
+`actuator_1_1`, `data_04..09`, `data_11`; photon energy: one `Phd_NNNN` entry per hv; scans without a cut: one
+number per point and sensor), point by point: the file is opened, one point written and closed at every point, so
+a scan stopped, failed or cut by a crash keeps every point measured (file attribute `state`). After the scan the
+closed files are copied, checksum-checked, to the data storage (`acquisition/data_sync.py`, config `data_sync`:
+`<spoolProjectPath>/python_control`, e.g. `/nfs/srv5/spool1/tangorecorder/<project>/python_control`). Folder: `ANTARES_NEXUS_DIR` (beamline servers: `test_data/` of ANTARES-srv), else
 `nexus_file.folder`, else `scan_results/nexus/`. The scan is refused when the file cannot be created
 (`nexus_file.required`, needs h5py). Start options for tests: `--open <window>` and `--setup <setup>`.
 
