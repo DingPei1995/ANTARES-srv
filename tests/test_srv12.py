@@ -189,7 +189,8 @@ def test_launchers(path):
 
 
 def test_shell_scripts_parse():
-    for path in [os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh")] + list(launchers()) + [SWITCH]:
+    for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh", "tools/find_tango_trend.sh")]
+                 + list(launchers()) + [SWITCH]):
         subprocess.run(["bash", "-n", path], check=True)
 
 
@@ -226,3 +227,25 @@ def test_access_switch_script(tmp_path):
     out = subprocess.run(["bash", "-c", 'source <(sed -n "/access switch/,/^fi$/p" "$0"); echo $ANTARES_ACCESS',
                           os.path.join(REPO, "run.sh")], env=env, capture_output=True, text=True)
     assert out.stdout.strip() == "read"
+
+
+def test_find_tango_trend(tmp_path):
+    """tools/find_tango_trend.sh (read only): finds the ATK Trend class in TangoRoot's jars; without DISPLAY
+    it writes the settings file and opens nothing."""
+    import zipfile
+    root = tmp_path / "TangoRoot"
+    (root / "bin" / "linux").mkdir(parents=True)
+    (root / "share" / "java").mkdir(parents=True)
+    (root / "bin" / "linux" / "atkpanel").write_text("#!/bin/sh\njava -cp x atkpanel.MainPanel \"$@\"\n")
+    with zipfile.ZipFile(root / "share" / "java" / "org.tango-controls.atk-ATKWidget-9.3.31.jar", "w") as z:
+        z.writestr("fr/esrf/tangoatk/widget/attribute/Trend.class", b"")
+    env = {k: v for k, v in os.environ.items() if k != "DISPLAY"}
+    env.update(TANGO_ROOT=str(root), ANTARES_PYTHON=sys.executable)
+    script = os.path.join(REPO, "tools", "find_tango_trend.sh")
+    out = subprocess.run([script], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    assert out.returncode == 0, out.stderr
+    assert "FOUND fr.esrf.tangoatk.widget.attribute.Trend in " in out.stdout
+    assert "RESULT: the ATK Trend class is there" in out.stdout
+    assert "DISPLAY is not set: nothing opened" in out.stdout
+    settings = open(os.path.join(REPO, "logs", "tango_trend_test", "antares_test_trend.txt")).read()
+    assert "dv0_name:'ans/ca/machinestatus/current'" in settings and "dv_number:2" in settings

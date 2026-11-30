@@ -15,6 +15,7 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 | `site/sitecustomize.py` | What the servers need on top of the programs (see "Differences") |
 | `error_logs/` | Errors of hardware write operations (failed or refused commands and writes), one file per day |
 | `operation_logs/` | Every hardware operation, one file per day, the last week kept |
+| `tools/find_tango_trend.sh` | Read-only test: finds the trend of the Tango Java tools (ATK `Trend`) and opens it on two values; report in `logs/tango_trend_test/` |
 | `environment.yml` | The packages of the environment |
 | `HANDOFF.md` | State of the work and the servers' facts, for the next session |
 | `devtools/sync_programs.py` | Copies the programs from their repositories (development machine); `UPSTREAM.md` records the commits |
