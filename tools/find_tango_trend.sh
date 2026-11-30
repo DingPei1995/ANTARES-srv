@@ -3,7 +3,7 @@
 # Read only: it only reads files of TangoRoot and starts the ATK Trend window, which reads attributes and
 # cannot write any. Nothing of the repository changes apart from logs/tango_trend_test/.
 #
-#     tools/find_tango_trend.sh            (from a terminal on srv12 / srv11, with DISPLAY set)
+#     double-click launchers/Server_test.sh (desktop: "ANTARES server test"), or tools/find_tango_trend.sh
 #
 # What it looks for: the class fr.esrf.tangoatk.widget.attribute.Trend in the ATKWidget jar of TangoRoot
 # (the trend that ATKPanel and Jive use; it has its own main(): "Trends" window, optional settings file),
@@ -12,12 +12,15 @@
 # Trend with it: first with TangoRoot's own start script bin/linux/atktrend (found on srv11, 2026-11-30), else
 # a copy of its atkpanel script with the Trend class (common.sh still taken from TangoRoot), else
 # java -cp <TangoRoot>/share/java/* (the Java 8 jars, not share/java6). It stops at the first that opens.
-# Report: logs/tango_trend_test/report_<server>_<time>.txt: send it.
+# At the end a box asks whether the window opened with moving curves; the answer goes into the report:
+# reports/trend_<server>_<time>.txt (ANTARES_REPORTS: another folder). Upload it to GitHub, folder reports/.
 REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 OUT="$REPO/logs/tango_trend_test"
 mkdir -p "$OUT"
 STAMP="$(date +%F_%H%M%S)"
-REPORT="$OUT/report_$(hostname -s)_$STAMP.txt"
+REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
+mkdir -p "$REPORTS"
+REPORT="$REPORTS/trend_$(hostname -s)_$STAMP.txt"
 exec > >(tee "$REPORT") 2>&1
 CLASS="fr.esrf.tangoatk.widget.attribute.Trend"
 PY="${ANTARES_PYTHON:-$HOME/miniforge3/envs/antares/bin/python}"
@@ -155,6 +158,39 @@ else
     [ $started -eq 0 ] && echo "RESULT: the Trend could not be opened (see above)"
 fi
 
+section "Your answer"
+ask_yes_no() {   # question -> 0 yes, 1 no, 2 nobody to ask
+    if [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; then
+        zenity --question --title="ANTARES server test" --width=480 --text="$1" --ok-label=Yes --cancel-label=No 2>/dev/null
+    elif [ -n "$DISPLAY" ] && command -v xmessage >/dev/null 2>&1; then
+        xmessage -center -buttons "Yes:0,No:1" "$1" 2>/dev/null
+    else
+        return 2
+    fi
+}
+ask_yes_no "Did a window 'Trends' open, with two curves that move:
+machine current (left axis) and CX1 Penning pressure (right axis, log)?
+
+(Leave the Trends window open while answering; close it afterwards.)"
+case $? in
+    0) echo "ANSWER: YES, the Trends window opened with the two curves moving" ;;
+    1) echo "ANSWER: NO"
+       if command -v zenity >/dev/null 2>&1; then
+           seen="$(zenity --entry --title="ANTARES server test" --width=480 \
+                   --text="What did you see? (nothing, an error box, an empty window ...)" 2>/dev/null)"
+           echo "what was seen: $seen"
+       fi ;;
+    *) echo "ANSWER: not asked (no DISPLAY / no zenity): please say it with the report" ;;
+esac
+
 section "Done"
 echo "Report: $REPORT"
-echo "Please say: did the 'Trends' window open, with the two curves moving? Then send this report."
+done_text="Test finished. Report:
+$REPORT
+
+Upload it to GitHub (ANTARES-srv, folder reports/) and tell Claude."
+if [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; then
+    zenity --info --title="ANTARES server test" --width=520 --text="$done_text" 2>/dev/null
+elif [ -n "$DISPLAY" ] && command -v xmessage >/dev/null 2>&1; then
+    xmessage -center "$done_text" 2>/dev/null
+fi

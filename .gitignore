@@ -14,3 +14,5 @@ programs/beamtime_advisor/opencode.json
 error_logs/*.log
 # hardware operations, one file per day, a week kept (Python Control's gateway; operation_logs/README.md)
 operation_logs/*.log
+# server test reports (launchers/Server_test.sh): uploaded through GitHub, ignored locally so git pull never stops
+reports/*.txt

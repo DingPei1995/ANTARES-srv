@@ -71,6 +71,11 @@ State of this repository for the next session. 中文摘要在最后。
 
 ## 4. Rules
 
+- Owner's way of testing (2026-11-30): every test on the servers is ONE double-click: put it in
+  `tools/server_test.sh` (desktop icon "ANTARES server test", `launchers/Server_test.sh`); it asks at the end what
+  was seen and writes `reports/<test>_<server>_<time>.txt`, which the owner uploads to GitHub `reports/`. Merge
+  into main when done. When a test confirms the ATK Trend works, link Python Control's Trend to it directly.
+
 - Never edit `programs/`: change upstream and sync; adapt from this repository's own files
   (`site/sitecustomize.py`, `run.sh`, `launchers/`).
 - Numbers in the standard format (`1234.5`), never the system locale. Documentation in English.

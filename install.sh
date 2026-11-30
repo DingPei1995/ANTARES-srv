@@ -129,6 +129,8 @@ EOF
     icon Trend "Trend" launchers/apps/Trend.sh "Trend of Tango attributes"
     icon ARPES_viewer "ARPES viewer" launchers/ARPES_viewer.sh "ANTARES data"
     icon BeamtimeAssistant "Beamtime Assistant" launchers/BeamtimeAssistant.sh "ANTARES beamtime assistant (read only)"
+    icon Server_test "ANTARES server test" launchers/Server_test.sh \
+         "The test of the current development step (read only); report in reports/"
     echo "If the desktop asks whether to trust a launcher, answer 'Trust and launch' once."
 fi
 

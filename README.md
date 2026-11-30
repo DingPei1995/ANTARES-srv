@@ -15,6 +15,7 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 | `site/sitecustomize.py` | What the servers need on top of the programs (see "Differences") |
 | `error_logs/` | Errors of hardware write operations (failed or refused commands and writes), one file per day |
 | `operation_logs/` | Every hardware operation, one file per day, the last week kept |
+| `launchers/Server_test.sh` | **ANTARES server test** (desktop icon): the test of the current development step, read only; asks what was seen; report in `reports/` to upload to GitHub |
 | `tools/find_tango_trend.sh` | Read-only test: finds the trend of the Tango Java tools (ATK `Trend`) and opens it on two values; report in `logs/tango_trend_test/` |
 | `environment.yml` | The packages of the environment |
 | `HANDOFF.md` | State of the work and the servers' facts, for the next session |
@@ -137,6 +138,10 @@ python devtools/sync_programs.py --check  # what differs from upstream
 python -m pytest tests                    # srv12's own files
 ```
 
+> **服务器测试**：双击桌面上的 **ANTARES server test**（第一次先运行 `./install.sh --icons-only` 生成图标，或在文件管理器里双击
+> `launchers/Server_test.sh` 选 Run）。测试结束时会弹窗问你看到了什么，报告存在 `reports/`，把它上传到 GitHub 的
+> `reports/` 文件夹即可。
+>
 > **中文简要说明**：本仓库是 ANTARES 程序在 beamline 服务器（srv12、srv11）上的版本：直接运行原版程序（PyQt5），
 > 用服务器的 conda（`/usr/Local/miniforge3`，SOLEIL 的 conda-forge 镜像）建的环境 `antares`（Python 3.12）。
 > 第一次：`./install.sh`（建环境、桌面放图标），然后 `./check.sh`（只读检查，生成报告发给我）。

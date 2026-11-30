@@ -163,12 +163,13 @@ def test_log_folders(path):
 
 
 SWITCH = os.path.join(REPO, "launchers", "Access_switch.sh")
+SERVER_TEST = os.path.join(REPO, "launchers", "Server_test.sh")
 
 
 def launchers():
     for folder, _, files in os.walk(os.path.join(REPO, "launchers")):
         for name in files:
-            if name.endswith(".sh") and os.path.join(folder, name) != SWITCH:
+            if name.endswith(".sh") and os.path.join(folder, name) not in (SWITCH, SERVER_TEST):
                 yield os.path.join(folder, name)
 
 
@@ -189,8 +190,9 @@ def test_launchers(path):
 
 
 def test_shell_scripts_parse():
-    for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh", "tools/find_tango_trend.sh")]
-                 + list(launchers()) + [SWITCH]):
+    for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh", "tools/find_tango_trend.sh",
+                                                       "tools/server_test.sh")]
+                 + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
 
@@ -242,12 +244,18 @@ def test_find_tango_trend(tmp_path):
         z.writestr("fr/esrf/tangoatk/widget/attribute/Trend.class", b"")
     env = {k: v for k, v in os.environ.items() if k != "DISPLAY"}
     env.update(TANGO_ROOT=str(root), ANTARES_PYTHON=sys.executable)
-    script = os.path.join(REPO, "tools", "find_tango_trend.sh")
-    out = subprocess.run([script], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    env["ANTARES_REPORTS"] = str(tmp_path / "reports")
+    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stderr
     assert "FOUND fr.esrf.tangoatk.widget.attribute.Trend in " in out.stdout
     assert "RESULT: the ATK Trend class is there" in out.stdout
     assert "DISPLAY is not set: nothing opened" in out.stdout
     assert "bin/linux/atktrend (TangoRoot's own start script of the Trend)" in out.stdout
+    assert "ANSWER: not asked" in out.stdout
+    reports = list((tmp_path / "reports").glob("trend_*.txt"))
+    assert len(reports) == 1 and "FOUND fr.esrf" in reports[0].read_text()
+    assert os.access(SERVER_TEST, os.X_OK)
+    assert 'icon Server_test "ANTARES server test" launchers/Server_test.sh' in open(os.path.join(REPO, "install.sh")).read()
+    assert subprocess.run(["git", "-C", REPO, "check-ignore", "-q", "reports/trend_srv12_x.txt"]).returncode == 0
     settings = open(os.path.join(REPO, "logs", "tango_trend_test", "antares_test_trend.txt")).read()
     assert "dv0_name:'ans/ca/machinestatus/current'" in settings and "dv_number:2" in settings
