@@ -185,26 +185,44 @@ refuses commands and set-points for the other one (`config/state.json` keeps the
 ## Data acquisition
 
 `Data_Acquisition.pyw`, a separate program (the button of the main panel only starts it).
-Its window has eight cards; each Open button opens its own window (closing the launcher closes
+Its window has eleven cards; each Open button opens its own window (closing the launcher closes
 them; the parameters typed in a scan window are kept while the program runs). Opening a card sends
 nothing and runs nothing: a scan, a dry run or a test run only starts from its own button.
-**Only one of the four analyser measurements (Map/Cut, Photon Energy, SPEM, Focus) can be
-open at a time**, so that two forms never send different settings to the analyser: opening
+**Only one of the analyser measurements (Motor, Rotation, Map/Cut, Photon Energy, SPEM, Focus) can
+be open at a time**, so that two forms never send different settings to the analyser: opening
 another one closes the first, and is refused while the first one is scanning.
 
 | Button | Content |
 |---|---|
 | Analyser (GenAcqTE.vi) | The MBS analyser as on the front panel of GenAcqTE.vi (see "Analyser page" below) |
+| Motor scan | As the ScanServer: one or two axes x the analyser. An axis is any motor of `config/acquisition.json`, the deflector DeflX or the photon energy hv (X slow, Y fast; Y = none: 1D, several regions). Kept per point: the E vs K cut, the EDC or the total intensity |
+| Rotation scan (S-Rn / S-Rz) | S-Rn (azimuth) or S-Rz x the analyser. **The sample point on the beam at the start stays on the beam and in focus**: at every angle S-T, S-N, S-Z are recomputed with the QuickAlignment model (newest calibration of the optic in use); the optic does not move |
 | Map/Cut Scan | For each sample position and energy region: step DeflX (from = to: one cut; a range: a map). Live sample position with "Add the current position to the table"; current DeflX |
 | Photon Energy Scan | Steps the beamline energy (same device as the Undulator panel); shows the current beamline and mono energy; "hv initial = current energy" |
 | SPEM | Image with the analyser in fixed mode. Rough: X (slow) = S-T, Y (fast) = S-Z. Fine: X = PI X, Y = PI Y |
 | Focus Scan | Zone plate: X (slow) = ZP S. Capillary: X = CAP-MT-TS. Y (fast): S-Z, PI X or PI Y |
 | Beamline Alignment | M1 motors and photodiodes (readings, positions, Go, ATK); scan: M1A to the start, then both diodes read at each M1A position and drawn. Tango only, no analyser |
+| SigRay vs MCP (capillary alignment) | As `SigRay_hv_MCP.moml`: raster two axes (default PI X slow, PI Z fast) and read the **MCP intensity on the CX0 camera** at every point (sum of its image or of a ROI): the image of the MCP intensity on the 2D plane. Optional photon energies: the raster is repeated at each energy, the exposure time going linearly from "first" to "last". No analyser. Camera and attributes: `mcp` in `config/acquisition.json` (not verified on the beamline) |
 | Custom scan (user) | A list of measurements run in order. "Add …" opens the window of one of the four measurements; set it up there and press **Add these settings to the custom scan list**: it is recorded as the next step. Also a step "photon energy / polarisation" (see "Polarisation" below). Move, remove, save / load the list |
 | Data storage | The SOLEIL RecordingManager: paths, sub directory, file names, counters, experimental frame; NeXus recording switch |
 | Data viewer | Starts `Data_Viewer.pyw` (a separate program, see below) |
 
-The four analyser scan windows have the same layout, from top to bottom:
+**Checked before every scan starts (dry runs too), on the positions read at that moment; nothing moves
+when a check fails** (`acquisition/preflight.py`):
+
+- **Anti-collision** with the QuickAlignment model (`stage_model/`, the newest calibration of the focusing optic
+  in `config/stage_alignment/`; "Focusing optic in use" of the Motor / Rotation scan, else `collision_check.optic`):
+  for translations the extremes (the ends of a 1D range, the corners of a 2D one, the rows of a position table,
+  the moves from the positions now to the first point); for a rotation every angle and every move between two
+  angles (S-T / S-N / S-Z follow the angle, so the closest approach can lie between the ends). The message names
+  the point and the body (analyser, OSA, zone plate, capillary ...). The model knows the standard plate WITHOUT
+  samples: keep a margin for tall samples. `collision_check.enabled: false` switches it off.
+- **Limits** of every axis the scan moves to (rotation: also the S-T / S-N / S-Z computed for each angle).
+- **Size of 2D scans** keeping the cut of every point (SPEM, Focus, a 2D Motor scan with E vs K): points x slices
+  x energy channels x 4 bytes, read on the analyser now; above `max_2d_file_mb` (2000 MB) the scan is refused
+  with the advice to **combine the slices to 20** (row Detector, Slices = 20), or to keep only the EDC / total.
+
+The analyser scan windows have the same layout, from top to bottom:
 
 0. The **control bar**: Start, Pause, Resume, STOP and one line of state. **Start first opens a
    window that lists all the settings of the scan and asks whether they are complete.** "Dry run"

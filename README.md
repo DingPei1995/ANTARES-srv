@@ -151,6 +151,9 @@ python -m pytest tests                    # srv12's own files
 > 切换后要把已开的窗口关掉重开）。WRITE 时开放所有硬件的写入控制：Python Control 全部窗口，以及 Beamtime Assistant
 > （它的移动和扫描仍经过安全检查并在窗口里批准）。硬件写入操作的报错（失败或被拒绝的命令/写入，含 Tango 原因和
 > traceback）记录在 `error_logs/write_errors_<日期>.log`，`check.sh` 会显示最近的内容。
+> Data acquisition 新增 Motor scan（任意 1–2 个电机 / DeflX / hv × MBS）、Rotation scan（SRn / SRz，自动修正样品位置，
+> 保持同一个样品点）和 SigRay vs MCP（capillary 对准，PI X × PI Z 的 MCP 强度）；每个扫描开始前检查限位、防碰撞和 2D 文件大小
+> （太大时提示 combine slices to 20）。
 > Trend 图标（以及主面板的 Trend）现在打开 TangoRoot 自带的 ATK Trend（只读）；打不开时退回 Python Control 自己的趋势窗口。
 > 所有硬件操作按天记录在 `operation_logs/operations_<日期>.log`，保留一周。设定值输入后按 **Go**，输入的值保留在框里；
 > 确认框 Yes 在左、No 在右。服务器登录环境里的 `PYTHONPATH`/`LD_LIBRARY_PATH` 指向旧的 Python 3.6 包，

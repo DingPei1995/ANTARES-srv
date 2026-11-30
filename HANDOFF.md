@@ -38,6 +38,13 @@ State of this repository for the next session. 中文摘要在最后。
   "trend_tool": "atk"; Linux: TangoRoot's bin/linux/atktrend <settings file>); the Python trend window when it
   cannot start, in simulation, and "Open in ATK Trend" in it. Synced (advisor 9730c15). Current server test:
   tools/test_trend_launcher.sh (the Trend icon opens the ATK Trend?). Waiting for its report.
+- 2026-11-30: Python Control b501135 (advisor 3a30385), synced: Data acquisition has a Motor scan (1-2 axes: any
+  motor, DeflX, hv x MBS; E vs K / EDC / total), a Rotation scan (S-Rn / S-Rz; the sample point at the optic focus is
+  kept: S-T/S-N/S-Z recomputed per angle with the QuickAlignment model) and SigRay vs MCP (PI X x PI Z x the MCP
+  intensity of the CX0 camera i12-m-cx0/dt/vg.1-lima, sum of `image` after two new frames; config "mcp" NOT
+  verified). Before every scan (acquisition/preflight.py): limits, anti-collision (extremes of translations, every
+  angle of rotations), 2D scans keeping cuts above 2000 MB refused with "combine the slices to 20". Not yet run on
+  the beamline: next server tests = a dry run of each, then a short SigRay vs MCP (does `image` read?).
   Note: advisor's `devtools/screenshots.py` fails with its backend "manual" (it needs the twin): not fixed.
 
 ## 2. Facts about srv11 / srv12 (from the user's reports, 2026-11-27)
