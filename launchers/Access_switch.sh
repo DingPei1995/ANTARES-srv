@@ -9,14 +9,14 @@
 #     launchers/Access_switch.sh read     sets READ  without asking
 #     launchers/Access_switch.sh write    sets WRITE without asking
 #
-# The mode is the word "read" or "write" in ~/.antares_access (missing = read). srv11 and srv12 share the home
+# The mode is the word "read" or "write" in ~/.antares_access (missing = write, the default since 2026-11-30). srv11 and srv12 share the home
 # folder: it holds for both. Windows already open keep their mode until they are closed and started again.
 # On WRITE the Beamtime Assistant may act too (each move and scan through its safety checks, approved in its window);
 # the viewers stay read only. Every change: logs/access_switch.log. Failed or refused writes: error_logs/.
 FILE="$HOME/.antares_access"
 REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 
-current() { [ "$(head -c 20 "$FILE" 2>/dev/null | tr -d '[:space:]')" = write ] && echo write || echo read; }
+current() { [ "$(head -c 20 "$FILE" 2>/dev/null | tr -d '[:space:]')" = read ] && echo read || echo write; }
 label() { [ "$1" = write ] && echo "WRITE (control enabled)" || echo "READ ONLY"; }
 
 ask() {   # question text -> 0 = yes

@@ -107,10 +107,10 @@ EOF
         cp "$file" "$MENU/"
         echo "  $2  ->  $3"
     }
-    if [ "$(head -c 20 "$HOME/.antares_access" 2>/dev/null | tr -d '[:space:]')" = write ]; then
-        mode="WRITE (control enabled)"
-    else
+    if [ "$(head -c 20 "$HOME/.antares_access" 2>/dev/null | tr -d '[:space:]')" = read ]; then
         mode="READ ONLY"
+    else
+        mode="WRITE (control enabled)"
     fi
     icon Access_switch "ANTARES access: $mode - double-click to change" launchers/Access_switch.sh \
          "Switches the ANTARES programs between read only and write (motors, scans, set-points)"

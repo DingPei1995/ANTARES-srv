@@ -160,7 +160,11 @@ Say: "FlakeA is 42 um off: I correct and move onto it." and make that call.
  },
  "python_control": {
   "path": "",
-  "positions_from": "file"
+  "positions_from": "file",
+  "launch": []
+ },
+ "ui": {
+  "ai_assistant": true
  },
  "llm": {
   "base_url": "http://127.0.0.1:8080/v1",

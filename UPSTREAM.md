@@ -6,5 +6,5 @@ The folders under `programs/` are copies, unchanged, of these commits (documenta
 
 | Folder | Repository | Commit |
 |---|---|---|
-| `programs/beamtime_advisor/` | DingPei1995/ANTARES-beamtime-advisor | 767b9bc 2026-11-30 Python Control 2c645c5 synced: vacuum colours as COOX, VS.10 before analyser / MCP scans, sample point checks |
-| `programs/python_control/` | DingPei1995/ANTARES-Python-Control | 2c645c5 2026-11-30 Vacuum colours as COOX (Tango quality: green / orange); VS.10 asked before analyser / MCP scans; srv11 reports |
+| `programs/beamtime_advisor/` | DingPei1995/ANTARES-beamtime-advisor | d8ad854 2026-11-30 python_control.launch: Motor positions / Data acquisition open Python Control's own program; ui.ai_assistant |
+| `programs/python_control/` | DingPei1995/ANTARES-Python-Control | 9dd7dd2 2026-11-30 Staff mode instead of the read-only switch; Jive / Astor staff only with write access; write by default |

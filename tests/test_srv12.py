@@ -80,6 +80,19 @@ def run_python(code, cwd, extra_path="", **env):
     return out.stdout
 
 
+def test_beamtime_assistant_opens_python_controls_own_program():
+    """One window for both programs: the Assistant's Motor positions / Data acquisition = Python Control through
+    run.sh; its AI assistant card hidden."""
+    out = run_python("""
+        from beamtime_assistant import settings
+        s = settings.load(None, {"backend": "tango"})
+        print(s["python_control"]["launch"]); print(s["ui"]["ai_assistant"])
+    """, ASSISTANT, ":" + os.path.join(ASSISTANT, "src"), ANTARES_ACCESS="write")
+    launch, shown = out.splitlines()
+    assert launch == str(["env", "-u", "ANTARES_DETACHED", "-u", "ANTARES_FOREGROUND", os.path.join(REPO, "run.sh"),
+                          "control", "--tango"]) and shown == "False"
+
+
 @pytest.mark.parametrize("access, backend, open_", [
     ("", "tango", False),                         # no switch: read only, agent control off
     ("read", "tango", False),
@@ -223,6 +236,10 @@ def test_access_switch_script(tmp_path):
     icon.write_text("[Desktop Entry]\nName=old\n")
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_DESKTOP")}
     env["HOME"] = str(home)
+    snippet = ["bash", "-c", 'source <(sed -n "/access switch/,/^fi$/p" "$0"); echo $ANTARES_ACCESS',
+               os.path.join(REPO, "run.sh")]
+    out = subprocess.run(snippet, env=env, capture_output=True, text=True)
+    assert out.stdout.strip() == "write"                  # no file: write (the default since 2026-11-30)
     for mode, word in (("write", "WRITE"), ("read", "READ ONLY")):
         subprocess.run([SWITCH, mode], env=env, check=True, capture_output=True, stdin=subprocess.DEVNULL)
         assert (home / ".antares_access").read_text().strip() == mode

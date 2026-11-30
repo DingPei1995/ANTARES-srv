@@ -11,7 +11,7 @@ parts of ANTARES Python Control that its panels and Data acquisition need, copie
 |---|---|---|
 | ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 8677842 2026-11-29 Add files via upload |
 | ARPES-viewer | DingPei1995/ARPES-viewer | 3fc25b9 2026-11-26 Merge: the ANTARES experiment log by default (focus ZPS/CPS, many files at once), the cursor readout off the cursor |
-| ANTARES-Python-Control | DingPei1995/ANTARES-Python-Control | 2c645c5 2026-11-30 Vacuum colours as COOX (Tango quality: green / orange); VS.10 asked before analyser / MCP scans; srv11 reports |
+| ANTARES-Python-Control | DingPei1995/ANTARES-Python-Control | 9dd7dd2 2026-11-30 Staff mode instead of the read-only switch; Jive / Astor staff only with write access; write by default |
 
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;
 stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);

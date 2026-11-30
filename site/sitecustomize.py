@@ -15,7 +15,9 @@ programs/ stay as they are upstream; when one of the modules below is imported, 
 * beamtime_assistant.settings (the Beamtime Assistant): the same access switch. ``write``, on Tango: the
   assistant may act (``tango.read_only`` false, ``allow_unlock`` and ``agent_control_enabled`` true); every move
   and scan still goes through its safety checks and its approval queue in the window. Anything else: read only,
-  agent control off, whatever its configs/assistant.json says.
+  agent control off, whatever its configs/assistant.json says. Its Motor positions and Data acquisition cards start
+  Python Control's own program through run.sh (``python_control.launch``: one window for both programs), and its
+  AI assistant card is hidden (``ui.ai_assistant`` false).
 * tango_access.gateway (Python Control, and both copies inside the Beamtime Assistant): every command or write
   that fails, or is refused, is also written with its traceback to error_logs/write_errors_<date>.log of this
   repository (``ANTARES_ERROR_LOGS``: another folder), one file per day, shared by srv11 and srv12. Its day
@@ -124,6 +126,12 @@ def _patch_assistant_settings(mod):
             tango.update(read_only=False, allow_unlock=True, agent_control_enabled=True)
         else:
             tango.update(read_only=True, allow_unlock=False, agent_control_enabled=False)
+        # one window for both programs: Motor positions / Data acquisition = Python Control's own program, started
+        # as its launchers do (run.sh, detached; its single-instance rule brings an open one to the front)
+        pc = settings.setdefault("python_control", {})
+        pc["launch"] = ["env", "-u", "ANTARES_DETACHED", "-u", "ANTARES_FOREGROUND", os.path.join(REPO, "run.sh"),
+                        "control", "--tango"]
+        settings.setdefault("ui", {})["ai_assistant"] = False      # hidden on the servers until it is opened
         return settings
 
     mod.load = load

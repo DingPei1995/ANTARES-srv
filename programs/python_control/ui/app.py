@@ -52,7 +52,9 @@ class AppContext(object):
         self.main = None
         self._serial = 0
         self._emergency_parent = None
-        self.staff_ok = False
+        self.staff_ok = False              # the person said "beamline staff" (or gave the password) once
+        self.staff_mode = False            # "Staff mode" ticked: Homing, Jive and Astor are shown
+        self._staff_listeners = []
 
     # ---- windows -----------------------------------------------------------
     def open_window(self, key, factory, parent_window=None, unique=True):
@@ -127,7 +129,29 @@ class AppContext(object):
         _status(self, text)
         return True
 
-    def _staff_gate(self, parent, title):
+    # ---- staff mode: Homing, Jive, Astor (beamline staff only) ----------------------------------------------
+    def on_staff_mode(self, callback):
+        self._staff_listeners.append(callback)
+
+    def off_staff_mode(self, callback):
+        if callback in self._staff_listeners:
+            self._staff_listeners.remove(callback)
+
+    def set_staff_mode(self, flag, parent=None):
+        """Tick / untick "Staff mode" (every window's header). Ticking asks the staff question (or the password)
+        once. Returns the mode now."""
+        if flag and not self._staff_gate(parent, "Staff mode", "Staff mode shows Homing, Jive and Astor: they "
+                                         "change motor references, the Tango database and the device servers."):
+            flag = False
+        self.staff_mode = bool(flag)
+        for callback in list(self._staff_listeners):
+            try:
+                callback(self.staff_mode)
+            except RuntimeError:                        # a window already deleted
+                self.off_staff_mode(callback)
+        return self.staff_mode
+
+    def _staff_gate(self, parent, title, reason=None):
         if self.staff_ok:
             return True
         password = self.settings.get("staff_password") or ""
@@ -139,8 +163,8 @@ class AppContext(object):
             if text != password:
                 QMessageBox.warning(parent, title, "Wrong password.")
                 return False
-        elif QMessageBox.warning(parent, title, "%s\n\nThis panel is for beamline STAFF ONLY: homing changes the "
-                                 "reference position of the motors.\n\nAre you beamline staff?" % title,
+        elif QMessageBox.warning(parent, title, "%s\n\nThis is for beamline STAFF ONLY: %s\n\nAre you beamline staff?"
+                                 % (title, reason or "homing changes the reference position of the motors."),
                                  QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return False
         self.staff_ok = True

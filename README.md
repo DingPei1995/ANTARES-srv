@@ -57,21 +57,23 @@ Double-click an icon on the desktop (`/home/experiences/antares/com-antares/Desk
 
 Double-click **ANTARES access: ...** on the desktop (`launchers/Access_switch.sh`): it shows the current mode and
 asks whether to change it; from a terminal, `launchers/Access_switch.sh read` or `... write` sets it without
-asking. The mode is the word in `~/.antares_access` (missing = read only), so it holds for srv11 and srv12
-(shared home).
+asking. The mode is the word in `~/.antares_access` (**missing = WRITE**, the default since 2026-11-30), so it
+holds for srv11 and srv12 (shared home).
 
-- **READ ONLY** (default): Python Control is locked; nothing can be sent to the beamline.
-- **WRITE**: write control of all the hardware. Python Control (main panel, panels, Data acquisition) starts
-  with control enabled: set-points, commands, motor moves and scans are sent, each one still confirmed and logged
-  by Python Control (`programs/python_control/logs/actions.log`); the read-only switch of the window can lock it
-  again. The Beamtime Assistant may act (`tango.read_only` false, `allow_unlock` and `agent_control_enabled`
-  true, whatever its `configs/assistant.json` says): every move and scan still goes through its safety checks
-  (order, limits, anti-collision) and waits for approval in its window (autonomy L1).
+- **WRITE** (default): write control of all the hardware. Python Control (main panel, panels, Data acquisition)
+  starts with control enabled: set-points, commands, motor moves and scans are sent, each one still confirmed and
+  logged by Python Control (`programs/python_control/logs/actions.log`). Its windows have no read-only switch any
+  more: their check box is **Staff mode** (ticked, after the staff question: Homing, Jive and Astor appear on the
+  main panel; Jive and Astor open with write access). The Beamtime Assistant may act (`tango.read_only` false,
+  `allow_unlock` and `agent_control_enabled` true, whatever its `configs/assistant.json` says): every move and scan
+  still goes through its safety checks (order, limits, anti-collision) and waits for approval in its window.
+- **READ ONLY** (`launchers/Access_switch.sh read`): Python Control is locked; nothing can be sent to the beamline.
 
 A window takes the mode when it starts: after switching, close the open windows and start them again. Every
-change is written to `logs/access_switch.log`. The viewers read only in both modes; the Beamtime Assistant's
-own Motor positions and Data acquisition windows stay read only (use Python Control's launchers to act by
-hand); `check.sh` always reads only (`--read-only` always locks, and it ignores the switch).
+change is written to `logs/access_switch.log`. The viewers read only in both modes. **One window for both
+programs**: the Motor positions and Data acquisition cards of the Beamtime Assistant open Python Control's own
+program (the same windows as its launchers; one copy of each, brought to the front when already open); the AI
+assistant card is hidden. `check.sh` always reads only (`--read-only` always locks, and it ignores the switch).
 
 ### Errors of hardware write operations (error_logs/)
 
