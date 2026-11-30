@@ -35,6 +35,7 @@ fi
     echo "Report: $REPORT"
 } 2>&1 | tee "$REPORT"
 
+[ -n "$ANTARES_NO_FINAL_BOX" ] && exit 0
 text="Test finished (read only, dry runs). Report:
 $REPORT
 

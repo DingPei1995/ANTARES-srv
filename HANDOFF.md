@@ -51,6 +51,11 @@ State of this repository for the next session. 中文摘要在最后。
   S-Rz ("keep the same sample point"). Cap Rz = Galil motor i12-m-cx1/op/cap-mt-rz (the user wrote
   "I12-CM-CX1 ... CAP-MT-Rz": taken as i12-m-cx1, the only CAP-MT-RZ known; the server test reads both names);
   the ANC350 piezo i12-m-cx1/op/cap_rz (ALARM) is excluded from the panels; axis CAP RZ for the Motor scan.
+- 2026-11-30: server test (4) tools/test_vacuum_colours.sh: COOX's vacuum fields had no limits of their own
+  (alarmEnabled): green = Tango quality VALID, orange = ALARM / WARNING. The test reads, per gauge / ion pump, the
+  quality, the attribute config alarms (min/max_alarm, min/max_warning), the device's own thresholds (alarmPressure,
+  prealarmPressure ...) and database properties, and the user's list of orange fields. Next: set config/vacuum.json
+  (Python Control) from the report (verified: true). The icon now runs tests (3) and (4) one after the other.
   Note: advisor's `devtools/screenshots.py` fails with its backend "manual" (it needs the twin): not fixed.
 
 ## 2. Facts about srv11 / srv12 (from the user's reports, 2026-11-27)

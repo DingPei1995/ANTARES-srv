@@ -192,7 +192,7 @@ def test_launchers(path):
 def test_shell_scripts_parse():
     for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh", "tools/find_tango_trend.sh",
                                                        "tools/server_test.sh", "tools/test_trend_launcher.sh",
-                                                       "tools/test_new_scans.sh")]
+                                                       "tools/test_new_scans.sh", "tools/test_vacuum_colours.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
@@ -298,7 +298,7 @@ def test_server_test_is_the_new_scans_check(tmp_path):
     assert "test_new_scans.sh" in open(os.path.join(REPO, "tools", "server_test.sh")).read()
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS")}
     env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
-               ANTARES_OPTIC="ZP")
+               ANTARES_OPTIC="ZP", ANTARES_ORANGE="PI.2 C04")
     out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stderr
     text = out.stdout
@@ -310,3 +310,10 @@ def test_server_test_is_the_new_scans_check(tmp_path):
     assert "i12-m-cx1/op/cap-mt-rz" in text
     assert "SigRay vs MCP" in text and "dry run: finished" in text and "[dry run] start the MCP camera" in text
     assert len(list(tmp_path.glob("new_scans_*.txt"))) == 1
+    # then the vacuum colours (how COOX decides green / orange): every gauge and pump, the summary, the answer
+    report = list(tmp_path.glob("vacuum_colours_*.txt"))
+    assert len(report) == 1
+    vacuum = report[0].read_text()
+    assert "orange on the COOX vacuum screen now (the user): PI.2 C04" in vacuum and "=== Summary" in vacuum
+    assert "i12-m-cx1/vi/jpen.2" in vacuum and "Python Control today" in vacuum and "exit code: 0" in vacuum
+    assert "Upload these reports" in text and report[0].name in text
