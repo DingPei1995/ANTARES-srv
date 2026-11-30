@@ -237,6 +237,7 @@ def test_find_tango_trend(tmp_path):
     (root / "bin" / "linux").mkdir(parents=True)
     (root / "share" / "java").mkdir(parents=True)
     (root / "bin" / "linux" / "atkpanel").write_text("#!/bin/sh\njava -cp x atkpanel.MainPanel \"$@\"\n")
+    (root / "bin" / "linux" / "atktrend").write_text("#!/bin/sh\njava fr.esrf.tangoatk.widget.attribute.Trend $1\n")
     with zipfile.ZipFile(root / "share" / "java" / "org.tango-controls.atk-ATKWidget-9.3.31.jar", "w") as z:
         z.writestr("fr/esrf/tangoatk/widget/attribute/Trend.class", b"")
     env = {k: v for k, v in os.environ.items() if k != "DISPLAY"}
@@ -247,5 +248,6 @@ def test_find_tango_trend(tmp_path):
     assert "FOUND fr.esrf.tangoatk.widget.attribute.Trend in " in out.stdout
     assert "RESULT: the ATK Trend class is there" in out.stdout
     assert "DISPLAY is not set: nothing opened" in out.stdout
+    assert "bin/linux/atktrend (TangoRoot's own start script of the Trend)" in out.stdout
     settings = open(os.path.join(REPO, "logs", "tango_trend_test", "antares_test_trend.txt")).read()
     assert "dv0_name:'ans/ca/machinestatus/current'" in settings and "dv_number:2" in settings

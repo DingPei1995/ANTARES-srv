@@ -27,7 +27,12 @@ State of this repository for the next session. 中文摘要在最后。
   `site/sitecustomize.py` puts every program's day files in `operation_logs/`; `check.sh` lists them. Tests: 33.
   `tools/find_tango_trend.sh` (read only): the ATK Trend (`fr.esrf.tangoatk.widget.attribute.Trend`, ATKWidget
   9.3.31, own main(), optional settings file) is the Tango trend to link Python Control's Trend to; the script
-  finds it in TangoRoot and opens it with a generated settings file. Waiting for the user's report from srv.
+  finds it in TangoRoot and opens it with a generated settings file.
+  srv11 report (2026-11-30, uploaded then untracked again: logs/ is not committed): /usr/Local/TangoRoot
+  (= TangoRoot-26.4.x) has bin/linux/atktrend (TangoRoot's own start script of the Trend), atkpanel sources
+  $(dirname $0)/common.sh and passes only $1; share/java = ATK 9.3.31 / JTango 9.7.4 (Java 8), share/java6 =
+  old ATK 4.5.26. The first run opened nothing: copy of atkpanel lost common.sh, java -cp used share/java6.
+  Fixed: atktrend first, the copy keeps TangoRoot's common.sh, -cp share/java. Waiting for the second run.
   Note: advisor's `devtools/screenshots.py` fails with its backend "manual" (it needs the twin): not fixed.
 
 ## 2. Facts about srv11 / srv12 (from the user's reports, 2026-11-27)

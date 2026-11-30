@@ -9,8 +9,10 @@
 # (the trend that ATKPanel and Jive use; it has its own main(): "Trends" window, optional settings file),
 # any trend / monitor start script in TangoRoot's bin/linux, and the Java that the atkpanel script uses.
 # Then it writes a settings file (machine current on Y1, CX1 Penning pressure on Y2, log scale) and opens the
-# Trend with it, first through a copy of TangoRoot's atkpanel script (same Java, same classpath), else with
-# java -cp <TangoRoot>/share/java/*. Report: logs/tango_trend_test/report_<server>_<time>.txt: send it.
+# Trend with it: first with TangoRoot's own start script bin/linux/atktrend (found on srv11, 2026-11-30), else
+# a copy of its atkpanel script with the Trend class (common.sh still taken from TangoRoot), else
+# java -cp <TangoRoot>/share/java/* (the Java 8 jars, not share/java6). It stops at the first that opens.
+# Report: logs/tango_trend_test/report_<server>_<time>.txt: send it.
 REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 OUT="$REPO/logs/tango_trend_test"
 mkdir -p "$OUT"
@@ -62,9 +64,17 @@ for jar in sys.argv[1:]:
         print("  other trend classes in %s: %s" % (jar.rsplit("/", 1)[-1], ", ".join(o[:-6].replace("/", ".") for o in others[:10])))
 print("RESULT: the ATK Trend class is %s" % ("there" if found else "NOT found"))
 PY
-widget="$(printf '%s\n' "${jars[@]}" | grep -i 'ATKWidget' | head -1)"
+# the ATKWidget of share/java (Java 8, ATK 9), not the old one of share/java6
+widget="$(printf '%s\n' "${jars[@]}" | grep -i '/share/java/.*ATKWidget' | head -1)"
 
 section "Java"
+for r in "${roots[@]}"; do
+    if [ -f "$r/bin/linux/atktrend" ]; then
+        echo "--- $r/bin/linux/atktrend (TangoRoot's own start script of the Trend)"
+        cat "$r/bin/linux/atktrend"
+        break
+    fi
+done
 for r in "${roots[@]}"; do
     if [ -f "$r/bin/linux/atkpanel" ]; then
         echo "--- $r/bin/linux/atkpanel (how TangoRoot starts ATKPanel)"
@@ -124,15 +134,23 @@ if [ -z "$DISPLAY" ]; then
     echo "DISPLAY is not set: nothing opened (run from the X session of the PC)"
 else
     for r in "${roots[@]}"; do
+        if [ $started -eq 0 ] && [ -x "$r/bin/linux/atktrend" ]; then
+            try_start "0: TangoRoot's own $r/bin/linux/atktrend" "0_$(basename "$r")" "$r/bin/linux/atktrend" "$SETTINGS"
+        fi
+    done
+    for r in "${roots[@]}"; do
         if [ $started -eq 0 ] && grep -q 'atkpanel.MainPanel' "$r/bin/linux/atkpanel" 2>/dev/null; then
-            sed "s/atkpanel\.MainPanel/$CLASS/g" "$r/bin/linux/atkpanel" >"$OUT/atktrend_from_atkpanel.sh"
+            # its common.sh stays the one of TangoRoot ($(dirname $0) would be this folder)
+            sed -e "s/atkpanel\.MainPanel/$CLASS/g" -e "s|\$(dirname \$0)|$r/bin/linux|g" \
+                "$r/bin/linux/atkpanel" >"$OUT/atktrend_from_atkpanel.sh"
             chmod +x "$OUT/atktrend_from_atkpanel.sh"
-            try_start "A: a copy of $r/bin/linux/atkpanel with the Trend class" a "$OUT/atktrend_from_atkpanel.sh" "$SETTINGS"
+            try_start "A: a copy of $r/bin/linux/atkpanel with the Trend class" "a_$(basename "$r")" \
+                "$OUT/atktrend_from_atkpanel.sh" "$SETTINGS"
         fi
     done
     if [ $started -eq 0 ] && [ -n "$widget" ] && command -v java >/dev/null 2>&1; then
         root="$(dirname "$widget")"
-        try_start "B: java -cp $root/* $CLASS" b java -cp "$root/*" "$CLASS" "$SETTINGS"
+        try_start "B: java -cp $root/* $CLASS" b java -DTANGO_HOST="$TANGO_HOST" -cp "$root/*" "$CLASS" "$SETTINGS"
     fi
     [ $started -eq 0 ] && echo "RESULT: the Trend could not be opened (see above)"
 fi
