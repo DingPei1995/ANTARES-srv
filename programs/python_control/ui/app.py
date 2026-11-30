@@ -52,7 +52,9 @@ class AppContext(object):
         self.main = None
         self._serial = 0
         self._emergency_parent = None
-        self.staff_ok = False
+        self.staff_ok = False              # the person said "beamline staff" (or gave the password) once
+        self.staff_mode = False            # "Staff mode" ticked: Homing, Jive and Astor are shown
+        self._staff_listeners = []
 
     # ---- windows -----------------------------------------------------------
     def open_window(self, key, factory, parent_window=None, unique=True):
@@ -98,12 +100,58 @@ class AppContext(object):
                 return None
         if panel["kind"] == "trend":
             from .trend import TrendWindow
-            return self.open_window("trend", lambda parent: TrendWindow(self, parent, standalone=standalone),
-                                    parent_window, unique=False)
+            note = self._open_atk_trend(parent_window)
+            if note is True:
+                return None                                     # the ATK Trend is open: nothing more here
+            window = self.open_window("trend", lambda parent: TrendWindow(self, parent, standalone=standalone),
+                                      parent_window, unique=False)
+            if window is not None and note:
+                window.statusBar().showMessage(note, 15000)
+            return window
         return self.open_window("panel:" + panel_id, lambda parent: pages.panel_window(
             self, panel, parent, standalone), parent_window)
 
-    def _staff_gate(self, parent, title):
+    def _open_atk_trend(self, parent_window):
+        """The Trend on Tango is the ATK Trend (settings "trend_tool": "atk", runtime/atk_trend.py).
+        True: it started. Otherwise the Python trend opens: None, or the reason why ATK could not start."""
+        if self.settings.get("trend_tool", "atk") != "atk" or self.gateway.backend.name != "tango":
+            return None
+        from runtime import atk, atk_trend
+        default = os.path.join(atk_trend.FOLDER, "default.txt")
+        try:
+            text = atk_trend.start(self.gateway, self.settings, default if os.path.isfile(default) else None)
+        except (atk.AtkError, OSError) as exc:
+            log.warning("ATK Trend not started: %s", exc)
+            QMessageBox.warning(parent_window, "ATK Trend",
+                                "The ATK Trend could not be started:\n%s\n\nThis program's trend window opens "
+                                "instead." % exc)
+            return "ATK Trend not available: this program's trend window instead"
+        _status(self, text)
+        return True
+
+    # ---- staff mode: Homing, Jive, Astor (beamline staff only) ----------------------------------------------
+    def on_staff_mode(self, callback):
+        self._staff_listeners.append(callback)
+
+    def off_staff_mode(self, callback):
+        if callback in self._staff_listeners:
+            self._staff_listeners.remove(callback)
+
+    def set_staff_mode(self, flag, parent=None):
+        """Tick / untick "Staff mode" (every window's header). Ticking asks the staff question (or the password)
+        once. Returns the mode now."""
+        if flag and not self._staff_gate(parent, "Staff mode", "Staff mode shows Homing, Jive and Astor: they "
+                                         "change motor references, the Tango database and the device servers."):
+            flag = False
+        self.staff_mode = bool(flag)
+        for callback in list(self._staff_listeners):
+            try:
+                callback(self.staff_mode)
+            except RuntimeError:                        # a window already deleted
+                self.off_staff_mode(callback)
+        return self.staff_mode
+
+    def _staff_gate(self, parent, title, reason=None):
         if self.staff_ok:
             return True
         password = self.settings.get("staff_password") or ""
@@ -115,8 +163,8 @@ class AppContext(object):
             if text != password:
                 QMessageBox.warning(parent, title, "Wrong password.")
                 return False
-        elif QMessageBox.warning(parent, title, "%s\n\nThis panel is for beamline STAFF ONLY: homing changes the "
-                                 "reference position of the motors.\n\nAre you beamline staff?" % title,
+        elif QMessageBox.warning(parent, title, "%s\n\nThis is for beamline STAFF ONLY: %s\n\nAre you beamline staff?"
+                                 % (title, reason or "homing changes the reference position of the motors."),
                                  QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return False
         self.staff_ok = True
@@ -191,6 +239,7 @@ def run(kind="main", argv=None):
     kind = settings.get("module") or kind
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     app = QApplication(sys.argv[:1])
+    style.install_dialog_order(app)             # Yes / OK left, No / Cancel right, on every desktop
     app.setStyleSheet(style.SHEET)
 
     # one copy of each program: a second start brings the first one to the front and exits

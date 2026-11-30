@@ -592,6 +592,7 @@ def run(tmp):
     snapshot_checks(tmp)
     follower_checks(tmp)
     dry_run_checks(tmp)
+    preflight_checks(tmp)
 
 
 def _read_live(live_dir):
@@ -945,7 +946,7 @@ def analyser_page_checks(tmp):
     check("page: Save readings writes .txt / .json / image .npy with what is shown",
           "Lens Mode" in text and "L4Ang0d8" in text and os.path.isfile(base + ".json")
           and os.path.isfile(base + "_image.npy"), text[:300])
-    check("page: Set disabled in read-only mode", not any(e.button.isEnabled() for e in page.findChildren(SetEntry)))
+    check("page: Go disabled in read-only mode", not any(e.button.isEnabled() for e in page.findChildren(SetEntry)))
     gw.set_read_only(False)
     page.scope.busy = lambda: True
     before = list(fake.sets)
@@ -953,7 +954,7 @@ def analyser_page_checks(tmp):
     check("page: nothing is written while a scan of this program runs", not sent and fake.sets == before)
     page.scope.busy = lambda: False
     sent = page.scope.write(page, device, "DeflX", 1.5)
-    check("page: Set after confirmation writes deflX over TCP", sent and fake.sets[-1] == ("deflX", "1.5"),
+    check("page: Go after confirmation writes deflX over TCP", sent and fake.sets[-1] == ("deflX", "1.5"),
           fake.sets[-3:])
     page.release()
     page.close()
@@ -961,6 +962,176 @@ def analyser_page_checks(tmp):
     pump(0.2)
     check("page: closing it ends every reading", poller.counts()[0] == 0, poller.counts())
     fake.close()
+
+
+REGION = [{"enabled": True, "mode": "Fixed", "lens_mode": "L4Ang0d8", "pass_energy": "PE050", "fix_energy": 95.0,
+           "step_time_ms": 10, "n_scans": 1}]
+
+
+def preflight_checks(tmp):
+    """Motor scan, Rotation scan (the same sample point kept), the anti-collision check and the size limit of 2D
+    scans, made before the start on the positions read now (acquisition/preflight.py)."""
+    from acquisition import preflight
+    from stage_model.calibration import CalibrationStore
+    cfg = base_config("tango", None, tmp)
+    gw = gateway_module.Gateway(SimBackend(None, snapshot=False), read_only=False, allow_unlock=True,
+                                log_read_errors=False)
+    manager = engine.ScanManager(gw, cfg)
+    ref = CalibrationStore().latest("zone plate + OSA").optics      # the stage as in the ZP configuration
+    axes = cfg["motors"]["axes"]
+    for key, axis in preflight.STAGE_AXES:
+        gw.write_attribute(axes[axis]["device"], axes[axis]["attribute"], float(getattr(ref.motors, key)))
+    gw.write_attribute(axes["ZP S"]["device"], axes["ZP S"]["attribute"], float(ref.current_position))
+    for name, value in (("NoSlices", 800), ("StartX", 1), ("EndX", 1000)):     # the detector as on the beamline
+        gw.write_attribute("i12-m-cx1/ex/mbs", name, value)
+
+    def start(scan_id, params, dry=False):
+        try:
+            manager.start(scan_id, params, dry_run=dry)
+            return wait_scan(manager, 120), ""
+        except engine.ScanError as exc:
+            return None, str(exc)
+
+    status, refused = start("motor_scan", {"x_axis": "S-Rn", "x_from": 120, "x_to": 60, "x_step": 20,
+                                           "regions": REGION})
+    points = list(manager.points)
+    now = preflight.read_positions(gw, cfg)
+    stage = preflight.Stage("ZP", dict(now, **{"S-Rn": 120.0, "S-T": ref.motors.st, "S-N": ref.motors.sn,
+                                               "S-Z": ref.motors.sz}))
+    (u, v, w), place = stage.sample_point()
+    kept = [stage.model.plate_to_lab(stage.motors({"S-Rn": p["x"], "S-T": p["S-T"], "S-N": p["S-N"], "S-Z": p["S-Z"]}),
+                                     u, v, w) for p in points]
+    check("Motor scan on S-Rn 120 -> 60: 4 angles, S-T / S-Z follow, the same sample point stays at the same lab place",
+          status and status["state"] == "finished" and len(points) == 4
+          and abs(points[-1]["S-T"] - points[0]["S-T"]) > 1.0
+          and max(float(abs(k - place).max()) for k in kept) < 1e-6, (refused, [(p["x"], p["S-T"]) for p in points]))
+    check("rotation: what was checked before the start is in the scan log (same point, anti-collision)",
+          any("same sample point" in line for line in status["log"])
+          and any("anti-collision" in line for line in status["log"]), status["log"][:4])
+    status, refused = start("motor_scan", {"x_axis": "S-Rz", "x_from": 0, "x_to": 90, "x_step": 10,
+                                           "regions": REGION}, dry=True)
+    check("rotation S-Rz 0 -> 90 (zone plate): refused before the start, the body named, nothing moved (dry run too)",
+          status is None and "ANTI-COLLISION" in refused and "OSA" in refused and "NOT started" in refused, refused)
+    status, refused = start("motor_scan", {"x_axis": "S-N", "x_from": 0, "x_to": -8, "x_step": 4,
+                                           "regions": REGION}, dry=True)
+    check("motor scan S-N 0 -> -8: the extreme collides, refused", status is None and "ANTI-COLLISION" in refused,
+          refused)
+    status, refused = start("motor_scan", {"x_axis": "S-T", "x_from": 1.0, "x_to": 2.0, "x_step": 0.5,
+                                           "regions": REGION + [dict(REGION[0], fix_energy=90.0)],
+                                           "keep": "EDC"})
+    points = list(manager.points)
+    check("motor scan 1D (S-T, 2 regions, EDC): 6 points with their EDC, no cut kept",
+          status and status["state"] == "finished" and len(points) == 6 and all("spectrum" in p for p in points)
+          and not any("image" in p or "cut" in p for p in points), (refused, status and status["message"]))
+    grid = {"x_axis": "PI X", "x_from": 0, "x_to": 300, "x_step": 10, "y_axis": "PI Y", "y_from": 0, "y_to": 300,
+            "y_step": 10, "regions": REGION}
+    status, refused = start("motor_scan", grid, dry=True)
+    check("2D scan keeping the cuts: too large with 800 slices, the message asks to combine the slices to 20",
+          status is None and "Combine the slices to 20" in refused and "NOT started" in refused, refused)
+    gw.write_attribute("i12-m-cx1/ex/mbs", "NoSlices", 20)
+    status, refused = start("motor_scan", grid, dry=True)
+    check("... with 20 slices it starts (dry run); with Total intensity no limit", status is not None
+          and status["state"] == "finished" and start("motor_scan", dict(grid, keep="Total intensity"), dry=True)[0]
+          is not None, refused)
+    status, refused = start("motor_scan", {"x_axis": "DeflX", "x_from": -1, "x_to": 1, "x_step": 1,
+                                           "regions": REGION, "keep": "Total intensity"})
+    check("motor scan on DeflX (no motion): runs, no anti-collision needed", status and status["state"] == "finished"
+          and len(manager.points) == 3, refused)
+    status, refused = start("motor_scan", {"x_axis": "S-Rn", "x_from": 120, "x_to": 110, "x_step": 5, "y_axis": "S-T",
+                                           "y_from": 1, "y_to": 2, "y_step": 1, "regions": REGION}, dry=True)
+    check("keeping the sample point: the other axis of a 2D scan cannot be a stage translation",
+          status is None and "cannot be S-T" in refused, refused)
+    status, refused = start("motor_scan", {"x_axis": "S-Rn", "x_from": 120, "x_to": 100, "x_step": 10, "y_axis": "DeflX",
+                                           "y_from": -1, "y_to": 1, "y_step": 1, "keep": "Total intensity",
+                                           "regions": REGION})
+    check("2D S-Rn x DeflX keeping the sample point: 9 points (raster), S-T / S-Z follow the angle",
+          status and status["state"] == "finished" and len(manager.points) == 9, (refused, status and status["message"]))
+
+    # the sample far from the beam (srv11 2026-11-30: S-N 62, ZP S -20): no sample point to keep
+    for axis, value in (("S-N", 62.0), ("ZP S", -20.0)):
+        gw.write_attribute(axes[axis]["device"], axes[axis]["attribute"], value)
+    status, refused = start("motor_scan", {"x_axis": "S-Rn", "x_from": 120, "x_to": 140, "x_step": 5,
+                                           "regions": REGION}, dry=True)
+    check("keep the sample point while the optic focus is not on the plate: refused, with what to do",
+          status is None and "NOT on the sample plate" in refused and "switch 'keep the same sample point' off"
+          in refused, refused)
+    for key, axis in preflight.STAGE_AXES:
+        gw.write_attribute(axes[axis]["device"], axes[axis]["attribute"], float(getattr(ref.motors, key)))
+    gw.write_attribute(axes["ZP S"]["device"], axes["ZP S"]["attribute"], float(ref.current_position))
+
+    # VS.10 (CX0) before the analyser / MCP measure (not the photodiodes)
+    shutter_device = manager.shutter_config()["device"]
+    check("beam shutter VS.10: needed by the analyser scans and the MCP, not by the photodiode alignment",
+          shutter_device == "i12-m-cx0/vi/vs.10" and manager.beam_needed(["map_cut"]) and manager.beam_needed(["spem"])
+          and manager.beam_needed(["sigray_mcp"]) and manager.beam_needed(["motor_scan"])
+          and not manager.beam_needed(["beamline_alignment"]) and not manager.beam_needed(["set_beam"])
+          and manager.beam_needed(["set_beam", "photon_energy"]))
+    upstream_state, states, sent = gw.read_state, {"now": "CLOSE"}, []
+    gw.read_state = lambda d: ((states["now"], "valve") if d == shutter_device else upstream_state(d))
+    upstream_command = gw.command
+    gw.command = lambda d, c, a=None: ((sent.append((d, c)), states.update(now="OPEN")) if d == shutter_device
+                                       else upstream_command(d, c, a))
+    try:
+        closed = manager.beam_shutter()
+        status, refused = start("motor_scan", {"x_axis": "DeflX", "x_from": 0, "x_to": 0, "x_step": 1,
+                                               "regions": REGION}, dry=True)
+        noted = any("VS.10 (CX0) is CLOSE" in line for line in (status or {}).get("log", []))
+        status, refused2 = start("beamline_alignment", {"m1a_from": 0, "m1a_to": 1, "n_steps": 1,
+                                                        "integration_s": 0}, dry=True)
+        not_noted = status is not None and not any("VS.10" in line for line in status["log"])
+        opened = manager.open_beam_shutter()
+    finally:
+        gw.read_state, gw.command = upstream_state, upstream_command
+    check("VS.10 closed: read (CLOSE), noted in the log of an analyser scan, not of the photodiode alignment; "
+          "open_beam_shutter sends Open and waits until OPEN",
+          closed["known"] and not closed["open"] and closed["state"] == "CLOSE" and noted and not_noted
+          and sent == [(shutter_device, "Open")] and opened["open"], (closed, refused, refused2, sent))
+
+    # every scan window is the generic scan (acquisition/generic.py): it only fills a plan
+    from acquisition import generic, scans as scans_module
+    plans = {s.id: s.plan(s.clean(p, cfg), cfg, preflight.read_positions(gw, cfg)) for s, p in (
+        (manager.scans["map_cut"], MAP_PARAMS), (manager.scans["photon_energy"], {"hv_start": 100, "hv_end": 101}),
+        (manager.scans["spem"], {}), (manager.scans["focus"], {}),
+        (manager.scans["beamline_alignment"], {"m1a_from": 0, "m1a_to": 1}), (manager.scans["sigray_mcp"], {}),
+        (manager.scans["motor_scan"], {"x_axis": "S-T", "x_from": 1, "x_to": 2, "regions": REGION}))}
+    check("every scan window gives a generic plan (one loop, one set of checks); no Rotation scan of its own",
+          all(isinstance(p, generic.Plan) for p in plans.values()) and "rotation" not in manager.scans
+          and not hasattr(scans_module, "RotationScan"), {k: type(v).__name__ for k, v in plans.items()})
+
+    # SigRay vs MCP: PI X x PI Z, the MCP intensity (sum of the camera image or of a ROI), at 2 photon energies
+    import numpy as np
+    from acquisition.scans import SigRayMcpScan
+    image = np.arange(12, dtype=float).reshape(3, 4)
+    check("MCP intensity: the sum of the image, or of the ROI (x, y, w, h)",
+          SigRayMcpScan.intensity(image, None) == 66.0 and SigRayMcpScan.intensity(image, (1, 1, 2, 2)) == 5 + 6 + 9 + 10
+          and SigRayMcpScan.intensity(7.5, None) == 7.5 and SigRayMcpScan.intensity(None, None) is None)
+    camera = cfg["mcp"]["camera"]
+    writes = []
+    upstream_write = gw.write_attribute
+    gw.write_attribute = lambda d, a, v: (writes.append((d, a, v)) if d == camera else None) or upstream_write(d, a, v)
+    try:
+        status, refused = start("sigray_mcp", {"x_from": 110, "x_to": 112, "x_step": 1, "y_from": 50, "y_to": 60,
+                                               "y_step": 10, "hv_from": 100, "hv_to": 125, "hv_step": 25,
+                                               "exposure_first_ms": 25, "exposure_last_ms": 150, "roi": "0, 0, 4, 4"})
+    finally:
+        gw.write_attribute = upstream_write
+    points = list(manager.points)
+    check("SigRay vs MCP: 2 energies x 3 x 2 points, raster of the MCP intensity, exposure 25 -> 150 ms with hv",
+          status and status["state"] == "finished" and len(points) == 12 and points[0]["x_label"] == "PI X"
+          and points[0]["y_label"] == "PI Z" and {p["hv"] for p in points} == {100.0, 125.0}
+          and [v for d, a, v in writes if a == cfg["mcp"]["exposure_attribute"]] == [25.0, 150.0]
+          and all("mcp_intensity" in p for p in points), (refused, status and status["message"], writes))
+    log = "\n".join(status["log"]) if status else ""
+    commands = []
+    upstream_command = gw.command
+    gw.command = lambda d, c, a=None: (commands.append((d, c)) if d == camera else None) or upstream_command(d, c, a)
+    try:
+        status, refused = start("sigray_mcp", {"x_from": 110, "x_to": 110, "x_step": 1, "y_from": 50, "y_to": 50,
+                                               "y_step": 1})
+    finally:
+        gw.command = upstream_command
+    check("SigRay vs MCP: the camera started by the scan (not running) is stopped again at the end",
+          status and status["state"] == "finished" and commands == [(camera, "Start"), (camera, "Stop")], commands)
 
 
 if __name__ == "__main__":

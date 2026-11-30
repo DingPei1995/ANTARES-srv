@@ -5,6 +5,8 @@ mode; the Gateway refuses the action anyway if one slips through.
 
 Every button that stops something (Stop, StopAll, Abort, EndRecording) is
 drawn larger and red (style "stop")."""
+import time
+
 from PyQt5.QtWidgets import QHBoxLayout, QInputDialog, QLineEdit, QMessageBox, QPushButton, QWidget
 
 STOP_WORDS = ("stop", "abort", "endrecording")
@@ -74,7 +76,7 @@ class SetButton(QPushButton):
     """Changes the set-point of an attribute. `field` is the ValueField that shows it."""
 
     def __init__(self, field, scope, confirm=None, parent=None):
-        super(SetButton, self).__init__("Set", parent)
+        super(SetButton, self).__init__("Go", parent)
         self.field, self.scope, self.confirm = field, scope, confirm
         self.setFixedWidth(44)
         self.clicked.connect(self.edit)
@@ -108,9 +110,11 @@ class SetButton(QPushButton):
 
 
 class SetEntry(QWidget):
-    """A set-point: an input field and its Set button, placed beside the read-only value.
-    Type the new value, then Set (or Enter): the confirmation box shows current -> new, and
-    nothing is sent before "Yes". `field` is the ValueField that shows the read value."""
+    """A set-point: an input field and its Go button, placed beside the read-only value.
+    Type the new value, then Go (or Enter): the confirmation box shows current -> new, and
+    nothing is sent before "Yes". The typed value stays in the field afterwards (sent or not), so
+    the last value asked for is always visible; its tooltip says whether and when it was sent.
+    `field` is the ValueField that shows the read value."""
 
     def __init__(self, field, scope, confirm=None, parent=None):
         super(SetEntry, self).__init__(parent)
@@ -123,12 +127,12 @@ class SetEntry(QWidget):
         self.edit.setFixedWidth(92 if field.kind != "string" else 130)
         self.edit.setFixedHeight(24)
         self.edit.returnPressed.connect(self.send)
-        self.button = QPushButton("Set")
+        self.button = QPushButton("Go")
         self.button.setFixedWidth(40)
         self.button.clicked.connect(self.send)
         row.addWidget(self.edit)
         row.addWidget(self.button)
-        text = "%s/%s  ->  type a new value, then Set (asks for confirmation)" % (field.device, field.attribute)
+        text = "%s/%s  ->  type a new value, then Go (asks for confirmation)" % (field.device, field.attribute)
         scope.register_control(self.edit, text, field.device)
         scope.register_control(self.button, text, field.device)
 
@@ -152,13 +156,15 @@ class SetEntry(QWidget):
                     return
                 value = int(value)
         shown = payload.get("value") if payload.get("ok") else None
-        if self.scope.write(self, self.field.device, self.field.attribute, value, self.confirm,
-                            current=shown, unit=payload.get("unit") or ""):
-            self.edit.clear()
+        sent = self.scope.write(self, self.field.device, self.field.attribute, value, self.confirm,
+                                current=shown, unit=payload.get("unit") or "")
+        if sent:                                        # kept in the field: the last value asked for
+            self.edit.setToolTip("Last value sent: %s (%s)" % (text, time.strftime("%H:%M:%S")))
+            self.edit.selectAll()
 
 
 def set_control(field, scope, confirm=None):
-    """The control that changes a set-point: input field + Set, or a toggle button for a boolean."""
+    """The control that changes a set-point: input field + Go, or a toggle button for a boolean."""
     return SetButton(field, scope, confirm) if field.kind == "bool" else SetEntry(field, scope, confirm)
 
 

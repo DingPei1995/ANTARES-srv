@@ -112,7 +112,7 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 
 | File | Function | Importance | Tested |
 |---|---|---|---|
-| `gateway.py` | **The single door.** Reading always allowed; `command()`, `write_attribute()` and `emergency_command()` refuse in read-only mode; exclusive groups; `actions.log`; failed reads log | Critical | Yes |
+| `gateway.py` | **The single door.** Reading always allowed; `command()`, `write_attribute()` and `emergency_command()` refuse in read-only mode; exclusive groups; `actions.log`; `logs/operations/` (one file per day, a week kept); failed reads log | Critical | Yes |
 | `backend_tango.py` | Real backend (PyTango). Type conversion, second read-only lock, `release_idle()` (drops the connections of devices not used for a while) | Critical | Real PyTango, local devices |
 | `backend_sim.py` | Fake devices | Important | Yes |
 | `poller.py` | Background reading of what the open windows subscribed to; failed devices are retried later; asks the backend to release idle connections | Critical | Yes |
@@ -124,6 +124,8 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 | File | Function | Importance | Tested |
 |---|---|---|---|
 | `scans.py` | The scans: `map_cut`, `photon_energy`, `spem`, `focus`, `beamline_alignment`, and `set_beam` (step of a scan list). Parameters (schema), validation, loop; `view` = what the Data viewer draws; recording order of the COOX `.moml` | Important | Simulation, dry runs |
+| `generic.py` | The generic scan of Data acquisition (as the ScanServer): every scan window fills a Plan (axes, sensor, regions, outer loop), `execute` runs it, `check` makes the checks before the start | Critical | Simulation |
+| `preflight.py` | Checks before every scan on the positions read now: anti-collision with the QuickAlignment model, the same sample point kept during S-Rn / S-Rz scans, size limit of 2D scans (combine the slices to 20) | Critical | Simulation |
 | `engine.py` | `ScanManager`: one scan or one **list of scans** at a time (start, pause, resume, stop, log, result files + `.npz` of the cuts); writes the live file and the cuts for the Data viewer; `ScanContext`: what a scan may do | Important | Simulation |
 | `livedata.py` | The 2D cuts between the programs: Image32 -> float32 array, binning, axes `[first, step, n]`, atomic `.npy` writes in `scan_results/_live/` | Important | Simulation |
 | `presets.py` | `PresetManager`: plan and run of a one-key position, one axis at a time | Important | Simulation |
@@ -140,7 +142,7 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 |---|---|---|
 | `base.py` | `Scope`: subscriptions that end with the page (`release`, `set_active`), read-only and lock handling, **confirmation before every write and command** | Critical |
 | `indicators.py` | `StateChip`, `StatusText`, `ValueField` (always right-aligned; long texts elided, full value in the tooltip), `PressureField` (coloured pressure) | Important |
-| `controls.py` | `CommandButton`, `SetEntry` (input field + Set beside the read-only value), `SetButton` (booleans), `AtkButton`, `StopButton` (the one red STOP of a group, no confirmation) | Important |
+| `controls.py` | `CommandButton`, `SetEntry` (input field + Go beside the read-only value; the typed value stays), `SetButton` (booleans, "Go"), `AtkButton`, `StopButton` (the one red STOP of a group, no confirmation) | Important |
 | `device_table.py` | Several devices in one box as one grid (columns line up; one row per value; ATK right after the buttons, free space after it). `VALUE_WIDTH` = width of every read value box | Important |
 | `device_card.py` | One device with many values | Important |
 | `flow_layout.py`, `style.py` | Wrapping layout; colours and style sheet (STOP and emergency button looks are here) | Supporting |
@@ -173,6 +175,7 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 | `runtime/emergency.py` | `EmergencyManager`: priority queue (front end first), parallel stop commands, result summary | Critical | Simulation |
 | `config/tango_corrections.json`, `config/corrections.py` | What the real Tango system showed (missing attributes, read-only attributes, renamed commands, commands needing an argument); applied to `data/interface.json` when it is loaded | Important | From the read-only test of 2026-11-12 |
 | `runtime/atk.py` | Starts ATKPanel for a device; finds TangoRoot and Java (`tango_root`, `java` settings) | Important | Not on the operation PC |
+| `runtime/atk_trend.py` | The Trend on Tango: ATK's Trends window (TangoRoot `bin/linux/atktrend`, or java with the Trend class); writes ATK settings files from trend curves (`config/trends/atk/`) | Important | srv11 (2026-11-30) |
 | `runtime/tango_tools.py` | Starts Jive / Astor (cards of the main panel), read-only while the program is; `availability()` for the API and the ATK test | Important | Not on the operation PC |
 | `runtime/crash_guard.py`, `runtime/launcher.py` | Logs and hooks that keep the program alive; used by the `.pyw` files | Critical / Supporting | Yes |
 | `tools/readonly_test.py` | **Read-only test of the Tango connection**; also checks that the commands of the STOP and emergency buttons exist | Critical | Simulation, local Tango devices |
@@ -194,7 +197,7 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 
 ### 3.10 Created at run time
 
-`logs/` (`app.log`, `app_<panel>.log`, `app_acquisition.log`, `app_viewer.log`, `mcp.log`, `actions.log`,
+`logs/` (`app.log`, `app_<panel>.log`, `app_acquisition.log`, `app_viewer.log`, `mcp.log`, `actions.log`, `operations/` (one file per day, a week kept),
 `tango_read_errors.log`, `fatal.log`, `tango_test/`, `acquisition_test/`, `atk_test/`, `acquisition_monitor/`),
 `scan_results/` (one JSON per scan, `.npz` with its binned cuts; `_live/` = scratch folder of the running
 scan, emptied at each start), `trend_data/` (CSV saved from a trend).

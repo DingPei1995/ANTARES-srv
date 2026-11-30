@@ -4,7 +4,9 @@ Used by the Data acquisition program (`Data_Acquisition.pyw`). Every action goes
 
 | File | Role |
 |---|---|
-| `scans.py` | The scans (Map/Cut, Photon Energy, SPEM, Focus, Beamline Alignment, set_beam): parameters, checks, loop, recording order |
+| `generic.py` | **The scan** (as the ScanServer): 0-2 axes x a sensor (analyser, MCP camera, Tango attributes), optional outer loop (sample positions, photon energies); `execute` runs a Plan, `check` makes the checks before the start |
+| `scans.py` | The scan windows (Motor scan, Map/Cut, Photon Energy, SPEM, Focus, Beamline Alignment, SigRay vs MCP): their forms and checks; each turns its form into a generic Plan. Also set_beam and the analyser test run |
+| `preflight.py` | Before every scan, on the positions read now: anti-collision (QuickAlignment model, `stage_model/`), the same sample point during a rotation, the size of 2D scans (combine the slices to 20) |
 | `engine.py` | `ScanManager`: one scan or one list at a time, pause / resume / stop, dry run, result files, live data |
 | `analyser.py` | `Analyser` interface; `TangoMbsAnalyser` (LabVIEW program = Tango device `i12-m-cx1/ex/mbs`), `DirectMbsAnalyser` (its TCP server), simulated analyser |
 | `modes.py` | acquisition mode `tango` / `direct` (config `acquisition_mode`) |

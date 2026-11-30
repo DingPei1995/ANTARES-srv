@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 scan_results/
 config/trends/
+
+# the day files of the hardware operations (tango_access/gateway.py, OperationsLog), written at run time
+logs/operations/

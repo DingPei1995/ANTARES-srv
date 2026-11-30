@@ -51,7 +51,7 @@ class StatusText(QLabel):
 
 class ValueField(QLabel):
     """One attribute value. `unit_label` (optional) receives the unit.
-    The last payload is kept in `self.payload` for the "Set" dialogs."""
+    The last payload is kept in `self.payload` for the "Go" dialogs."""
 
     def __init__(self, device, attribute, scope, kind="number", unit_label=None, parent=None):
         super(ValueField, self).__init__("-----", parent)
@@ -97,7 +97,8 @@ class ValueField(QLabel):
 
 
 class PressureField(ValueField):
-    """A pressure with the colours of config/vacuum.json: green / yellow / red (grey: no value)."""
+    """A pressure with the colours of config/vacuum.json: as COOX green / orange (Tango quality), or the limits of the
+    file green / yellow / red; grey: no value."""
 
     def __init__(self, device, attribute, scope, equipment_type="", unit_label=None, parent=None):
         self.equipment_type = equipment_type
@@ -117,4 +118,5 @@ class PressureField(ValueField):
                 self.setText("%.2e" % value)
             self.setToolTip("%s/%s = %s %s\n%s: %s" % (self.device, self.attribute, self.text(),
                                                        payload.get("unit") or "", self.level.upper(),
-                                                       vacuum.describe(self.device, self.equipment_type)))
+                                                       vacuum.describe(self.device, self.equipment_type,
+                                                                       payload.get("alarms", {}))))

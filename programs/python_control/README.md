@@ -38,7 +38,9 @@ It runs on the operation PC with Python 3.14.7 (2026-11-12). numpy is needed by 
 
 ## What you see
 
-**Title bar of every window**: title, data source, the READ-ONLY switch and, at the right,
+**Title bar of every window**: title, data source, the mode (CONTROL ENABLED / READ-ONLY), the **Staff mode**
+check box (ticked: Homing, Jive and Astor appear on the main panel; it asks once whether you are beamline staff,
+or the staff password) and, at the right,
 two emergency buttons (see "Emergency buttons"). They are only in windows that move motors:
 **not** in Vacuum, Undulator, the vacuum chamber windows (opened from Vacuum or from the
 beamline map), Trend, M1 temperature, M1 cooling, data recording (`"motors": false` in
@@ -55,11 +57,11 @@ details), then one card per panel with its Open button, in this order:
 | Undulator (id `source`) | Machine (read only), beamline energy with the monochromator energy beside it, undulator in use (only the selected undulator is shown) |
 | Beamline optics | Mirror M1 (buttons "Temperature" and "Cooling" open their own windows), slits, Wolter mirrors, monochromator |
 | Main Chamber Positions | Left: optics (zone plate, OSA, capillary, pinhole). Right: sample stage, piezo stage, sample temperature. **Stage schematic** (button beside the title): the QuickAlignment drawing of ANTARES-stage-alignment (top view + sample plane) from the live positions (ST, SN, SZ, SRn, SRz, PIX, PIY, ZP S or CAP S), with the directions of +ST, +SN, +SZ, PIX, PIY and the analyser slit (along ST); "Axis definitions (figure)" opens the axis figure of ANTARES-stage-alignment. Needs matplotlib |
-| Trend | A new trend window at each click |
-| Homing (staff only) | One push button per equipment; each opens the COOX instructions and the motors in its own window |
+| Trend | On Tango: the ATK Trend (Tango Java tools); in simulation: a new trend window at each click |
+| Homing (staff only) | Only in staff mode. One push button per equipment; each opens the COOX instructions and the motors in its own window |
 | Data acquisition | Starts the separate Data acquisition program |
-| Jive | Starts Jive (Tango database browser) |
-| Astor | Starts Astor (device servers of each host) |
+| Jive (staff only) | Only in staff mode. Starts Jive (Tango database browser) with write access (read-only while this program is read-only) |
+| Astor (staff only) | Only in staff mode. Starts Astor (device servers of each host) with write access (read-only while this program is read-only) |
 
 Jive and Astor are the Java tools of the TangoRoot folder (same folder as ATKPanel). They are
 opened **read-only** (`jive -r`, `astor -db_ro`) while this program is read-only; with control
@@ -77,12 +79,13 @@ are being read. There are no tabs anywhere: a function is a window opened by a p
 **One line per device** (`widgets/device_table.py`, a grid: every column lines up across the
 rows of a group, and a device with several values takes one row per value): name, state,
 the read-only value, and for a set-point a second field where the new value is typed, with
-`Set` (asks for confirmation, shows the current and the new value), commands, `ATK` (opens
+`Go` (asks for confirmation, shows the current and the new value; the typed value stays in the field
+afterwards, so the last value asked for is always visible), commands, `ATK` (opens
 the standard Tango panel). Every read value box has the same width (120 px) and is
 right-aligned, numbers and texts alike. **ATK sits right after the other buttons of its line**
 (the free space is after it), so it stays visible when the window is narrowed. The `Init`
 command is not a button anywhere except in Homing (`hide_commands_everywhere` in
-`config/layout.json`; Init stays available in ATK). Piezo stage: X, Y, Z with Set
+`config/layout.json`; Init stays available in ATK). Piezo stage: X, Y, Z with Go
 (Xmao, Ymao, Zmao not shown). Names are
 those of the COOX screens where they exist ("V slits gap", "M1A", "M3 / M3Z"); the Tango
 name is in the tooltip. State composers and attribute-list writers are not displayed.
@@ -108,10 +111,13 @@ moves motors (`config/emergency.json`).
 
 ### Pressure colours
 
-`config/vacuum.json`: green below `good_below`, yellow below `warn_below`, red above;
-limits per device, per equipment type, or default. The Tango alarm quality also counts
-(this is all COOX had: its fields used the Tango alarm, without limits of their own).
-**The numbers in the file are starting values chosen for this program**; adjust them.
+**As COOX** (`config/vacuum.json`, `"mode": "coox"`, the default): green when Tango reports the reading VALID,
+**orange** when it reports ALARM or WARNING, grey without a value. The quality comes from the alarm limits of each
+attribute in the Tango database (`min_alarm` / `max_alarm`): orange outside them, **also when the pressure is lower
+than `min_alarm`** (C02 PI.2: 2e-9 < 5e-9). Found on srv11, 2026-11-30 (ANTARES-srv `tools/check_vacuum_colours.py`):
+13 of the 34 gauges and ion pumps have such limits, the others are always green; `alarmPressure` /
+`prealarmPressure` of the devices are interlock thresholds, not colours. The tooltip of a reading gives its limits.
+`"mode": "limits"`: the limits of the file instead (green below `good_below`, yellow below `warn_below`, red above).
 
 ## One-key positions
 
@@ -127,7 +133,15 @@ every move (current → target) → Yes starts.
 
 ## Trend
 
-Each click on "Trend" opens a new window. Curves are added from the list of devices or
+**On the real Tango system the Trend is the ATK Trend**, the Trends window of the Tango Java tools
+(`fr.esrf.tangoatk.widget.attribute.Trend`, the trend of ATKPanel and Jive; `runtime/atk_trend.py`): on Linux
+TangoRoot's `bin/linux/atktrend`, on Windows `javaw -cp <tango_root>\share\java\* ...Trend`. It only reads.
+It starts with `config/trends/atk/default.txt` when that file exists (save one from its "Save configuration");
+its own buttons add attributes, choose Y1 / Y2, log scale, and load / save configurations. Checked on srv11
+(2026-11-30). `"trend_tool": "python"` in `config/settings.json` keeps this program's trend window below; it also
+opens in simulation and when the ATK Trend cannot start (a box says why).
+
+This program's trend window: each click on "Trend" opens a new window. Curves are added from the list of devices or
 by typing a device and an attribute. Two value axes: Y1 (left) and Y2 (right); a curve
 can only join an axis that has its unit (the first curve fixes the unit), so e.g.
 temperatures on Y1 and pressures on Y2. Per axis: linear or log, automatic or fixed range.
@@ -136,6 +150,8 @@ Per curve: colour, width, on/off. Interval from 0.2 s; shown time span.
 - **Save config / Load config**: curves and all settings, JSON, in `config/trends/`.
 - **Save data**: CSV in `trend_data/` (one line per sample time; the settings are in the header).
 - Each window has its own reader thread, stopped when the window closes.
+- **Open in ATK Trend**: the curves of the window (axis, colour, width, interval, log axes) written to
+  `config/trends/atk/` in ATK's format and opened in the ATK Trend (Tango only).
 
 ## Homing
 
@@ -171,29 +187,70 @@ The undulator is not controlled by the beamline: changing it is done by the cont
 In the Undulator panel, select the undulator in use: only its functions are shown and this program
 refuses commands and set-points for the other one (`config/state.json` keeps the choice).
 
+## Where it runs: the site switch
+
+`config/site.json` (`"site"`) chooses the place; `config/sites/<site>.json` holds what changes there, put over
+`config/settings.json` (`"settings"`) and `config/acquisition.json` (`"acquisition"`); the environment variable
+`ANTARES_SITE` wins over the file (`config/site.py`).
+
+| Site | Where | What |
+|---|---|---|
+| `analyser_pc` (default) | the Windows PC of the analyser | Tango backend (TANGO_HOST of the PC, TangoRoot `\\deviceservers\tango-root`); double-click `ANTARES.pyw`, `Data_Acquisition.pyw`, `Data_Viewer.pyw` (`Setup_Python.bat` once). `"acquisition_mode": "direct"` in its file: the analyser's LabVIEW TCP server without Tango |
+| `srv` | the beamline servers srv11 / srv12 | set by ANTARES-srv's `run.sh`; its `site/sitecustomize.py` adds the Linux specifics |
+| `development` | a PC without the beamline | the simulated devices |
+
+This program lives in **ANTARES-srv** (`programs/python_control/`) since 2026-11-30: one repository for the
+servers and the Windows PC; on Windows, copy or clone ANTARES-srv and use this folder.
+
 ## Data acquisition
 
 `Data_Acquisition.pyw`, a separate program (the button of the main panel only starts it).
-Its window has eight cards; each Open button opens its own window (closing the launcher closes
+Its window has ten cards; each Open button opens its own window (closing the launcher closes
 them; the parameters typed in a scan window are kept while the program runs). Opening a card sends
 nothing and runs nothing: a scan, a dry run or a test run only starts from its own button.
-**Only one of the four analyser measurements (Map/Cut, Photon Energy, SPEM, Focus) can be
-open at a time**, so that two forms never send different settings to the analyser: opening
+**Every scan is the same generic scan** (`acquisition/generic.py`, as the SOLEIL ScanServer: 0-2 axes x a sensor -
+the analyser, the MCP camera or Tango attributes - with an optional outer loop of sample positions or photon
+energies): the Motor scan is the general form, the other windows are quick forms for the usual cases (each fills a
+generic plan; one loop and one set of checks for all). **Only one of the analyser measurements (Motor, Map/Cut,
+Photon Energy, SPEM, Focus) can be open at a time**, so that two forms never send different settings to the analyser: opening
 another one closes the first, and is refused while the first one is scanning.
 
 | Button | Content |
 |---|---|
 | Analyser (GenAcqTE.vi) | The MBS analyser as on the front panel of GenAcqTE.vi (see "Analyser page" below) |
+| Motor scan | The general scan, as the ScanServer: one or two axes x the analyser. An axis is any motor of `config/acquisition.json`, the deflector DeflX or the photon energy hv (X slow, Y fast; Y = none: 1D, several regions). Kept per point: the E vs K cut, the EDC or the total intensity. **An S-Rn or S-Rz axis (azimuth / rotation scan) keeps the sample point on the beam and in focus**: at every angle S-T, S-N, S-Z are recomputed with the QuickAlignment model (newest calibration of the optic in use; option "keep the same sample point", on by default); the optic does not move |
 | Map/Cut Scan | For each sample position and energy region: step DeflX (from = to: one cut; a range: a map). Live sample position with "Add the current position to the table"; current DeflX |
 | Photon Energy Scan | Steps the beamline energy (same device as the Undulator panel); shows the current beamline and mono energy; "hv initial = current energy" |
 | SPEM | Image with the analyser in fixed mode. Rough: X (slow) = S-T, Y (fast) = S-Z. Fine: X = PI X, Y = PI Y |
 | Focus Scan | Zone plate: X (slow) = ZP S. Capillary: X = CAP-MT-TS. Y (fast): S-Z, PI X or PI Y |
-| Beamline Alignment | M1 motors and photodiodes (readings, positions, Set, ATK); scan: M1A to the start, then both diodes read at each M1A position and drawn. Tango only, no analyser |
+| Beamline Alignment | M1 motors and photodiodes (readings, positions, Go, ATK); scan: M1A to the start, then both diodes read at each M1A position and drawn. Tango only, no analyser |
+| SigRay vs MCP (capillary alignment) | As `SigRay_hv_MCP.moml`: raster two axes (default PI X slow, PI Z fast) and read the **MCP intensity on the CX0 camera** at every point (sum of its image or of a ROI): the image of the MCP intensity on the 2D plane. Optional photon energies: the raster is repeated at each energy, the exposure time going linearly from "first" to "last". No analyser. Camera and attributes: `mcp` in `config/acquisition.json` (not verified on the beamline) |
 | Custom scan (user) | A list of measurements run in order. "Add …" opens the window of one of the four measurements; set it up there and press **Add these settings to the custom scan list**: it is recorded as the next step. Also a step "photon energy / polarisation" (see "Polarisation" below). Move, remove, save / load the list |
 | Data storage | The SOLEIL RecordingManager: paths, sub directory, file names, counters, experimental frame; NeXus recording switch |
 | Data viewer | Starts `Data_Viewer.pyw` (a separate program, see below) |
 
-The four analyser scan windows have the same layout, from top to bottom:
+**Checked before every scan starts (dry runs too), on the positions read at that moment; nothing moves
+when a check fails** (`acquisition/preflight.py`):
+
+- **Anti-collision** with the QuickAlignment model (`stage_model/`, the newest calibration of the focusing optic
+  in `config/stage_alignment/`; "Focusing optic in use" of the Motor / Rotation scan, else `collision_check.optic`):
+  for translations the extremes (the ends of a 1D range, the corners of a 2D one, the rows of a position table,
+  the moves from the positions now to the first point); for a rotation (S-Rn, S-Rz) every angle and every move
+  between two angles (the plate turns on an arc, and S-T / S-N / S-Z follow the angle when the sample point is
+  kept, so the closest approach can lie between the ends). The message names
+  the point and the body (analyser, OSA, zone plate, capillary ...). The model knows the standard plate WITHOUT
+  samples: keep a margin for tall samples. `collision_check.enabled: false` switches it off.
+- **Beam shutter VS.10 (CX0)** (`beam_shutter`): before a scan measuring with the analyser or the MCP (not the
+  photodiodes of the beamline alignment), Start reads its state; when it is not open a box asks: open it (Open,
+  through the gateway, then waits until OPEN), start with it closed, or cancel. The scan log notes it too.
+- **Keep the same sample point**: refused when the focus of the optic is not on the sample plate (bring the sample
+  into the beam and focus it first).
+- **Limits** of every axis the scan moves to (rotation: also the S-T / S-N / S-Z computed for each angle).
+- **Size of 2D scans** keeping the cut of every point (SPEM, Focus, a 2D Motor scan with E vs K): points x slices
+  x energy channels x 4 bytes, read on the analyser now; above `max_2d_file_mb` (2000 MB) the scan is refused
+  with the advice to **combine the slices to 20** (row Detector, Slices = 20), or to keep only the EDC / total.
+
+The analyser scan windows have the same layout, from top to bottom:
 
 0. The **control bar**: Start, Pause, Resume, STOP and one line of state. **Start first opens a
    window that lists all the settings of the scan and asks whether they are complete.** "Dry run"
@@ -285,7 +342,7 @@ MCP `get_acquisition_mode`.
 
 First card of Data acquisition, `ui/analyser_page.py`: every value of GenAcqTE.vi grouped as on its
 front panel (RegionParam, deflectors, detector window, DetectorPar, scales, lists), shown in full for a
-digit-by-digit comparison with LabVIEW; Set for the region, deflectors and detector window; Start / Stop /
+digit-by-digit comparison with LabVIEW; Go for the region, deflectors and detector window; Start / Stop /
 Start LD / Detector off; the image E vs K (Image32, energy vertical, angle horizontal) read every second
 while the window is open; **Save readings** to `logs/analyser_readings/`. The scan windows only show one
 read-only line of the analyser and a button to this page. Items: `acquisition/analyser_readout.py`
@@ -319,16 +376,20 @@ setting, `Start`.
 
 | Setting (`config/settings.json`) | Default | Meaning |
 |---|---|---|
-| `read_only` | `true` | No command, no write, no real scan, no emergency command |
-| `allow_unlock_in_ui` | `false` | The "Read-only" box cannot be unticked in the window |
+| `read_only` | `false` (2026-11-30) | `true`: no command, no write, no real scan, no emergency command. The command line `--read-only` always locks; the window has no read-only switch any more |
+| `allow_unlock_in_ui` | `true` | The gateway may be unlocked by the program |
 | `agent_control_enabled` | `false` | The API and the MCP server can read and dry-run, never act |
 
 - `tango_access/gateway.py` is the only path to Tango and refuses actions in read-only mode.
   `backend_tango.py` checks a second time on its own.
-- Every command and write asks for confirmation ("No" is the default), except the red
+- Every command and write asks for confirmation ("No" is the default; "Yes" on the left, "No" on the right
+  in every box, on Windows and Linux alike), except the red
   STOP buttons and STOP ALL MOTORS, which are sent at once (CLOSE FRONT END asks once).
 - Every attempt is written to `logs/actions.log`: `REFUSED`, or `SENT` followed by `OK` /
   `FAILED`; emergency actions are marked `EMERGENCY`.
+- The same lines, with the computer, the process and the program, go to one file per day:
+  `logs/operations/operations_<YYYY-MM-DD>.log`, the hardware operations of the day; the files older than a
+  week (today and the 6 days before) are deleted (`OPERATIONS_KEEP_DAYS` in `tango_access/gateway.py`).
 - Every read that fails is written to `logs/tango_read_errors.log`.
 - **ATK buttons open ATKPanel, a separate program that talks to the device directly**: no
   confirmation box here, no line in `logs/actions.log`, no HU60/HU256 lock. While this
@@ -464,9 +525,9 @@ Double-click `ANTARES_Tango_ReadOnly.pyw`. Failed reads go to `logs/tango_read_e
 
 ### Step 3: allow writing
 
-1. `config/settings.json`: `"backend": "tango"`, `"allow_unlock_in_ui": true`; keep
-   `"read_only": true` so that every start is locked.
-2. Start `ANTARES.pyw`, untick "Read-only" in the header and confirm.
+1. `config/settings.json`: `"backend": "tango"`, `"read_only": false` (the default since 2026-11-30).
+2. Start `ANTARES.pyw`: control is enabled (the header says CONTROL ENABLED); `--read-only` on the command line
+   locks it.
 3. Each command and each write still asks for confirmation. Check `logs/actions.log`.
 
 Values are converted to the Tango type of the attribute or command argument (boolean,

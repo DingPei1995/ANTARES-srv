@@ -26,7 +26,6 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QFrame, QHBoxLayout, QLabe
 
 from config import layout as layout_config
 from runtime import emergency
-from tango_access.gateway import ReadOnlyError
 from widgets import style
 from widgets.base import Scope
 from widgets.device_card import label
@@ -78,12 +77,14 @@ class Header(QWidget):
         source.setStyleSheet(style.pill(("#fff7ed", "#9a3412", "#fdba74") if simulated
                                         else ("#eff6ff", "#1e40af", "#bfdbfe")))
         self.mode = QLabel("")
-        self.lock = QCheckBox("Read-only")
-        self.lock.setEnabled(ctx.gateway.allow_unlock)
-        if not ctx.gateway.allow_unlock:
-            self.lock.setToolTip("Locked by config/settings.json (allow_unlock_in_ui = false)")
-        self.lock.clicked.connect(self._toggle)
-        for widget in (source, self.mode, self.lock):
+        self.staff = QCheckBox("Staff mode")
+        self.staff.setToolTip("Beamline staff only: shows Homing, Jive and Astor on the main panel (asks once whether "
+                              "you are beamline staff, or the staff password).")
+        self.staff.setChecked(getattr(ctx, "staff_mode", False))
+        self.staff.clicked.connect(self._staff_clicked)
+        if hasattr(ctx, "on_staff_mode"):
+            ctx.on_staff_mode(self._staff_changed)
+        for widget in (source, self.mode, self.staff):
             row.addWidget(widget)
         row.addSpacing(8)
         self.stop_all = QPushButton("STOP ALL MOTORS")
@@ -110,7 +111,6 @@ class Header(QWidget):
 
     def _show(self, read_only):
         try:
-            self.lock.setChecked(read_only)
             self.mode.setText("READ-ONLY" if read_only else "CONTROL ENABLED")
             self.mode.setToolTip("Nothing can be sent to the beamline" if read_only else "Buttons act on the beamline")
             self.mode.setStyleSheet(style.pill(("#15803d", "#ffffff", "#15803d") if read_only
@@ -131,20 +131,14 @@ class Header(QWidget):
 
     def release(self):
         self.ctx.gateway.off_read_only_changed(self._show)
+        if hasattr(self.ctx, "off_staff_mode"):
+            self.ctx.off_staff_mode(self._staff_changed)
 
-    def _toggle(self, checked):
-        if not checked:
-            target = "simulated devices" if self.ctx.gateway.backend.name == "simulation" else "REAL beamline"
-            if QMessageBox.warning(self, "Enable control",
-                                   "Turn read-only mode OFF?\n\nCommands, set-points and scans will act on the %s." % target,
-                                   QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
-                self.lock.setChecked(True)
-                return
-        try:
-            self.ctx.gateway.set_read_only(checked)
-        except ReadOnlyError as exc:
-            QMessageBox.information(self, "Read-only mode", str(exc))
-            self.lock.setChecked(True)
+    def _staff_clicked(self, checked):
+        self.staff.setChecked(self.ctx.set_staff_mode(checked, self.window_))
+
+    def _staff_changed(self, flag):
+        self.staff.setChecked(flag)
 
 
 def confirm_close(window, ctx, what):
@@ -278,21 +272,25 @@ class MainPanel(BaseWindow):
         holder = QWidget()
         flow = FlowLayout(holder, 0, 12)
         self.buttons = {}
+        self.staff_cards = []                           # shown only in staff mode (Homing, Jive, Astor)
         for panel in ctx.layout["panels"]:
             devices = sum(layout_config.count(g) for g in panel["groups"])
             if panel["kind"] == "vacuum":
                 facts = "%d valves, pumps and gauges" % len({e["device"].lower() for e in data["equipment"].values()
                                                              if e["vacuum"]})
             elif panel["kind"] == "trend":
-                facts = "a new window at each click"
+                facts = ("ATK Trend (Tango tool), read only" if ctx.gateway.backend.name == "tango"
+                         and ctx.settings.get("trend_tool", "atk") == "atk" else "a new window at each click")
             elif panel["kind"] == "homing":
-                facts = "%d procedures" % len([g for g in panel["groups"] if g["instructions"]])
+                facts = "staff only · %d procedures" % len([g for g in panel["groups"] if g["instructions"]])
             else:
                 facts = "%d devices in %d groups" % (devices, len(panel["groups"]))
             card, button = panel_card(panel["title"], panel["description"], facts)
             button.clicked.connect(lambda _=False, pid=panel["id"]: ctx.open_panel(pid, self))
             self.buttons[panel["id"]] = button
             flow.addWidget(card)
+            if panel["kind"] == "homing" or panel.get("staff"):
+                self.staff_cards.append(card)
         card, button = panel_card("Data acquisition", "Scans and data recording. A separate program "
                                   "(Data_Acquisition.pyw): its memory, scans and readings are independent of this "
                                   "main panel, and it stays open when the main panel is closed.",
@@ -300,17 +298,21 @@ class MainPanel(BaseWindow):
         button.clicked.connect(self.start_acquisition)
         flow.addWidget(card)
         from runtime import tango_tools
-        for tool, text in (("jive", "Jive: the Tango database (devices, servers, properties, attributes). "
-                                    "Opened read-only while this program is read-only."),
-                           ("astor", "Astor: the device servers of each host, running or not. "
-                                     "Opened read-only while this program is read-only.")):
-            card, button = panel_card(tango_tools.TOOLS[tool]["title"], text, "Tango tool (Java)", "Open")
+        for tool, text in (("jive", "Jive: the Tango database (devices, servers, properties, attributes). Opened "
+                                    "with write access (read-only only while this program is read-only)."),
+                           ("astor", "Astor: the device servers of each host, running or not; start / stop them. "
+                                     "Opened with write access (read-only only while this program is read-only).")):
+            card, button = panel_card(tango_tools.TOOLS[tool]["title"], text, "staff only · Tango tool (Java)", "Open")
+            self.staff_cards.append(card)
             button.setToolTip("Starts %s from the TangoRoot folder (settings: tango_root, java).\n"
                               "What is done in it does not pass through this program." % tango_tools.TOOLS[tool]["title"])
             button.clicked.connect(lambda _=False, t=tool: self.start_tool(t))
             self.buttons[tool] = button
             flow.addWidget(card)
         body.addWidget(holder)
+        self._staff_mode(getattr(ctx, "staff_mode", False))
+        if hasattr(ctx, "on_staff_mode"):
+            ctx.on_staff_mode(self._staff_mode)
         if ctx.layout["unclassified"]:
             row = QHBoxLayout()
             rest = QPushButton("Not classified yet (%d)" % len(ctx.layout["unclassified"]))
@@ -352,24 +354,23 @@ class MainPanel(BaseWindow):
         except OSError as exc:
             QMessageBox.warning(self, "Data acquisition", "Could not start %s:\n%s" % (script, exc))
 
+    def _staff_mode(self, flag):
+        """Homing, Jive and Astor: only in staff mode."""
+        try:
+            for card in self.staff_cards:
+                card.setVisible(flag)
+        except RuntimeError:
+            self.ctx.off_staff_mode(self._staff_mode)
+
     def start_tool(self, tool):
-        """Jive or Astor (separate Java programs). Read-only unless control is enabled AND the user asks."""
+        """Jive or Astor (separate Java programs), staff only, as Homing: the staff question (or password) once, then
+        opened with write access (read-only only while this program is read-only)."""
         from runtime import atk, tango_tools
         title = tango_tools.TOOLS[tool]["title"]
-        read_only = True
-        if not self.ctx.gateway.read_only:
-            box = QMessageBox(QMessageBox.Question, title,
-                              "Open %s read-only, or with write access?\n\nWith write access, what is done in %s "
-                              "(database edits, starting / stopping device servers) does not pass through this "
-                              "program: no confirmation box, no log line." % (title, title), QMessageBox.NoButton, self)
-            ro = box.addButton("Read-only", QMessageBox.AcceptRole)
-            rw = box.addButton("Write access", QMessageBox.DestructiveRole)
-            box.addButton(QMessageBox.Cancel)
-            box.setDefaultButton(ro)
-            box.exec_()
-            if box.clickedButton() not in (ro, rw):
-                return
-            read_only = box.clickedButton() is ro
+        if not self.ctx._staff_gate(self, title, "%s does not pass through this program (database edits, starting / "
+                                    "stopping device servers): no confirmation box, no log line." % title):
+            return
+        read_only = self.ctx.gateway.read_only
         try:
             self.statusBar().showMessage(tango_tools.start(tool, self.ctx.gateway, self.ctx.settings, read_only), 8000)
         except atk.AtkError as exc:

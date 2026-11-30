@@ -8,7 +8,7 @@ Checks of the windows, in simulation, without a screen (QT_QPA_PLATFORM=offscree
 - closing a parent window closes its child windows;
 - opening and closing every panel many times does not grow the memory;
 - trend: two axes, unit rule, config file round trip, CSV data;
-- Data acquisition: eight push buttons (Analyser page first), one window each, dry runs of the
+- Data acquisition: ten push buttons (Analyser page first), one window each, dry runs of the
   five scans and of a scan list, and a real (simulated) beamline alignment.
 
     python tests/test_ui_panels.py            add --shots to write docs/screenshots/*.png
@@ -223,7 +223,7 @@ def main():
     check("main panel: Jive and Astor cards come right after Data acquisition",
           titles[-3:] == ["Data acquisition", "Jive", "Astor"], titles)
 
-    # ---- set-points: read-only value + input field with Set ------------------------
+    # ---- set-points: read-only value + input field with Go (the typed value stays) -----
     from widgets.controls import SetEntry
     from widgets.indicators import ValueField
     prep = ctx.open_panel("prep", main_panel)
@@ -233,9 +233,11 @@ def main():
     entry.edit.setText("1.25")
     entry.send()                                    # the confirmation box is answered Yes by the test
     pump(0.6)
-    check("motor position: read-only value and a separate input + Set (%d in the prep panel)" % len(entries),
-          len(entries) == 4 and isinstance(entry.field, ValueField)
-          and gw.read_attribute("i12-m-cx1/prep/prevac_mt_x", "position")["value"] == 1.25 and entry.edit.text() == "")
+    check("motor position: read-only value and a separate input + Go (%d in the prep panel)" % len(entries),
+          len(entries) == 4 and isinstance(entry.field, ValueField) and entry.button.text() == "Go"
+          and gw.read_attribute("i12-m-cx1/prep/prevac_mt_x", "position")["value"] == 1.25)
+    check("the value sent stays in the input field (the last value asked for)",
+          entry.edit.text() == "1.25" and "Last value sent: 1.25" in entry.edit.toolTip())
     prep.close()
     pump(0.15)
 
@@ -275,12 +277,37 @@ def main():
     dialog.done(0)
     pump(0.1)
 
+    # ---- staff mode: Homing, Jive and Astor only when "Staff mode" is ticked -----------------------------
+    staff = [main_panel.buttons[k].parentWidget() for k in ("homing", "jive", "astor")]
+    hidden_before = not any(card.isVisible() for card in staff)
+    main_panel.header.staff.click()                       # ctx.staff_ok: the staff question was answered
+    pump(0.1)
+    shown = all(card.isVisible() for card in staff) and ctx.staff_mode
+    main_panel.header.staff.click()
+    pump(0.1)
+    check("Staff mode (the header's check box, no read-only switch any more): Homing, Jive, Astor shown only then; "
+          "control enabled by default", hidden_before and shown and not any(card.isVisible() for card in staff)
+          and not ctx.staff_mode and not hasattr(main_panel.header, "lock") and not gw.read_only)
+    check("settings: write by default; --read-only still locks", settings_module.DEFAULTS["read_only"] is False
+          and settings_module.load(["--simulate", "--read-only"])["read_only"] is True)
+
     # ---- pressure colours ----------------------------------------------------------
     from config import vacuum as vacuum_config
-    check("pressure colours: good / warning / bad, alarm quality wins", [
-        vacuum_config.level(1e-10, "x/y/z", "Ion pump"), vacuum_config.level(5e-8, "x/y/z", "Ion pump"),
-        vacuum_config.level(1e-5, "x/y/z", "Ion pump"), vacuum_config.level(1e-10, "x/y/z", "Ion pump", "ALARM"),
-        vacuum_config.level(None, "x/y/z")] == ["good", "warning", "bad", "bad", "unknown"])
+    check("pressure colours as COOX (mode coox, default): green VALID, orange ALARM / WARNING (also a pressure below "
+          "min_alarm), grey no value; the tooltip names the alarm limits of Tango", vacuum_config.mode() == "coox" and [
+        vacuum_config.level(1e-5, "x/y/z", "Ion pump"), vacuum_config.level(2e-9, "x/y/z", "Ion pump", "ALARM"),
+        vacuum_config.level(1e-10, "x/y/z", "Ion pump", "WARNING"), vacuum_config.level(float("nan"), "x/y/z"),
+        vacuum_config.level(None, "x/y/z")] == ["good", "alarm", "alarm", "unknown", "unknown"]
+          and "5.0e-09 .. 3.0e-08" in vacuum_config.describe("x/y/z", "", {"min_alarm": 5e-9, "max_alarm": 3e-8})
+          and "always green" in vacuum_config.describe("x/y/z", "", {}))
+    vacuum_config.load()["mode"] = "limits"                 # the limits of the file (green / yellow / red)
+    try:
+        check("pressure colours, mode limits: good / warning / bad, alarm quality wins", [
+            vacuum_config.level(1e-10, "x/y/z", "Ion pump"), vacuum_config.level(5e-8, "x/y/z", "Ion pump"),
+            vacuum_config.level(1e-5, "x/y/z", "Ion pump"), vacuum_config.level(1e-10, "x/y/z", "Ion pump", "ALARM"),
+            vacuum_config.level(None, "x/y/z")] == ["good", "warning", "bad", "bad", "unknown"])
+    finally:
+        vacuum_config.load()["mode"] = "coox"
 
     # ---- memory: open and close every panel several times ----------------------------
     def cycle():
@@ -339,7 +366,44 @@ def main():
     check("config file brings back curves, axes, colours, widths and interval",
           [(c.device, c.axis, c.color, c.width) for c in trend.curves][0] == ("i12-m-cx1/vi/jba.2", "y2", "#ff00ff", 3.5)
           and len(trend.curves) == 3 and trend.axes["y2"]["log"] and abs(trend.interval.value() - 0.2) < 1e-9)
+
+    # ---- the ATK Trend (runtime/atk_trend.py): the trend on Tango -----------------------
+    from runtime import atk, atk_trend
+    text = atk_trend.settings_text([c.to_dict() for c in trend.curves], trend.interval.value(), trend.axes, "t")
+    check("ATK settings: the curves, their axis (Y2 = 3), colour, width, the interval and the log axis",
+          "dv_number:3" in text and "dv0_name:'i12-m-cx1/vi/jba.2/pressure'" in text and "dv0_selected:3" in text
+          and "dv0_linecolor:255,0,255" in text and "dv0_linewidth:4" in text and "dv1_selected:2" in text
+          and "refresh_time:200" in text and "y2scale:1" in text and "y1scale:0" in text, text)
+    fake_root = os.path.join(tmp, "TangoRoot")
+    os.makedirs(os.path.join(fake_root, "bin", "linux"))
+    script = os.path.join(fake_root, "bin", "linux", "atktrend")
+    with open(script, "w") as fh:
+        fh.write("#!/bin/sh\n")
+    os.chmod(script, 0o755)
+    check("ATK Trend command: TangoRoot's bin/linux/atktrend on Linux, else java with the Trend class",
+          atk_trend.command_line(fake_root, "f.txt") == [script, "f.txt"] if sys.platform != "win32"
+          else atk_trend.command_line(fake_root, "f.txt")[-2:] == [atk_trend.CLASS, "f.txt"])
+    check("simulation: the Trend card opens this program's trend window",
+          ctx._open_atk_trend(main_panel) is None and not trend.atk_button.isEnabled())
     trend.close()
+    started, upstream_start = [], atk_trend.start
+    ctx.gateway.backend.name = "tango"                  # as on the beamline (nothing reaches a real device)
+    try:
+        atk_trend.start = lambda gw, st, f=None, wait_s=2.0: started.append(f) or "ATK Trend started"
+        before = len(ctx.windows)
+        check("Tango: the Trend card starts the ATK Trend, no Python window",
+              ctx.open_panel("trend", main_panel) is None and started == [None] and len(ctx.windows) == before)
+
+        def refused(gw, st, f=None, wait_s=2.0):
+            raise atk.AtkError("no Java")
+        atk_trend.start = refused
+        fallback = ctx.open_panel("trend", main_panel)
+        check("Tango, ATK Trend not available: this program's trend window instead",
+              fallback is not None and "ATK Trend not available" in fallback.statusBar().currentMessage())
+        fallback.close()
+    finally:
+        atk_trend.start = upstream_start
+        del ctx.gateway.backend.name
     pump(0.2)
     check("a closed trend stops its reader thread", trend.sampler._stop.is_set())
 
@@ -368,9 +432,9 @@ def main():
     acq.show()
     pump(0.5)
     titles = [acq.titles_by_key[k] for k in acq.keys]
-    check("eight push buttons, the Analyser page first", titles == [
-        "Analyser (GenAcqTE.vi)", "Map/Cut Scan", "Photon Energy Scan", "SPEM", "Focus Scan",
-        "Beamline Alignment", "Custom scan (user)", "Data storage"], titles)
+    check("ten push buttons, the Analyser page first, then the Motor scan", titles == [
+        "Analyser (GenAcqTE.vi)", "Motor scan", "Map/Cut Scan", "Photon Energy Scan", "SPEM", "Focus Scan",
+        "Beamline Alignment", "SigRay vs MCP (capillary alignment)", "Custom scan (user)", "Data storage"], titles)
     check("a ninth card starts the Data viewer program", "@viewer" in acq.buttons and "@viewer" not in acq.keys)
     check("the launcher reads nothing by itself", poller.counts()[0] == 0 and not ctx.windows, poller.counts())
     if SHOTS:
@@ -404,6 +468,9 @@ def main():
         pump(0.1)
         return scans.status()
 
+    # the simulated stage starts at random positions: the anti-collision check (tested with fixed positions in
+    # test_acquisition_modes.py) would refuse the default SPEM range on some of them; here only the windows count
+    scans.config.setdefault("collision_check", {})["enabled"] = False
     for scan_id in ("map_cut", "photon_energy", "spem", "focus"):
         page = acq.ensure_page(scan_id)
         pump(0.1)
@@ -534,7 +601,8 @@ def main():
     open_ = sorted(k for k, card in acq.cards.items() if card.isEnabled())
     check("scan running: only Map/Cut and the settings (Analyser, Data storage, Data viewer) can be opened",
           open_ == sorted(["map_cut", "@analyser", "@recording", "@viewer"])
-          and locked == sorted(["photon_energy", "spem", "focus", "beamline_alignment", "@custom"]), (open_, locked))
+          and locked == sorted(["motor_scan", "photon_energy", "spem", "focus", "beamline_alignment",
+                                "sigray_mcp", "@custom"]), (open_, locked))
     refused_window = acq.open_key("spem")
     allowed_window = acq.open_key("@analyser")
     pump(0.3)
