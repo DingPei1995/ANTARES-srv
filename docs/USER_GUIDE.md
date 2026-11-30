@@ -10,7 +10,7 @@ already know:
 | choose the plate and the optic, mark the samples and devices | QuickAlignment's plate dialog and Samples tab | ANTARES-stage-alignment |
 | look at SPEM images, maps, cuts | ARPES viewer (experimental version) | ARPES viewer |
 | read the stage, the optics, the undulator and the beamline optics | Motor positions, Undulator, Beamline optics | ANTARES Python Control |
-| prepare and follow the measurements: analyser, Map/Cut, Photon energy, SPEM, Focus, Beamline alignment, custom scan list, data storage, Data viewer | Data acquisition | ANTARES Python Control |
+| prepare and follow the measurements: analyser, Motor scan, Rotation scan (S-Rn / S-Rz, the same sample point kept), Map/Cut, Photon energy, SPEM, Focus, Beamline alignment, SigRay vs MCP (capillary alignment), custom scan list, data storage, Data viewer | Data acquisition | ANTARES Python Control |
 | get the next motor positions from what you see | the Beamtime Assistant's buttons in ARPES viewer's windows, the Beamtime Assistant's window | the assistant |
 | start and find everything, set the data folder | the main panel | the assistant |
 | let a local model or an AI app run the routine loop (optional) | the main panel's **AI assistant**, the agent window | the assistant |
@@ -266,6 +266,9 @@ with its cards and the same windows (only its title says where it reads).
 - It has its own readings, apart from Motor positions. The Data viewer follows the scans of this Data acquisition
   only (Python Control's copy inside the Beamtime Assistant); the scans of the twin write there, not in the data
   folder.
+- Before every scan Python Control checks, on the positions read then, the limits and the size of 2D scans
+  (combine the slices to 20). Its own anti-collision check is off here: the assistant's moves and scans go through
+  its safety checks (QuickAlignment model) instead.
 - How each window works: Python Control's `README.md`, section *Data acquisition*.
 
 ## 9. The AI assistant and the agent (optional)

@@ -27,7 +27,7 @@ import time
 
 from beamtime_assistant._vendor.antares_control.tango_access.gateway import ReadOnlyError
 
-from . import livedata, modes, scanserver, storage
+from . import livedata, modes, preflight, scanserver, storage
 from .analyser import AnalyserError, make_analyser, region_mode
 
 log = logging.getLogger("antares.scan")
@@ -616,6 +616,10 @@ class ScanManager(object):
             if count <= 0:
                 raise ScanError("%sNothing to do: no point in this scan (check the enabled rows and the ranges)"
                                 % ("" if single else "Step %d (%s): " % (number, scan.title)))
+            try:                                        # on the positions read now: anti-collision, 2D size
+                params["_preflight"] = scan.preflight(self.gateway, self.config, params)
+            except preflight.PreflightError as exc:
+                raise ScanError(str(exc) if single else "Step %d (%s): %s" % (number, scan.title, exc))
             total += count
             plan.append((scan, params, count))
         if total > int(self.config.get("max_points", 20000)):
@@ -697,9 +701,9 @@ class ScanManager(object):
         grand_total = sum(c for _, _, c in plan)
         for number, (scan, params, count) in enumerate(plan, 1):
             # first: the Data viewer learns that a scan (or a step of the list) starts; its log lines follow
-            self._view, self._last_frame = scan.view, 0.0
+            self._view, self._last_frame = scan.view_for(params), 0.0
             self.live.write("start", {"scan": scan.id, "title": scan.title, "dry_run": dry, "step": number,
-                                      "view": scan.view,
+                                      "view": self._view,
                                       "steps": len(plan), "saved": bool(scan.save_result and not dry),
                                       "started": time.strftime("%Y-%m-%d %H:%M:%S"),
                                       "backend": self.gateway.backend.name, "total": grand_total,
@@ -711,6 +715,8 @@ class ScanManager(object):
                     self._status["queue"] = {"index": number, "count": len(plan), "title": scan.title}
                 self._log("---- step %d of %d: %s" % (number, len(plan), scan.title))
             self._log("%s%s" % (scan.title, "  (dry run: nothing is sent)" if dry else ""))
+            for note in params.get("_preflight") or []:
+                self._log("checked before the start: %s" % note)
             self._offset = done_before
             first_point = len(self.points)
             try:
