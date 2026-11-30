@@ -1,10 +1,18 @@
-# Upstream versions
+# Upstream and downstream
 
-*Written by `python devtools/sync_programs.py`; do not edit by hand.*
+Since 2026-11-30 **this repository is the source** of the two programs it runs; there are no copies to sync any more.
 
-The folders under `programs/` are copies, unchanged, of these commits (documentation, tests, logs and the Windows set-up left out):
-
-| Folder | Repository | Commit |
+| Folder | What | Where it came from (merged with its whole history) |
 |---|---|---|
-| `programs/beamtime_advisor/` | DingPei1995/ANTARES-beamtime-advisor | d8ad854 2026-11-30 python_control.launch: Motor positions / Data acquisition open Python Control's own program; ui.ai_assistant |
-| `programs/python_control/` | DingPei1995/ANTARES-Python-Control | 9dd7dd2 2026-11-30 Staff mode instead of the read-only switch; Jive / Astor staff only with write access; write by default |
+| `programs/python_control/` | ANTARES Python Control (the servers, and the Windows PC of the analyser: `config/site.json`) | DingPei1995/ANTARES-Python-Control up to 64e2af0 (2026-11-30); that repository can be deleted |
+| `programs/beamtime_advisor/` | The Beamtime Assistant (ANTARES Beamtime Advisor) | DingPei1995/ANTARES-beamtime-advisor up to d8ad854 (2026-11-30) |
+
+Inside `programs/beamtime_advisor/`, its copies of Python Control (`src/beamtime_assistant/_apps/antares_control`,
+`_vendor/antares_control`, `configs/acquisition.json`, `configs/beamline_panels.json`) are made from
+`programs/python_control/` by its `devtools/sync_upstream.py --only control` (the default source in this layout);
+`tests/test_srv12.py` checks they are up to date. Its other upstreams stay outside: ANTARES-stage-alignment and
+ARPES-viewer (`--stage`, `--viewer`).
+
+**Downstream** (they take from here when their owner wants, never automatically): DingPei1995/ANTARES-beamtime-advisor
+and DingPei1995/ANTARES-beamtime-assistant (their `devtools/sync_upstream.py` read Python Control from
+`../ANTARES-srv/programs/python_control`).

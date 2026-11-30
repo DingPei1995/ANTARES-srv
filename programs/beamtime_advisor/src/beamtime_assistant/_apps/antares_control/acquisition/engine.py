@@ -178,7 +178,13 @@ class ScanError(Exception):
 def load_config():
     """config/acquisition.json, with the parts that depend on the acquisition mode filled in."""
     with open(os.path.join(ROOT, "config", "acquisition.json"), "r", encoding="utf-8") as fh:
-        return modes.apply_mode(json.load(fh))
+        config = json.load(fh)
+    try:                                                # the place (config/site.json): its acquisition settings
+        from config import site
+        config = site.merge(config, site.overlay("acquisition"))
+    except ImportError:                                 # a copy without config/site.py
+        pass
+    return modes.apply_mode(config)
 
 
 class ScanContext(object):

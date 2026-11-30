@@ -12,7 +12,8 @@ shown, read and written as `1234.5`:
 
 ## Copied code: never edit `src/beamtime_assistant/_vendor/` or `src/beamtime_assistant/_apps/`
 
-`_vendor/` holds parts of ANTARES-stage-alignment (QuickAlignment, with its windows), ARPES viewer (ANTARES
+Python Control lives in ANTARES-srv (`../python_control` when this is ANTARES-srv's `programs/beamtime_advisor`, the
+repository where this program is edited since 2026-11-30). `_vendor/` holds parts of ANTARES-stage-alignment (QuickAlignment, with its windows), ARPES viewer (ANTARES
 reader, native writer, bridge client) and ANTARES Python Control (gateway, scans), imports rewritten; `_apps/`
 holds whole programs unchanged: ARPES viewer (run by `viewer_app.py`) and Python Control's panels (run by
 `ui/chamber.py`) and Data acquisition with its Data viewer (run by `ui/acquisition.py`). One upstream program alone:

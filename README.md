@@ -21,10 +21,19 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 | `tools/find_tango_trend.sh` | Read-only test: finds the trend of the Tango Java tools (ATK `Trend`) and opens it on two values; report in `logs/tango_trend_test/` |
 | `environment.yml` | The packages of the environment |
 | `HANDOFF.md` | State of the work and the servers' facts, for the next session |
-| `devtools/sync_programs.py` | Copies the programs from their repositories (development machine); `UPSTREAM.md` records the commits |
+| `UPSTREAM.md`, `CLAUDE.md` | Where the programs came from and who takes from here; the rules for coding agents |
 
-`programs/` holds copies of ANTARES-Python-Control and ANTARES-beamtime-advisor, **unchanged** (their
-documentation, tests and logs left out): change them upstream, then `python devtools/sync_programs.py`.
+**`programs/` holds the programs themselves** (since 2026-11-30, merged with their whole history): Python Control
+(`programs/python_control/`, also for the Windows PC of the analyser: its `config/site.json`) and the Beamtime
+Assistant (`programs/beamtime_advisor/`). They are edited here; ANTARES-beamtime-advisor and
+ANTARES-beamtime-assistant are downstream (UPSTREAM.md).
+
+## The Windows PC of the analyser
+
+Clone (or download) this repository on the PC and use `programs\python_control\`: `Setup_Python.bat` once, then
+double-click `ANTARES.pyw`, `Data_Acquisition.pyw`, `Data_Viewer.pyw`. `config\site.json` says `"analyser_pc"` (the
+default: Tango backend, the PC's TANGO_HOST); `config\sites\analyser_pc.json` holds what changes there (e.g.
+`"acquisition_mode": "direct"` for the analyser's LabVIEW TCP server). On the servers `run.sh` sets the site `srv`.
 
 ## Install (once)
 
@@ -137,9 +146,10 @@ it enlarges the X server's whole picture by stretching it, and every window look
 ## Development machine
 
 ```
-python devtools/sync_programs.py          # copy the programs (upstream checkouts next to this folder)
-python devtools/sync_programs.py --check  # what differs from upstream
-python -m pytest tests                    # srv12's own files
+python -m pytest tests                    # this repository's own files (and the Assistant's copies up to date)
+cd programs/beamtime_advisor && python devtools/sync_upstream.py --only control   # after a change of Python Control
+cd programs/beamtime_advisor && python -m pytest                                 # the Beamtime Assistant
+cd programs/python_control && QT_QPA_PLATFORM=offscreen python tests/test_ui_panels.py   # Python Control (and the other tests/*.py)
 ```
 
 > **服务器测试**：双击桌面上的 **ANTARES server test**（第一次先运行 `./install.sh --icons-only` 生成图标，或在文件管理器里双击
@@ -149,8 +159,8 @@ python -m pytest tests                    # srv12's own files
 > **中文简要说明**：本仓库是 ANTARES 程序在 beamline 服务器（srv12、srv11）上的版本：直接运行原版程序（PyQt5），
 > 用服务器的 conda（`/usr/Local/miniforge3`，SOLEIL 的 conda-forge 镜像）建的环境 `antares`（Python 3.12）。
 > 第一次：`./install.sh`（建环境、桌面放图标），然后 `./check.sh`（只读检查，生成报告发给我）。
-> `programs/` 里是 Python Control 和 Beamtime Assistant（Advisor）的原样拷贝，不要直接改，改上游后用
-> `devtools/sync_programs.py` 同步。所有程序只连真实 Tango，默认只读；读/写由桌面上的 **ANTARES access** 图标切换
+> `programs/` 里就是 Python Control 和 Beamtime Assistant（Advisor）本身（2026-11-30 起带历史并入本仓库，直接在这里改；
+> advisor / assistant 两个仓库是下游）。Windows 分析器电脑：用 `programs\python_control`，`config\site.json` 选 analyser_pc。所有程序只连真实 Tango，默认只读；读/写由桌面上的 **ANTARES access** 图标切换
 > （`launchers/Access_switch.sh`，双击即可；WRITE 时程序启动后直接可以动电机、扫描，每个操作仍会确认并记日志；
 > 切换后要把已开的窗口关掉重开）。WRITE 时开放所有硬件的写入控制：Python Control 全部窗口，以及 Beamtime Assistant
 > （它的移动和扫描仍经过安全检查并在窗口里批准）。硬件写入操作的报错（失败或被拒绝的命令/写入，含 Tango 原因和

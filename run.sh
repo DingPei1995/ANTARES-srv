@@ -31,6 +31,7 @@ if [ -z "$ANTARES_FOREGROUND" ] && [ -z "$ANTARES_DETACHED" ]; then
 fi
 
 PY="${ANTARES_PYTHON:-$HOME/miniforge3/envs/antares/bin/python}"
+export ANTARES_SITE=srv                 # Python Control's site switch (programs/python_control/config/site.py)
 unset PYTHONHOME PYTHONSTARTUP LD_PRELOAD QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH
 export PYTHONPATH="$HERE/site"
 unset LD_LIBRARY_PATH

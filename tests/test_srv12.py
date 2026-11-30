@@ -210,15 +210,13 @@ def test_shell_scripts_parse():
         subprocess.run(["bash", "-n", path], check=True)
 
 
-def test_copies_are_upstream():
-    """programs/ = the upstream commits (only where the upstream checkouts sit next to this repository)."""
-    upstream = [os.path.join(os.path.dirname(REPO), n) for n in ("ANTARES-Python-Control", "ANTARES-beamtime-advisor")]
-    if not all(os.path.isdir(os.path.join(p, ".git")) for p in upstream):
-        pytest.skip("upstream checkouts not next to this repository")
-    out = subprocess.run([sys.executable, os.path.join(REPO, "devtools", "sync_programs.py"), "--check"],
-                         capture_output=True, text=True)
+def test_assistant_copies_of_python_control_are_up_to_date():
+    """programs/ are the sources (2026-11-30): the Beamtime Assistant's copies of Python Control (_apps, _vendor)
+    must equal programs/python_control (its devtools/sync_upstream.py --only control --check)."""
+    advisor = os.path.join(REPO, "programs", "beamtime_advisor")
+    out = subprocess.run([sys.executable, os.path.join(advisor, "devtools", "sync_upstream.py"), "--only", "control",
+                          "--check"], cwd=advisor, capture_output=True, text=True)
     assert out.returncode == 0, out.stdout + out.stderr
-
 
 def test_check_sh_imports_the_readonly_test():
     """Run as a script (python tools/readonly_test.py) the module is __main__ and sitecustomize cannot add

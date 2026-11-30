@@ -5,7 +5,9 @@
 The upstream repositories default to folders next to this one:
     ../ANTARES-stage-alignment   (QuickAlignment: stage model, alignment computations, calibration configs)
     ../ARPES-viewer              (the ANTARES NeXus reader, the MCP protocol)
-    ../ANTARES-Python-Control    (Tango gateway, analyser, scan engine, acquisition config)
+    Python Control               (Tango gateway, analyser, scan engine, acquisition config): since 2026-11-30 in
+                                 ANTARES-srv, programs/python_control - the folder next to this one when this program
+                                 is ANTARES-srv's programs/beamtime_advisor, else ../ANTARES-srv/programs/python_control
 
 Files are copied unchanged (a copied configuration whose upstream file is gone is removed), except for one
 mechanical rewrite of absolute imports so that they live under
@@ -127,7 +129,17 @@ STUBS = {
 
 DEFAULTS = {"stage": "ANTARES-stage-alignment", "viewer": "ARPES-viewer", "control": "ANTARES-Python-Control"}
 NAMES = {"stage": "DingPei1995/ANTARES-stage-alignment", "viewer": "DingPei1995/ARPES-viewer",
-         "control": "DingPei1995/ANTARES-Python-Control"}
+         "control": "DingPei1995/ANTARES-srv (programs/python_control)"}
+
+
+def default_folder(key: str) -> Path:
+    """Where an upstream program is by default. Python Control lives in ANTARES-srv (programs/python_control)."""
+    if key == "control":
+        for folder in (ROOT.parent / "python_control", ROOT.parent / "ANTARES-srv" / "programs" / "python_control"):
+            if folder.is_dir():
+                return folder
+        return ROOT.parent / "ANTARES-srv" / "programs" / "python_control"
+    return ROOT.parent / DEFAULTS[key]
 
 
 def rewrite(text: str) -> str:
@@ -138,7 +150,7 @@ def rewrite(text: str) -> str:
 
 def commit(folder: Path) -> str:
     try:
-        out = subprocess.run(["git", "-C", str(folder), "log", "-1", "--format=%h %cs %s"],
+        out = subprocess.run(["git", "-C", str(folder), "log", "-1", "--format=%h %cs %s", "--", "."],
                              capture_output=True, text=True, check=True).stdout.strip()
         return out or "unknown"
     except (OSError, subprocess.CalledProcessError):
@@ -246,7 +258,7 @@ def panel_snapshot(control: Path) -> dict:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for key, name in DEFAULTS.items():
-        parser.add_argument(f"--{key}", default=str(ROOT.parent / name), help=f"folder of {name}")
+        parser.add_argument(f"--{key}", default=str(default_folder(key)), help=f"folder of {NAMES[key]}")
     parser.add_argument("--check", action="store_true", help="only compare, copy nothing")
     parser.add_argument("--only", nargs="+", choices=sorted(DEFAULTS), help="sync these upstream programs only")
     args = parser.parse_args(argv)

@@ -8,9 +8,11 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 0. Now (2026-11-30)
 
-Commits: Python Control 2c645c5, beamtime-advisor 767b9bc, this repository (programs/ synced to both). Branches
-`claude/funny-lovelace-nrqque` = `main` in all four repositories (+ DingPei1995/Test-data: COOX sequences sorted
-into implemented/ and not_implemented/, MOML_FILES.md).
+**Since 2026-11-30 this repository holds Python Control (`programs/python_control`, merged with its history up to
+64e2af0; the repository ANTARES-Python-Control can be deleted) and the Beamtime Assistant (`programs/beamtime_advisor`,
+up to advisor d8ad854); they are edited here (CLAUDE.md, UPSTREAM.md). The other repositories are downstream and are
+not updated with every change.** Python Control runs on the Windows PC of the analyser too (`config/site.json`).
+DingPei1995/Test-data: COOX sequences sorted into implemented/ and not_implemented/, MOML_FILES.md.
 
 Data acquisition (Python Control, `acquisition/`):
 - ONE generic scan (`generic.py`, as the ScanServer): 0-2 axes (any motor, DeflX, hv) x a sensor (analyser, MCP
@@ -131,7 +133,9 @@ NOT verified yet (the real tests should check them, with short scans first):
   was seen and writes `reports/<test>_<server>_<time>.txt`, which the owner uploads to GitHub `reports/`. Merge
   into main when done. When a test confirms the ATK Trend works, link Python Control's Trend to it directly.
 
-- Never edit `programs/`: change upstream and sync; adapt from this repository's own files
+- (until 2026-11-30: never edit `programs/`) Since 2026-11-30 `programs/python_control` and `programs/beamtime_advisor`
+  ARE the sources, edited here (CLAUDE.md, UPSTREAM.md); after a change of Python Control run
+  `programs/beamtime_advisor/devtools/sync_upstream.py --only control`. Server specifics stay in this repository's own files
   (`site/sitecustomize.py`, `run.sh`, `launchers/`).
 - Numbers in the standard format (`1234.5`), never the system locale. Documentation in English.
 - Safety: Tango read only by default; writing only with the access switch on WRITE (`launchers/Access_switch.sh`,

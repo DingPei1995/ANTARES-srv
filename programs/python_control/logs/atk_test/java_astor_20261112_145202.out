@@ -1,8 +1,0 @@
-Astor is in DB_READ_ONLY mode !!!
-Build  GUI :1431 ms
-========== ZMQ (4.17) event system is available ============
-Total time to subscribe on 10 hosts : 1070 ms
-Total time to start Astor 2421 ms
-Astor exiting....
-
-======== Shutting down ZMQ event system ==========

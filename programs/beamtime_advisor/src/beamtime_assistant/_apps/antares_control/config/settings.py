@@ -38,6 +38,9 @@ def load(argv=None):
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as fh:
             settings.update({k: v for k, v in json.load(fh).items() if not k.startswith("_")})
+    from . import site                                  # the place (config/site.json): its settings over the file
+    settings.update(site.overlay("settings"))
+    settings["site"] = site.name()
 
     parser = argparse.ArgumentParser(description="ANTARES hardware interface (Python version)")
     group = parser.add_mutually_exclusive_group()
