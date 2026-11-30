@@ -163,7 +163,7 @@ available** (Passerelle sequences, files not in the project). The button "Motion
 
 ## Polarisation
 
-Changed by a step "photon energy / polarisation" of the custom scan list (Data acquisition). It writes the
+Changed by a step "photon energy / polarisation" of the scan sequence (Data acquisition). It writes the
 integer attribute `polarisation` of the energy device of the undulator selected in the Beamline window,
 as its ATK panel does; give the name or the number. The two undulators number them differently
 (`config/acquisition.json`, "polarisation"):
@@ -218,16 +218,22 @@ another one closes the first, and is refused while the first one is scanning.
 | Button | Content |
 |---|---|
 | Analyser (GenAcqTE.vi) | The MBS analyser as on the front panel of GenAcqTE.vi (see "Analyser page" below) |
-| Motor scan | The general scan, as the ScanServer: one or two axes x the analyser. An axis is any motor of `config/acquisition.json`, the deflector DeflX or the photon energy hv (X slow, Y fast; Y = none: 1D, several regions). Kept per point: the E vs K cut, the EDC or the total intensity. **An S-Rn or S-Rz axis (azimuth / rotation scan) keeps the sample point on the beam and in focus**: at every angle S-T, S-N, S-Z are recomputed with the QuickAlignment model (newest calibration of the optic in use; option "keep the same sample point", on by default); the optic does not move |
-| Map/Cut Scan | For each sample position and energy region: step DeflX (from = to: one cut; a range: a map). Live sample position with "Add the current position to the table"; current DeflX |
-| Photon Energy Scan | Steps the beamline energy (same device as the Undulator panel); shows the current beamline and mono energy; "hv initial = current energy" |
 | SPEM | Image with the analyser in fixed mode. Rough: X (slow) = S-T, Y (fast) = S-Z. Fine: X = PI X, Y = PI Y |
 | Focus Scan | Zone plate: X (slow) = ZP S. Capillary: X = CAP-MT-TS. Y (fast): S-Z, PI X or PI Y |
+| Map/Cut Scan | For each sample position and energy region: step DeflX (from = to: one cut; a range: a map). Live sample position with "Add the current position to the table"; current DeflX |
+| Photon Energy Scan | Steps the beamline energy (same device as the Undulator panel); shows the current beamline and mono energy; "hv initial = current energy" |
+| Scan sequence (combine scans) | Combines the scans of the other windows into one sequence, run in order. "Add …" opens the window of one of the four measurements; set it up there and press **Add these settings to the scan sequence**: it is recorded as the next step. Also a step "photon energy / polarisation" (see "Polarisation" below). Move, remove, save / load the list |
 | Beamline Alignment | M1 motors and photodiodes (readings, positions, Go, ATK); scan: M1A to the start, then both diodes read at each M1A position and drawn. Tango only, no analyser |
-| SigRay vs MCP (capillary alignment) | As `SigRay_hv_MCP.moml`: raster two axes (default PI X slow, PI Z fast) and read the **MCP intensity on the CX0 camera** at every point (sum of its image or of a ROI): the image of the MCP intensity on the 2D plane. Optional photon energies: the raster is repeated at each energy, the exposure time going linearly from "first" to "last". No analyser. Camera and attributes: `mcp` in `config/acquisition.json` (not verified on the beamline) |
-| Custom scan (user) | A list of measurements run in order. "Add …" opens the window of one of the four measurements; set it up there and press **Add these settings to the custom scan list**: it is recorded as the next step. Also a step "photon energy / polarisation" (see "Polarisation" below). Move, remove, save / load the list |
 | Data storage | The SOLEIL RecordingManager: paths, sub directory, file names, counters, experimental frame; NeXus recording switch |
-| Data viewer | Starts `Data_Viewer.pyw` (a separate program, see below) |
+| Data viewer | Starts `Data_Viewer.pyw` (a separate program, see below); it also opens by itself when a scan has its first data |
+| Motor scan (staff mode only) | The general scan, as the ScanServer: one or two axes x the analyser. An axis is any motor of `config/acquisition.json`, the deflector DeflX or the photon energy hv (X slow, Y fast; Y = none: 1D, several regions). Kept per point: the E vs K cut, the EDC or the total intensity. **An S-Rn or S-Rz axis (azimuth / rotation scan) keeps the sample point on the beam and in focus**: at every angle S-T, S-N, S-Z are recomputed with the QuickAlignment model (newest calibration of the optic in use; option "keep the same sample point", on by default); the optic does not move |
+| SigRay vs MCP (capillary alignment) (staff mode only) | As `SigRay_hv_MCP.moml`: raster two axes (default PI X slow, PI Z fast) and read the **MCP intensity on the CX0 camera** at every point (sum of its image or of a ROI): the image of the MCP intensity on the 2D plane. Optional photon energies: the raster is repeated at each energy, the exposure time going linearly from "first" to "last". No analyser. Camera and attributes: `mcp` in `config/acquisition.json` (not verified on the beamline) |
+
+**Setup** (line under the mode banner; start value `setup` in `config/acquisition.json`): *Normal* (beam on the
+sample, ZP or capillary in place); *Beam, no optic* (ZP and capillary in their parking positions); *Test: no beam, no
+ZP / capillary*. Without optic the anti-collision model has no optic body (the plate against the analyser only) and an
+S-Rn / S-Rz scan turns without keeping a sample point (no focus); without beam VS.10 is not asked. The setup is shown
+in the Start box and written in the scan log and the result file.
 
 **Checked before every scan starts (dry runs too), on the positions read at that moment; nothing moves
 when a check fails** (`acquisition/preflight.py`):
@@ -267,12 +273,14 @@ The analyser scan windows have the same layout, from top to bottom:
    region is sent and one acquisition is made; no motion, no recording, no result file.
 3. The stage as it is now, then the positions / ranges filled by the user.
 
-**No data, progress or log in the control windows.** Every scan window opens its own **Data
-viewer** (`Data_Viewer.pyw`) when it opens and closes it when it closes. The viewer is a separate
+**No data, progress or log in the control windows.** A scan window opens its own **Data
+viewer** (`Data_Viewer.pyw`) when its scan has the first data (not when the window opens; the button "Data
+viewer" opens it at any time) and closes it when it closes. The viewer is a separate
 program with its own memory that never talks to Tango; it follows `scan_results/_live/` (the
 records in `live.jsonl`, the 2D cuts as `.npy` files) and can open a saved result. Dry runs never go
 there (they write `scan_results/_dry_run/`); an old dry run left in `live.jsonl` by an older version
-is not shown. "Follow the beamline scan (COOX)" follows a scan of the ScanServer instead:
+is not shown. (The former "Follow the beamline scan (COOX)" was removed on 2026-11-30: the scans are made by
+this program's own scan engine.) The viewer:
 
 | Part | Shows |
 |---|---|

@@ -432,10 +432,32 @@ def main():
     acq.show()
     pump(0.5)
     titles = [acq.titles_by_key[k] for k in acq.keys]
-    check("ten push buttons, the Analyser page first, then the Motor scan", titles == [
-        "Analyser (GenAcqTE.vi)", "Motor scan", "Map/Cut Scan", "Photon Energy Scan", "SPEM", "Focus Scan",
-        "Beamline Alignment", "SigRay vs MCP (capillary alignment)", "Custom scan (user)", "Data storage"], titles)
-    check("a ninth card starts the Data viewer program", "@viewer" in acq.buttons and "@viewer" not in acq.keys)
+    check("push buttons in order: Analyser, SPEM, Focus, Map/Cut, Photon energy, Scan sequence, Beamline alignment, "
+          "Data storage (then the Data viewer); Motor scan and SigRay last", titles == [
+              "Analyser (GenAcqTE.vi)", "SPEM", "Focus Scan", "Map/Cut Scan", "Photon Energy Scan",
+              "Scan sequence (combine scans)", "Beamline Alignment", "Data storage", "Motor scan",
+              "SigRay vs MCP (capillary alignment)"], titles)
+    order = [e[0] for e in acq.entries]
+    check("the Data viewer card after Data storage, before the staff cards",
+          "@viewer" in acq.buttons and "@viewer" not in acq.keys
+          and order.index("@recording") < order.index("@viewer") < order.index("motor_scan"), order)
+    staff_cards = [acq.cards[k] for k in ("motor_scan", "sigray_mcp")]
+    hidden_before = not any(c.isVisible() for c in staff_cards)
+    acq.header.staff.click()                            # ctx.staff_ok: the staff question was answered
+    pump(0.1)
+    shown = all(c.isVisible() for c in staff_cards)
+    acq.header.staff.click()
+    pump(0.1)
+    check("Motor scan and SigRay vs MCP: shown only in staff mode", hidden_before and shown
+          and not any(c.isVisible() for c in staff_cards))
+    check("setup: Normal by default; 'Test: no beam, no ZP / capillary' and 'Beam, no optic' can be chosen",
+          acq.setup.currentData() == "normal" and acq.setup.count() == 3 and scans.setup == "normal")
+    acq.setup.setCurrentIndex(acq.setup.findData("no_beam_no_optic"))
+    acq._setup_chosen(acq.setup.currentIndex())
+    test_on = scans.no_beam() and scans.no_optic() and "TEST SETUP" in acq.setup_note.text()
+    acq.setup.setCurrentIndex(acq.setup.findData("normal"))
+    acq._setup_chosen(acq.setup.currentIndex())
+    check("setup chosen in the launcher goes to the scan manager", test_on and not scans.no_optic())
     check("the launcher reads nothing by itself", poller.counts()[0] == 0 and not ctx.windows, poller.counts())
     if SHOTS:
         acq.grab().save(os.path.join(SHOTS, "20_acquisition.png"))
@@ -617,7 +639,33 @@ def main():
         pump(0.05)
     pump(0.2)
     check("scan ended: every card can be opened again", all(card.isEnabled() for card in acq.cards.values()))
-    acq.open_key("@custom")                             # windows open for the closing check below
+    # the Data viewer opens when the scan has its first data, not when the scan window opens
+    import ui.scan_page as scan_page_module
+    opened, upstream_open = [], scan_page_module.open_viewer
+    scan_page_module.open_viewer = lambda parent, c, bind=None: opened.append(bind)
+    ctx.bind_viewer = True
+    try:
+        for key in [k for k in list(ctx.windows) if k.startswith("acq:")]:
+            ctx.windows[key].close()
+        pump(0.2)
+        acq.open_key("map_cut")
+        pump(0.3)
+        on_open = list(opened)
+        short_map = {"regions": [dict(long_map["regions"][0], deflx_from=-1.0, deflx_to=1.0, deflx_step=1.0)],
+                     "positions": [{"enabled": True}]}
+        run_and_wait(lambda: scans.start("map_cut", short_map))
+        pump(0.3)
+    finally:
+        scan_page_module.open_viewer = upstream_open
+        ctx.bind_viewer = False
+        close_page = ctx.windows.get("acq:map_cut")
+        if close_page is not None:
+            close_page.close()
+        pump(0.1)
+    check("Data viewer: not opened with the Map/Cut window, opened once when its scan had the first data",
+          on_open == [] and opened == [("map_cut", "Map/Cut Scan")], (on_open, opened))
+    acq.open_key("@analyser")                           # windows open for the closing check below
+    acq.open_key("@custom")
     pump(0.2)
     gw.set_read_only(True)
     from tango_access.gateway import ReadOnlyError

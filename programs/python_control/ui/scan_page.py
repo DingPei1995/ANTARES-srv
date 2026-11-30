@@ -87,7 +87,17 @@ def close_viewer(ident):
 
 
 def data_destination(manager):
-    """One or two lines for the Start confirmation: the acquisition mode and where the data go."""
+    """Lines for the Start confirmation: the setup (test without beam), the acquisition mode, where the data go."""
+    if getattr(manager, "no_beam", lambda: False)():
+        return ("SETUP: TEST without beam and without ZP / capillary (VS.10 not asked, anti-collision against the "
+                "analyser only, no sample point kept).\n" + data_destination_mode(manager))
+    if getattr(manager, "no_optic", lambda: False)():
+        return ("SETUP: beam without focusing optic, ZP and capillary parked (anti-collision against the analyser "
+                "only, no sample point kept).\n" + data_destination_mode(manager))
+    return data_destination_mode(manager)
+
+
+def data_destination_mode(manager):
     mode = manager.mode()
     if mode["storage"] == "local":
         return ("Acquisition mode DIRECT (GenAcqTE.vi through its TCP server, no Tango for the analyser).\n"
@@ -113,8 +123,10 @@ class RunPanel(QFrame):
     state. The progress and the log of the scan are shown by the Data viewer, not here.
     "Dry run" is only present in the test phase (show_dry_run)."""
 
-    def __init__(self, scan_id, title, ctx, scope, launch, also=(), summary=None, beam_scans=None):
+    def __init__(self, scan_id, title, ctx, scope, launch, also=(), summary=None, beam_scans=None, viewer=None):
         """launch(dry_run) starts the scan; it may raise ReadOnlyError or ScanError.
+        viewer: (id, title) of the Data viewer bound to this window (default: the scan); the viewer is opened
+        when the first data of a scan of this panel arrive (the "data" event), or with the button.
         also: other scan ids shown by this panel (the analyser test run).
         summary(): text of the settings, shown in the confirmation window of Start.
         beam_scans(): the scan ids Start will run (the scan list: its steps), for the VS.10 check."""
@@ -123,6 +135,7 @@ class RunPanel(QFrame):
         self.scan_id, self.title, self.ctx, self.manager, self.launch = scan_id, title, ctx, ctx.scans, launch
         self.scan_ids, self.summary = (scan_id,) + tuple(also), summary
         self.beam_scans = beam_scans or (lambda: [scan_id])
+        self.viewer_bind = viewer or (scan_id, title)
         row = QHBoxLayout(self)
         row.setContentsMargins(14, 8, 14, 8)
         row.setSpacing(8)
@@ -162,7 +175,7 @@ class RunPanel(QFrame):
         self.viewer = QPushButton("Data viewer")
         self.viewer.setToolTip("Brings the Data viewer of this window to the front (data, progress and log of "
                                "the scan). It is a separate program with its own memory.")
-        self.viewer.clicked.connect(lambda: open_viewer(self, ctx, (scan_id, title)))
+        self.viewer.clicked.connect(lambda: open_viewer(self, ctx, self.viewer_bind))
         row.addWidget(self.viewer)
         ctx.bridge.event.connect(self._on_event)
         self.show_status(self.manager.status())
@@ -243,6 +256,8 @@ class RunPanel(QFrame):
 
     def _on_event(self, event, payload):
         try:
+            if event == "data" and payload.get("scan") in self.scan_ids and getattr(self.ctx, "bind_viewer", True):
+                open_viewer(self, self.ctx, self.viewer_bind)   # the scan has data now: they are shown there
             if event != "point":                        # the points are drawn by the Data viewer program
                 self.show_status(payload)
         except RuntimeError:                           # page deleted
@@ -697,7 +712,7 @@ class AnalyserStrip(QFrame):
 
 class ScanPage(QWidget):
     def __init__(self, schema, ctx, navigator, on_add=None, open_analyser=None):
-        """on_add(scan id, values): called by the button "Add to the custom scan list".
+        """on_add(scan id, values): called by the button "Add to the scan sequence".
         open_analyser(): opens the Analyser page (button of the analyser line)."""
         super(ScanPage, self).__init__()
         self.setObjectName("page")
@@ -755,18 +770,17 @@ class ScanPage(QWidget):
             left.addWidget(monitor)
         left.addWidget(self.form, 1)
         if on_add is not None and schema.get("in_queue"):
-            add = QPushButton("Add these settings to the custom scan list")
+            add = QPushButton("Add these settings to the scan sequence")
             add.setObjectName("command")
             add.setMinimumHeight(34)
             add.setToolTip("Records this measurement, with the settings above, as the next step of the list of "
-                           "'Custom scan (user)'. Nothing is started.")
+                           "'Scan sequence (combine scans)'. Nothing is started.")
             add.clicked.connect(lambda: on_add(schema["id"], self.form.values()))
             left.addWidget(add)
         body.addLayout(left, 1)
-        # the Data viewer of this window: data, progress and log of the scan (a separate program)
+        # the Data viewer of this window (data, progress and log of the scan; a separate program) is opened by the
+        # run panel when the scan has its first data, not when the window opens
         self.viewer_id = schema["id"]
-        if getattr(ctx, "bind_viewer", True):
-            open_viewer(self, ctx, (self.viewer_id, schema["title"]))
 
     def _summary(self):
         text = settings_text(self.schema, self.form.values())
@@ -861,8 +875,7 @@ class ScanPage(QWidget):
         if answer != QMessageBox.Yes:
             return
         try:
-            self.manager.start(TEST_SCAN, params)
-            open_viewer(self, self.ctx, (self.viewer_id, self.schema["title"]))    # the spectrum is drawn there
+            self.manager.start(TEST_SCAN, params)       # the Data viewer opens with its first data (run panel)
         except ReadOnlyError as exc:
             QMessageBox.information(self, "Read-only mode", str(exc))
         except ScanError as exc:

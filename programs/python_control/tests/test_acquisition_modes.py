@@ -590,7 +590,7 @@ def run(tmp):
               "mode"] == "tango")
     analyser_page_checks(tmp)
     snapshot_checks(tmp)
-    follower_checks(tmp)
+    livedata_checks()
     dry_run_checks(tmp)
     preflight_checks(tmp)
 
@@ -604,114 +604,7 @@ def _read_live(live_dir):
     return records
 
 
-def follower_checks(tmp):
-    """acquisition/follower.py: a COOX scan made by the (fake) ScanServer, followed read-only into the live
-    file of the Data viewer: a Map (one actuator), a SPEM image (two), the pause while this program scans."""
-    from acquisition import follower as follower_module
-    cfg = base_config("tango", None, tmp)
-    for kind in ("map", "raster"):
-        live_dir = os.path.join(tmp, "follow_" + kind)
-        fake = FakeScanServer(cut_s=0.35, gap_s=0.2)
-        if kind == "map":
-            fake.written.update(actuators=["i12-m-cx1/ex/mbs/deflx"], trajectories=[[-1.0, 0.0, 1.0]])
-        else:
-            fake.written.update(actuators=["i12-m-cx1/ex/pi/y"], actuators2=["i12-m-cx1/ex/pi/x"],
-                                trajectories=[[100.0, 110.0, 120.0]], trajectories2=[[200.0, 210.0]])
-        gw = make_gateway(cfg, {"i12-m-c00/ex/scan.1": fake, "i12-m-cx1/ex/mbs": fake, "i12-m-cx1/ex/pi": fake},
-                          read_only=True)
-        follow = follower_module.BeamlineFollower(gw, cfg, live_dir=live_dir, frame_period_s=0.15)
-        follow.step()                                   # before the scan: waiting
-        fake.started = time.time()
-        end = time.time() + 6
-        while time.time() < end and (fake.read_state("scan")[0] == "MOVING" or follow.run is not None):
-            follow.step()
-            time.sleep(0.05)
-        follow.close()
-        records = _read_live(live_dir)
-        start = [r for r in records if r["type"] == "start"]
-        points = [r for r in records if r["type"] == "point"]
-        frames = [r for r in records if r["type"] == "frame" and not r.get("final")]
-        n = 3 if kind == "map" else 6
-        check("follower %s: one start (view %s, %d points), %d points with their cut, growing frames, end"
-              % (kind, kind, n, n), len(start) == 1 and start[0]["view"] == kind and start[0]["total"] == n
-              and len(points) == n and all(os.path.isfile(os.path.join(live_dir, p["cut"])) for p in points)
-              and frames and any(r["type"] == "end" for r in records),
-              ([r["type"] for r in records][:12], len(points)))
-        if kind == "map":
-            check("follower map: x = DeflX read when each cut started (-1, 0, 1), image of that point",
-                  [p["x"] for p in points] == [-1.0, 0.0, 1.0]
-                  and [p["total"] for p in points] == [10.0 * 200, 11.0 * 200, 12.0 * 200],
-                  [(p["x"], p["total"]) for p in points])
-        else:
-            grid = [(p["ix"], p["iy"], p["x"], p["y"], p["nx"], p["ny"]) for p in points]
-            expected = [(k // 3, k % 3, [200.0, 210.0][k // 3], [100.0, 110.0, 120.0][k % 3], 2, 3) for k in range(6)]
-            check("follower SPEM: x = slow (actuators2), y = fast (actuators), grid from the trajectories",
-                  grid == expected, grid)
-        check("follower %s: only reads (nothing written to Tango, no command)" % kind,
-              set(fake.written) <= {"actuators", "actuators2", "trajectories", "trajectories2"}
-              and fake.started is not None and not any(c[0] == "command" for c in fake.calls), fake.calls[:3])
-
-    # SPEM pixels much shorter than the reading period: the cuts are never seen RUNNING; the points are caught
-    # when the actuators leave them (the ScanServer moves only after a cut, then waits actuatorsDelay)
-    live_dir = os.path.join(tmp, "follow_short")
-    fake = FakeScanServer(cut_s=0.02, gap_s=0.45)
-    fake.written.update(actuators=["i12-m-cx1/ex/pi/y"], actuators2=["i12-m-cx1/ex/pi/x"],
-                        trajectories=[[100.0, 110.0]], trajectories2=[[200.0, 210.0]])
-    gw = make_gateway(cfg, {"i12-m-c00/ex/scan.1": fake, "i12-m-cx1/ex/mbs": fake, "i12-m-cx1/ex/pi": fake},
-                      read_only=True)
-    follow = follower_module.BeamlineFollower(gw, cfg, live_dir=live_dir)
-    follow.step()
-    fake.started = time.time()
-    seen_running = False
-    end = time.time() + 6
-    while time.time() < end and (fake.read_state("scan")[0] == "MOVING" or follow.run is not None):
-        follow.step()
-        seen_running = seen_running or follow.mbs_state == "RUNNING"
-        time.sleep(0.15)
-    follow.close()
-    points = [r for r in _read_live(live_dir) if r["type"] == "point"]
-    check("follower, cuts too short to be seen RUNNING: all 4 points caught (actuators leaving), right pixels "
-          "and images", [(p["ix"], p["iy"], p["total"]) for p in points] ==
-          [(0, 0, 2000.0), (0, 1, 2200.0), (1, 0, 2400.0), (1, 1, 2600.0)],
-          ([(p["ix"], p["iy"], p["total"]) for p in points], seen_running))
-
-    # the follower starts in the middle of a scan: counting starts where the actuators stand
-    live_dir = os.path.join(tmp, "follow_join")
-    fake = FakeScanServer(cut_s=0.1, gap_s=0.3)
-    fake.written.update(actuators=["i12-m-cx1/ex/mbs/deflx"], trajectories=[[0.0, 1.0, 2.0, 3.0, 4.0]])
-    gw = make_gateway(cfg, {"i12-m-c00/ex/scan.1": fake, "i12-m-cx1/ex/mbs": fake}, read_only=True)
-    fake.started = time.time() - 0.85                   # points 0 and 1 done, the actuators wait at point 2
-    follow = follower_module.BeamlineFollower(gw, cfg, live_dir=live_dir)
-    end = time.time() + 5
-    while time.time() < end and (fake.read_state("scan")[0] == "MOVING" or follow.run is not None):
-        follow.step()
-        time.sleep(0.08)
-    follow.close()
-    points = [r for r in _read_live(live_dir) if r["type"] == "point"]
-    check("follower joined during a scan: shows the points from where the actuators stand (DeflX 2, 3, 4)",
-          [(p["x"], p["total"]) for p in points] == [(2.0, 2400.0), (3.0, 2600.0), (4.0, 2800.0)],
-          [(p["x"], p["total"]) for p in points])
-
-    # this program scans: the follower writes nothing meanwhile
-    live_dir = os.path.join(tmp, "follow_owner")
-    os.makedirs(live_dir)
-    with open(os.path.join(live_dir, livedata_module().OWNER_FILE), "w") as fh:
-        json.dump({"by": "Data acquisition", "scan": "map_cut", "pid": os.getppid()}, fh)   # a living process
-    fake = FakeScanServer(cut_s=0.3, gap_s=0.2)
-    fake.written.update(actuators=["i12-m-cx1/ex/mbs/deflx"], trajectories=[[0.0, 1.0]])
-    gw = make_gateway(cfg, {"i12-m-c00/ex/scan.1": fake, "i12-m-cx1/ex/mbs": fake}, read_only=True)
-    follow = follower_module.BeamlineFollower(gw, cfg, live_dir=live_dir)
-    fake.started = time.time()
-    for _ in range(10):
-        follow.step()
-        time.sleep(0.05)
-    check("follower: paused (writes nothing) while the Data acquisition program owns the live file",
-          follow.paused and not os.path.exists(os.path.join(live_dir, "live.jsonl"))
-          and follow.status()["state"] == "paused")
-    os.remove(os.path.join(live_dir, livedata_module().OWNER_FILE))
-    follow.step()
-    check("follower: follows again when that scan has ended", not follow.paused and follow.run is not None)
-    follow.close()
+def livedata_checks():
     check("livedata.pid_alive: this process yes, a finished one no (and nothing is sent to it)",
           livedata_module().pid_alive(os.getpid()) and not livedata_module().pid_alive(999999))
 
@@ -762,8 +655,8 @@ def dry_run_checks(tmp):
     service = Service(gw, app_module._load_data(), {"agent_control_enabled": False}, scans=manager)
     beam = mcp.call_tool(service, "get_beamline_scan", {})
     actions = mcp.call_tool(service, "get_dry_run_actions", {"last": 5})
-    check("API / MCP: get_beamline_scan (busy, follower state) and get_dry_run_actions, both read only",
-          beam["busy"] and beam["follower"]["state"] == "not running" and len(actions["lines"]) == 5
+    check("API / MCP: get_beamline_scan (busy) and get_dry_run_actions, both read only",
+          beam["busy"] and "follower" not in beam and len(actions["lines"]) == 5
           and actions["count"] > 5 and not {"get_beamline_scan", "get_dry_run_actions"} & mcp.ACTING,
           (beam, actions.get("count")))
 
@@ -1086,6 +979,37 @@ def preflight_checks(tmp):
           "open_beam_shutter sends Open and waits until OPEN",
           closed["known"] and not closed["open"] and closed["state"] == "CLOSE" and noted and not_noted
           and sent == [(shutter_device, "Open")] and opened["open"], (closed, refused, refused2, sent))
+
+    # the setups of the end station: beam without optic (ZP and capillary parked), test without beam and optic
+    rz = {"x_axis": "S-Rz", "x_from": 0, "x_to": 90, "x_step": 10, "regions": REGION}
+    try:
+        manager.set_setup("beam_no_optic")
+        status, refused = start("motor_scan", rz, dry=True)
+        stage = preflight.Stage("None", preflight.read_positions(gw, cfg))
+        check("setup beam_no_optic: no optic body (S-Rz 0 -> 90 no longer meets the OSA), no sample point kept, "
+              "SETUP in the log, VS.10 still needed",
+              status is not None and status["state"] == "finished" and not stage.geo.optics
+              and any("SETUP: beam without focusing optic" in line for line in status["log"])
+              and not any("same sample point" in line for line in status["log"])
+              and manager.beam_needed(["map_cut"]), (refused, status and status["log"][:4]))
+        manager.set_setup("no_beam_no_optic")
+        status, refused = start("motor_scan", {"x_axis": "S-Rn", "x_from": 120, "x_to": 100, "x_step": 10,
+                                               "regions": REGION})
+        check("setup no_beam_no_optic (test): VS.10 not needed, the rotation runs without moving S-T / S-N / S-Z, "
+              "the setup saved in the result",
+              status is not None and status["state"] == "finished" and not manager.beam_needed(["map_cut", "sigray_mcp"])
+              and len(manager.points) == 3 and not any("S-T" in p for p in manager.points)
+              and any("TEST without beam" in line for line in status["log"])
+              and json.load(open(status["result_file"], encoding="utf-8"))["setup"] == "no_beam_no_optic",
+              (refused, status and status["log"][:4]))
+        try:
+            manager.set_setup("other")
+            unknown = False
+        except engine.ScanError:
+            unknown = True
+        check("an unknown setup is refused", unknown)
+    finally:
+        manager.set_setup("normal")
 
     # every scan window is the generic scan (acquisition/generic.py): it only fills a plan
     from acquisition import generic, scans as scans_module

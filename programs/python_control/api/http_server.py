@@ -17,7 +17,7 @@ applies here. By default it listens on 127.0.0.1 only.
     GET  /api/scans/mode                                    acquisition mode (tango / direct), where the data go
     GET  /api/analyser?image=1                              every value of the Analyser page (+ image summary)
     GET  /api/scans/dry_run_actions?last=200                the actions listed by the last dry run
-    GET  /api/scans/beamline                                ScanServer busy with a COOX scan? follower state
+    GET  /api/scans/beamline                                ScanServer busy with a COOX scan?
     GET  /api/scans/cut?point=12&energy=95.6&width=0.05     2D cut of a point: axes, EDC, MDC at an energy
     POST /api/scans/<id>/dry_run    body: {"parameters": {...}}   lists the actions, sends nothing
     POST /api/scans/<id>/start      body: {"parameters": {...}}   ACTS

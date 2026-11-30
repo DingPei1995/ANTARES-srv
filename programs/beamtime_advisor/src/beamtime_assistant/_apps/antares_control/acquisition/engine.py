@@ -38,6 +38,9 @@ RESULTS = os.path.join(ROOT, "scan_results")
 LIVE_DIR = os.path.join(RESULTS, "_live")
 LIVE_FILE = os.path.join(LIVE_DIR, "live.jsonl")
 FRAME_FILE = "frame.npy"                    # the cut being integrated now (full size), in LIVE_DIR
+# ScanManager.setup: the end station as it is (config "setup"): beam and focusing optic, beam without optic (ZP and
+# capillary parked), or neither (a test without beam)
+SETUPS = ("normal", "beam_no_optic", "no_beam_no_optic")
 
 
 def check_axis_value(config, axis, value, what=""):
@@ -466,6 +469,26 @@ class ScanManager(object):
         self._live_dry = LiveFile(dry=True)  # a dry run: its own file, the viewer's data stay as they are
         self._dry = False
         self._actions = None                # the list of the actions of a dry run (text file)
+        self._data_seen = False             # the first cut / point of the scan has been announced ("data" event)
+        self.setup = SETUPS[0] if self.config.get("setup") not in SETUPS else self.config["setup"]
+
+    # ---- the setup of the end station: normal, or a test without beam and without focusing optic -----------
+    def set_setup(self, name):
+        """Setup "normal": beam on the sample, ZP or capillary in place. "beam_no_optic": beam, but no focusing optic
+        (ZP and capillary in their parking positions): anti-collision without optic bodies, no sample point kept in
+        rotations (no focus). "no_beam_no_optic": the same without beam (a test): VS.10 is not asked either."""
+        if name not in SETUPS:
+            raise ScanError("Unknown setup '%s'. Known: %s" % (name, ", ".join(SETUPS)))
+        if self.is_busy():
+            raise ScanError("A scan is running: the setup is changed after it")
+        self.setup = name
+        return self.setup
+
+    def no_beam(self):
+        return self.setup == "no_beam_no_optic"
+
+    def no_optic(self):
+        return self.setup in ("beam_no_optic", "no_beam_no_optic")
 
     @property
     def live(self):
@@ -479,8 +502,9 @@ class ScanManager(object):
                      "open_states": ["OPEN"], "wait_s": 20.0}, **(self.config.get("beam_shutter") or {}))
 
     def beam_needed(self, scan_ids):
-        """True when one of these scans measures with the analyser or the MCP (not the photodiodes)."""
-        return any(getattr(self.scans.get(s), "needs_beam", False) for s in scan_ids)
+        """True when one of these scans measures with the analyser or the MCP (not the photodiodes); never in
+        the test setup without beam."""
+        return not self.no_beam() and any(getattr(self.scans.get(s), "needs_beam", False) for s in scan_ids)
 
     def beam_shutter(self):
         """{"device", "label", "state", "open", "known"} of VS.10, read now (reading only)."""
@@ -656,11 +680,18 @@ class ScanManager(object):
             if count <= 0:
                 raise ScanError("%sNothing to do: no point in this scan (check the enabled rows and the ranges)"
                                 % ("" if single else "Step %d (%s): " % (number, scan.title)))
+            if self.no_optic():                         # ZP and capillary parked (or a test without them)
+                params["_no_optic"] = True
             try:                                        # on the positions read now: anti-collision, 2D size
                 params["_preflight"] = scan.preflight(self.gateway, self.config, params)
             except preflight.PreflightError as exc:
                 raise ScanError(str(exc) if single else "Step %d (%s): %s" % (number, scan.title, exc))
-            if getattr(scan, "needs_beam", False):      # analyser / MCP: is VS.10 open? (a note; the window asks)
+            if self.no_optic():
+                params["_preflight"].insert(0, "SETUP: %s ZP / capillary parked (anti-collision without optic, "
+                                               "no sample point kept)" % ("TEST without beam, " if self.no_beam()
+                                                                         else "beam without focusing optic,"))
+            if not self.no_beam() and getattr(scan, "needs_beam", False):   # analyser / MCP: VS.10 open? (a note;
+                #                                                       the window asks; not in a test without beam)
                 shutter = self.beam_shutter()
                 if shutter["known"] and not shutter["open"]:
                     params["_preflight"].append("WARNING: %s is %s: no beam on the sample / the MCP"
@@ -675,7 +706,7 @@ class ScanManager(object):
             beamline = self.beamline_scan()
             if beamline.get("busy"):
                 raise ScanError("A scan runs on the beamline (ScanServer %s, %s), not started by this program: "
-                                "the scan was NOT started. Wait for its end (follow it in the Data viewer)."
+                                "the scan was NOT started. Wait for its end."
                                 % (beamline.get("state"), beamline.get("run_name") or "?"))
         with self._lock:
             if self.is_busy():
@@ -746,13 +777,14 @@ class ScanManager(object):
         grand_total = sum(c for _, _, c in plan)
         for number, (scan, params, count) in enumerate(plan, 1):
             # first: the Data viewer learns that a scan (or a step of the list) starts; its log lines follow
-            self._view, self._last_frame = scan.view_for(params), 0.0
+            self._view, self._last_frame, self._data_seen = scan.view_for(params), 0.0, False
             self.live.write("start", {"scan": scan.id, "title": scan.title, "dry_run": dry, "step": number,
                                       "view": self._view,
                                       "steps": len(plan), "saved": bool(scan.save_result and not dry),
                                       "started": time.strftime("%Y-%m-%d %H:%M:%S"),
                                       "backend": self.gateway.backend.name, "total": grand_total,
                                       "mode": self.config.get("_mode", {}).get("mode"),
+                                      "setup": self.setup,
                                       "parameters": {k: v for k, v in params.items() if not k.startswith("_")}},
                             new=number == 1)
             if not single:
@@ -820,7 +852,7 @@ class ScanManager(object):
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"scan": scan.id, "title": scan.title, "view": scan.view, "state": state,
                        "backend": self.gateway.backend.name,
-                       "mode": self.config.get("_mode", {}).get("mode"),
+                       "mode": self.config.get("_mode", {}).get("mode"), "setup": self.setup,
                        "data_folder": getattr(self, "_data_folder", None),
                        "recorded_on_server": bool(self.recording_enabled()),
                        "started": self._status["started"], "finished": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -884,6 +916,7 @@ class ScanManager(object):
         if arr is None or not livedata.save_array(os.path.join(LIVE_DIR, FRAME_FILE), arr):
             return
         self._last_frame = time.time()
+        self._first_data()
         self.live.write("frame", {"frame": FRAME_FILE, "energies": energies, "angles": angles,
                                   "point": len(self.points) + 1, "total": float(arr.sum()), "final": False})
 
@@ -908,9 +941,16 @@ class ScanManager(object):
         if livedata.save_array(os.path.join(LIVE_DIR, name), small):
             record.update(cut=name, energies=energies, angles=angles)
 
+    def _first_data(self):
+        """The first cut or point of a (real) scan: the windows open the Data viewer now ("data" event)."""
+        if not self._data_seen and not self._dry:
+            self._data_seen = True
+            self._emit("data", self.status())
+
     def _point(self, record, done, total):
         if "image" in record:
             self._take_cut(record)
+        self._first_data()
         self.points.append(record)
         self.live.write("point", dict(record, _done=getattr(self, "_offset", 0) + done))
         with self._lock:

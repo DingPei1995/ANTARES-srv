@@ -105,7 +105,7 @@ TOOLS = [
           ["panel"]),
     _tool("list_scans", "The scans of the Data acquisition program (map_cut, photon_energy, spem, focus, "
           "beamline_alignment; set_beam for scan lists) and their parameters."),
-    _tool("scan_list", "The custom scan list: run several scans in order (map_cut, photon_energy, spem, set_beam). "
+    _tool("scan_list", "The scan sequence: run several scans in order (map_cut, photon_energy, spem, set_beam). "
           "dry_run=true (default) lists every action without sending anything; dry_run=false ACTS ON THE BEAMLINE "
           "and is refused in read-only mode or when agent control is disabled.",
           {"steps": {"type": "array", "items": {"type": "object"},
@@ -118,8 +118,7 @@ TOOLS = [
     _tool("get_dry_run_actions", "Every action listed by the last dry run (scan_dry_run, scan_list with dry_run), "
           "newest last. Read only.", {"last": {"type": "integer", "description": "only the last N lines (default 200)"}}),
     _tool("get_beamline_scan", "Is a scan running on the beamline that this program did not start (ScanServer busy, "
-          "e.g. a COOX Map or SPEM)? While it runs, start_scan is refused. Also the state of the Data viewer's "
-          "read-only follower of that scan. Read only."),
+          "e.g. a COOX Map or SPEM)? While it runs, start_scan is refused. Read only."),
     _tool("read_analyser", "Every value of the analyser program GenAcqTE.vi, as on its front panel and on the "
           "Analyser page: acquisition state, region parameters, deflectors, detector window and parameters, "
           "scales, lens mode / pass energy lists. image=true adds the current image (shape, axes, total, EDC). "

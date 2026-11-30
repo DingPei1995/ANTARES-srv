@@ -101,19 +101,8 @@ class Service(object):
 
     def beamline_scan(self):
         """What runs on the beamline: the ScanServer state (busy = a scan this program did not start, e.g. from
-        COOX; scans of this program are then refused), and the state of the Data viewer's read-only follower
-        ('Follow the beamline scan'), if it runs. Read only."""
-        out = self.scan_manager.beamline_scan()
-        from acquisition import engine, livedata
-        try:
-            import json
-            with open(os.path.join(engine.LIVE_DIR, "follower.json"), "r", encoding="utf-8") as fh:
-                follower = json.load(fh)
-            out["follower"] = follower if livedata.pid_alive(follower.get("pid")) or follower.get("state") == "error" \
-                else {"state": "not running"}
-        except (OSError, ValueError):
-            out["follower"] = {"state": "not running"}
-        return out
+        COOX; scans of this program are then refused). Read only."""
+        return self.scan_manager.beamline_scan()
 
     def analyser_readings(self, image=False):
         """Everything the Analyser page shows, read now (reading only), grouped as on the front panel of
@@ -143,7 +132,7 @@ class Service(object):
             raise ApiError(str(exc), 400)
 
     def scan_list_start(self, steps, dry_run=True):
-        """The custom scan list: steps = [{"scan": id, "parameters": {...}}, ...], run in order."""
+        """The scan sequence: steps = [{"scan": id, "parameters": {...}}, ...], run in order."""
         from acquisition.engine import ScanError
         if not dry_run:
             self._require_control("Scan list")

@@ -12,7 +12,7 @@ The scans of the Data acquisition program:
     spem                SPEM                (COOX screen view_microscope, sequence SPEM)
     focus               Focus Scan          (COOX screen view_Align_ZP_OSA)
     beamline_alignment  Beamline Alignment  (COOX screen view_Beamline_Homing_Alig2: M1A scan on two diodes)
-    set_beam            photon energy / polarisation step, only for the custom scan list (queue)
+    set_beam            photon energy / polarisation step, only for the scan sequence (queue)
 
 ALL OF THEM ARE THE SAME SCAN (acquisition/generic.py, as the ScanServer: 0-2 axes x a sensor, an optional outer
 loop of positions or photon energies): each window here only turns its form into a generic Plan (plan()), and
@@ -139,9 +139,9 @@ class Scan(object):
     def needs_beam(self):
         """Measures the beam with the analyser or the MCP: VS.10 (CX0) must be open (config "beam_shutter")."""
         return self.uses_analyser
-    queue_only = False                  # True: no tab of its own, only a step of the custom scan list
+    queue_only = False                  # True: no tab of its own, only a step of the scan sequence
     save_result = True                  # False: a test run, no result file
-    in_queue = False                    # True: can be added to the custom scan list
+    in_queue = False                    # True: can be added to the scan sequence
     view = "curve"                      # what the Data viewer draws on the left: curve | map | raster | cut
 
 
@@ -195,8 +195,16 @@ class Scan(object):
         2D scans (generic.check). Returns notes for the scan log; raises preflight.PreflightError."""
         from . import preflight
         now = preflight.read_positions(gateway, config)
-        plan = self.plan(params, config, now)
+        plan = self.plan_for(params, config, now)
         return [] if plan is None else generic.check(gateway, config, plan, now)
+
+    def plan_for(self, params, config, now):
+        """self.plan, with the setup of the end station: in the test without beam and without ZP / capillary
+        (params "_no_optic", set by the ScanManager) the anti-collision model has no optic body."""
+        plan = self.plan(params, config, now)
+        if plan is not None and params.get("_no_optic"):
+            plan.optic = "None"
+        return plan
 
     def photon_energies(self, params, current):
         """Photon energies (eV) this scan uses, for the polarisation warnings; current: the energy now."""
@@ -209,7 +217,7 @@ class Scan(object):
         """The generic scan, with the plan of this scan window."""
         from . import preflight
         now = preflight.read_positions(ctx.gateway, ctx.config) if self.needs_positions(params) else {}
-        return generic.execute(ctx, self.plan(params, ctx.config, now))
+        return generic.execute(ctx, self.plan_for(params, ctx.config, now))
 
     @staticmethod
     def detector(params):
@@ -534,7 +542,7 @@ class BeamlineAlignment(Scan):
 
 # --------------------------------------------------------------------------
 class SetBeam(Scan):
-    """A step of the custom scan list: change the photon energy and / or the polarisation."""
+    """A step of the scan sequence: change the photon energy and / or the polarisation."""
     id, title, source = "set_beam", "Set photon energy / polarisation", "-"
     uses_analyser, queue_only, in_queue = False, True, True
     description = ("Set the beamline photon energy and / or the polarisation, then go on with the next step. The "
@@ -631,7 +639,7 @@ class MotorScan(Scan):
                   "(S-T, S-N, S-Z follow the angle; QuickAlignment)", "type": "bool", "default": True,
                   "group": "Axes"},
                  {"key": "optic", "label": "Focusing optic in use (anti-collision model, sample point)",
-                  "type": "choice", "choices": ["ZP", "Capillary"],
+                  "type": "choice", "choices": ["ZP", "Capillary", "None"],
                   "default": (config.get("collision_check") or {}).get("optic", "ZP"), "group": "Axes"},
                  DEFLX_FIXED])
 
@@ -683,7 +691,9 @@ class MotorScan(Scan):
         """The rotation axis whose sample point is kept, or None."""
         axes = [params["x_axis"]] + ([params["y_axis"]] if self.two_d(params) else [])
         rotations = [a for a in axes if a in generic.ROTATIONS]
-        return rotations[0] if rotations and params["keep_point"] else None
+        # no focusing optic (test setup): no focus, so no sample point to keep; the angle alone moves
+        return rotations[0] if rotations and params["keep_point"] and params.get("optic") != "None" \
+            and not params.get("_no_optic") else None
 
     def needs_positions(self, params):
         return self._rotation(params) is not None
@@ -749,7 +759,7 @@ class SigRayMcpScan(Scan):
             {"key": "roi", "label": "ROI of the camera image: x, y, width, height (empty = whole image)",
              "type": "text", "default": "", "group": "Photon energy and exposure"},
             {"key": "optic", "label": "Focusing optic in use (anti-collision model)", "type": "choice",
-             "choices": ["Capillary", "ZP"], "default": "Capillary", "group": "Scan"},
+             "choices": ["Capillary", "ZP", "None"], "default": "Capillary", "group": "Scan"},
         ]
 
     def check(self, params, config):
@@ -830,5 +840,6 @@ DEFAULT_MCP = {"camera": "i12-m-cx0/dt/vg.1-lima", "exposure_attribute": "exposu
                "frame_timeout_s": 5.0, "settle_s": 0.1, "default_exposure_ms": 100.0}
 
 
-ALL = [MotorScan(), MapCutScan(), PhotonEnergyScan(), SpemScan(), FocusScan(), BeamlineAlignment(),
+# in the order of the launcher of the Data acquisition program (Motor scan and SigRay last: staff mode only)
+ALL = [SpemScan(), FocusScan(), MapCutScan(), PhotonEnergyScan(), BeamlineAlignment(), MotorScan(),
        SigRayMcpScan(), SetBeam(), AnalyserTest()]

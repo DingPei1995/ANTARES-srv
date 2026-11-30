@@ -54,11 +54,11 @@ was wrong -- read it rather than retrying; never go around the read-only switch.
 | `list_panels` | reads | - | The panels of the main panel, in order: vacuum, prep chamber sample stage, undulator (id source), beamline optics, main chamber positions (optics + sample stage), trend, homing (staff only). The main panel also has cards that start Data acquisition, Jive and Astor. |
 | `get_panel` | reads | `panel*` (string) | One panel: its groups and devices with their attributes, set-points and commands. |
 | `list_scans` | reads | - | The scans of the Data acquisition program (map_cut, photon_energy, spem, focus, beamline_alignment; set_beam for scan lists) and their parameters. |
-| `scan_list` | **acts** | `steps*` (array), `dry_run` (boolean) | The custom scan list: run several scans in order (map_cut, photon_energy, spem, set_beam). dry_run=true (default) lists every action without sending anything; dry_run=false ACTS ON THE BEAMLINE and is refused in read-only mode or when agent control is disabled. |
+| `scan_list` | **acts** | `steps*` (array), `dry_run` (boolean) | The scan sequence: run several scans in order (map_cut, photon_energy, spem, set_beam). dry_run=true (default) lists every action without sending anything; dry_run=false ACTS ON THE BEAMLINE and is refused in read-only mode or when agent control is disabled. |
 | `scan_dry_run` | **acts** | `scan*` (string), `parameters` (object) | List every action a scan would do, WITHOUT sending anything. Always allowed. Read the result with get_scan_status. |
 | `get_scan_status` | reads | - | State, progress, message and log of the current or last scan. |
 | `get_dry_run_actions` | reads | `last` (integer) | Every action listed by the last dry run (scan_dry_run, scan_list with dry_run), newest last. Read only. |
-| `get_beamline_scan` | reads | - | Is a scan running on the beamline that this program did not start (ScanServer busy, e.g. a COOX Map or SPEM)? While it runs, start_scan is refused. Also the state of the Data viewer's read-only follower of that scan. Read only. |
+| `get_beamline_scan` | reads | - | Is a scan running on the beamline that this program did not start (ScanServer busy, e.g. a COOX Map or SPEM)? While it runs, start_scan is refused. Read only. |
 | `read_analyser` | reads | `image` (boolean) | Every value of the analyser program GenAcqTE.vi, as on its front panel and on the Analyser page: acquisition state, region parameters, deflectors, detector window and parameters, scales, lens mode / pass energy lists. image=true adds the current image (shape, axes, total, EDC). Read only. |
 | `get_acquisition_mode` | reads | - | How the analyser program GenAcqTE.vi is driven and where the scan data go: 'tango' (as COOX: Tango device i12-m-cx1/ex/mbs, NeXus on the server through the RecordingManager) or 'direct' (TCP server of GenAcqTE.vi, files on this PC), with the recording settings and what the A1Soft files say GenAcqTE.vi starts with. Read only; the mode is set in config/acquisition.json. |
 | `get_scan_points` | reads | `last` (integer) | Last points of the current or last scan. |
@@ -83,7 +83,7 @@ GET  /api/scans/status       GET /api/scans/points?last=50
 GET  /api/scans/mode                                    acquisition mode (tango / direct), where the data go
 GET  /api/analyser?image=1                              every value of the Analyser page (+ image summary)
 GET  /api/scans/dry_run_actions?last=200                the actions listed by the last dry run
-GET  /api/scans/beamline                                ScanServer busy with a COOX scan? follower state
+GET  /api/scans/beamline                                ScanServer busy with a COOX scan?
 GET  /api/scans/cut?point=12&energy=95.6&width=0.05     2D cut of a point: axes, EDC, MDC at an energy
 POST /api/scans/<id>/dry_run    body: {"parameters": {...}}   lists the actions, sends nothing
 POST /api/scans/<id>/start      body: {"parameters": {...}}   ACTS
@@ -100,7 +100,7 @@ POST /api/devices/<domain>/<family>/<member>/attributes/<attribute>  body: {"val
 |---|---|
 | `acquisition_mode()` | How the analyser is driven and where the data go: mode 'tango' (GenAcqTE.vi as the Tango device, NeXus on the server through the RecordingManager) or 'direct' (TCP server of GenAcqTE.vi, files on this PC), the recording settings, and what the A1Soft files say GenAcqTE.vi starts with. Read only; the mode is changed in config/acquisition.json (acquisition_mode) and needs a restart. |
 | `analyser_readings(image=False)` | Everything the Analyser page shows, read now (reading only), grouped as on the front panel of GenAcqTE.vi: acquisition, region parameters, deflectors, detector window and parameters, scales, lists. image=True adds the image now: shape (slices x energy steps), axes, total, EDC. |
-| `beamline_scan()` | What runs on the beamline: the ScanServer state (busy = a scan this program did not start, e.g. from COOX; scans of this program are then refused), and the state of the Data viewer's read-only follower ('Follow the beamline scan'), if it runs. Read only. |
+| `beamline_scan()` | What runs on the beamline: the ScanServer state (busy = a scan this program did not start, e.g. from COOX; scans of this program are then refused). Read only. |
 | `command(device, name, argument=None)` | - |
 | `connection_test_report(errors_only=True)` | Result of the last run of tools/readonly_test.py (it is not started from here). |
 | `dry_run_actions(last=200)` | Every action of the last dry run (scan_dry_run / scan_list with dry_run), newest last. Dry runs no longer go to the Data viewer: this is where their list is. |
@@ -124,7 +124,7 @@ POST /api/devices/<domain>/<family>/<member>/attributes/<attribute>  body: {"val
 | `read_state(device)` | - |
 | `scan_control(action)` | - |
 | `scan_cut(point=None, energy=None, width=0.05)` | The 2D analyser cut of one point of the current or last scan (default: the last point with a cut), reduced to numbers an agent can use: shape, axes, the spectrum summed over the angles (EDC) and, if `energy` (kinetic, eV) is given, the angular profile there, integrated over `width` (MDC). The cut itself is the binned copy that the Data viewer shows (scan_results/_live/cut_<n>.npy). |
-| `scan_list_start(steps, dry_run=True)` | The custom scan list: steps = [{"scan": id, "parameters": {...}}, ...], run in order. |
+| `scan_list_start(steps, dry_run=True)` | The scan sequence: steps = [{"scan": id, "parameters": {...}}, ...], run in order. |
 | `scan_points(last=50)` | The last points of the current or last scan (spectra shortened). |
 | `scan_start(scan_id, parameters=None, dry_run=True)` | dry_run=True lists the actions and sends nothing (always allowed). |
 | `scan_status()` | - |
