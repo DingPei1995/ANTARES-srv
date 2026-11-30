@@ -1,0 +1,56 @@
+ANTARES Python interface - READ-ONLY Tango test
+date            2026-11-12 16:14:04
+computer        antares-pc6 (Windows-11-10.0.22631-SP0, Python 3.14.7)
+backend         tango   PyTango 10.3.2   encoding fix 2026-11-12b, ORBnativeCharCodeSet=UTF-8
+TANGO_HOST      tangodb:20001,tangodb:20002   (from: environment variable TANGO_HOST)
+selection       DATA ACQUISITION devices, module=all device=all all_attributes=True
+timeout         3000 ms
+locks           gateway: refused   backend: refused
+sent to Tango   commands: 0   attribute writes: 0   (must be 0 and 0)
+
+devices tested  27
+  fully OK      17
+  with errors   3
+  warnings only 7
+attributes read 622 OK, 7 failed
+
+Devices used by this interface first. Devices that only appear on COOX screens are listed at the end, for information.
+
+====================================================================================================
+ERROR  NOT_IN_DATABASE  (3)
+  what to do: The name in data/interface.json or config/acquisition.json is wrong or the device was renamed/removed. Look for it in Jive.
+----------------------------------------------------------------------------------------------------
+  storage/authentification/authserver.1    database entry               DB_DeviceNotDefined: Failed to execute command_inout on device sys/database/dbds1, command DbGetDeviceInfo  <-  device storage/authentification/authserver.1 not defined in the database !
+  storage/configuration/experimentalframe.1 database entry               DB_DeviceNotDefined: Failed to execute command_inout on device sys/database/dbds1, command DbGetDeviceInfo  <-  device storage/configuration/experimentalframe.1 not defined in the database !
+  storage/recorder/datarecorder.1          database entry               DB_DeviceNotDefined: Failed to execute command_inout on device sys/database/dbds1, command DbGetDeviceInfo  <-  device storage/recorder/datarecorder.1 not defined in the database !
+
+====================================================================================================
+WARNING  INVALID_QUALITY  (3)
+  what to do: The device answers but has no valid value for this attribute right now.
+----------------------------------------------------------------------------------------------------
+  i12-m-c04/op/mono1                       attribute realConstraint     Read, but the quality is INVALID (no value)
+  i12-m-cx1/op/cap-mt-ts                   attribute tuningMode         Read, but the quality is INVALID (no value)
+  i12-m-cx1/op/cap-mt-tx                   attribute tuningMode         Read, but the quality is INVALID (no value)
+
+====================================================================================================
+WARNING  ARGUMENT_MISMATCH  (2)
+----------------------------------------------------------------------------------------------------
+  i12-m-c00/ex/beamlineenergy              command ChangeConfiguration  The interface sends no an argument but Tango says the input type is DevShort
+  i12-m-c00/ex/beamlineenergy              command ChangePolarization   The interface sends no an argument but Tango says the input type is DevShort
+
+====================================================================================================
+WARNING  EXTRA_ATTRIBUTE_FAILED  (4)
+----------------------------------------------------------------------------------------------------
+  i12-m-c02/op/mir1-mt_rz.2                attribute tuningMode         (not used by the interface) API_AttrValueNotSet: Failed to read_attribute on device i12-m-c02/op/mir1-mt_rz.2, attribute tuningMode  <-  Read value for attribute tuningMode has not been updated
+  i12-m-cx1/ex/mbs                         attribute Continue           (not used by the interface) LABVIEW_DEVICE_ERROR: Failed to read_attribute on device i12-m-cx1/ex/mbs, attribute Continue  <-  sorry, the following request is not implemented: Type: UNKNOWN_REQ - Class: unspecified/device/name - Dev: unspecified_cmd_or_attr_name - Cmd/Attr: unspecified_cmd_or_attr_name
+  i12-m-cx1/ex/mbs                         attribute OverRArr           (not used by the interface) DEVICE_ERROR: Failed to read_attribute on device i12-m-cx1/ex/mbs, attribute OverRArr  <-  LabVIEW device error: could not retrieve 'OverRArr' attribute value
+  i12-m-cx1/ex/mbs                         attribute YScaleNane         (not used by the interface) LABVIEW_DEVICE_ERROR: Failed to read_attribute on device i12-m-cx1/ex/mbs, attribute YScaleNane  <-  sorry, the following request is not implemented: Type: UNKNOWN_REQ - Class: unspecified/device/name - Dev: unspecified_cmd_or_attr_name - Cmd/Attr: unspecified_cmd_or_attr_name
+
+====================================================================================================
+Devices that do not answer, by device server (one stopped server explains all its devices):
+  (unknown server)                              3 device(s): storage/authentification/authserver.1, storage/configuration/experimentalframe.1, storage/recorder/datarecorder.1
+
+====================================================================================================
+FOR INFORMATION: 1 devices NOT used by this interface (only on COOX screens, or removed from the interface) had problems:
+  i12-m-cx1/ex/dataslicer.1                  EXTRA_ATTRIBUTE_FAILED
+

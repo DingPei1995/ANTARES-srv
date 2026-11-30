@@ -1,0 +1,539 @@
+SUMMARY
+-------
+[ANSWER ] D1 file: *TangoInstance = I12-M -> GenAcqTE.vi starts its TANGO interface
+[ANSWER ] D1: the TCP server of GenAcqTE.vi is NOT listening (Tango interface only)
+[PROBLEM] R1: 3 item(s) of the Analyser page cannot be read: Continue, YScaleNane, OverRArr
+[OK     ] R4: every page item exists on the device; every settable one is writable
+[OK     ] T1: ScanServer attributes for the ScanServer mode: all present and writable
+[OK     ] T2: per-point command RecordDefaultList exists on the RecordingManager
+[ANSWER ] T3: I12-M-CX1/EX/MBS IS in recordingDevices
+[OK     ] snapshot of the real readings: 145 devices, 384 values (2 devices did not answer, 0 values unreadable) -> beamline_check_20261124_143659_sim_snapshot.json
+[ANSWER ] T2/T4 watch: 9 analyser acquisition(s) ended; RecordingManager actions seen: none; ScanServer pointNumber went 16 -> 17 -> 18 -> 19 -> 20 -> 21 -> 22 -> 23 -> 24
+[INFO   ] duration 331 s; nothing was written, no command sent, nothing sent to GenAcqTE.vi's TCP server
+
+ERRORS (0)
+----------
+none
+
+DETAILS
+-------
+
+== 1. This PC and the program
+   time 2026-11-24 14:37:00, computer antares-pc6, Windows 11, Python 3.14.7
+   settings.json: backend=simulation read_only=True (this check is read-only whatever it says)
+   acquisition_mode = tango; analyser device i12-m-cx1/ex/mbs; storage server
+   PyTango 10.3.2, TANGO_HOST tangodb:20001,tangodb:20002
+
+== 2. A1Soft files (read only)  [D1]
+   folder          C:\A1Soft
+   file            C:\A1Soft\CALIB#28\INSTR\HardwareDefinitions.txt
+   tango_instance  I12-M
+   interface       TANGO
+   EpicsPar.txt: not found (C:\A1Soft\CALIB#28\EPICS\EpicsPar.txt): GenAcqTE.vi uses its default ports
+
+== 3. TCP ports of GenAcqTE.vi (netstat of this PC, NO connection)  [D1]
+   command   1234  not listening
+   data      1235  not listening
+   live      1236  not listening
+   LabVIEW processes: 10768
+   ports LabVIEW listens on: [62444, 62468, 62474]
+
+== 4. The analyser i12-m-cx1/ex/mbs: every item of the Analyser page, read once  [R1 R3 R4]
+   State RUNNING | RUNNING
+   [Acquisition]
+     Act. scans               ActScans     100
+     Tot. steps               TotSteps     1
+     AddFMS                   AddFMS       1
+     OverRange                OverRange    False
+     U485 open                U485OPEN     True
+   [Region parameters (RegionParam)]
+     AcqMode                  Acquisition  Fixed
+     Lens Mode                LensMode     L4Ang0d8
+     PASS ENERGY              PASSENERGY   PE200
+     Start K.E.               StartKE      77.03472409
+     Center K.E.              CenterKE     85
+     End K.E.                 EndKE        92.98036029
+     Step Size                StepSize     0.0162214
+     Width                    Width        15.9456362
+     No Steps                 NoSteps      983
+     Frames                   Frames       100
+     No Scans                 NoScans      300
+     First Energy             FirstEnergy  85
+   [Deflectors]
+     DeflX                    DeflX        -2.5
+     DeflY                    DeflY        0
+     SpinOffs                 SpinOffs     0
+   [Detector window]
+     StartX                   StartX       252
+     EndX                     EndX         1234
+     StartY                   StartY       151
+     EndY                     EndY         950
+     NoSlices                 NoSlices     800
+   [Detector parameters (DetectorPar)]
+     Discr                    Discr        5
+     ADCMask                  ADCMask      5
+     PCntType                 PCntType     2
+     PcMask                   PcMask       9
+     SoftBinX                 SoftBinX     1
+     SoftBinY                 SoftBinY     1
+     ADCOffset                ADCOffset    0
+     ADC MODE                 ADCMODE      False
+     RadCorr                  RadCorr      True
+     PcntON                   PcntON       False
+     MaxCount                 MaxCount     0
+     GlobParam                GlobParam    False
+     Continue                 Continue     ERROR DevFailed[
+   [Scales (EScale, LScale)]
+     EScale min               EScaleMin    77.03472409
+     EScale max               EScaleMax    92.96413889
+     EScale mult              EScaleMult   0.0162214
+     EScale name              EScaleName   Kinetic Energy (eV)
+     No E steps               NoESteps     983
+     CKE                      CKE          85
+     LScale min               XScaleMin    -18.61528646
+     LScale max               XScaleMax    17.5735551
+     LScale mult              XScaleMult   0.04529266779
+     LScale name              XScaleName   Y Angle(Degrees)
+     YScale min               YScaleMin    0
+     YScale max               YScaleMax    0
+     YScale mult              YScaleMult   0
+     YScale name              YScaleNane   ERROR DevFailed[
+     VoltStep                 VoltStep     -982
+   [Lists]
+     Lens modes (LMList)      LMList       L4Ang0d8, L4Ang1d6, L4Ang3d9, L4MAng0d7, L4MSpat5
+     Pass energies (PEList)   PEList       PE001, PE002, PE005, PE010, PE020, PE050, PE100, PE200
+     OverRArr                 OverRArr     ERROR DevFailed[
+   [Image] Image32: [800, 983] (rows = slices / angle, columns = energy steps), total 1.43936e+08, max 1197
+           angle axis [-18.61528646261978, 0.04529266779226224, 800] Y Angle(Degrees); energy axis [77.03472409264955, 0.0162214, 983] Kinetic Energy (eV)
+   device attributes: 62; on the page but not on the device: none
+   on the device but not on the page: Image32, LiveData, Start, Stop
+
+== 5. ScanServer i12-m-c00/ex/scan.1  [T1]
+   State MOVING | Scan in progress
+   actuators          actuators          DevString SPECTRUM WRITABLE
+   actuators_delay    actuatorsDelay     DevDouble SCALAR WRITABLE
+   integration_times  integrationTimes   DevDouble SPECTRUM WRITABLE
+   point_number       pointNumber        DevLong SCALAR WRITABLE
+   record_data        recordData         DevBoolean SCALAR WRITABLE
+   run_name           runName            DevString SCALAR WRITABLE
+   sensors            sensors            DevString SPECTRUM WRITABLE
+   timebases          timebases          DevString SPECTRUM WRITABLE
+   trajectories       trajectories       DevDouble IMAGE WRITABLE
+   commands: Abort, Clean, ClearHistoric, ExecuteAction, Init, Pause, Resume, Start, State, Status
+   now runName           'root.GS.FS.LineScan_FS_MBS_DeflX'
+   now actuators         ['i12-m-cx1/ex/mbs/deflx']
+   now sensors           "['i12-m-cx1/ex/mbs/escalemin', 'i12-m-cx1/ex/mbs/escalemult', 'i12-m-cx1/ex/mbs/escalemax', 'i12-m-cx1/ex/mbs/xscalemin', 'i12-m-cx1/ex/mbs/xscalemult', 'i1...
+   now timebases         ['i12-m-cx1/ex/mbs']
+   now trajectories      [[-6.0, -5.75, -5.5, -5.25, -5.0, -4.75, -4.5, -4.25, -4.0, -3.75, -3.5, -3.25, -3.0, -2.75, -2.5, -2.25, -2.0, -1.75, -1.5, -1.25, -1.0, -0.75, -0.5, -0.25,...
+   now integrationTimes  '[1.0, 1.0, 1.0, 1.0, 1.0, 1.0] ... (49 values)'
+   now pointNumber       14
+   now scanCompletion    29.0
+   now dataRecorded      True
+
+== 6. RecordingManager storage/management/recordingmanager.1  [T2 T3]
+   State STANDBY | An acquisition process is running...
+   commands: ApplyRecordingConfiguration, ClearLog, ClearRecordingHistory, DeleteConfig, DeleteRecordingConfiguration, EndRecording, ErrorAck, GetSymbolList, IncUserCounter, Init, IsDeviceRecordable, NewFile, ReadRecordingConfiguration, RecordAll, RecordAllDevices, RecordDefaultList, RecordDevice, RecordDeviceList, RecordDevices, RecordPostAcqList, ResetAllCounter, ResetFileCounter, ResetSessionCounter, ResetUserCounter, SetSessionCounter, SetUserCounter, StartRecording, State, Status, WriteRecordingConfiguration
+   recordingDevices (39): ANS-C12/EI/M-HU60.1, ANS/CA/MACHINESTATUS, I12-M-C02/OP/MIR1-MT_Rz.1, I12-M-C02/OP/MIR1-MT_Rz.2, I12-M-C04/OP/FENT_V.1-MT_EC, I12-M-C04/OP/FENT_V.1-MT_Tx.1, I12-M-C04/OP/MONO1, I12-M-C04/OP/MONO1-MT_Rx.1, I12-M-C04/OP/MONO1-MT_Rx.2, I12-M-C04/OP/MONO1-MT_Tx.1, I12-M-C08/OP/WOLT-MT_Rz.1, I12-M-C08/OP/WOLT-MT_Tz.1, I12-M-C08/OP/WOLT-MT_Tz.2, I12-M-CX1/DT/DTC-MCA_XMAP.1, I12-M-CX1/EX/MBS, I12-M-CX1/EX/PI, I12-M-CX1/EX/SAMPLE-MT_SN, I12-M-CX1/EX/SAMPLE-MT_SRn, I12-M-CX1/EX/SAMPLE-MT_SRz, I12-M-CX1/EX/SAMPLE-MT_ST, I12-M-CX1/EX/SAMPLE-MT_SZ, I12-M-CX1/EX/TC.1, I12-M-CX1/EX/TC.2, I12-M-CX1/OP/CAP-MT-Rz, I12-M-CX1/OP/CAP-MT-Ts, I12-M-CX1/OP/CAP-MT-Tx, I12-M-CX1/OP/Cap_Rx, I12-M-CX1/OP/OSA-MT_OS, I12-M-CX1/OP/OSA-MT_OX, I12-M-CX1/OP/OSA-MT_OZ, I12-M-CX1/OP/PIN-MT_PS, I12-M-CX1/OP/PIN-MT_PX, I12-M-CX1/OP/PIN-MT_PZ, I12-M-CX1/OP/ZP-MT_ZS, I12-M-CX1/OP/ZP-MT_ZX, I12-M-CX1/OP/ZP-MT_ZZ, ans-c12/ei/m-hu256.2, storage/management/projectmanager.1, storage/management/recordingmanager.1
+   now currentRecordingConfiguration  'default'
+   now recordingConfigurationList     ['default', 'default_2']
+   now rootNode                       'DeflX_0002'
+   now fileCounter                    2
+   now recording                      False
+   now expName                        'FSDeflX'
+   now acqName                        'DeflX'
+   last 60 lines of its log:
+      2026-11-24T13:06:50.177101 [INFO]  Recording session closed.
+      2026-11-24T13:09:26.145081 [INFO]  Start recording session with recording configuration: default
+      2026-11-24T13:09:26.145294 [INFO]  Handle action StartRecording
+      2026-11-24T13:09:26.145358 [INFO]  Start recording.
+      2026-11-24T13:09:26.151020 [INFO]  Recording devices associated with context default
+      2026-11-24T13:09:26.151105 [INFO]  Recording devices...
+      2026-11-24T13:09:26.715336 [WARN]  The TangoRecorder device is in ALARM state!
+      2026-11-24T13:09:26.715442 [INFO]  TangoRecorder write action done.
+      2026-11-24T13:17:34.019948 [INFO]  Recording devices associated with context post_acq
+      2026-11-24T13:17:34.020139 [INFO]  Recording devices...
+      2026-11-24T13:17:34.221886 [INFO]  TangoRecorder write action done.
+      2026-11-24T13:17:34.235856 [INFO]  Handle action EndRecording
+      2026-11-24T13:17:34.240950 [INFO]  Clear recorded URIs history
+      2026-11-24T13:17:34.241133 [INFO]  Recording history is now empty.
+      2026-11-24T13:17:34.256764 [INFO]  Recording session closed.
+      2026-11-24T13:18:42.656004 [INFO]  Start recording session with recording configuration: default
+      2026-11-24T13:18:42.656169 [INFO]  Handle action StartRecording
+      2026-11-24T13:18:42.656217 [INFO]  Start recording.
+      2026-11-24T13:19:04.798570 [INFO]  Recording devices associated with context default
+      2026-11-24T13:19:04.798720 [INFO]  Recording devices...
+      2026-11-24T13:19:05.730688 [WARN]  The TangoRecorder device is in ALARM state!
+      2026-11-24T13:19:05.730899 [INFO]  TangoRecorder write action done.
+      2026-11-24T13:40:35.940752 [INFO]  New file will be created
+      2026-11-24T13:40:35.940913 [INFO]  Handle action NewFile
+      2026-11-24T13:40:35.941767 [INFO]  Recording devices associated with context default
+      2026-11-24T13:40:35.941855 [INFO]  Recording devices...
+      2026-11-24T13:40:35.943528 [INFO]  Recording devices associated with context post_acq
+      2026-11-24T13:40:35.943592 [INFO]  Recording devices...
+      2026-11-24T13:40:36.195571 [INFO]  TangoRecorder write action done.
+      2026-11-24T13:40:36.226623 [INFO]  Handle action EndRecording
+      2026-11-24T13:40:36.231194 [INFO]  Clear recorded URIs history
+      2026-11-24T13:40:36.231383 [INFO]  Recording history is now empty.
+      2026-11-24T13:40:36.254759 [INFO]  Recording session closed.
+      2026-11-24T13:45:54.733806 [INFO]  Start recording session with recording configuration: default
+      2026-11-24T13:45:54.734041 [INFO]  Handle action StartRecording
+      2026-11-24T13:45:54.734106 [INFO]  Start recording.
+      2026-11-24T13:46:16.926114 [INFO]  Recording devices associated with context default
+      2026-11-24T13:46:16.926265 [INFO]  Recording devices...
+      2026-11-24T13:46:17.827640 [WARN]  The TangoRecorder device is in ALARM state!
+      2026-11-24T13:46:17.827745 [INFO]  TangoRecorder write action done.
+      2026-11-24T14:08:43.489662 [INFO]  New file will be created
+      2026-11-24T14:08:43.489834 [INFO]  Handle action NewFile
+      2026-11-24T14:08:43.490611 [INFO]  Recording devices associated with context default
+      2026-11-24T14:08:43.490709 [INFO]  Recording devices...
+      2026-11-24T14:08:43.492167 [INFO]  Recording devices associated with context post_acq
+      2026-11-24T14:08:43.492215 [INFO]  Recording devices...
+      2026-11-24T14:08:43.744741 [INFO]  TangoRecorder write action done.
+      2026-11-24T14:08:43.746777 [INFO]  Handle action EndRecording
+      2026-11-24T14:08:43.752569 [INFO]  Clear recorded URIs history
+      2026-11-24T14:08:43.752856 [INFO]  Recording history is now empty.
+      2026-11-24T14:08:43.772432 [INFO]  Recording session closed.
+      2026-11-24T14:19:32.530087 [INFO]  Start recording session with recording configuration: default
+      2026-11-24T14:19:32.530285 [INFO]  Handle action StartRecording
+      2026-11-24T14:19:32.530333 [INFO]  Start recording.
+      2026-11-24T14:19:32.605227 [INFO]  New file will be created
+      2026-11-24T14:19:32.605256 [INFO]  Handle action NewFile
+      2026-11-24T14:19:47.620800 [INFO]  Recording devices associated with context default
+      2026-11-24T14:19:47.620959 [INFO]  Recording devices...
+      2026-11-24T14:19:48.230283 [WARN]  The TangoRecorder device is in ALARM state!
+      2026-11-24T14:19:48.230399 [INFO]  TangoRecorder write action done.
+
+== 7. Snapshot of the real readings of the interface (for the simulation)
+   145 devices, 384 values (State included); about 19 s at 20 reads per second
+   written: beamline_check_20261124_143659_sim_snapshot.json (229 kB)
+   devices that did not answer (2): i12-m-c04/op/fent_v.1, i12-m-c05/op/fent_h.1
+   values that could not be read: 0 (marked 'error' in the file)
+
+== 8. Passive watch 300 s of the analyser, ScanServer, RecordingManager  [T2 T4]
+   (only changes are written; the first values are the starting point)
+   14:37:30  i12-m-cx1/ex/mbs/State                        'RUNNING'
+   14:37:30  i12-m-cx1/ex/mbs/ActScans                     26
+   14:37:30  i12-m-c00/ex/scan.1/State                     'MOVING'
+   14:37:30  i12-m-c00/ex/scan.1/pointNumber               15
+   14:37:30  i12-m-c00/ex/scan.1/runName                   'root.GS.FS.LineScan_FS_MBS_DeflX'
+   14:37:31  storage/management/recordingmanager.1/State   'STANDBY'
+   14:37:31  storage/management/recordingmanager.1/recording False
+   14:37:31  storage/management/recordingmanager.1/rootNode 'DeflX_0002'
+   14:37:31  storage/management/recordingmanager.1/fileCounter 2
+   14:37:31  i12-m-cx1/ex/mbs/ActScans                     26 -> 36
+   14:37:32  i12-m-cx1/ex/mbs/ActScans                     36 -> 46
+   14:37:33  i12-m-cx1/ex/mbs/ActScans                     46 -> 56
+   14:37:34  i12-m-cx1/ex/mbs/ActScans                     56 -> 66
+   14:37:35  i12-m-cx1/ex/mbs/ActScans                     66 -> 76
+   14:37:36  i12-m-cx1/ex/mbs/ActScans                     76 -> 86
+   14:37:37  i12-m-cx1/ex/mbs/ActScans                     86 -> 96
+   14:37:38  i12-m-cx1/ex/mbs/ActScans                     96 -> 106
+   14:37:39  i12-m-cx1/ex/mbs/ActScans                     106 -> 116
+   14:37:40  i12-m-cx1/ex/mbs/ActScans                     116 -> 126
+   14:37:41  i12-m-cx1/ex/mbs/ActScans                     126 -> 136
+   14:37:42  i12-m-cx1/ex/mbs/ActScans                     136 -> 146
+   14:37:43  i12-m-cx1/ex/mbs/ActScans                     146 -> 156
+   14:37:44  i12-m-cx1/ex/mbs/ActScans                     156 -> 166
+   14:37:45  i12-m-cx1/ex/mbs/ActScans                     166 -> 176
+   14:37:46  i12-m-cx1/ex/mbs/ActScans                     176 -> 186
+   14:37:47  i12-m-cx1/ex/mbs/ActScans                     186 -> 196
+   14:37:48  i12-m-cx1/ex/mbs/ActScans                     196 -> 206
+   14:37:49  i12-m-cx1/ex/mbs/ActScans                     206 -> 216
+   14:37:50  i12-m-cx1/ex/mbs/ActScans                     216 -> 226
+   14:37:51  i12-m-cx1/ex/mbs/ActScans                     226 -> 235
+   14:37:52  i12-m-cx1/ex/mbs/ActScans                     235 -> 245
+   14:37:53  i12-m-cx1/ex/mbs/ActScans                     245 -> 255
+   14:37:54  i12-m-cx1/ex/mbs/ActScans                     255 -> 265
+   14:37:55  i12-m-cx1/ex/mbs/ActScans                     265 -> 275
+   14:37:56  i12-m-cx1/ex/mbs/ActScans                     275 -> 285
+   14:37:57  i12-m-cx1/ex/mbs/ActScans                     285 -> 295
+   14:37:58  i12-m-cx1/ex/mbs/State                        'RUNNING' -> 'STANDBY'
+   14:37:58  i12-m-cx1/ex/mbs/ActScans                     295 -> 300
+   14:37:58  i12-m-c00/ex/scan.1/pointNumber               15 -> 16
+   14:38:00  i12-m-cx1/ex/mbs/State                        'STANDBY' -> 'RUNNING'
+   14:38:00  i12-m-cx1/ex/mbs/ActScans                     300 -> 5
+   14:38:01  i12-m-cx1/ex/mbs/ActScans                     5 -> 15
+   14:38:02  i12-m-cx1/ex/mbs/ActScans                     15 -> 25
+   14:38:03  i12-m-cx1/ex/mbs/ActScans                     25 -> 35
+   14:38:04  i12-m-cx1/ex/mbs/ActScans                     35 -> 45
+   14:38:05  i12-m-cx1/ex/mbs/ActScans                     45 -> 55
+   14:38:06  i12-m-cx1/ex/mbs/ActScans                     55 -> 65
+   14:38:07  i12-m-cx1/ex/mbs/ActScans                     65 -> 75
+   14:38:08  i12-m-cx1/ex/mbs/ActScans                     75 -> 85
+   14:38:09  i12-m-cx1/ex/mbs/ActScans                     85 -> 95
+   14:38:10  i12-m-cx1/ex/mbs/ActScans                     95 -> 104
+   14:38:11  i12-m-cx1/ex/mbs/ActScans                     104 -> 115
+   14:38:12  i12-m-cx1/ex/mbs/ActScans                     115 -> 125
+   14:38:13  i12-m-cx1/ex/mbs/ActScans                     125 -> 134
+   14:38:14  i12-m-cx1/ex/mbs/ActScans                     134 -> 144
+   14:38:15  i12-m-cx1/ex/mbs/ActScans                     144 -> 154
+   14:38:16  i12-m-cx1/ex/mbs/ActScans                     154 -> 164
+   14:38:17  i12-m-cx1/ex/mbs/ActScans                     164 -> 174
+   14:38:18  i12-m-cx1/ex/mbs/ActScans                     174 -> 184
+   14:38:19  i12-m-cx1/ex/mbs/ActScans                     184 -> 194
+   14:38:20  i12-m-cx1/ex/mbs/ActScans                     194 -> 204
+   14:38:21  i12-m-cx1/ex/mbs/ActScans                     204 -> 214
+   14:38:22  i12-m-cx1/ex/mbs/ActScans                     214 -> 224
+   14:38:23  i12-m-cx1/ex/mbs/ActScans                     224 -> 234
+   14:38:24  i12-m-cx1/ex/mbs/ActScans                     234 -> 244
+   14:38:25  i12-m-cx1/ex/mbs/ActScans                     244 -> 254
+   14:38:26  i12-m-cx1/ex/mbs/ActScans                     254 -> 263
+   14:38:27  i12-m-cx1/ex/mbs/ActScans                     263 -> 274
+   14:38:28  i12-m-cx1/ex/mbs/ActScans                     274 -> 283
+   14:38:29  i12-m-cx1/ex/mbs/ActScans                     283 -> 294
+   14:38:30  i12-m-cx1/ex/mbs/State                        'RUNNING' -> 'STANDBY'
+   14:38:30  i12-m-cx1/ex/mbs/ActScans                     294 -> 300
+   14:38:30  i12-m-c00/ex/scan.1/pointNumber               16 -> 17
+   14:38:32  i12-m-cx1/ex/mbs/State                        'STANDBY' -> 'RUNNING'
+   14:38:32  i12-m-cx1/ex/mbs/ActScans                     300 -> 3
+   14:38:33  i12-m-cx1/ex/mbs/ActScans                     3 -> 13
+   14:38:34  i12-m-cx1/ex/mbs/ActScans                     13 -> 23
+   14:38:35  i12-m-cx1/ex/mbs/ActScans                     23 -> 33
+   14:38:36  i12-m-cx1/ex/mbs/ActScans                     33 -> 43
+   14:38:37  i12-m-cx1/ex/mbs/ActScans                     43 -> 53
+   14:38:38  i12-m-cx1/ex/mbs/ActScans                     53 -> 63
+   14:38:39  i12-m-cx1/ex/mbs/ActScans                     63 -> 73
+   14:38:40  i12-m-cx1/ex/mbs/ActScans                     73 -> 83
+   14:38:41  i12-m-cx1/ex/mbs/ActScans                     83 -> 93
+   14:38:42  i12-m-cx1/ex/mbs/ActScans                     93 -> 103
+   14:38:43  i12-m-cx1/ex/mbs/ActScans                     103 -> 113
+   14:38:44  i12-m-cx1/ex/mbs/ActScans                     113 -> 123
+   14:38:45  i12-m-cx1/ex/mbs/ActScans                     123 -> 132
+   14:38:46  i12-m-cx1/ex/mbs/ActScans                     132 -> 143
+   14:38:47  i12-m-cx1/ex/mbs/ActScans                     143 -> 153
+   14:38:48  i12-m-cx1/ex/mbs/ActScans                     153 -> 163
+   14:38:49  i12-m-cx1/ex/mbs/ActScans                     163 -> 173
+   14:38:50  i12-m-cx1/ex/mbs/ActScans                     173 -> 183
+   14:38:51  i12-m-cx1/ex/mbs/ActScans                     183 -> 193
+   14:38:52  i12-m-cx1/ex/mbs/ActScans                     193 -> 203
+   14:38:53  i12-m-cx1/ex/mbs/ActScans                     203 -> 212
+   14:38:54  i12-m-cx1/ex/mbs/ActScans                     212 -> 222
+   14:38:55  i12-m-cx1/ex/mbs/ActScans                     222 -> 232
+   14:38:56  i12-m-cx1/ex/mbs/ActScans                     232 -> 242
+   14:38:57  i12-m-cx1/ex/mbs/ActScans                     242 -> 252
+   14:38:58  i12-m-cx1/ex/mbs/ActScans                     252 -> 262
+   14:38:59  i12-m-cx1/ex/mbs/ActScans                     262 -> 272
+   14:39:00  i12-m-cx1/ex/mbs/ActScans                     272 -> 282
+   14:39:01  i12-m-cx1/ex/mbs/ActScans                     282 -> 292
+   14:39:02  i12-m-cx1/ex/mbs/State                        'RUNNING' -> 'STANDBY'
+   14:39:02  i12-m-cx1/ex/mbs/ActScans                     292 -> 300
+   14:39:02  i12-m-c00/ex/scan.1/pointNumber               17 -> 18
+   14:39:04  i12-m-cx1/ex/mbs/State                        'STANDBY' -> 'RUNNING'
+   14:39:04  i12-m-cx1/ex/mbs/ActScans                     300 -> 2
+   14:39:05  i12-m-cx1/ex/mbs/ActScans                     2 -> 12
+   14:39:06  i12-m-cx1/ex/mbs/ActScans                     12 -> 22
+   14:39:07  i12-m-cx1/ex/mbs/ActScans                     22 -> 32
+   14:39:08  i12-m-cx1/ex/mbs/ActScans                     32 -> 41
+   14:39:09  i12-m-cx1/ex/mbs/ActScans                     41 -> 51
+   14:39:10  i12-m-cx1/ex/mbs/ActScans                     51 -> 61
+   14:39:11  i12-m-cx1/ex/mbs/ActScans                     61 -> 72
+   14:39:12  i12-m-cx1/ex/mbs/ActScans                     72 -> 81
+   14:39:13  i12-m-cx1/ex/mbs/ActScans                     81 -> 92
+   14:39:14  i12-m-cx1/ex/mbs/ActScans                     92 -> 102
+   14:39:15  i12-m-cx1/ex/mbs/ActScans                     102 -> 111
+   14:39:16  i12-m-cx1/ex/mbs/ActScans                     111 -> 121
+   14:39:17  i12-m-cx1/ex/mbs/ActScans                     121 -> 131
+   14:39:18  i12-m-cx1/ex/mbs/ActScans                     131 -> 141
+   14:39:19  i12-m-cx1/ex/mbs/ActScans                     141 -> 151
+   14:39:20  i12-m-cx1/ex/mbs/ActScans                     151 -> 161
+   14:39:21  i12-m-cx1/ex/mbs/ActScans                     161 -> 171
+   14:39:22  i12-m-cx1/ex/mbs/ActScans                     171 -> 181
+   14:39:23  i12-m-cx1/ex/mbs/ActScans                     181 -> 191
+   14:39:24  i12-m-cx1/ex/mbs/ActScans                     191 -> 201
+   14:39:25  i12-m-cx1/ex/mbs/ActScans                     201 -> 211
+   14:39:26  i12-m-cx1/ex/mbs/ActScans                     211 -> 221
+   14:39:27  i12-m-cx1/ex/mbs/ActScans                     221 -> 231
+   14:39:28  i12-m-cx1/ex/mbs/ActScans                     231 -> 241
+   14:39:29  i12-m-cx1/ex/mbs/ActScans                     241 -> 251
+   14:39:30  i12-m-cx1/ex/mbs/ActScans                     251 -> 260
+   14:39:31  i12-m-cx1/ex/mbs/ActScans                     260 -> 271
+   14:39:32  i12-m-cx1/ex/mbs/ActScans                     271 -> 280
+   14:39:33  i12-m-cx1/ex/mbs/ActScans                     280 -> 291
+   14:39:34  i12-m-cx1/ex/mbs/State                        'RUNNING' -> 'STANDBY'
+   14:39:34  i12-m-cx1/ex/mbs/ActScans                     291 -> 300
+   14:39:34  i12-m-c00/ex/scan.1/pointNumber               18 -> 19
+   14:39:36  i12-m-cx1/ex/mbs/ActScans                     300 -> 0
+   14:39:37  i12-m-cx1/ex/mbs/State                        'STANDBY' -> 'RUNNING'
+   14:39:37  i12-m-cx1/ex/mbs/ActScans                     0 -> 10
+   14:39:38  i12-m-cx1/ex/mbs/ActScans                     10 -> 20
+   14:39:39  i12-m-cx1/ex/mbs/ActScans                     20 -> 30
+   14:39:40  i12-m-cx1/ex/mbs/ActScans                     30 -> 40
+   14:39:41  i12-m-cx1/ex/mbs/ActScans                     40 -> 50
+   14:39:42  i12-m-cx1/ex/mbs/ActScans                     50 -> 60
+   14:39:43  i12-m-cx1/ex/mbs/ActScans                     60 -> 70
+   14:39:44  i12-m-cx1/ex/mbs/ActScans                     70 -> 80
+   14:39:45  i12-m-cx1/ex/mbs/ActScans                     80 -> 90
+   14:39:46  i12-m-cx1/ex/mbs/ActScans                     90 -> 100
+   14:39:47  i12-m-cx1/ex/mbs/ActScans                     100 -> 110
+   14:39:48  i12-m-cx1/ex/mbs/ActScans                     110 -> 120
+   14:39:49  i12-m-cx1/ex/mbs/ActScans                     120 -> 130
+   14:39:50  i12-m-cx1/ex/mbs/ActScans                     130 -> 140
+   14:39:51  i12-m-cx1/ex/mbs/ActScans                     140 -> 150
+   14:39:52  i12-m-cx1/ex/mbs/ActScans                     150 -> 160
+   14:39:53  i12-m-cx1/ex/mbs/ActScans                     160 -> 169
+   14:39:54  i12-m-cx1/ex/mbs/ActScans                     169 -> 180
+   14:39:55  i12-m-cx1/ex/mbs/ActScans                     180 -> 190
+   14:39:56  i12-m-cx1/ex/mbs/ActScans                     190 -> 200
+   14:39:57  i12-m-cx1/ex/mbs/ActScans                     200 -> 210
+   14:39:58  i12-m-cx1/ex/mbs/ActScans                     210 -> 219
+   14:39:59  i12-m-cx1/ex/mbs/ActScans                     219 -> 229
+   14:40:00  i12-m-cx1/ex/mbs/ActScans                     229 -> 240
+   14:40:01  i12-m-cx1/ex/mbs/ActScans                     240 -> 249
+   14:40:02  i12-m-cx1/ex/mbs/ActScans                     249 -> 259
+   14:40:03  i12-m-cx1/ex/mbs/ActScans                     259 -> 269
+   14:40:04  i12-m-cx1/ex/mbs/ActScans                     269 -> 279
+   14:40:05  i12-m-cx1/ex/mbs/ActScans                     279 -> 289
+   14:40:06  i12-m-cx1/ex/mbs/ActScans                     289 -> 299
+   14:40:06  i12-m-c00/ex/scan.1/pointNumber               19 -> 20
+   14:40:07  i12-m-cx1/ex/mbs/State                        'RUNNING' -> 'STANDBY'
+   14:40:07  i12-m-cx1/ex/mbs/ActScans                     299 -> 300
+   14:40:09  i12-m-cx1/ex/mbs/State                        'STANDBY' -> 'RUNNING'
+   14:40:09  i12-m-cx1/ex/mbs/ActScans                     300 -> 10
+   14:40:10  i12-m-cx1/ex/mbs/ActScans                     10 -> 20
+   14:40:11  i12-m-cx1/ex/mbs/ActScans                     20 -> 30
+   14:40:12  i12-m-cx1/ex/mbs/ActScans                     30 -> 40
+   14:40:13  i12-m-cx1/ex/mbs/ActScans                     40 -> 50
+   14:40:14  i12-m-cx1/ex/mbs/ActScans                     50 -> 60
+   14:40:15  i12-m-cx1/ex/mbs/ActScans                     60 -> 70
+   14:40:16  i12-m-cx1/ex/mbs/ActScans                     70 -> 80
+   14:40:17  i12-m-cx1/ex/mbs/ActScans                     80 -> 90
+   14:40:18  i12-m-cx1/ex/mbs/ActScans                     90 -> 100
+   14:40:19  i12-m-cx1/ex/mbs/ActScans                     100 -> 109
+   14:40:20  i12-m-cx1/ex/mbs/ActScans                     109 -> 119
+   14:40:21  i12-m-cx1/ex/mbs/ActScans                     119 -> 129
+   14:40:22  i12-m-cx1/ex/mbs/ActScans                     129 -> 139
+   14:40:23  i12-m-cx1/ex/mbs/ActScans                     139 -> 149
+   14:40:24  i12-m-cx1/ex/mbs/ActScans                     149 -> 159
+   14:40:25  i12-m-cx1/ex/mbs/ActScans                     159 -> 169
+   14:40:26  i12-m-cx1/ex/mbs/ActScans                     169 -> 179
+   14:40:27  i12-m-cx1/ex/mbs/ActScans                     179 -> 189
+   14:40:28  i12-m-cx1/ex/mbs/ActScans                     189 -> 199
+   14:40:29  i12-m-cx1/ex/mbs/ActScans                     199 -> 209
+   14:40:30  i12-m-cx1/ex/mbs/ActScans                     209 -> 219
+   14:40:31  i12-m-cx1/ex/mbs/ActScans                     219 -> 229
+   14:40:32  i12-m-cx1/ex/mbs/ActScans                     229 -> 239
+   14:40:33  i12-m-cx1/ex/mbs/ActScans                     239 -> 249
+   14:40:34  i12-m-cx1/ex/mbs/ActScans                     249 -> 259
+   14:40:35  i12-m-cx1/ex/mbs/ActScans                     259 -> 269
+   14:40:36  i12-m-cx1/ex/mbs/ActScans                     269 -> 279
+   14:40:37  i12-m-cx1/ex/mbs/ActScans                     279 -> 288
+   14:40:38  i12-m-cx1/ex/mbs/ActScans                     288 -> 298
+   14:40:39  i12-m-cx1/ex/mbs/State                        'RUNNING' -> 'STANDBY'
+   14:40:39  i12-m-cx1/ex/mbs/ActScans                     298 -> 300
+   14:40:39  i12-m-c00/ex/scan.1/pointNumber               20 -> 21
+   14:40:41  i12-m-cx1/ex/mbs/State                        'STANDBY' -> 'RUNNING'
+   14:40:41  i12-m-cx1/ex/mbs/ActScans                     300 -> 9
+   14:40:42  i12-m-cx1/ex/mbs/ActScans                     9 -> 19
+   14:40:43  i12-m-cx1/ex/mbs/ActScans                     19 -> 29
+   14:40:44  i12-m-cx1/ex/mbs/ActScans                     29 -> 39
+   14:40:45  i12-m-cx1/ex/mbs/ActScans                     39 -> 49
+   14:40:46  i12-m-cx1/ex/mbs/ActScans                     49 -> 59
+   14:40:47  i12-m-cx1/ex/mbs/ActScans                     59 -> 69
+   14:40:48  i12-m-cx1/ex/mbs/ActScans                     69 -> 79
+   14:40:49  i12-m-cx1/ex/mbs/ActScans                     79 -> 89
+   14:40:50  i12-m-cx1/ex/mbs/ActScans                     89 -> 99
+   14:40:51  i12-m-cx1/ex/mbs/ActScans                     99 -> 109
+   14:40:52  i12-m-cx1/ex/mbs/ActScans                     109 -> 119
+   14:40:53  i12-m-cx1/ex/mbs/ActScans                     119 -> 129
+   14:40:54  i12-m-cx1/ex/mbs/ActScans                     129 -> 139
+   14:40:55  i12-m-cx1/ex/mbs/ActScans                     139 -> 149
+   14:40:56  i12-m-cx1/ex/mbs/ActScans                     149 -> 159
+   14:40:57  i12-m-cx1/ex/mbs/ActScans                     159 -> 169
+   14:40:58  i12-m-cx1/ex/mbs/ActScans                     169 -> 179
+   14:40:59  i12-m-cx1/ex/mbs/ActScans                     179 -> 189
+   14:41:00  i12-m-cx1/ex/mbs/ActScans                     189 -> 198
+   14:41:01  i12-m-cx1/ex/mbs/ActScans                     198 -> 208
+   14:41:02  i12-m-cx1/ex/mbs/ActScans                     208 -> 218
+   14:41:03  i12-m-cx1/ex/mbs/ActScans                     218 -> 228
+   14:41:04  i12-m-cx1/ex/mbs/ActScans                     228 -> 238
+   14:41:05  i12-m-cx1/ex/mbs/ActScans                     238 -> 248
+   14:41:06  i12-m-cx1/ex/mbs/ActScans                     248 -> 258
+   14:41:07  i12-m-cx1/ex/mbs/ActScans                     258 -> 268
+   14:41:08  i12-m-cx1/ex/mbs/ActScans                     268 -> 278
+   14:41:09  i12-m-cx1/ex/mbs/ActScans                     278 -> 288
+   14:41:10  i12-m-cx1/ex/mbs/ActScans                     288 -> 298
+   14:41:11  i12-m-cx1/ex/mbs/State                        'RUNNING' -> 'STANDBY'
+   14:41:11  i12-m-cx1/ex/mbs/ActScans                     298 -> 300
+   14:41:11  i12-m-c00/ex/scan.1/pointNumber               21 -> 22
+   14:41:13  i12-m-cx1/ex/mbs/State                        'STANDBY' -> 'RUNNING'
+   14:41:13  i12-m-cx1/ex/mbs/ActScans                     300 -> 9
+   14:41:14  i12-m-cx1/ex/mbs/ActScans                     9 -> 19
+   14:41:15  i12-m-cx1/ex/mbs/ActScans                     19 -> 29
+   14:41:16  i12-m-cx1/ex/mbs/ActScans                     29 -> 39
+   14:41:17  i12-m-cx1/ex/mbs/ActScans                     39 -> 49
+   14:41:18  i12-m-cx1/ex/mbs/ActScans                     49 -> 59
+   14:41:19  i12-m-cx1/ex/mbs/ActScans                     59 -> 68
+   14:41:20  i12-m-cx1/ex/mbs/ActScans                     68 -> 79
+   14:41:21  i12-m-cx1/ex/mbs/ActScans                     79 -> 88
+   14:41:22  i12-m-cx1/ex/mbs/ActScans                     88 -> 98
+   14:41:23  i12-m-cx1/ex/mbs/ActScans                     98 -> 108
+   14:41:24  i12-m-cx1/ex/mbs/ActScans                     108 -> 118
+   14:41:25  i12-m-cx1/ex/mbs/ActScans                     118 -> 128
+   14:41:26  i12-m-cx1/ex/mbs/ActScans                     128 -> 138
+   14:41:27  i12-m-cx1/ex/mbs/ActScans                     138 -> 148
+   14:41:28  i12-m-cx1/ex/mbs/ActScans                     148 -> 158
+   14:41:29  i12-m-cx1/ex/mbs/ActScans                     158 -> 168
+   14:41:30  i12-m-cx1/ex/mbs/ActScans                     168 -> 178
+   14:41:31  i12-m-cx1/ex/mbs/ActScans                     178 -> 188
+   14:41:32  i12-m-cx1/ex/mbs/ActScans                     188 -> 198
+   14:41:33  i12-m-cx1/ex/mbs/ActScans                     198 -> 208
+   14:41:34  i12-m-cx1/ex/mbs/ActScans                     208 -> 218
+   14:41:35  i12-m-cx1/ex/mbs/ActScans                     218 -> 228
+   14:41:36  i12-m-cx1/ex/mbs/ActScans                     228 -> 238
+   14:41:37  i12-m-cx1/ex/mbs/ActScans                     238 -> 248
+   14:41:38  i12-m-cx1/ex/mbs/ActScans                     248 -> 258
+   14:41:39  i12-m-cx1/ex/mbs/ActScans                     258 -> 268
+   14:41:40  i12-m-cx1/ex/mbs/ActScans                     268 -> 277
+   14:41:41  i12-m-cx1/ex/mbs/ActScans                     277 -> 287
+   14:41:42  i12-m-cx1/ex/mbs/ActScans                     287 -> 297
+   14:41:43  i12-m-cx1/ex/mbs/State                        'RUNNING' -> 'STANDBY'
+   14:41:43  i12-m-cx1/ex/mbs/ActScans                     297 -> 300
+   14:41:43  i12-m-c00/ex/scan.1/pointNumber               22 -> 23
+   14:41:45  i12-m-cx1/ex/mbs/State                        'STANDBY' -> 'RUNNING'
+   14:41:45  i12-m-cx1/ex/mbs/ActScans                     300 -> 8
+   14:41:46  i12-m-cx1/ex/mbs/ActScans                     8 -> 18
+   14:41:47  i12-m-cx1/ex/mbs/ActScans                     18 -> 28
+   14:41:48  i12-m-cx1/ex/mbs/ActScans                     28 -> 38
+   14:41:49  i12-m-cx1/ex/mbs/ActScans                     38 -> 48
+   14:41:50  i12-m-cx1/ex/mbs/ActScans                     48 -> 58
+   14:41:51  i12-m-cx1/ex/mbs/ActScans                     58 -> 69
+   14:41:52  i12-m-cx1/ex/mbs/ActScans                     69 -> 78
+   14:41:53  i12-m-cx1/ex/mbs/ActScans                     78 -> 88
+   14:41:54  i12-m-cx1/ex/mbs/ActScans                     88 -> 98
+   14:41:55  i12-m-cx1/ex/mbs/ActScans                     98 -> 108
+   14:41:56  i12-m-cx1/ex/mbs/ActScans                     108 -> 118
+   14:41:57  i12-m-cx1/ex/mbs/ActScans                     118 -> 128
+   14:41:58  i12-m-cx1/ex/mbs/ActScans                     128 -> 138
+   14:41:59  i12-m-cx1/ex/mbs/ActScans                     138 -> 148
+   14:42:00  i12-m-cx1/ex/mbs/ActScans                     148 -> 158
+   14:42:01  i12-m-cx1/ex/mbs/ActScans                     158 -> 167
+   14:42:02  i12-m-cx1/ex/mbs/ActScans                     167 -> 177
+   14:42:03  i12-m-cx1/ex/mbs/ActScans                     177 -> 187
+   14:42:04  i12-m-cx1/ex/mbs/ActScans                     187 -> 197
+   14:42:05  i12-m-cx1/ex/mbs/ActScans                     197 -> 207
+   14:42:06  i12-m-cx1/ex/mbs/ActScans                     207 -> 217
+   14:42:07  i12-m-cx1/ex/mbs/ActScans                     217 -> 227
+   14:42:08  i12-m-cx1/ex/mbs/ActScans                     227 -> 237
+   14:42:09  i12-m-cx1/ex/mbs/ActScans                     237 -> 247
+   14:42:10  i12-m-cx1/ex/mbs/ActScans                     247 -> 257
+   14:42:11  i12-m-cx1/ex/mbs/ActScans                     257 -> 267
+   14:42:12  i12-m-cx1/ex/mbs/ActScans                     267 -> 277
+   14:42:13  i12-m-cx1/ex/mbs/ActScans                     277 -> 287
+   14:42:14  i12-m-cx1/ex/mbs/ActScans                     287 -> 297
+   14:42:15  i12-m-cx1/ex/mbs/State                        'RUNNING' -> 'STANDBY'
+   14:42:15  i12-m-cx1/ex/mbs/ActScans                     297 -> 300
+   14:42:15  i12-m-c00/ex/scan.1/pointNumber               23 -> 24
+   14:42:17  i12-m-cx1/ex/mbs/State                        'STANDBY' -> 'RUNNING'
+   14:42:17  i12-m-cx1/ex/mbs/ActScans                     300 -> 8
+   14:42:18  i12-m-cx1/ex/mbs/ActScans                     8 -> 18
+   14:42:19  i12-m-cx1/ex/mbs/ActScans                     18 -> 28
+   14:42:20  i12-m-cx1/ex/mbs/ActScans                     28 -> 38
+   14:42:21  i12-m-cx1/ex/mbs/ActScans                     38 -> 48
+   14:42:22  i12-m-cx1/ex/mbs/ActScans                     48 -> 57
+   14:42:23  i12-m-cx1/ex/mbs/ActScans                     57 -> 67
+   14:42:24  i12-m-cx1/ex/mbs/ActScans                     67 -> 77
+   14:42:25  i12-m-cx1/ex/mbs/ActScans                     77 -> 87
+   14:42:26  i12-m-cx1/ex/mbs/ActScans                     87 -> 97
+   14:42:27  i12-m-cx1/ex/mbs/ActScans                     97 -> 107
+   14:42:28  i12-m-cx1/ex/mbs/ActScans                     107 -> 117
+   14:42:29  i12-m-cx1/ex/mbs/ActScans                     117 -> 127

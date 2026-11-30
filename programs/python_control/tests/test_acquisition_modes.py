@@ -1,0 +1,967 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+The two acquisition modes (acquisition/modes.py), without the beamline:
+
+- direct: a FAKE GenAcqTE.vi TCP server (three sockets, JSON commands, binary data header with the
+  marker 0xF0F0) stands for the LabVIEW program. Checked: the protocol client, the header found by
+  itself (testClient.py layout and GenAcqTE.vi layout), the pseudo device behind the Gateway (read-only
+  switch, both locks), a full Map/Cut scan and a SPEM raster through it, the data written on this PC
+  (.npy and .hdf5), the scan refused cleanly when the server is missing.
+- tango: the order of the RecordingManager commands with per-point recording (a real run against a
+  recording spy and the fake analyser), the dry run of the ScanServer variant, the mode switch itself,
+  the A1Soft check, the window banner, the API / MCP.
+
+    python tests/test_acquisition_modes.py
+"""
+import json
+import os
+import shutil
+import socket
+import struct
+import sys
+import tempfile
+import threading
+import time
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["ANTARES_SIM_SNAPSHOT"] = "off"          # the tests use the invented values, not data/sim_snapshot.json
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+os.chdir(ROOT)
+
+import numpy as np                                                    # noqa: E402
+
+from acquisition import engine, mbs_tcp, modes, storage               # noqa: E402
+from tango_access import gateway as gateway_module                    # noqa: E402
+from tango_access.backend_route import RoutingBackend                 # noqa: E402
+from tango_access.backend_sim import SimBackend                       # noqa: E402
+from tango_access.errors import ReadOnlyError                         # noqa: E402
+from widgets.controls import SetEntry                                 # noqa: E402
+
+CHECKS = []
+
+
+def check(name, ok, detail=""):
+    CHECKS.append(bool(ok))
+    print("%s %s%s" % ("ok  " if ok else "FAIL", name, "" if ok else "   -> %s" % (detail,)))
+
+
+# ---------------------------------------------------------------------------
+class FakeGenAcq(object):
+    """What GenAcqTE.vi does on its TCP sockets, as far as it could be read from the VI. The acquisition
+    lasts frames x numScans ms; actScans counts up; the image grows during it."""
+
+    def __init__(self, header="genacqte", key="cmd", slices=40, steps=60):
+        self.header, self.key = header, key
+        self.p = {"acqMode": "Fixed", "lensMode": "L4Ang0d8", "passEnergy": "PE050", "centreKe": "95.0",
+                  "startKe": "90", "endKe": "100", "stepSize": "0.05", "frames": "10", "numScans": "3",
+                  "actScans": "0", "numSteps": str(steps), "numSlice": str(slices), "startX": "252",
+                  "endX": "1234", "startY": "151", "endY": "950", "deflX": "0", "deflY": "0",
+                  "LMList": ["L4Ang0d8", "L4Ang1d6"], "PEList": ["PE020", "PE050", "PE100"],
+                  "EScaleMin": "94.0", "EScaleMult": "0.0333", "EScaleMax": "96.0", "XScaleMin": "-15.0",
+                  "XScaleMult": "0.75", "XScaleMax": "15", "XScaleName": "Y Angle(Degrees)", "state": "0"}
+        self.sets, self.actions, self.started_at = [], [], None
+        self.servers = [socket.socket() for _ in range(3)]
+        for s in self.servers:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind(("127.0.0.1", 0))
+            s.listen(1)
+        self.ports = [s.getsockname()[1] for s in self.servers]
+        self.data_conn = None
+        self.stop = False
+        for index in range(3):
+            threading.Thread(target=self._accept, args=(index,), daemon=True).start()
+
+    def _accept(self, index):
+        while not self.stop:
+            try:
+                conn, _ = self.servers[index].accept()
+            except OSError:
+                return
+            if index == 0:
+                threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
+            elif index == 1:
+                self.data_conn = conn
+            else:
+                threading.Thread(target=self._live, args=(conn,), daemon=True).start()
+
+    def _live(self, conn):
+        while not self.stop:                       # live view frames, 20-byte header, as the VI does
+            try:
+                conn.sendall(struct.pack(">5I", 0xF0F0, 0, 4, 4, 64) + b"\0" * 64)
+            except OSError:
+                return
+            time.sleep(0.1)
+
+    def _tick(self):
+        if self.started_at is None:
+            return
+        frames, scans = int(self.p["frames"]), int(self.p["numScans"])
+        done = int((time.time() - self.started_at) * 1000.0 / frames)
+        if done >= scans:
+            self.p.update(actScans=str(scans), state="0")
+            self.started_at = None
+        else:
+            self.p.update(actScans=str(done), state="1")
+
+    def image(self):
+        h, w = int(self.p["numSlice"]), int(self.p["numSteps"])
+        level = int(self.p["actScans"]) + 1
+        rows = np.arange(h).reshape(-1, 1)
+        cols = np.arange(w).reshape(1, -1)
+        return (level * (rows + 1) * 10 + cols + int(float(self.p["deflX"]) * 1000)).astype(">u4")
+
+    def _serve(self, conn):
+        buf = b""
+        while not self.stop:
+            try:
+                chunk = conn.recv(4096)
+            except OSError:
+                return
+            if not chunk:
+                return
+            buf += chunk
+            while b"\r\n" in buf:
+                line, buf = buf.split(b"\r\n", 1)
+                reply = self._handle(json.loads(line.decode()))
+                conn.sendall((json.dumps(reply) + "\r\n").encode())
+
+    def _handle(self, msg):
+        self._tick()
+        cmd, mid, values = msg.get(self.key), msg.get("id"), msg.get("values")
+        if cmd is None:
+            return {"id": mid, "response": "ERROR", "error": "5002 Unknown keyword"}
+        if cmd == "GET":
+            if values == "*":
+                return {"id": mid, "response": "OK", "values": dict(self.p)}
+            if values not in self.p:
+                return {"id": mid, "response": "ERROR", "error": "5001 Unknown parameter"}
+            return {"id": mid, "response": "OK", "values": {values: self.p[values]}}
+        if cmd == "SET":
+            if self.p["state"] == "1":
+                return {"id": mid, "response": "ERROR", "error": "5010 Cannot SET while acquisition is active"}
+            for k, v in values.items():
+                if k not in self.p:
+                    return {"id": mid, "response": "ERROR", "error": "5001 Unknown parameter"}
+                self.p[k] = v
+                self.sets.append((k, v))
+            return {"id": mid, "response": "OK"}
+        if cmd == "ACTION":
+            self.actions.append(values)
+            if values == "START":
+                self.started_at, self.p["state"], self.p["actScans"] = time.time(), "1", "0"
+            elif values == "STOP":
+                self.started_at, self.p["state"] = None, "0"
+            elif values == "GET_IMAGE":
+                img = self.image()
+                h, w = img.shape
+                if self.header == "testclient":       # marker, index, actScans, w1 h1 l1, w2 h2 l2
+                    head = struct.pack(">9I", 0xF0F0, 1, int(self.p["actScans"]), w, h, w * h * 4, 2, 2, 16)
+                else:                                  # GenAcqTE.vi: msg id moved after the marker, + state
+                    head = struct.pack(">11I", 0xF0F0, mid or 0, 1, int(self.p["state"]), int(self.p["actScans"]),
+                                       w, h, w * h * 4, 2, 2, 16)
+                self.data_conn.sendall(head + img.tobytes() + b"\1" * 16)
+            return {"id": mid, "response": "OK"}
+        return {"id": mid, "response": "ERROR", "error": "unknown command"}
+
+    def close(self):
+        self.stop = True
+        for s in self.servers:
+            try:
+                s.close()
+            except OSError:
+                pass
+
+
+class BeamlineSim(SimBackend):
+    """The simulation backend under another name, so that the real analyser classes are used."""
+    name = "tango-test"
+    host = "test"
+
+
+class Spy(object):
+    """Records commands / writes sent to one device (the RecordingManager), answers STANDBY."""
+    name = "spy"
+
+    def __init__(self):
+        self.calls = []
+        self.writes_allowed = None
+
+    def read_state(self, device):
+        return "STANDBY", "spy"
+
+    def read_attribute(self, device, attribute):
+        return {"value": "", "quality": "VALID", "unit": "", "format": "%s", "label": attribute, "writable": True}
+
+    def command(self, device, name, argument=None):
+        self.calls.append(("command", name))
+
+    def write_attribute(self, device, attribute, value):
+        self.calls.append(("write", attribute, value))
+
+    def list_attributes(self, device):
+        return []
+
+    def list_commands(self, device):
+        return []
+
+    def read_property(self, device, name):
+        return None
+
+    def open_connections(self):
+        return 0
+
+
+class FakeScanServer(Spy):
+    """scan.1 and the MBS as seen on the beamline during a COOX Map (2026-11-24): after Start, for every
+    trajectory point the MBS is RUNNING for cut_s, then STANDBY, pointNumber +1 at that moment (points done),
+    the next cut gap_s later (actuatorsDelay). The image of a point carries its DeflX in its counts."""
+
+    def __init__(self, cut_s=0.4, gap_s=0.25):
+        super(FakeScanServer, self).__init__()
+        self.cut_s, self.gap_s = cut_s, gap_s
+        self.written, self.started = {}, None
+
+    def write_attribute(self, device, attribute, value):
+        self.written[attribute] = value
+
+    def command(self, device, name, argument=None):
+        if name == "Start":
+            self.started = time.time()
+
+    def _points(self):
+        """[(fast value, slow value)] in the order measured: the fast dimension (actuators) inside."""
+        fast = (self.written.get("trajectories") or [[]])[0]
+        slow = (self.written.get("trajectories2") or [[None]])[0]
+        return [(a, b) for b in slow for a in fast]
+
+    def _progress(self):
+        """As the real ScanServer: move to point k, wait gap_s (actuatorsDelay), cut for cut_s, then move on."""
+        points = self._points()
+        if self.started is None:
+            return 0, False, None
+        period = self.cut_s + self.gap_s
+        t = time.time() - self.started
+        done = min(len(points), int(t // period))
+        running = done < len(points) and (t - done * period) >= self.gap_s
+        current = min(done, len(points) - 1) if points else None
+        return done, running, current
+
+    def read_state(self, device):
+        done, running, _ = self._progress()
+        if "scan" in device:
+            return ("MOVING" if self.started and done < len(self._points()) else "ON"), "fake ScanServer"
+        return ("RUNNING" if running else "STANDBY"), "fake MBS"
+
+    def read_attribute(self, device, attribute):
+        done, running, current = self._progress()
+        values = {"pointNumber": done, "XScaleMin": -15.0, "XScaleMult": 1.0, "EScaleMin": 90.0,
+                  "EScaleMult": 0.1, "NoSteps": 20, "NoSlices": 10, "runName": "root.fake.scan"}
+        points = self._points()
+        fast_name = ((self.written.get("actuators") or ["x/x/x/none"])[0]).split("/")[-1].lower()
+        slow_name = ((self.written.get("actuators2") or ["x/x/x/none"])[0]).split("/")[-1].lower()
+        if attribute == "Image32":                     # the cut of the point last measured: counts = 10 + its index
+            index = (current if running else max(0, done - 1)) or 0
+            value = [[10.0 + index] * 20 for _ in range(10)]
+        elif attribute in self.written:
+            value = self.written[attribute]
+        elif attribute.lower() == fast_name and points:     # where the motors are now (settled during a cut)
+            value = points[current][0]
+        elif attribute.lower() == slow_name and points:
+            value = points[current][1]
+        else:
+            value = values.get(attribute, 0)
+        return {"value": value, "quality": "VALID", "unit": "", "format": "%s", "label": attribute,
+                "writable": True}
+
+
+def base_config(mode, fake=None, tmp=None):
+    with open(os.path.join(ROOT, "config", "acquisition.json"), encoding="utf-8") as fh:
+        config = json.load(fh)
+    config["acquisition_mode"] = mode
+    if fake is not None:
+        config["direct"]["ports"] = {"command": fake.ports[0], "data": fake.ports[1], "live": fake.ports[2]}
+    if tmp is not None:
+        config["local_storage"]["folder"] = os.path.join(tmp, "local_data")
+        config["a1soft"]["folder"] = os.path.join(tmp, "A1Soft")
+    config["analyser"].update(write_settle_s=0.0, mode_switch_settle_s=0.0, poll_s=0.02, live_image_period_s=0.05,
+                              start_grace_s=0.5)
+    return modes.apply_mode(config)
+
+
+def make_gateway(config, routes, read_only=False):
+    backend = RoutingBackend(BeamlineSim(), routes)
+    return gateway_module.Gateway(backend, read_only=read_only, allow_unlock=True, log_read_errors=False)
+
+
+def wait_scan(manager, timeout=30):
+    end = time.time() + timeout
+    while manager.is_busy() and time.time() < end:
+        time.sleep(0.05)
+    return manager.status()
+
+
+MAP_PARAMS = {"regions": [{"enabled": True, "mode": "Fixed", "lens_mode": "L4Ang0d8", "pass_energy": "PE050",
+                           "fix_energy": 95.0, "step_time_ms": 10, "n_scans": 3, "position": "All",
+                           "deflx_from": -1.0, "deflx_to": 1.0, "deflx_step": 1.0}],
+              "positions": [{"enabled": True}]}
+
+
+def main():
+    tmp = tempfile.mkdtemp(prefix="antares_modes_test_")
+    os.makedirs(os.path.join(tmp, "logs"))
+    gateway_module.ROOT = tmp
+    engine.RESULTS = os.path.join(tmp, "scan_results")
+    engine.LIVE_DIR = os.path.join(engine.RESULTS, "_live")
+    try:
+        run(tmp)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    failed = CHECKS.count(False)
+    print("\n%d checks, %d failed" % (len(CHECKS), failed))
+    return 1 if failed else 0
+
+
+def run(tmp):
+    # ---- protocol pieces ------------------------------------------------------
+    words = [0xF0F0, 1, 5, 60, 40, 60 * 40 * 4, 2, 2, 16]
+    layout = mbs_tcp.find_header(words + [0, 0, 0])
+    check("header: testClient.py layout found (36 bytes, w/h/l at word 3)", layout and layout["size"] == 36
+          and layout["first"] == 3, layout)
+    layout = mbs_tcp.find_header([0xF0F0, 7, 1, 0, 3, 60, 40, 9600, 2, 2, 16, 99, 98])
+    check("header: GenAcqTE.vi layout found (44 bytes, msg id after the marker)", layout and layout["size"] == 44
+          and layout["before"] == [7, 1, 0, 3], layout)
+    check("header: no marker -> None", mbs_tcp.find_header([1, 2, 3, 4]) is None)
+    check("replies: dict / list of pairs / parallel lists understood",
+          mbs_tcp.parse_values({"values": {"frames": "10"}}) == {"frames": 10}
+          and mbs_tcp.parse_values({"values": [["state", "1"]]}) == {"state": 1}
+          and mbs_tcp.parse_values({"ParameterArr": ["a", "b"], "ValueArr": ["1.5", "x"]}) == {"a": 1.5, "b": "x"})
+    check("replies: ERROR is an error, OK is not", mbs_tcp.reply_error({"response": "ERROR", "error": "5010"})
+          and mbs_tcp.reply_error({"response": "OK"}) is None)
+
+    # ---- mode switch ------------------------------------------------------------
+    tango = base_config("tango", tmp=tmp)
+    direct = base_config("direct", tmp=tmp)
+    check("mode tango: analyser = Tango device i12-m-cx1/ex/mbs, storage server",
+          tango["analyser"]["device"] == "i12-m-cx1/ex/mbs" and tango["_mode"]["storage"] == "server"
+          and tango["analyser"]["type"] == "tango_mbs")
+    check("mode direct: analyser = pseudo device, monitor DeflX follows, storage local, recording off",
+          direct["analyser"]["device"] == "direct/mbs/genacqte" and direct["monitors"]["deflx"]["device"] ==
+          "direct/mbs/genacqte" and direct["_mode"]["storage"] == "local" and not direct["recording"]["enabled"])
+    bad = base_config("tango", tmp=tmp)
+    bad["acquisition_mode"] = "labview"
+    try:
+        modes.apply_mode(bad)
+        check("unknown mode refused", False)
+    except ValueError:
+        check("unknown mode refused", True)
+    hw = os.path.join(tmp, "A1Soft", "CALIB#28", "INSTR")
+    os.makedirs(hw)
+    os.makedirs(os.path.join(tmp, "A1Soft", "GeneralUse"))
+    with open(os.path.join(tmp, "A1Soft", "GeneralUse", "CalibFolder.txt"), "w") as fh:
+        fh.write("*CalibFolder\tCALIB#28\n")
+    with open(os.path.join(hw, "HardwareDefinitions.txt"), "w") as fh:
+        fh.write("*MainDet\tToshiba\n*TangoInstance\tI12-M\n")
+    a1 = modes.a1soft_interface(direct)
+    check("A1Soft check: *TangoInstance I12-M = Tango interface, does not match the direct mode",
+          a1["interface"] == "TANGO" and a1["matches_mode"] is False, a1)
+    check("A1Soft check: matches the tango mode", modes.a1soft_interface(tango)["matches_mode"] is True)
+    from ui.acquisition import mode_banner_text
+    text, warning = mode_banner_text(modes.describe(direct))
+    check("window banner: direct mode, data folder named, red warning on the A1Soft mismatch",
+          "DIRECT" in text and "local_data" in text and warning, text)
+    text, warning = mode_banner_text(modes.describe(tango))
+    check("window banner: tango mode, no warning", "TANGO" in text and not warning, text)
+
+    # ---- direct: client, pseudo device, read-only ------------------------------------
+    for header in ("genacqte", "testclient"):
+        fake = FakeGenAcq(header=header)
+        cfg = base_config("direct", fake, tmp)
+        client = mbs_tcp.MbsTcpClient(cfg["direct"])
+        values = client.get("*")
+        image, head = client.get_image()
+        check("client (%s header): GET * and GET_IMAGE -> %s image" % (header, image.shape),
+              values["frames"] == 10 and image.shape == (40, 60) and int(image[0, 1]) == 11, head)
+        client.close()
+        fake.close()
+
+    fake = FakeGenAcq()
+    cfg = base_config("direct", fake, tmp)
+    tcp = mbs_tcp.MbsTcpBackend(cfg["direct"])
+    device = cfg["analyser"]["device"]
+    gw = make_gateway(cfg, {device: tcp}, read_only=True)
+    check("pseudo device: State read through the Gateway (STANDBY)", gw.read_state(device)[0] == "STANDBY")
+    check("pseudo device: Tango names read (LensMode, Frames, LMList)",
+          gw.read_attribute(device, "LensMode")["value"] == "L4Ang0d8" and gw.read_attribute(device, "Frames")[
+              "value"] == 10 and gw.read_attribute(device, "LMList")["value"] == ["L4Ang0d8", "L4Ang1d6"])
+    try:
+        gw.write_attribute(device, "DeflX", 2.0)
+        check("read-only: write to the analyser refused by the Gateway", False)
+    except ReadOnlyError:
+        check("read-only: write to the analyser refused by the Gateway", ("deflX", "2.0") not in fake.sets)
+    try:
+        tcp.write_attribute(device, "DeflX", 2.0)
+        check("read-only: second lock of the TCP backend refuses too", False)
+    except ReadOnlyError:
+        check("read-only: second lock of the TCP backend refuses too", not fake.sets)
+    gw.set_read_only(False)
+    gw.write_attribute(device, "DeflX", 2.0)
+    check("unlocked: DeflX written as deflX = '2.0'", fake.sets[-1] == ("deflX", "2.0"), fake.sets)
+    try:
+        gw.write_attribute(device, "ActScans", 1)
+        check("read-only parameter refused", False)
+    except Exception:
+        check("read-only parameter refused", True)
+
+    # ---- direct: a whole Map/Cut, data on this PC ------------------------------------
+    for fmt in ("npy", "hdf5"):
+        cfg = base_config("direct", fake, tmp)
+        cfg["local_storage"]["format"] = fmt
+        tcp = mbs_tcp.MbsTcpBackend(cfg["direct"])
+        gw = make_gateway(cfg, {cfg["analyser"]["device"]: tcp})
+        manager = engine.ScanManager(gw, cfg)
+        fake.actions.clear()
+        manager.start("map_cut", MAP_PARAMS)
+        status = wait_scan(manager)
+        folder = status.get("data_folder")
+        check("direct %s: Map/Cut finished, 3 points" % fmt, status["state"] == "finished" and len(manager.points) == 3,
+              status["message"])
+        check("direct %s: analyser driven over TCP (3 x START, GET_IMAGE)" % fmt,
+              fake.actions.count("START") == 3 and "GET_IMAGE" in fake.actions, fake.actions)
+        check("direct %s: settings sent with the TCP names (acqMode, lensMode, centreKe, deflX)" % fmt,
+              {"acqMode", "lensMode", "centreKe", "deflX", "frames", "numScans"} <= set(k for k, _ in fake.sets))
+        ok = folder and os.path.isdir(folder)
+        meta = json.load(open(os.path.join(folder, "scan.json"))) if ok else {}
+        lines = [json.loads(l) for l in open(os.path.join(folder, "points.jsonl"))] if ok else []
+        check("direct %s: data folder on this PC with scan.json (finished) and 3 points" % fmt,
+              ok and meta.get("state") == "finished" and len(lines) == 3 and meta.get("regions"), (folder, meta))
+        if fmt == "npy":
+            cut = np.load(os.path.join(folder, lines[1]["file"])) if lines else None
+            check("direct npy: full cut kept exact (int32, 40 x 60, DeflX visible in the counts)",
+                  cut is not None and cut.dtype == np.int32 and cut.shape == (40, 60) and int(cut[0, 0]) == 40,
+                  None if cut is None else (cut.dtype, cut.shape, cut[0, 0]))
+        else:
+            import h5py
+            with h5py.File(os.path.join(folder, "scan.h5"), "r") as h5:
+                names = sorted(h5["entry/cuts"])
+                first = h5["entry/cuts/" + names[0]]
+                check("direct hdf5: scan.h5 with 3 cuts, axes as attributes, scan_json",
+                      len(names) == 3 and first.shape == (40, 60) and "energies" in first.attrs
+                      and json.loads(h5["entry"].attrs["scan_json"])["state"] == "finished", names)
+        result = json.load(open(status["result_file"]))
+        check("direct %s: result file names the mode and the data folder" % fmt,
+              result.get("mode") == "direct" and result.get("data_folder") == folder)
+
+    # SPEM (raster) in the direct mode: the motors stay (simulated) Tango devices
+    cfg = base_config("direct", fake, tmp)
+    gw = make_gateway(cfg, {cfg["analyser"]["device"]: mbs_tcp.MbsTcpBackend(cfg["direct"])})
+    manager = engine.ScanManager(gw, cfg)
+    manager.start("spem", {"mode": "fine", "x_from": 140, "x_to": 150, "x_step": 10, "y_from": 140, "y_to": 150,
+                           "y_step": 10, "dwell_s": 0.02, "fix_energy": 95.0, "n_scans": 2})
+    status = wait_scan(manager)
+    check("direct: SPEM 2 x 2 raster finished, 4 cuts saved", status["state"] == "finished" and len(os.listdir(
+        status["data_folder"])) == 2 + 4, status["message"])
+
+    # STOP during an acquisition: STOP sent to GenAcqTE.vi
+    cfg = base_config("direct", fake, tmp)
+    gw = make_gateway(cfg, {cfg["analyser"]["device"]: mbs_tcp.MbsTcpBackend(cfg["direct"])})
+    manager = engine.ScanManager(gw, cfg)
+    slow = json.loads(json.dumps(MAP_PARAMS))
+    slow["regions"][0].update(step_time_ms=200, n_scans=10)
+    fake.actions.clear()
+    manager.start("map_cut", slow)
+    time.sleep(0.6)
+    manager.stop()
+    status = wait_scan(manager)
+    check("direct: STOP of the scan sends STOP to GenAcqTE.vi; folder closed as stopped",
+          status["state"] == "stopped" and "STOP" in fake.actions and json.load(open(os.path.join(
+              status["data_folder"], "scan.json")))["state"] == "stopped", (status["state"], fake.actions))
+    fake.close()
+
+    # server missing: clean failure, no crash
+    cfg = base_config("direct", None, tmp)
+    cfg["direct"]["ports"] = {"command": 1, "data": 2, "live": 3}
+    cfg["direct"]["timeout_s"] = 0.5
+    gw = make_gateway(cfg, {cfg["analyser"]["device"]: mbs_tcp.MbsTcpBackend(cfg["direct"])})
+    check("no TCP server: State UNKNOWN (panels show it), nothing raised",
+          gw.read_state(cfg["analyser"]["device"])[0] == "UNKNOWN")
+    manager = engine.ScanManager(gw, cfg)
+    manager.start("map_cut", MAP_PARAMS)
+    status = wait_scan(manager)
+    check("no TCP server: scan fails with a clear message", status["state"] == "failed" and (
+        "TCP" in status["message"] or "GenAcqTE" in status["message"]), status["message"])
+
+    # ---- tango mode: recording sequence (real run, fake analyser behind the Tango name) ----------
+    fake = FakeGenAcq()
+    cfg = base_config("tango", fake, tmp)
+    check("config: Map/Cut points made by the ScanServer in the tango mode (user's choice 2026-11-25)",
+          cfg["scanserver"]["scans"]["map_cut"]["points_by"] == "scanserver"
+          and modes.describe(cfg)["recording"]["points_by"] == "scanserver")
+    direct_cfg = base_config("direct", fake, tmp)
+    from acquisition import scanserver as scanserver_module
+    check("ScanServer never used in the direct mode (the MBS is not a Tango timebase there)",
+          not scanserver_module.uses_scanserver(direct_cfg, "map_cut")
+          and scanserver_module.uses_scanserver(cfg, "map_cut"))
+    cfg["scanserver"]["scans"]["map_cut"]["points_by"] = "python"     # this part checks the python stepping
+    cfg["recording"]["enabled"] = True
+    spy = Spy()
+    gw = make_gateway(cfg, {"i12-m-cx1/ex/mbs": mbs_tcp.MbsTcpBackend(cfg["direct"]),
+                            cfg["recording"]["device"]: spy})
+    manager = engine.ScanManager(gw, cfg)
+    manager.start("map_cut", MAP_PARAMS)
+    status = wait_scan(manager)
+    sequence = [c[1] for c in spy.calls]
+    expected = ["expName", "acqName", "rootNode", "StartRecording", "mbsRegion",
+                "RecordDefaultList", "NewFile", "RecordDefaultList", "NewFile", "RecordDefaultList", "NewFile",
+                "RecordPostAcqList", "EndRecording"]
+    check("tango per-point: one RecordDefaultList + NewFile after each cut, COOX order around it",
+          status["state"] == "finished" and sequence == expected, sequence)
+    check("tango per-point: nothing saved locally", status.get("data_folder") is None)
+    cfg["recording"]["per_point"]["enabled"] = False
+    spy.calls.clear()
+    manager = engine.ScanManager(gw, cfg)
+    manager.start("map_cut", MAP_PARAMS)
+    wait_scan(manager)
+    sequence = [c[1] for c in spy.calls]
+    check("tango per region (per_point off): order of Multi_ARPES_DeflX.moml",
+          sequence == ["expName", "acqName", "rootNode", "StartRecording", "NewFile", "mbsRegion",
+                       "RecordDefaultList", "RecordPostAcqList", "EndRecording"], sequence)
+    fake.close()
+
+    # ---- tango mode: the ScanServer variant (dry run lists the configuration it writes) ---------------
+    cfg = base_config("tango", None, tmp)
+    cfg["recording"]["enabled"] = True
+    cfg["scanserver"]["scans"]["map_cut"]["points_by"] = "scanserver"
+    gw = make_gateway(cfg, {})
+    manager = engine.ScanManager(gw, cfg)
+    manager.start("map_cut", MAP_PARAMS, dry_run=True)
+    status = wait_scan(manager)
+    log = "\n".join(manager.status()["log"])
+    check("scanserver dry run: actuators / sensors / timebases / trajectories / Start listed, 3 points counted",
+          status["state"] == "finished" and "actuators = ['i12-m-cx1/ex/mbs/deflx']" in log and "trajectories" in log
+          and "timebases" in log and "Start, 3 points" in log and len(manager.points) == 3, log[-1500:])
+    check("scanserver dry run: no per-point RecordDefaultList (the ScanServer records the points)",
+          log.count("RecordDefaultList") == 1, log.count("RecordDefaultList"))
+    check("scanserver dry run: integrationTimes 1.0 per point, as COOX", "Start, 3 points of 1 s" in log, log[-600:])
+
+    # a real run against a ScanServer that behaves as seen on the beamline (2026-11-24)
+    scan_fake = FakeScanServer(cut_s=0.4, gap_s=0.25)
+    cfg = base_config("tango", None, tmp)
+    cfg["scanserver"]["scans"]["map_cut"]["points_by"] = "scanserver"
+    gw = make_gateway(cfg, {"i12-m-c00/ex/scan.1": scan_fake, "i12-m-cx1/ex/mbs": scan_fake})
+    manager = engine.ScanManager(gw, cfg)
+    manager.start("map_cut", MAP_PARAMS)
+    status = wait_scan(manager)
+    totals = [p.get("total") for p in manager.points]
+    check("scanserver run: 3 points, each with the cut of ITS DeflX (image read after the cut ended)",
+          status["state"] == "finished" and [p["x"] for p in manager.points] == [-1.0, 0.0, 1.0]
+          and totals == sorted(set(totals)) and len(set(totals)) == 3, (status["message"], totals))
+    check("scanserver run: configuration written as COOX (actuator, timebase, trajectory, integration 1.0)",
+          scan_fake.written.get("actuators") == ["i12-m-cx1/ex/mbs/deflx"]
+          and scan_fake.written.get("trajectories") == [[-1.0, 0.0, 1.0]]
+          and scan_fake.written.get("integrationTimes") == [1.0, 1.0, 1.0], scan_fake.written)
+    check("scanserver run: recordData written False when the recording switch is off (not left True by COOX)",
+          scan_fake.written.get("recordData") is False, scan_fake.written.get("recordData"))
+
+    # simulation: the ScanServer is not simulated -> the Map is stepped by this program, and the log says so
+    sim_cfg = base_config("tango", None, tmp)
+    sim_gw = gateway_module.Gateway(SimBackend(None, snapshot=False), read_only=False, allow_unlock=True,
+                                    log_read_errors=False)
+    manager = engine.ScanManager(sim_gw, sim_cfg)
+    manager.start("map_cut", MAP_PARAMS)
+    status = wait_scan(manager)
+    check("simulation: Map/Cut stepped by this program (ScanServer not simulated), 3 points, said in the log",
+          status["state"] == "finished" and len(manager.points) == 3
+          and any("stepped by this program" in l for l in status["log"]), status["message"])
+
+    # ---- API / MCP ------------------------------------------------------------------------------
+    from api.service import Service
+    from ui import app as app_module
+    data = app_module._load_data()
+    service = Service(gw, data, {"agent_control_enabled": False}, scans=manager)
+    mode = service.acquisition_mode()
+    check("API: acquisition_mode() describes the mode", mode["mode"] == "tango" and mode["recording"]["points_by"]
+          == "scanserver", mode)
+    check("API: status names the acquisition mode", service.status()["acquisition_mode"] == "tango")
+    from mcp_server import server as mcp
+    check("MCP: tool get_acquisition_mode, read only", any(t["name"] == "get_acquisition_mode" for t in mcp.TOOLS)
+          and "get_acquisition_mode" not in mcp.ACTING and mcp.call_tool(service, "get_acquisition_mode", {})[
+              "mode"] == "tango")
+    analyser_page_checks(tmp)
+    snapshot_checks(tmp)
+    follower_checks(tmp)
+    dry_run_checks(tmp)
+
+
+def _read_live(live_dir):
+    records = []
+    with open(os.path.join(live_dir, "live.jsonl"), encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                records.append(json.loads(line))
+    return records
+
+
+def follower_checks(tmp):
+    """acquisition/follower.py: a COOX scan made by the (fake) ScanServer, followed read-only into the live
+    file of the Data viewer: a Map (one actuator), a SPEM image (two), the pause while this program scans."""
+    from acquisition import follower as follower_module
+    cfg = base_config("tango", None, tmp)
+    for kind in ("map", "raster"):
+        live_dir = os.path.join(tmp, "follow_" + kind)
+        fake = FakeScanServer(cut_s=0.35, gap_s=0.2)
+        if kind == "map":
+            fake.written.update(actuators=["i12-m-cx1/ex/mbs/deflx"], trajectories=[[-1.0, 0.0, 1.0]])
+        else:
+            fake.written.update(actuators=["i12-m-cx1/ex/pi/y"], actuators2=["i12-m-cx1/ex/pi/x"],
+                                trajectories=[[100.0, 110.0, 120.0]], trajectories2=[[200.0, 210.0]])
+        gw = make_gateway(cfg, {"i12-m-c00/ex/scan.1": fake, "i12-m-cx1/ex/mbs": fake, "i12-m-cx1/ex/pi": fake},
+                          read_only=True)
+        follow = follower_module.BeamlineFollower(gw, cfg, live_dir=live_dir, frame_period_s=0.15)
+        follow.step()                                   # before the scan: waiting
+        fake.started = time.time()
+        end = time.time() + 6
+        while time.time() < end and (fake.read_state("scan")[0] == "MOVING" or follow.run is not None):
+            follow.step()
+            time.sleep(0.05)
+        follow.close()
+        records = _read_live(live_dir)
+        start = [r for r in records if r["type"] == "start"]
+        points = [r for r in records if r["type"] == "point"]
+        frames = [r for r in records if r["type"] == "frame" and not r.get("final")]
+        n = 3 if kind == "map" else 6
+        check("follower %s: one start (view %s, %d points), %d points with their cut, growing frames, end"
+              % (kind, kind, n, n), len(start) == 1 and start[0]["view"] == kind and start[0]["total"] == n
+              and len(points) == n and all(os.path.isfile(os.path.join(live_dir, p["cut"])) for p in points)
+              and frames and any(r["type"] == "end" for r in records),
+              ([r["type"] for r in records][:12], len(points)))
+        if kind == "map":
+            check("follower map: x = DeflX read when each cut started (-1, 0, 1), image of that point",
+                  [p["x"] for p in points] == [-1.0, 0.0, 1.0]
+                  and [p["total"] for p in points] == [10.0 * 200, 11.0 * 200, 12.0 * 200],
+                  [(p["x"], p["total"]) for p in points])
+        else:
+            grid = [(p["ix"], p["iy"], p["x"], p["y"], p["nx"], p["ny"]) for p in points]
+            expected = [(k // 3, k % 3, [200.0, 210.0][k // 3], [100.0, 110.0, 120.0][k % 3], 2, 3) for k in range(6)]
+            check("follower SPEM: x = slow (actuators2), y = fast (actuators), grid from the trajectories",
+                  grid == expected, grid)
+        check("follower %s: only reads (nothing written to Tango, no command)" % kind,
+              set(fake.written) <= {"actuators", "actuators2", "trajectories", "trajectories2"}
+              and fake.started is not None and not any(c[0] == "command" for c in fake.calls), fake.calls[:3])
+
+    # SPEM pixels much shorter than the reading period: the cuts are never seen RUNNING; the points are caught
+    # when the actuators leave them (the ScanServer moves only after a cut, then waits actuatorsDelay)
+    live_dir = os.path.join(tmp, "follow_short")
+    fake = FakeScanServer(cut_s=0.02, gap_s=0.45)
+    fake.written.update(actuators=["i12-m-cx1/ex/pi/y"], actuators2=["i12-m-cx1/ex/pi/x"],
+                        trajectories=[[100.0, 110.0]], trajectories2=[[200.0, 210.0]])
+    gw = make_gateway(cfg, {"i12-m-c00/ex/scan.1": fake, "i12-m-cx1/ex/mbs": fake, "i12-m-cx1/ex/pi": fake},
+                      read_only=True)
+    follow = follower_module.BeamlineFollower(gw, cfg, live_dir=live_dir)
+    follow.step()
+    fake.started = time.time()
+    seen_running = False
+    end = time.time() + 6
+    while time.time() < end and (fake.read_state("scan")[0] == "MOVING" or follow.run is not None):
+        follow.step()
+        seen_running = seen_running or follow.mbs_state == "RUNNING"
+        time.sleep(0.15)
+    follow.close()
+    points = [r for r in _read_live(live_dir) if r["type"] == "point"]
+    check("follower, cuts too short to be seen RUNNING: all 4 points caught (actuators leaving), right pixels "
+          "and images", [(p["ix"], p["iy"], p["total"]) for p in points] ==
+          [(0, 0, 2000.0), (0, 1, 2200.0), (1, 0, 2400.0), (1, 1, 2600.0)],
+          ([(p["ix"], p["iy"], p["total"]) for p in points], seen_running))
+
+    # the follower starts in the middle of a scan: counting starts where the actuators stand
+    live_dir = os.path.join(tmp, "follow_join")
+    fake = FakeScanServer(cut_s=0.1, gap_s=0.3)
+    fake.written.update(actuators=["i12-m-cx1/ex/mbs/deflx"], trajectories=[[0.0, 1.0, 2.0, 3.0, 4.0]])
+    gw = make_gateway(cfg, {"i12-m-c00/ex/scan.1": fake, "i12-m-cx1/ex/mbs": fake}, read_only=True)
+    fake.started = time.time() - 0.85                   # points 0 and 1 done, the actuators wait at point 2
+    follow = follower_module.BeamlineFollower(gw, cfg, live_dir=live_dir)
+    end = time.time() + 5
+    while time.time() < end and (fake.read_state("scan")[0] == "MOVING" or follow.run is not None):
+        follow.step()
+        time.sleep(0.08)
+    follow.close()
+    points = [r for r in _read_live(live_dir) if r["type"] == "point"]
+    check("follower joined during a scan: shows the points from where the actuators stand (DeflX 2, 3, 4)",
+          [(p["x"], p["total"]) for p in points] == [(2.0, 2400.0), (3.0, 2600.0), (4.0, 2800.0)],
+          [(p["x"], p["total"]) for p in points])
+
+    # this program scans: the follower writes nothing meanwhile
+    live_dir = os.path.join(tmp, "follow_owner")
+    os.makedirs(live_dir)
+    with open(os.path.join(live_dir, livedata_module().OWNER_FILE), "w") as fh:
+        json.dump({"by": "Data acquisition", "scan": "map_cut", "pid": os.getppid()}, fh)   # a living process
+    fake = FakeScanServer(cut_s=0.3, gap_s=0.2)
+    fake.written.update(actuators=["i12-m-cx1/ex/mbs/deflx"], trajectories=[[0.0, 1.0]])
+    gw = make_gateway(cfg, {"i12-m-c00/ex/scan.1": fake, "i12-m-cx1/ex/mbs": fake}, read_only=True)
+    follow = follower_module.BeamlineFollower(gw, cfg, live_dir=live_dir)
+    fake.started = time.time()
+    for _ in range(10):
+        follow.step()
+        time.sleep(0.05)
+    check("follower: paused (writes nothing) while the Data acquisition program owns the live file",
+          follow.paused and not os.path.exists(os.path.join(live_dir, "live.jsonl"))
+          and follow.status()["state"] == "paused")
+    os.remove(os.path.join(live_dir, livedata_module().OWNER_FILE))
+    follow.step()
+    check("follower: follows again when that scan has ended", not follow.paused and follow.run is not None)
+    follow.close()
+    check("livedata.pid_alive: this process yes, a finished one no (and nothing is sent to it)",
+          livedata_module().pid_alive(os.getpid()) and not livedata_module().pid_alive(999999))
+
+
+def livedata_module():
+    from acquisition import livedata
+    return livedata
+
+
+def dry_run_checks(tmp):
+    """A dry run never replaces what the Data viewer shows; its actions go to scan_results/_dry_run/actions.txt."""
+    cfg = base_config("tango", None, tmp)
+    gw = gateway_module.Gateway(SimBackend(None, snapshot=False), read_only=True, allow_unlock=False,
+                                log_read_errors=False)
+    manager = engine.ScanManager(gw, cfg)
+    live = os.path.join(engine.LIVE_DIR, "live.jsonl")
+    os.makedirs(engine.LIVE_DIR, exist_ok=True)
+    with open(live, "w", encoding="utf-8") as fh:      # what the viewer shows: the last real scan
+        fh.write('{"type": "start", "scan": "map_cut", "title": "the last real scan"}\n')
+    before = open(live, encoding="utf-8").read()
+    manager.start("map_cut", MAP_PARAMS, dry_run=True)
+    status = wait_scan(manager)
+    after = open(live, encoding="utf-8").read() if os.path.exists(live) else ""
+    actions = manager.dry_run_list()
+    text = open(actions, encoding="utf-8").read() if actions else ""
+    check("dry run: the viewer's live file is unchanged; every action listed in _dry_run/actions.txt",
+          status["state"] == "finished" and before == after and "[dry run]" in text and "actions.txt" in
+          status["message"], (status["message"], len(before), len(after), text[:200]))
+
+    # a COOX scan runs on the beamline (ScanServer busy): a real scan of this program is refused, also by API
+    busy = FakeScanServer(cut_s=5.0, gap_s=1.0)
+    busy.written.update(actuators=["i12-m-cx1/ex/mbs/deflx"], trajectories=[[0.0, 1.0, 2.0]], runName="root.GS.FS.X")
+    busy.started = time.time()
+    gw = make_gateway(cfg, {"i12-m-c00/ex/scan.1": busy})
+    manager = engine.ScanManager(gw, cfg)
+    try:
+        manager.start("photon_energy", {"hv_start": 100, "hv_end": 101, "hv_step": 1})
+        refused = ""
+    except engine.ScanError as exc:
+        refused = str(exc)
+    check("a COOX scan runs (ScanServer MOVING): a real scan of this program is refused; a dry run is allowed",
+          "runs on the beamline" in refused and "root.GS.FS.X" in refused
+          and manager.start("photon_energy", {"hv_start": 100, "hv_end": 101, "hv_step": 1}, dry_run=True), refused)
+    wait_scan(manager)
+    from api.service import Service
+    from ui import app as app_module
+    from mcp_server import server as mcp
+    service = Service(gw, app_module._load_data(), {"agent_control_enabled": False}, scans=manager)
+    beam = mcp.call_tool(service, "get_beamline_scan", {})
+    actions = mcp.call_tool(service, "get_dry_run_actions", {"last": 5})
+    check("API / MCP: get_beamline_scan (busy, follower state) and get_dry_run_actions, both read only",
+          beam["busy"] and beam["follower"]["state"] == "not running" and len(actions["lines"]) == 5
+          and actions["count"] > 5 and not {"get_beamline_scan", "get_dry_run_actions"} & mcp.ACTING,
+          (beam, actions.get("count")))
+
+
+def snapshot_checks(tmp):
+    """Run_Beamline_Check.bat (tools/beamline_check.py) in simulation: one zip with the report and the
+    snapshot of the readings; the simulation backend then serves those readings."""
+    import zipfile
+    from tools import beamline_check
+    from tango_access import backend_sim
+    out = os.path.join(tmp, "beamline_check")
+    os.makedirs(out)
+    beamline_check.OUT = out
+    beamline_check.main(["--simulate", "--watch", "2", "--rate", "50"])
+    zips = [n for n in os.listdir(out) if n.endswith(".zip") and "latest" not in n]
+    names = zipfile.ZipFile(os.path.join(out, zips[0])).namelist() if zips else []
+    check("beamline check: ONE zip with the report, its data and the snapshot",
+          len(zips) == 1 and any(n.endswith(".log") for n in names) and any(n.endswith("_sim_snapshot.json")
+                                                                          for n in names), names)
+    report = open(os.path.join(out, "beamline_check_latest.log"), encoding="utf-8").read()
+    check("beamline check: summary first, snapshot step, nothing sent",
+          report.startswith("SUMMARY") and "snapshot of the real readings" in report
+          and "nothing was written, no command sent" in report, report[:400])
+    path = os.path.join(out, [n for n in os.listdir(out) if n.endswith("_sim_snapshot.json")][0])
+    snap = json.load(open(path, encoding="utf-8"))
+    check("snapshot: every device of the interface, with state and attributes",
+          len(snap["devices"]) > 100 and all("state" in d or "error" in d for d in snap["devices"].values()),
+          len(snap["devices"]))
+
+    check("RecordingManager log lines understood (RecordDefaultList / RecordPostAcqList have no 'Handle action')",
+          beamline_check.rm_action("2026-11-24T13:19:04 [INFO]  Recording devices associated with context default")
+          == "RecordDefaultList" and beamline_check.rm_action("... associated with context post_acq") ==
+          "RecordPostAcqList" and beamline_check.rm_action("[INFO]  Handle action NewFile") == "NewFile"
+          and beamline_check.rm_action("Recording devices...") is None)
+    fake_scan = FakeScanServer(cut_s=1.6, gap_s=1.0)
+    fake_scan.written["trajectories"] = [[0.0, 1.0, 2.0]]
+    fake_scan.started = time.time() - 1.5               # the first cut is running when the watch starts
+    rm = Spy()
+    gw = make_gateway(base_config("tango", None, tmp), {"i12-m-c00/ex/scan.1": fake_scan, "i12-m-cx1/ex/mbs":
+                                                         fake_scan, "storage/management/recordingmanager.1": rm})
+    rep = beamline_check.Report(os.path.join(out, "watch_test.log"))
+    rep.section("watch")
+    beamline_check.watch(rep, gw, "i12-m-cx1/ex/mbs", "i12-m-c00/ex/scan.1", "storage/management/recordingmanager.1",
+                         8.5, [])
+    body = "\n".join(rep.sections[-1][1])
+    answers = "\n".join(rep.summary)
+    check("watch: one line per cut (also the one begun before the watch), timing and T4 concluded",
+          body.count("  cut ") >= 3 and "began before the watch" in body and "/ActScans" not in body
+          and "timing: 2 cut(s)" in answers
+          and "pointNumber = number of points done" in answers, (body[-600:], answers))
+
+    # a hand-made snapshot: what the simulation then shows
+    mine = {"taken": "2026-11-25 10:00:00", "devices": {
+        "i12-m-c04/op/mono1": {"device": "i12-m-c04/op/mono1", "state": "STANDBY", "status": "real status",
+                               "attributes": {"energy": {"name": "energy", "value": 401.25, "unit": "eV",
+                                                         "format": "%8.3f", "writable": True},
+                                              "temperature": {"name": "temperature", "value": 25.0, "unit": "degC",
+                                                              "writable": False},
+                                              "broken": {"name": "broken", "error": "DevFailed: timeout"}}},
+        "i12-m-c01/vi/jpen.1": {"device": "i12-m-c01/vi/jpen.1", "state": "ON", "attributes": {
+            "pressure": {"name": "pressure", "value": 2.0e-9, "unit": "mbar", "writable": False}}},
+        "i12-m-cx1/ex/dataslicer.1": {"device": "i12-m-cx1/ex/dataslicer.1", "error": "not exported"},
+        "i12-m-cx1/ex/mbs": {"device": "i12-m-cx1/ex/mbs", "state": "STANDBY", "attributes": {
+            "width": {"name": "Width", "value": 15.9456362}}}}}
+    path = os.path.join(tmp, "snap.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(mine, fh)
+    os.environ["ANTARES_SIM_SNAPSHOT"] = "on"            # switched off for the rest of the tests
+    sim = backend_sim.SimBackend(None, snapshot=path)
+    energy =sim.read_attribute("i12-m-c04/op/mono1", "energy")
+    temps = [sim.read_attribute("i12-m-c04/op/mono1", "temperature")["value"] for _ in range(3)]
+    pressure = sim.read_attribute("i12-m-c01/vi/jpen.1", "pressure")["value"]
+    check("simulation from the snapshot: set-point exact with unit and format, state and status real",
+          energy["value"] == 401.25 and energy["unit"] == "eV" and energy["format"] == "%8.3f"
+          and sim.read_state("i12-m-c04/op/mono1") == ("STANDBY", "[simulated: beamline reading of "
+                                                       "2026-11-25 10:00:00] real status"), energy)
+    check("simulation from the snapshot: measured values move only a little (temperature +-0.2 %, pressure +-3 %)",
+          all(abs(t - 25.0) <= 0.05 for t in temps) and 1.93e-9 <= pressure <= 2.07e-9, (temps, pressure))
+    from tango_access.units import clean_unit
+    check("units: the broken unit of mono1/mirrorDeviationAngle ('ï¿½', beamline 2026-11-24) shown as °; "
+          "good units unchanged", clean_unit("ï¿½", "mirrorDeviationAngle") == "°"
+          and clean_unit("ï¿½", "current") == "?" and clean_unit("°C", "temperature") == "°C"
+          and clean_unit("µm", "exitSlitAperture") == "µm")
+    widths = {sim.read_attribute("i12-m-cx1/ex/mbs", "Width")["value"] for _ in range(3)}
+    check("simulation from the snapshot: a read-only setting (analyser Width) stays exactly as read",
+          widths == {15.9456362}, widths)
+    failures = 0
+    for call in (lambda: sim.read_attribute("i12-m-c04/op/mono1", "broken"),
+                 lambda: sim.read_state("i12-m-cx1/ex/dataslicer.1")):
+        try:
+            call()
+        except backend_sim.SimulatedFailure:
+            failures += 1
+    check("simulation from the snapshot: what did not answer on the beamline does not answer here", failures == 2)
+    sim.write_attribute("i12-m-c04/op/mono1", "energy", 500.0)
+    check("simulation from the snapshot: a written value replaces the real one",
+          sim.read_attribute("i12-m-c04/op/mono1", "energy")["value"] == 500.0)
+    other = sim.read_attribute("i12-m-c02/op/mir1-mt_rz.1", "position")["value"]
+    check("simulation: a device not in the snapshot is still simulated as before", isinstance(other, float))
+    os.environ["ANTARES_SIM_SNAPSHOT"] = "off"
+    check("simulation: ANTARES_SIM_SNAPSHOT=off switches the snapshot off",
+          backend_sim.SimBackend(None, snapshot=path)._snap == {})
+
+
+def analyser_page_checks(tmp):
+    """The Analyser page (ui/analyser_page.py) and its readout, against the fake GenAcqTE.vi (direct mode)."""
+    from acquisition import analyser_readout
+    fake = FakeGenAcq()
+    cfg = base_config("direct", fake, tmp)
+    device = cfg["analyser"]["device"]
+    tcp = mbs_tcp.MbsTcpBackend(cfg["direct"])
+    gw = make_gateway(cfg, {device: tcp}, read_only=True)
+    readings = analyser_readout.read_all(gw, cfg, with_image=True)
+    region = {r["attribute"]: r for r in readings["sections"]["region"]}
+    detector = {r["attribute"]: r for r in readings["sections"]["detector"]}
+    check("readout: every section of the front panel present",
+          list(readings["sections"]) == ["acquisition", "region", "deflectors", "window", "detector", "scales",
+                                         "lists"], list(readings["sections"]))
+    check("readout: values as GenAcqTE.vi has them (Lens Mode, Frames, Center K.E.)",
+          region["LensMode"]["value"] == "L4Ang0d8" and region["Frames"]["value"] == 10
+          and region["CenterKE"]["value"] == 95.0, region["LensMode"])
+    check("readout: an item missing on the analyser is reported with its error, the rest still read",
+          "error" in detector["Discr"] and "TCP" in detector["Discr"]["error"] or "5001" in detector["Discr"]["error"],
+          detector["Discr"])
+    check("readout: image summary (40 slices x 60 energy steps, energy axis from EScaleMin)",
+          readings["image"]["shape"] == [40, 60] and readings["image"]["energies"][0] == 94.0
+          and len(readings["image"]["edc"]) == 60, readings["image"].get("error"))
+    manager = engine.ScanManager(gw, cfg)
+    from api.service import Service
+    from ui import app as app_module
+    service = Service(gw, app_module._load_data(), {"agent_control_enabled": False}, scans=manager)
+    from mcp_server import server as mcp
+    out = mcp.call_tool(service, "read_analyser", {"image": True})
+    check("API / MCP: read_analyser (read only) gives the page's values and the image",
+          "read_analyser" not in mcp.ACTING and out["image"]["shape"] == [40, 60]
+          and service.analyser_readings()["sections"]["window"][0]["value"] == 252)
+
+    # the window itself
+    from types import SimpleNamespace
+    os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
+    from PyQt5.QtCore import QEvent
+    from PyQt5.QtWidgets import QApplication, QMessageBox
+    from tango_access.poller import Poller
+    from ui import analyser_page
+    app = QApplication.instance() or QApplication([])
+    QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.Yes)
+    QMessageBox.information = staticmethod(lambda *a, **k: QMessageBox.Ok)
+    analyser_page.READINGS_DIR = os.path.join(tmp, "readings")
+
+    def pump(seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            app.processEvents()
+            app.sendPostedEvents(None, QEvent.DeferredDelete)
+            time.sleep(0.01)
+    poller = Poller(gw, 0.2, 4, 20, 1)
+    ctx = SimpleNamespace(scans=manager, gateway=gw, poller=poller)
+    page = analyser_page.AnalyserPage(ctx, None)
+    page.resize(1500, 1000)
+    page.show()
+    pump(2.0)
+    check("page: values shown in full as on the front panel (Lens Mode L4Ang0d8, Frames 10, Step Size 0.05)",
+          page.fields["LensMode"].text() == "L4Ang0d8" and page.fields["Frames"].text() == "10"
+          and page.fields["StepSize"].text() == "0.05",
+          (page.fields["LensMode"].text(), page.fields["Frames"].text(), page.fields["StepSize"].text()))
+    check("page: lists shown as text (LMList)", page.fields["LMList"].text() == "L4Ang0d8, L4Ang1d6",
+          page.fields["LMList"].text())
+    check("page: image E vs K shown (energy vertical: 60 rows, angle horizontal: 40 columns)",
+          page.image.data is not None and page.image.data.shape == (60, 40)
+          and page.image.y_axis[0] == 94.0 and page.image.x_axis[0] == -15.0,
+          None if page.image.data is None else page.image.data.shape)
+    combos = [c for c in page.findChildren(analyser_page.ChoiceEntry) if c.field.attribute == "LensMode"]
+    check("page: Lens Mode drop-down filled from LMList of the analyser",
+          combos and [combos[0].combo.itemText(i) for i in range(combos[0].combo.count())] == ["L4Ang0d8", "L4Ang1d6"])
+    pe = [c for c in page.findChildren(analyser_page.ChoiceEntry) if c.field.attribute == "PASSENERGY"]
+    check("page: PASS ENERGY drop-down starts at the analyser's value (PE050, not the first item PE020)",
+          pe and pe[0].combo.currentText() == "PE050", pe and pe[0].combo.currentText())
+    base = page.save_readings()
+    text = open(base + ".txt", encoding="utf-8").read() if base else ""
+    check("page: Save readings writes .txt / .json / image .npy with what is shown",
+          "Lens Mode" in text and "L4Ang0d8" in text and os.path.isfile(base + ".json")
+          and os.path.isfile(base + "_image.npy"), text[:300])
+    check("page: Set disabled in read-only mode", not any(e.button.isEnabled() for e in page.findChildren(SetEntry)))
+    gw.set_read_only(False)
+    page.scope.busy = lambda: True
+    before = list(fake.sets)
+    sent = page.scope.write(page, device, "DeflX", 1.5)
+    check("page: nothing is written while a scan of this program runs", not sent and fake.sets == before)
+    page.scope.busy = lambda: False
+    sent = page.scope.write(page, device, "DeflX", 1.5)
+    check("page: Set after confirmation writes deflX over TCP", sent and fake.sets[-1] == ("deflX", "1.5"),
+          fake.sets[-3:])
+    page.release()
+    page.close()
+    poller.stop()
+    pump(0.2)
+    check("page: closing it ends every reading", poller.counts()[0] == 0, poller.counts())
+    fake.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

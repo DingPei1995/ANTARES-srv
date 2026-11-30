@@ -1,0 +1,5 @@
+# Items not delivered (see FOLDERS_AND_UPLOAD.md)
+__pycache__/
+*.pyc
+scan_results/
+config/trends/

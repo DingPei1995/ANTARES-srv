@@ -1,0 +1,58 @@
+2026-11-12 21:41:27,606 INFO antares: ---- start (pid 4152) ----
+2026-11-12 21:41:28,339 INFO antares.viewer: message: bind:map_cut|Map/Cut Scan   (windows bound before: [])
+2026-11-12 21:41:37,642 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: ['map_cut'])
+2026-11-12 21:41:37,667 INFO antares: stop viewer (exit code 0)
+2026-11-12 21:45:04,834 INFO antares: ---- start (pid 2384) ----
+2026-11-12 21:45:11,332 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: [])
+2026-11-12 21:45:11,349 INFO antares: stop viewer (exit code 0)
+2026-11-12 21:45:15,427 INFO antares: ---- start (pid 13124) ----
+2026-11-12 21:45:15,733 INFO antares.viewer: message: bind:map_cut|Map/Cut Scan   (windows bound before: [])
+2026-11-12 21:45:47,988 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: ['map_cut'])
+2026-11-12 21:45:47,996 INFO antares: stop viewer (exit code 0)
+2026-11-12 21:48:42,878 INFO antares: ---- start (pid 5476) ----
+2026-11-12 21:48:43,427 INFO antares.viewer: message: bind:spem|SPEM   (windows bound before: [])
+2026-11-12 21:48:45,354 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: ['spem'])
+2026-11-12 21:48:45,372 INFO antares: stop viewer (exit code 0)
+2026-11-24 13:47:55,869 INFO antares: ---- start (pid 6564) ----
+2026-11-24 13:47:56,293 INFO antares.viewer: message: bind:map_cut|Map/Cut Scan   (windows bound before: [])
+2026-11-24 13:48:00,201 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: ['map_cut'])
+2026-11-24 13:48:00,213 INFO antares: stop viewer (exit code 0)
+2026-11-24 13:48:16,087 INFO antares: ---- start (pid 22320) ----
+2026-11-24 13:48:16,600 INFO antares.viewer: message: bind:photon_energy|Photon Energy Scan   (windows bound before: [])
+2026-11-24 13:48:19,399 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: ['photon_energy'])
+2026-11-24 13:48:19,414 INFO antares: stop viewer (exit code 0)
+2026-11-24 13:48:29,982 INFO antares: ---- start (pid 23276) ----
+2026-11-24 13:48:30,370 INFO antares.viewer: message: bind:spem|SPEM   (windows bound before: [])
+2026-11-24 13:48:33,232 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: ['spem'])
+2026-11-24 13:48:33,246 INFO antares: stop viewer (exit code 0)
+2026-11-24 13:48:39,472 INFO antares: ---- start (pid 8656) ----
+2026-11-24 13:48:39,802 INFO antares.viewer: message: bind:focus|Focus Scan   (windows bound before: [])
+2026-11-24 13:48:42,178 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: ['focus'])
+2026-11-24 13:48:42,189 INFO antares: stop viewer (exit code 0)
+2026-11-24 13:48:45,386 INFO antares: ---- start (pid 4204) ----
+2026-11-24 13:48:45,752 INFO antares.viewer: message: bind:beamline_alignment|Beamline Alignment   (windows bound before: [])
+2026-11-24 13:48:48,705 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: ['beamline_alignment'])
+2026-11-24 13:48:48,716 INFO antares: stop viewer (exit code 0)
+2026-11-24 15:01:14,592 INFO antares: ---- start (pid 20024) ----
+2026-11-24 15:01:15,070 INFO antares.viewer: message: bind:map_cut|Map/Cut Scan   (windows bound before: [])
+2026-11-24 15:01:19,219 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: ['map_cut'])
+2026-11-24 15:01:19,240 INFO antares: stop viewer (exit code 0)
+2026-11-24 15:01:39,673 INFO antares: ---- start (pid 25768) ----
+2026-11-24 15:01:40,168 INFO antares.viewer: message: bind:photon_energy|Photon Energy Scan   (windows bound before: [])
+2026-11-24 15:01:43,915 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: ['photon_energy'])
+2026-11-24 15:01:43,930 INFO antares: stop viewer (exit code 0)
+2026-11-24 15:06:34,418 INFO antares: ---- start (pid 32336) ----
+2026-11-24 15:06:40,732 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: [])
+2026-11-24 15:06:40,750 INFO antares: stop viewer (exit code 0)
+2026-11-24 15:15:40,594 INFO antares: ---- start (pid 14956) ----
+2026-11-24 15:15:41,125 INFO antares.viewer: message: bind:custom|Custom scan (user)   (windows bound before: [])
+2026-11-24 15:15:44,935 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: ['custom'])
+2026-11-24 15:15:44,948 INFO antares: stop viewer (exit code 0)
+2026-11-24 15:16:07,802 INFO antares: ---- start (pid 12420) ----
+2026-11-24 15:16:08,265 INFO antares.viewer: message: bind:map_cut|Map/Cut Scan   (windows bound before: [])
+2026-11-24 15:16:11,963 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: ['map_cut'])
+2026-11-24 15:16:11,981 INFO antares: stop viewer (exit code 0)
+2026-11-24 16:27:08,717 INFO antares: ---- start (pid 15960) ----
+2026-11-24 16:27:09,140 INFO antares.viewer: message: bind:focus|Focus Scan   (windows bound before: [])
+2026-11-24 16:27:14,489 INFO antares.viewer: viewer window closed (by the user or the system; windows still bound: ['focus'])
+2026-11-24 16:27:14,501 INFO antares: stop viewer (exit code 0)
