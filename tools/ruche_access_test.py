@@ -30,6 +30,9 @@ can already do.
        c. SMB on the Ruche file server (port 445): the shares this login sees, and a probe folder made / removed in
           his project folder
        (Kerberos only if kinit is installed.)
+       d. can that user run OUR programs (for "Ruche only, the viewer as the user"): his HOME, this Python
+          environment (h5py, numpy, PyQt5, tango), the repository readable, a window on this screen (xhost
+          +si:localuser:<login> for the test only, removed after), a pipe from this program to his process
     8. what this means for "connect to the project folder with the user's credentials" (conclusions)
 Personal data of the ProjectManager (main proposer: name, address, mail, telephone: attributes mu*) is NOT printed:
 the reports go to GitHub.
@@ -312,7 +315,7 @@ def secret_file(lines):
     return handle.name
 
 
-def su_run(login, password, command, timeout=60):
+def su_run(login, password, command, timeout=60, pass_fd=None):
     """(exit code, output) of `command` run AS `login` through su (password typed into a pty, never on a command
     line). (None, why) when su cannot run."""
     try:
@@ -321,6 +324,8 @@ def su_run(login, password, command, timeout=60):
         return None, "no pty (%s)" % exc
     if pid == 0:                                        # the child: su in the C locale (prompt "Password:")
         try:
+            if pass_fd is not None:                     # the pipe to the user's process, as fd 9 (sh: 0-9 only)
+                os.dup2(pass_fd, 9, inheritable=True)
             os.execvpe("su", ["su", login, "-c", command], dict(os.environ, LC_ALL="C", LANG="C"))
         finally:
             os._exit(127)
@@ -460,6 +465,75 @@ def smb_part(login, password, folder_name):
         os.remove(auth)
 
 
+MODULES_CHECK = """import importlib
+for m in ("numpy", "h5py", "PyQt5.QtWidgets", "tango"):
+    try:
+        importlib.import_module(m)
+        print("MODULE_OK", m)
+    except Exception as e:
+        print("MODULE_NO", m, type(e).__name__)
+"""
+WINDOW_CHECK = """import sys
+from PyQt5.QtWidgets import QApplication, QLabel
+a = QApplication(sys.argv)
+w = QLabel("ANTARES test")
+w.show()
+a.processEvents()
+print("WINDOW_OK")
+"""
+
+
+def user_env_part(login, password):
+    """d. What a process as `login` can use: HOME, this Python and its modules, the repository, the X display (granted
+    to that user only for the test), a pipe inherited from this program."""
+    print("  d. our programs as %s" % login)
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    python = sys.executable
+    display = os.environ.get("DISPLAY", "")
+    read_end, write_end = os.pipe()
+    q = shlex.quote
+    script = "; ".join([
+        'echo "HOME=$HOME shell=$SHELL"', 'ls -ld "$HOME" 2>&1', '[ -w "$HOME" ] && echo HOME_WRITABLE || echo HOME_NOT_WRITABLE',
+        "namei -m %s 2>/dev/null | tail -n +2 | head -12" % q(python),
+        "[ -x %s ] && echo PYTHON_RUNS || echo PYTHON_NOT_REACHABLE" % q(python),
+        "%s -c %s 2>&1 | tail -4" % (q(python), q(MODULES_CHECK)),
+        "[ -r %s ] && echo REPO_READABLE || echo REPO_NOT_READABLE" % q(os.path.join(repo, "run.sh")),
+        "namei -m %s 2>/dev/null | tail -n +2 | head -12" % q(repo),
+        "echo PIPE_FROM_USER >&9 && echo PIPE_OK || echo PIPE_NO",
+        ("HOME=/tmp QT_QPA_PLATFORM=xcb DISPLAY=%s timeout 20 %s -c %s 2>&1 | tail -2" % (
+            q(display), q(python), q(WINDOW_CHECK))) if display else "echo NO_DISPLAY_HERE",
+    ])
+    granted = False
+    if display and shutil.which("xhost"):
+        code, text = run(["xhost", "+si:localuser:%s" % login])
+        granted = code == 0
+        print("     xhost +si:localuser:%s (for this test): %s" % (login, text[:120] or code))
+    elif display:
+        print("     xhost not installed: the window test may fail for that reason only")
+    try:
+        code, text = su_run(login, password, script, timeout=90, pass_fd=write_end)
+    finally:
+        os.close(write_end)
+        if granted:
+            print("     xhost -si:localuser:%s (removed): %s" % (login, run(["xhost", "-si:localuser:%s" % login])[1][:120]))
+    os.set_blocking(read_end, False)
+    try:
+        piped = os.read(read_end, 100).decode(errors="replace")
+    except OSError:
+        piped = ""
+    os.close(read_end)
+    for line in text.splitlines()[:40]:
+        print("     " + line[:200])
+    print("     pipe: this program received %r" % piped.strip())
+    checks = {"HOME writable": "HOME_WRITABLE" in text, "this Python": "PYTHON_RUNS" in text,
+              "h5py": "MODULE_OK h5py" in text, "PyQt5": "MODULE_OK PyQt5.QtWidgets" in text,
+              "tango": "MODULE_OK tango" in text, "repository": "REPO_READABLE" in text,
+              "window": "WINDOW_OK" in text, "pipe": "PIPE_FROM_USER" in piped}
+    result = ", ".join("%s %s" % (k, "yes" if v else "NO") for k, v in checks.items())
+    print("     -> " + result)
+    return result
+
+
 def login_part(login, project_folder, realm, ldap_url=""):
     """The optional user check. Returns {"a": ldap, "b": su, "c": smb} results (the password is never kept)."""
     code, text = run(["id", login])
@@ -480,6 +554,7 @@ def login_part(login, project_folder, realm, ldap_url=""):
         results["LDAP"] = ldap_part(login, password, ldap_url)
         results["su"] = su_part(login, password, own)
         results["SMB"] = smb_part(login, password, login)
+        results["programs as the user"] = user_env_part(login, password)
         if shutil.which("kinit"):
             cache = tempfile.NamedTemporaryFile(prefix="antares_krb5cc_", delete=False)
             cache.close()

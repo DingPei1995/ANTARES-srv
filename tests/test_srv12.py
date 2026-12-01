@@ -664,3 +664,22 @@ def test_ruche_access_test_hides_the_project_members():
     out = module.without_members(log)
     assert not any("alice" in l or "bob" in l for l in out) and "(2 member login(s) not printed)" in out[2]
     assert out[-1].endswith("Updating projects list")
+
+
+def test_ruche_access_test_programs_as_the_user(tmp_path, capsys):
+    """Part 7d with a fake su (same account here): HOME, this Python and its modules, the pipe from this program."""
+    module = _ruche_module()
+    fake = tmp_path / "bin" / "su"
+    fake.parent.mkdir()
+    fake.write_text('#!/bin/sh\nprintf "Password: "\nread -r pw\nexec sh -c "$3"\n')
+    fake.chmod(0o755)
+    path, display = os.environ["PATH"], os.environ.pop("DISPLAY", None)
+    os.environ["PATH"] = "%s:%s" % (fake.parent, path)
+    try:
+        result = module.user_env_part("someone", "pw")
+    finally:
+        os.environ["PATH"] = path
+        if display is not None:
+            os.environ["DISPLAY"] = display
+    assert "this Python yes" in result and "pipe yes" in result and "repository yes" in result
+    assert "NO_DISPLAY_HERE" in capsys.readouterr().out

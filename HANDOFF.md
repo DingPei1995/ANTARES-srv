@@ -195,6 +195,16 @@ Data acquisition (Python Control, `acquisition/`):
   no longer printed by the test. The spool of srv5 holds only com-antares now (owned by com-antares, rwxr-xr-x).
   Open before building: com-antares cannot READ antares-users/<proposal> (rwxrwx---), so the ARPES viewer (run as
   com-antares) cannot open the Ruche copy: it would show the staging copy (srv5 spool) or run as the user.
+  **Owner's decisions (2026-12-01):** (1) RUCHE ONLY, the ARPES viewer runs as the user: the NeXus files are written
+  only in antares-users/<proposal>/<sub directory> by a helper process started with su as the proposal account
+  (password typed once in Data acquisition > Data storage, through a pty, never stored); Data acquisition (as
+  com-antares) hands it the points (pipe); the ARPES viewer is started as the same account (X display granted to
+  that account only: xhost +si:localuser:<login>, removed at disconnect). (2) Project com-antares (antares-soleil/
+  com-antares, writable by com-antares) connects WITHOUT a password (a write check only). (3) No antares-users/
+  <proposal> folder: Connect refuses and explains (set the project once in COOX or ask IT); nothing is created.
+  Until connected, every scan card is greyed ("connect the data first: Data storage"). Before building, the test
+  checks what the proposal account can use (part 7d): HOME, this Python env (numpy, h5py, PyQt5, tango), the
+  repository readable, a window on the screen, a pipe from this program to its process (fd 9).
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 
