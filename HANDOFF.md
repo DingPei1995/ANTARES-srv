@@ -321,6 +321,19 @@ Data acquisition (Python Control, `acquisition/`):
   Test_Resources.sh, Test_srv5_environment.sh, Test_Ruche_access.sh, the server test icon (dry runs only),
   vacuum colours, trend. Suggested for the beamline: a scan test with com-antares, one with a proposal, then
   Test_Data_connection.sh.
+- **Data storage page redone after the first try on srv (owner, 2026-12-01, photo):** Connect failed with
+  "No such file ... com-antares/2014/Run1/Pinhole/...nxs" (the list walked all of com-antares since 2014 and stopped
+  at a vanished file) and stayed half connected. Now: a file that vanished / a broken link / no right is skipped; a
+  connection failing half way is disconnected; com-antares lists only the chosen folder (a proposal: the whole
+  project); the folders of the project are listed to 4 levels. Flow: Project (+ password) -> Connect -> the
+  FOLDER WINDOW of the project opens (tree of its folders; "Folder (inside the project)", a relative path such as
+  2026/Run5/Sample_A, made at OK; a full path inside the project is accepted and made relative; "File name prefix",
+  default the last part of the folder; the full path of the new files shown) -> OK = connected, Cancel = not
+  connected. File name: <prefix>_<YYYY-MM-DD_HH-MM-SS>.nxs, the srv's system time at the start of the scan. With
+  the data connection NOTHING is read from the SOLEIL data recorder (RecordingManager) any more (before: the root
+  file name "BLS" came from it); its part of the page is hidden and not read from Tango until "Show the SOLEIL data
+  recorder of COOX" is ticked. Texts fixed: the Start confirmation names the NeXus file path; the launcher banner and
+  the Data storage card describe the data connection.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 

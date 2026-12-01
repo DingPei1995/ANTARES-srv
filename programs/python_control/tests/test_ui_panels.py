@@ -470,7 +470,9 @@ def main():
         pump(0.15)
         check("window %-22s opens from its button, reads %2d values, releases them when closed" % (
             key.strip("@"), reading), window in [] or (poller.counts()[0] == 0 and "acq:" + key not in ctx.windows
-                                                       and (reading > 0 or key == "@custom")), (reading, poller.counts()))
+                                                       and (reading > 0 or key == "@custom"
+                                                            or (key == "@recording" and reading == 0))),
+              (reading, poller.counts()))       # Data storage: nothing of Tango read until the SOLEIL part is asked
     spem_page = acq.ensure_page("spem")
     spem_page.form.set_field("x_from", "-3")
     ctx.windows["acq:spem"].close()
@@ -688,25 +690,50 @@ def main():
           and "acq:@recording" in ctx.windows and "acq:map_cut" not in ctx.windows
           and getattr(acq, "_pending_open", None) == "map_cut", sorted(ctx.windows))
     card = storage.findChild(DataConnectionCard) if storage is not None else None
-    check("Data storage: the Data connection card (project, password, sample folder)", card is not None
-          and card.connect_button.isEnabled() and not card.sample_button.isEnabled())
+    page = storage.page if storage is not None else None
+    check("Data storage: the Data connection card first; the SOLEIL data recorder hidden and NOT read until asked",
+          card is not None and card.connect_button.isEnabled() and not card.folder_button.isEnabled()
+          and page is not None and page.soleil is None and not page.show_soleil.isChecked())
     if card is not None:
+        from ui.acquisition import FolderDialog
+        asked = []
+
+        class Chooser(FolderDialog):                    # the folder window, answered as a person would
+            def exec_(self):
+                asked.append((self.link.root, len(self.link.dirs)))
+                self.folder.setText(asked_folder[0])
+                return True
+        asked_folder = ["Run5/UI_sample"]
+        card.chooser = Chooser
         card.project.setText("com-antares")
-        card.sample.setEditText("UI_sample")
         card._connect()
         pump(0.2)
         acq._other_state()
         pump(0.1)
+        check("Connect opens the folder window of the project (relative folder, made at OK)",
+              asked and asked[0][0].endswith(os.path.join("soleil", "com-antares")), asked)
         check("connected: the scan window asked by --open opens by itself", "acq:map_cut" in ctx.windows,
               sorted(ctx.windows))
-        check("connected (com-antares, no password): sample folder made, cards open again, the card says where",
-              ruche_link.current().connected and os.path.isdir(os.path.join(roots, "soleil", "com-antares",
-                                                                            "UI_sample"))
+        check("connected (com-antares, no password): folder made, prefix from it, cards open again, the card says "
+              "where", ruche_link.current().connected and os.path.isdir(os.path.join(
+                  roots, "soleil", "com-antares", "Run5", "UI_sample")) and ruche_link.current().prefix == "UI_sample"
               and acq.cards["spem"].isEnabled() and "CONNECTED" in card.state.text()
+              and "Run5/UI_sample/UI_sample_<YYYY" in card.state.text()
               and not card.connect_button.isEnabled() and card.password.text() == "", card.state.text())
-        if SHOTS:
-            shot(storage, "acq_data_connection")
+        page.show_soleil.setChecked(True)
+        pump(0.2)
+        check("ticked: the SOLEIL data recorder part is built and shown", page.soleil is not None
+              and page.soleil.isVisible())
+        page.show_soleil.setChecked(False)
         card._disconnect()
+
+        class Cancel(FolderDialog):
+            def exec_(self):
+                return False
+        card.chooser = Cancel
+        card._connect()
+        pump(0.1)
+        check("no folder chosen (Cancel): not connected", not ruche_link.current().connected)
         pump(0.1)
     ruche_link.required = real_required
     ruche_link.current().disconnect()

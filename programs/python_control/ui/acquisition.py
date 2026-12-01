@@ -286,7 +286,8 @@ class QueuePage(QWidget):
 
 
 class RecordingPage(QWidget):
-    """Data storage: the RecordingManager, as the Data Storage window of the COOX main screen."""
+    """Data storage: the data connection (Ruche, acquisition/ruche_link.py) of the scans of this program; below it,
+    only when asked, the SOLEIL data recorder (RecordingManager), as the Data Storage window of COOX."""
 
     def __init__(self, ctx, window):
         super(RecordingPage, self).__init__()
@@ -296,6 +297,30 @@ class RecordingPage(QWidget):
         body = QVBoxLayout(self)
         body.setContentsMargins(14, 10, 14, 12)
         body.setSpacing(10)
+        self.connection = DataConnectionCard(ctx, self)
+        body.addWidget(self.connection)
+        self.show_soleil = QCheckBox("Show the SOLEIL data recorder of COOX (RecordingManager, TangoRecorder, ...): "
+                                     "information only, the scans of this program do NOT use it")
+        self.show_soleil.setToolTip("Its values are read from Tango (live) only while this is ticked.")
+        self.show_soleil.toggled.connect(self._soleil_toggled)
+        body.addWidget(self.show_soleil)
+        self.soleil, self.body = None, body
+        body.addStretch(1)
+
+    def _soleil_toggled(self, flag):
+        """The SOLEIL data recorder's part of the page, built (and read from Tango) only when asked."""
+        if flag and self.soleil is None:
+            self.soleil = QWidget()
+            lay = QVBoxLayout(self.soleil)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.setSpacing(10)
+            self._build_soleil(lay)
+            self.body.insertWidget(self.body.count() - 1, self.soleil)
+        elif self.soleil is not None:
+            self.soleil.setVisible(flag)
+
+    def _build_soleil(self, body):
+        scope = self.scope
         note = QLabel(
             "The SOLEIL data storage of the beamline (device %s): the same information as the Data Storage window "
             "opened from the COOX main screen. The NeXus (.nxs) files are written on the storage server by the "
@@ -306,7 +331,6 @@ class RecordingPage(QWidget):
         note.setObjectName("note")
         note.setWordWrap(True)
         body.addWidget(note)
-        body.addWidget(DataConnectionCard(ctx, self))
         self.direct = self.manager.mode()["storage"] == "local"
         if self.direct:
             warn = QLabel("acquisition_mode = direct: the scans of this program do NOT use the data storage below; "
@@ -479,26 +503,89 @@ class RecordingPage(QWidget):
         self.scope.release()
 
 
+class FolderDialog(QDialog):
+    """After Connect: the folders of the project on Ruche; the person chooses (or makes) the folder of the new files,
+    INSIDE the project (a relative path), and the start of their names. The full path is shown before OK."""
+
+    def __init__(self, parent, link):
+        super(FolderDialog, self).__init__(parent)
+        from PyQt5.QtWidgets import QTreeWidget, QTreeWidgetItem
+        self.link = link
+        self.setWindowTitle("Folder of the new files - project %s" % link.project)
+        self.resize(760, 560)
+        box = QVBoxLayout(self)
+        head = label("Project folder on Ruche: %s\nChoose the folder of the new files below, or type a new one "
+                     "(a path INSIDE the project, e.g. 2026/Run5/Sample_A: made when you press OK)." % link.root,
+                     "rowName")
+        head.setWordWrap(True)
+        box.addWidget(head)
+        self.tree = QTreeWidget()
+        self.tree.setHeaderLabels(["Folders of the project (4 levels)"])
+        items = {"": self.tree.invisibleRootItem()}
+        for rel in sorted(link.dirs):
+            parent_rel = rel.rsplit("/", 1)[0] if "/" in rel else ""
+            parent_item = items.get(parent_rel, self.tree.invisibleRootItem())
+            item = QTreeWidgetItem(parent_item, [rel.rsplit("/", 1)[-1]])
+            item.setData(0, Qt.UserRole, rel)
+            items[rel] = item
+        self.tree.itemSelectionChanged.connect(self._picked)
+        box.addWidget(self.tree, 1)
+        form = QFormLayout()
+        self.folder = QLineEdit(link.sample)
+        self.folder.setPlaceholderText("e.g. 2026/Run5/Sample_A (inside the project; empty = the project folder)")
+        self.folder.textChanged.connect(self._preview)
+        form.addRow("Folder (inside the project)", self.folder)
+        self.prefix = QLineEdit(link.prefix)
+        self.prefix.setPlaceholderText("default: the last part of the folder")
+        self.prefix.textChanged.connect(self._preview)
+        form.addRow("File name prefix", self.prefix)
+        box.addLayout(form)
+        self.full = label("", "cardTitle")
+        self.full.setWordWrap(True)
+        box.addWidget(self.full)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        box.addWidget(buttons)
+        self._preview()
+
+    def _picked(self):
+        items = self.tree.selectedItems()
+        if items:
+            self.folder.setText(items[0].data(0, Qt.UserRole))
+            self.prefix.clear()
+
+    def values(self):
+        return self.folder.text().strip().strip("/"), self.prefix.text().strip()
+
+    def _preview(self):
+        folder, prefix = self.values()
+        prefix = prefix or self.link.default_prefix(folder)
+        exists = not folder or folder in self.link.dirs
+        self.full.setText("New files: %s/%s_<YYYY-MM-DD_HH-MM-SS>.nxs%s" % (
+            os.path.join(self.link.root, folder).rstrip("/"), prefix, "" if exists else "   (new folder: made at OK)"))
+
+
 class DataConnectionCard(QFrame):
-    """Data connection (acquisition/ruche_link.py): the proposal number and its password; the data then go to the
-    project folder on Ruche (sample subfolder), the srv5 spool keeps a file list and the copies the ARPES viewer
-    fetches. The password is never stored: it goes once to su, which starts the helper as the proposal account."""
+    """Data connection (acquisition/ruche_link.py): the proposal number and its password -> Connect -> the folder of
+    the new files is chosen in the project (FolderDialog). The data then go ONLY to that folder on Ruche; the srv5
+    spool keeps a file list and the copies the ARPES viewer fetches. The password is never stored: it goes once to
+    su, which starts the helper as the proposal account. Nothing here reads or uses the SOLEIL data recorder."""
 
     def __init__(self, ctx, page):
         super(DataConnectionCard, self).__init__()
         from PyQt5.QtCore import QTimer
-        from PyQt5.QtWidgets import QComboBox
         from acquisition import ruche_link
         self.ctx, self.link, self.ruche_link = ctx, ruche_link.current(), ruche_link
         self.setObjectName("card")
         box = QVBoxLayout(self)
         box.setContentsMargins(14, 10, 14, 12)
         box.addWidget(label("Data connection (Ruche)", "sectionTitle"))
-        hint = label("The data of the scans are kept ONLY in the project folder on Ruche "
-                     "(/nfs/ruche-antares/antares-users/<proposal>/<sample folder>). Type the proposal number and "
-                     "its password (the password is used once to open the connection, never stored); "
-                     "com-antares (commissioning) needs no password. Until connected, the scans are locked. The ARPES "
-                     "viewer lists the files of the project and fetches the one opened.", "muted")
+        hint = label("1. Type the project: the proposal number with its password (used once, never stored), or "
+                     "com-antares (commissioning, no password).  2. Connect: the folders of the project open; choose "
+                     "or make the folder of the new files (inside the project).  The data of the scans are then kept "
+                     "ONLY there, on Ruche; until connected, the scans are locked. The ARPES viewer lists the files "
+                     "of the project (Beamline files).", "muted")
         hint.setWordWrap(True)
         box.addWidget(hint)
         row = QHBoxLayout()
@@ -506,10 +593,11 @@ class DataConnectionCard(QFrame):
         self.project.setPlaceholderText("proposal number (e.g. 20262169), or com-antares")
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.Password)
-        self.password.setPlaceholderText("password of the proposal account")
+        self.password.setPlaceholderText("password of the proposal account (not for com-antares)")
         self.connect_button = QPushButton("Connect")
         self.connect_button.clicked.connect(self._connect)
         self.password.returnPressed.connect(self._connect)
+        self.project.returnPressed.connect(self._connect)
         self.disconnect_button = QPushButton("Disconnect")
         self.disconnect_button.clicked.connect(self._disconnect)
         for widget, stretch in ((label("Project", "rowName"), 0), (self.project, 1), (label("Password", "rowName"), 0),
@@ -517,21 +605,18 @@ class DataConnectionCard(QFrame):
             row.addWidget(widget, stretch)
         box.addLayout(row)
         row = QHBoxLayout()
-        self.sample = QComboBox()
-        self.sample.setEditable(True)
-        self.sample.setMinimumWidth(260)
-        self.sample.lineEdit().setPlaceholderText("sample folder (new name, or one already there)")
-        self.sample_button = QPushButton("Use this sample folder")
-        self.sample_button.clicked.connect(self._sample)
+        self.folder_button = QPushButton("Choose the folder of the new files ...")
+        self.folder_button.clicked.connect(self._choose_folder)
         self.refresh_button = QPushButton("Refresh the file list")
         self.refresh_button.clicked.connect(self._refresh)
-        for widget, stretch in ((label("Sample folder", "rowName"), 0), (self.sample, 1), (self.sample_button, 0),
-                                (self.refresh_button, 0)):
-            row.addWidget(widget, stretch)
+        row.addWidget(self.folder_button)
+        row.addWidget(self.refresh_button)
+        row.addStretch(1)
         box.addLayout(row)
         self.state = label("", "cardTitle")
         self.state.setWordWrap(True)
         box.addWidget(self.state)
+        self.chooser = FolderDialog                     # replaced in tests (no dialog waits there)
         self._shown = None
         self.timer = QTimer(self)                       # the helper may stop at any time (thread): read the state
         self.timer.timeout.connect(self._show)
@@ -539,7 +624,6 @@ class DataConnectionCard(QFrame):
         self._show()
 
     def _busy(self, function, *args):
-        from PyQt5.QtCore import Qt
         from PyQt5.QtWidgets import QApplication
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
@@ -550,31 +634,46 @@ class DataConnectionCard(QFrame):
             QApplication.restoreOverrideCursor()
 
     def _connect(self):
+        if self.link.connected:
+            return
         if self.ctx.scans.is_busy():
             QMessageBox.information(self, "Data connection", "A scan is running: connect after its end.")
             return
         self.link.say = self.ctx.scans._log
         project, password = self.project.text().strip(), self.password.text()
         self.password.clear()                           # not kept in the window either
-        result, error = self._busy(self.link.connect, project, password, self.sample.currentText().strip())
+        result, error = self._busy(self.link.connect, project, password)
         password = None
         if error:
             QMessageBox.warning(self, "Data connection", "Not connected: %s" % error)
-        else:
-            self.ctx.gateway.log_action("DATA CONNECTION %s" % result)
+            self._show(force=True)
+            return
+        self.ctx.gateway.log_action("DATA CONNECTION %s" % result)
+        if not self._choose_folder():                   # the folder of the new files, confirmed by the person
+            self.link.disconnect()
+            QMessageBox.information(self, "Data connection", "No folder chosen: not connected.")
         self._show(force=True)
+
+    def _choose_folder(self):
+        """The folder of the new files (FolderDialog). True when chosen and made."""
+        while True:
+            dialog = self.chooser(self, self.link)
+            if not dialog.exec_():
+                return False
+            folder, prefix = dialog.values()
+            _result, error = self._busy(self.link.set_sample, folder, prefix or None)
+            if not error:
+                self.ctx.gateway.log_action("DATA FOLDER %s/%s (prefix %s)" % (self.link.root, folder,
+                                                                                self.link.prefix))
+                self._show(force=True)
+                return True
+            QMessageBox.warning(self, "Folder of the new files", error)
 
     def _disconnect(self):
         if self.ctx.scans.is_busy():
             QMessageBox.information(self, "Data connection", "A scan is running: disconnect after its end.")
             return
         self.link.disconnect()
-        self._show(force=True)
-
-    def _sample(self):
-        result, error = self._busy(self.link.set_sample, self.sample.currentText().strip())
-        if error:
-            QMessageBox.warning(self, "Sample folder", error)
         self._show(force=True)
 
     def _refresh(self):
@@ -586,24 +685,20 @@ class DataConnectionCard(QFrame):
     def _show(self, force=False):
         link = self.link
         connected = link.connected
-        key = (connected, link.project, link.sample, link.listed, tuple(link.dirs))
+        key = (connected, link.project, link.sample, link.prefix, link.listed)
         if key == self._shown and not force:
             return
         self._shown = key
         for widget in (self.project, self.password, self.connect_button):
             widget.setEnabled(not connected)
-        for widget in (self.disconnect_button, self.sample, self.sample_button, self.refresh_button):
+        for widget in (self.disconnect_button, self.folder_button, self.refresh_button):
             widget.setEnabled(connected)
         if connected:
             self.project.setText(link.project)
-            current = self.sample.currentText()
-            self.sample.blockSignals(True)
-            self.sample.clear()
-            self.sample.addItems([""] + list(link.dirs))
-            self.sample.setEditText(link.sample or current)
-            self.sample.blockSignals(False)
-            self.state.setText("CONNECTED: %s\n%d file(s) in the project folder (list of %s). New scans: %s" % (
-                link.root, len(link.files), link.listed or "?", os.path.join(link.root, link.sample or "")))
+            self.state.setText("CONNECTED to %s\nNew files: %s/%s_<YYYY-MM-DD_HH-MM-SS>.nxs\n"
+                               "%d file(s) %s (list of %s)" % (link.root, os.path.join(link.root, link.sample).rstrip("/"),
+                                  link.prefix or link.default_prefix(), len(link.files),
+                                  "in this folder" if link.direct else "in the project", link.listed or "?"))
         else:
             required = self.ruche_link.required(self.ctx.scans.config, self.ctx.gateway.backend.name)
             self.state.setText("NOT connected." + (" The scans are locked until the data are connected." if required
@@ -621,9 +716,10 @@ def mode_banner_text(mode):
                                                    mode["local_storage"]["folder"]))
     else:
         rec = mode.get("recording", {})
-        text = ("Acquisition mode: TANGO (as COOX)  -  GenAcqTE.vi = Tango device %s; data recorded on the server "
-                "(RecordingManager, NeXus) when recording is on - now %s." % (
-                    mode["analyser_device"], "ON" if rec.get("enabled") else "off"))
+        text = ("Acquisition mode: TANGO  -  GenAcqTE.vi = Tango device %s; one NeXus file per scan written by this "
+                "program into the project folder on Ruche (Data storage: the data connection)%s." % (
+                    mode["analyser_device"], "; ALSO recorded by the SOLEIL RecordingManager (switch on)"
+                    if rec.get("enabled") else ""))
     text += "  Change: 'acquisition_mode' in config/acquisition.json, then restart this program."
     a1 = mode.get("a1soft") or {}
     warning = False
@@ -654,8 +750,9 @@ class AcquisitionWindow(BaseWindow):
         self.entries += [("@custom", SEQUENCE_TITLE, "Combine the scans above (SPEM, Focus, Map/Cut, Photon energy; "
                           "photon energy / polarisation steps) into one sequence, run one after the other."),
                          scan("beamline_alignment"),
-                         ("@recording", "Data storage", "The SOLEIL data storage (RecordingManager): paths, sub "
-                          "directory, file names, counters, experimental frame; NeXus recording switch."),
+                         ("@recording", "Data storage", "The data connection: the project (proposal number and "
+                          "password, or com-antares) and the folder on Ruche where the NeXus files go. Scans are "
+                          "locked until connected."),
                          ("@viewer", "Data viewer", "Curves, images and spectra of the running scan and of saved "
                           "results. A separate program with its own memory: large data cannot slow the control "
                           "windows down. It also opens by itself when a scan has its first data.")]

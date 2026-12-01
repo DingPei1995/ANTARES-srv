@@ -242,13 +242,16 @@ class ScanContext(object):
                     nexus_file.folder_of(self.config)))
             else:
                 try:
-                    paths = data_sync.read_paths(self.gateway, self.config)     # the RecordingManager, read only
                     link = ruche_link.current()
                     if link.connected and not os.environ.get("ANTARES_NEXUS_DIR"):
+                        # the data connection alone: nothing is read from the SOLEIL data recorder (RecordingManager)
                         folder = link.staging_dir()     # srv5 staging moved to Ruche after; com-antares: Ruche itself
                         where = ("Ruche project folder directly (com-antares): %s" if link.direct else
                                  "srv5 staging, moved to Ruche at the end: %s") % link.describe()
+                        paths = {"root_file_name": link.prefix or link.default_prefix(),
+                                 "source": "the data connection (file name prefix)"}
                     else:
+                        paths = data_sync.read_paths(self.gateway, self.config)     # the RecordingManager, read only
                         folder, where = nexus_file.choose_folder(self.config, paths)
                     self.nexus = nexus_file.NexusFile(self.config, folder, paths.get("root_file_name", ""))
                     self.nexus.begin(scan, params, {"setup": self.manager.setup, "backend": self.gateway.backend.name,

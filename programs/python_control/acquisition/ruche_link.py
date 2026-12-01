@@ -118,20 +118,36 @@ while True:
                 shutil.copyfileobj(fh, out, 1 << 20)
             out.flush()
         elif op == "list":
-            files, dirs = [], []
+            files = []
             for folder, subdirs, names in os.walk(path):
                 subdirs[:] = sorted(d for d in subdirs if not d.startswith("."))
-                for d in subdirs:
-                    dirs.append(os.path.relpath(os.path.join(folder, d), root))
                 for name in names:
                     if name.startswith(".") or name.endswith(".part"):
                         continue
                     full = os.path.join(folder, name)
-                    st = os.stat(full)
+                    try:
+                        st = os.stat(full)
+                    except OSError:                     # gone meanwhile, a broken link, no right
+                        continue
                     files.append([os.path.relpath(full, root), st.st_size, st.st_mtime])
-                if len(files) > 50000:
+                if len(files) > 20000:
                     break
-            send({"ok": True, "files": files, "dirs": dirs})
+            send({"ok": True, "files": files})
+        elif op == "dirs":
+            dirs, depth = [], int(req.get("depth", 4))
+
+            def walk(folder, level):
+                if level > depth or len(dirs) > 5000:
+                    return
+                try:
+                    entries = sorted(e.name for e in os.scandir(folder) if e.is_dir() and not e.name.startswith("."))
+                except OSError:
+                    return
+                for name in entries:
+                    dirs.append(os.path.relpath(os.path.join(folder, name), root))
+                    walk(os.path.join(folder, name), level + 1)
+            walk(path, 1)
+            send({"ok": True, "dirs": dirs})
         elif op == "remove":
             if path == root:
                 raise ValueError("not the project folder itself")
@@ -282,9 +298,11 @@ class Helper(object):
     def mkdir(self, rel):
         self.call({"op": "mkdir", "path": rel})
 
-    def listing(self):
-        answer = self.call({"op": "list", "path": "."})
-        return answer["files"], answer["dirs"]
+    def listing(self, scope="."):
+        return self.call({"op": "list", "path": scope or "."})["files"]
+
+    def folders(self, depth=4):
+        return self.call({"op": "dirs", "path": ".", "depth": depth})["dirs"]
 
     def remove(self, rel):
         self.call({"op": "remove", "path": rel})
@@ -370,18 +388,38 @@ class Direct(object):
     def get(self, rel, local):
         shutil.copyfile(self._path(rel), local)
 
-    def listing(self):
-        files, dirs = [], []
-        for folder, subdirs, names in os.walk(self.root):
+    def listing(self, scope="."):
+        files = []
+        for folder, subdirs, names in os.walk(self._path(scope or ".")):
             subdirs[:] = sorted(d for d in subdirs if not d.startswith("."))
-            dirs += [os.path.relpath(os.path.join(folder, d), self.root) for d in subdirs]
             for name in names:
                 if name.startswith(".") or name.endswith(".part"):
                     continue
                 full = os.path.join(folder, name)
-                st = os.stat(full)
+                try:
+                    st = os.stat(full)
+                except OSError:                         # gone meanwhile, a broken link, no right
+                    continue
                 files.append([os.path.relpath(full, self.root), st.st_size, st.st_mtime])
-        return files, dirs
+            if len(files) > 20000:
+                break
+        return files
+
+    def folders(self, depth=4):
+        dirs = []
+
+        def walk(folder, level):
+            if level > depth or len(dirs) > 5000:
+                return
+            try:
+                entries = sorted(e.name for e in os.scandir(folder) if e.is_dir() and not e.name.startswith("."))
+            except OSError:
+                return
+            for name in entries:
+                dirs.append(os.path.relpath(os.path.join(folder, name), self.root))
+                walk(os.path.join(folder, name), level + 1)
+        walk(self.root, 1)
+        return dirs
 
     def remove(self, rel):
         path = self._path(rel)
@@ -405,7 +443,7 @@ class RucheLink(object):
         self.users_root, self.soleil_root, self.spool_root = users_root, soleil_root, spool_root
         self.state_file = state_file or STATE_FILE
         self.poll_s = poll_s
-        self.project, self.root, self.sample, self.access = "", "", "", None
+        self.project, self.root, self.sample, self.access, self.prefix = "", "", "", None, ""
         self.files, self.dirs, self.listed = [], [], ""
         self.lock = threading.RLock()
         self.listeners = []
@@ -466,13 +504,17 @@ class RucheLink(object):
             access = Helper(project, password, root)
         password = None
         with self.lock:
-            self.project, self.root, self.access, self.sample = project, root, access, ""
+            self.project, self.root, self.access, self.sample, self.prefix = project, root, access, "", ""
+        try:
             for sub in ("", "writing", "requests", "viewer_cache"):
                 self._private_dir(self.work_dir(sub))
-        self.clean_cache()
-        if sample:
-            self.set_sample(sample)
-        self.refresh()
+            self.clean_cache()
+            if sample:
+                self.set_sample(sample)
+            self.refresh()
+        except Exception:                               # half connected is not connected
+            self.disconnect()
+            raise
         self._write_state()
         self._stop.clear()
         self._thread = threading.Thread(target=self._serve, name="ruche-link", daemon=True)
@@ -505,7 +547,8 @@ class RucheLink(object):
         return access is not None
 
     def _write_state(self):
-        state = {"project": self.project, "root": self.root, "sample": self.sample, "pid": os.getpid(),
+        state = {"project": self.project, "root": self.root, "sample": self.sample, "prefix": self.prefix,
+                 "pid": os.getpid(),
                  "direct": self.direct,
                  "host": os.uname()[1] if hasattr(os, "uname") else "", "file_list": self.work_dir("file_list.json"),
                  "requests": self.work_dir("requests"), "cache": self.work_dir("viewer_cache"),
@@ -525,22 +568,43 @@ class RucheLink(object):
             return self.access
 
     # -- the project folder --
-    def set_sample(self, name):
-        name = str(name or "").strip().strip("/")
+    def set_sample(self, name, prefix=None):
+        """The folder of the new files, INSIDE the project folder (a relative path such as 2026/Run5/Sample_A; made
+        if new), and the start of their names (default: the last part of that folder, else the project)."""
+        name = str(name or "").strip()
+        if name.startswith(self.root.rstrip("/") + "/"):        # a full path inside the project: made relative
+            name = name[len(self.root.rstrip("/")) + 1:]
+        name = name.strip("/")
         if name and (not SAMPLE.match(name) or ".." in name.split("/")):
-            raise LinkError("sample folder: letters, digits, _ . - (and / for a subfolder)")
+            raise LinkError("folder: a path INSIDE the project folder (letters, digits, _ . -, / between levels; "
+                            "e.g. 2026/Run5/Sample_A)")
         if name:
             self._access().mkdir(name)
+        prefix = self.default_prefix(name) if not prefix else str(prefix).strip()
+        if not re.match(r"^[A-Za-z0-9_.\-]{1,64}$", prefix):
+            raise LinkError("file name prefix: letters, digits, _ . - (e.g. SampleA)")
         with self.lock:
-            self.sample = name
+            self.sample, self.prefix = name, prefix
         self._write_state()
         self.refresh()
         self._changed()
         return name
 
+    def default_prefix(self, sample=None):
+        last = (self.sample if sample is None else sample).rstrip("/").split("/")[-1]
+        clean = re.sub(r"[^A-Za-z0-9_.\-]", "_", last or self.project or "scan")
+        return clean[:64] or "scan"
+
+    def folders(self):
+        """The folders of the project (4 levels), for the choice of the folder of the new files."""
+        return self._access().folders()
+
     def refresh(self):
-        """The file list of the Ruche project folder, also written for the ARPES viewer."""
-        files, dirs = self._access().listing()
+        """The file list of the Ruche project folder, also written for the ARPES viewer. com-antares (years of
+        commissioning data): only the files of the chosen folder; a proposal: the whole project."""
+        access = self._access()
+        files = access.listing(self.sample if self.direct else ".")
+        dirs = access.folders()
         files.sort(key=lambda f: f[2], reverse=True)
         with self.lock:
             self.files, self.dirs, self.listed = files, sorted(dirs), time.strftime("%Y-%m-%d %H:%M:%S")

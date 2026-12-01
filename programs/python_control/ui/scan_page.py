@@ -102,7 +102,15 @@ def data_destination_mode(manager):
     if mode["storage"] == "local":
         return ("Acquisition mode DIRECT (GenAcqTE.vi through its TCP server, no Tango for the analyser).\n"
                 "Data saved on this PC: %s (one full cut per point)" % mode["local_storage"]["folder"])
-    text = "Acquisition mode TANGO (as COOX). "
+    text = "Acquisition mode TANGO. "
+    from acquisition import ruche_link
+    link = ruche_link.current()
+    if link.connected:
+        return text + "NeXus file (one per scan, written by this program): %s/%s_<YYYY-MM-DD_HH-MM-SS>.nxs%s" % (
+            os.path.join(link.root, link.sample).rstrip("/"), link.prefix or link.default_prefix(),
+            "" if link.direct else " (written on srv5 first, moved there at the end of the scan)")
+    if ruche_link.required(manager.config, manager.gateway.backend.name):
+        return text + "The data are NOT connected (Data storage): a real scan is refused."
     if manager.recording_enabled():
         rec = mode.get("recording", {})
         how = ("Map/Cut: the ScanServer makes the points and records them, as COOX; other scans: one NeXus "

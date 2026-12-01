@@ -132,6 +132,19 @@ def main():
     link.connect("com-antares")
     check("project com-antares: connected without password (direct)", link.connected and isinstance(
         link.access, ruche_link.Direct))
+    old_run = os.path.join(soleil, "com-antares", "2014", "Run1", "Pinhole")
+    os.makedirs(old_run)
+    os.symlink(os.path.join(old_run, "gone.nxs"), os.path.join(old_run, "Pinhole_2014-02-11.nxs"))   # broken
+    for n in range(3):
+        with open(os.path.join(old_run, "old_%d.nxs" % n), "w") as fh:
+            fh.write("old")
+    link.set_sample(os.path.join(soleil, "com-antares", "2026", "Run5"))        # a full path: made relative
+    check("a full path inside the project is taken as the relative folder; prefix = its last part",
+          link.sample == "2026/Run5" and link.prefix == "Run5", (link.sample, link.prefix))
+    check("com-antares: the file list holds the chosen folder only (not years of data); a broken file is skipped",
+          link.files == [] and "2014/Run1/Pinhole" in link.dirs and "2026/Run5" in link.dirs, (link.files[:3],))
+    link.set_sample("BLStartUp1", "BLS")
+    check("a prefix given is kept", link.prefix == "BLS")
     link.set_sample("BLStartUp1")
     folder = link.staging_dir()
     check("commissioning: the scan writes STRAIGHT into antares-soleil/com-antares/<sample> (no srv5 staging)",
@@ -144,9 +157,18 @@ def main():
     check("commissioning: the list knows it; the ARPES viewer gets the file itself (no copy in the cache)",
           any(p == "BLStartUp1/BLS_1.nxs" for p, _s, _m in link.files) and got == os.path.join(folder, "BLS_1.nxs")
           and state.get("direct") is True and not os.listdir(link.work_dir("viewer_cache")), got)
-    ok, why = raises(lambda: link.set_sample("a/../../x"), "sample folder")
+    ok, why = raises(lambda: link.set_sample("a/../../x"), "INSIDE the project")
     check("a sample folder name with .. is refused", ok, why)
     link.disconnect()
+    real_refresh = ruche_link.RucheLink.refresh
+    ruche_link.RucheLink.refresh = lambda self: (_ for _ in ()).throw(OSError("listing failed"))
+    try:
+        link.connect("com-antares")
+        half = link.connected
+    except OSError:
+        half = link.connected
+    ruche_link.RucheLink.refresh = real_refresh
+    check("a connection that fails half way is not left connected", not half and not os.path.exists(link.state_file))
     check("required on the beamline servers only (Ruche mounted), not in simulation", ruche_link.required(
         {}, "tango", users) and not ruche_link.required({}, "simulation", users) and not ruche_link.required(
         {"ruche_link": {"required": False}}, "tango", users) and not ruche_link.required(
@@ -205,8 +227,8 @@ def engine_checks(base, soleil, spool):
         saved = os.listdir(os.path.join(soleil, "com-antares", "Engine_sample"))
         staging = os.listdir(link.work_dir("writing"))
         check("engine (com-antares): the scan's .nxs written straight into the Ruche sample folder, nothing on srv5",
-              manager.status()["state"] == "finished" and len(saved) == 1 and saved[0].endswith("_map_cut.nxs")
-              and staging == [], (manager.status()["message"], saved, staging,
+              manager.status()["state"] == "finished" and len(saved) == 1 and saved[0].startswith("Engine_sample_")
+              and saved[0].endswith(".nxs") and staging == [], (manager.status()["message"], saved, staging,
                                   [l for l in manager.status()["log"] if "Ruche" in l]))
         check("engine: the log says where the file went", any("Ruche project folder directly" in line
                                                               for line in manager.status()["log"]))
@@ -219,7 +241,7 @@ def engine_checks(base, soleil, spool):
         manager.sync_thread.join(60)
         saved = os.listdir(os.path.join(base, "users", "20260700", "Engine_proposal"))
         check("engine (proposal): written in the srv5 staging folder, then SAVED by the helper into the Ruche sample "
-              "folder; staging empty", len(saved) == 1 and saved[0].endswith("_map_cut.nxs")
+              "folder; staging empty", len(saved) == 1 and saved[0].startswith("Engine_proposal_")
               and os.listdir(link.work_dir("writing")) == [] and any(
                   "SAVED on Ruche" in line for line in manager.status()["log"]), (saved, manager.status()["log"][-4:]))
     finally:
