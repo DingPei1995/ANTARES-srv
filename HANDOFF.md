@@ -145,6 +145,16 @@ Data acquisition (Python Control, `acquisition/`):
   wsize. The owner reported the host key warning to IT (2026-12-01) and waits for the answer before any ssh step.
   Test changes: processesList sorted by memory (top 25 + total), numeric spectra as min / max / last, logs and
   histories as their last 8 lines, status up to 1500 characters, the root file system no longer listed as NFS.
+  **Memory of the data writing on srv11 / srv12 (estimate from the code, 2026-12-01; both servers 32 GB):** a SPEM
+  50 x 50 points of 940 x N int32 (N = 20 / 40 / 80 / 800): one frame 0.075 / 0.15 / 0.30 / 3.0 MB, the whole scan
+  0.19 / 0.38 / 0.75 / 7.5 GB raw (on disk less: gzip 4). The cube is never in memory: nexus_file opens the file,
+  writes one point and closes it; at most queue_points 20 frames wait (+ about 3 being compressed / written), so the
+  writer holds at most about 1.7 / 3.5 / 7 / 70 MB. The binned cuts of a raster (at most 60 x 200 float32) are kept
+  by the Data viewer (cache) and loaded once at the end for the .npz: about 40 / 80 / 120 / 120 MB each time. So the
+  data work adds well under 0.5 GB to the processes' own few hundred MB: small next to 32 GB. Owner's conclusion:
+  writing from srv11 / srv12 is the better choice while srv5 is short of memory (srv5 still receives the file over
+  NFS: kernel work, little memory). To watch instead: the spool (93.4 GB free: about 12 raw N = 800 scans) and the gzip
+  CPU on srv11 for N = 800 (3 MB per point). To confirm by Test_Resources.sh / the scan tests (memory measured).
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 
