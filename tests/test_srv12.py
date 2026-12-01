@@ -536,3 +536,25 @@ def test_srv5_environment_test_parses_and_reads_nothing_in_simulation():
     out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "srv5_env_test.py")], capture_output=True,
                          text=True, timeout=60, env=dict(os.environ, ANTARES_TEST_SIMULATE="1"))
     assert out.returncode == 0 and "nothing read" in out.stdout
+
+
+def test_srv5_environment_test_advice_and_reasons():
+    """srv5_env_test.py: a changed ssh host key gets its own explanation (never 'switch off the check'); a Tango
+    DevFailed is told by its reason and description, not by the bare 'DevFailed['."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("srv5_env_test", os.path.join(REPO, "tools", "srv5_env_test.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    changed = module.ssh_advice("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.")
+    assert "HOST KEY OF srv5 CHANGED" in changed and "ssh-keygen -R srv5" in changed and "Ask IT" in changed
+    assert "StrictHostKeyChecking=no" not in changed
+    assert "no key accepted" in module.ssh_advice("Permission denied (publickey).")
+    assert module.ssh_advice("") == ""
+
+    class Err:
+        reason, desc = "API_CantConnectToDevice", "Failed to connect\n to device dserver/TangoTest/1"
+
+    class DevFailed(Exception):
+        pass
+    assert module.why(DevFailed(Err())) == "API_CantConnectToDevice: Failed to connect to device dserver/TangoTest/1"
+    assert module.why(ValueError("first line\nsecond")) == "first line"

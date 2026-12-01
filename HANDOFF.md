@@ -111,6 +111,21 @@ Data acquisition (Python Control, `acquisition/`):
   add about the work the TangoRecorder did for a scan (receive the cuts, compress, write), and srv5 also serves the
   spool to every server over NFS. If srv5 is loaded, keep the writer on srv11 (lighter: no gzip) or ask IT for
   another host near the storage.
+  **First result (2026-12-01, from srv11, report srv5_environment_srv11_2026-12-01_093328.txt):** every storage
+  device (TangoRecorder, RecordingManager, FileTransfer, NexusExtractor, FSMonitor, ProjectManager, all .1) runs on
+  srv5.antares.rcl, started by the Starter tango/admin/srv5 (HostUsage "Scan, Recording, Archiving"; StartDsPath
+  /usr/Local/DeviceServers/java and /linux, /usr/Local/ArchivingRoot, /usr/Local/LimaRoot). srv5 holds 56 device
+  servers / 87 devices: the storage servers (.1 and .2), both ScanServers (ds_ScanServer/I12-M.1 and .2), the whole
+  archiving (TimeseriesArchiver, HdbExtractor, Snap*), StateComposer / TangoParser / AttributeListWriter / Publisher.
+  Every running server answered a ping in 0.0-0.2 ms (once 7 ms) over five rounds: the Tango side of srv5 is not
+  stuck. The 7 silent ones (Publisher/HU256, HU60, RecipesManager/MBS, TangoTest/1, 2, 3, test) are exactly the
+  Starter's StoppedServers: expected. ssh FAILED: "REMOTE HOST IDENTIFICATION HAS CHANGED" (RSA fingerprint
+  SHA256:doEcnDQUD5kIiczSArkJSX6cicQDZaJGMe1NoC8nbGk; old entry line 1 of com-antares' known_hosts) - so parts 4/5
+  (CPU, memory, disks, Python / PyTango / h5py, load) are still unknown. The owner asks IT to confirm the new host key
+  before removing the old entry (ssh-keygen -R srv5), then runs the test again. Test fixes from this report: the
+  host was added once per storage device (srv5.antares.rcl compared with "srv5"), so parts 1-2 were printed six
+  times; DevFailed now gives its reason and description; servers the Starter keeps stopped are marked as expected;
+  a changed host key gets its own explanation.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 

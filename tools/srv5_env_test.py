@@ -79,6 +79,35 @@ def section(title):
     print("\n=== %s" % title, flush=True)
 
 
+def why(exc, width=120):
+    """A short reason for an exception: for a Tango DevFailed its reason and description (str() of a DevFailed
+    starts with "DevFailed[" on its own line, which says nothing)."""
+    errors = getattr(exc, "args", None) or ()
+    first = errors[0] if errors else None
+    if hasattr(first, "reason") and hasattr(first, "desc"):
+        desc = " ".join(str(first.desc).split())
+        return ("%s: %s" % (first.reason, desc))[:width]
+    lines = str(exc).strip().splitlines()
+    return (lines[0] if lines else type(exc).__name__)[:width]
+
+
+def ssh_advice(stderr):
+    """What to do after a failed ssh, from its error text ("" when nothing special to say)."""
+    if "REMOTE HOST IDENTIFICATION HAS CHANGED" in stderr or "Host key verification failed" in stderr:
+        return ("SSH REFUSED BECAUSE THE HOST KEY OF srv5 CHANGED (not a missing key, not a password problem).\n"
+                "  srv5 now presents another identity than the one this account recorded (~/.ssh/known_hosts).\n"
+                "  Usually srv5 was reinstalled or its keys renewed, but ssh cannot tell that from an attack, so:\n"
+                "  1. Ask IT whether srv5's host key was changed, and its new fingerprint (shown above, SHA256:...).\n"
+                "  2. Only if IT confirms that fingerprint: remove the old entry with  ssh-keygen -R srv5  (also\n"
+                "     ssh-keygen -R srv5.antares.rcl and ssh-keygen -R <its IP address> if they are recorded), connect\n"
+                "     once by hand (ssh srv5), check the fingerprint shown is the one IT gave, answer yes; run this test\n"
+                "     again. Never switch off the host key check.")
+    if "Permission denied" in stderr or "password" in stderr.lower():
+        return ("ssh refused: this account has no key accepted by srv5; ask IT, or run the part 4 commands (in "
+                "tools/srv5_env_test.py, REMOTE) on srv5 by hand.")
+    return ""
+
+
 def main():
     if SIMULATE:
         print("(simulation: nothing read)")
@@ -96,12 +125,14 @@ def main():
                 host = sinfo.host or ""
                 print("  %-40s class %-22s server %-32s host %-18s pid %s, started %s, Tango %s" % (
                     device, info.class_name, server, host, info.pid, info.started_date, info.version))
-                if host and host not in hosts:
-                    hosts.append(host.split(".")[0] if host else host)
+                short = host.split(".")[0]              # srv5.antares.rcl -> srv5 (once per host)
+                if short and short not in hosts:
+                    hosts.append(short)
             except Exception as exc:                    # noqa: BLE001
-                print("  %-40s NOT FOUND (%s)" % (device, str(exc).strip().splitlines()[0][:120]))
+                print("  %-40s NOT FOUND (%s)" % (device, why(exc)))
         for host in list(hosts):
             starter = "tango/admin/%s" % host
+            stopped = set()                             # servers the Starter keeps stopped on purpose
             print("\nStarter of %s (%s): the Tango service that starts the device servers there" % (host, starter))
             try:
                 props = db.get_device_property(starter, list(db.get_device_property_list(starter, "*")))
@@ -112,20 +143,22 @@ def main():
                 for name in ("RunningServers", "StoppedServers", "HostState"):
                     try:
                         value = proxy.read_attribute(name).value
+                        if name == "StoppedServers" and value is not None:
+                            stopped = {str(v).lower() for v in value}
                         print("  attr %-24s %s" % (name, list(value) if hasattr(value, "__iter__") and not
                                                    isinstance(value, str) else value))
                     except Exception as exc:            # noqa: BLE001
-                        print("  attr %-24s NOT READ (%s)" % (name, str(exc).strip().splitlines()[0][:100]))
+                        print("  attr %-24s NOT READ (%s)" % (name, why(exc, 100)))
             except Exception as exc:                    # noqa: BLE001
-                print("  no Starter read (%s)" % str(exc).strip().splitlines()[0][:160])
+                print("  no Starter read (%s)" % why(exc, 160))
 
             section("2. Every device server registered on %s, its devices, the answer time of its admin device" % host)
             try:
                 servers = list(db.get_host_server_list(host)) or list(db.get_host_server_list(host + "*"))
             except Exception as exc:                    # noqa: BLE001
                 servers = []
-                print("  not listed (%s)" % exc)
-            times, silent, devices_total = [], [], 0
+                print("  not listed (%s)" % why(exc))
+            times, silent, idle, devices_total = [], [], [], 0
             for server in sorted(servers):
                 try:
                     devices = [d for d in db.get_device_class_list(server)[::2] if not d.startswith("dserver/")]
@@ -139,16 +172,22 @@ def main():
                     times.append(micro / 1000.0)
                     answer = "%.1f ms" % (micro / 1000.0)
                 except Exception as exc:                # noqa: BLE001
-                    silent.append(server)
-                    answer = "NO ANSWER (%s)" % str(exc).strip().splitlines()[0][:60]
+                    if server.lower() in stopped:
+                        idle.append(server)
+                        answer = "not running (stopped by the Starter: expected)"
+                    else:
+                        silent.append(server)
+                        answer = "NO ANSWER (%s)" % why(exc, 90)
                 print("  %-45s %3d device(s)  ping %s" % (server, len(devices), answer))
             if servers:
                 times.sort()
-                print("  %d server(s), %d device(s); ping median %.1f ms, slowest %.1f ms; %d not answering%s" % (
-                    len(servers), devices_total, times[len(times) // 2] if times else float("nan"),
-                    times[-1] if times else float("nan"), len(silent), (": " + ", ".join(silent)) if silent else ""))
+                print("  %d server(s), %d device(s); %d running, ping median %.1f ms, slowest %.1f ms; %d stopped by "
+                      "the Starter%s; %d running but NOT answering%s" % (
+                          len(servers), devices_total, len(times), times[len(times) // 2] if times else float("nan"),
+                          times[-1] if times else float("nan"), len(idle), (" (" + ", ".join(idle) + ")") if idle
+                          else "", len(silent), (": " + ", ".join(silent)) if silent else ""))
     except Exception as exc:                            # noqa: BLE001
-        print("Tango database not read: %s" % exc)
+        print("Tango database not read: %s" % why(exc))
 
     first = os.environ.get("ANTARES_SRV5_HOST")
     candidates = [h for h in ([first] if first else []) + hosts + ["srv5"] if h]
@@ -175,6 +214,9 @@ def main():
             print(out.stdout.rstrip()[:20000])
             if out.stderr.strip():
                 print("stderr: %s" % out.stderr.strip()[:1500])
+            advice = ssh_advice(out.stderr) if out.returncode != 0 else ""
+            if advice:
+                print("\n" + advice)
             if out.returncode == 0:
                 break
         except Exception as exc:                        # noqa: BLE001
@@ -182,8 +224,6 @@ def main():
     else:
         if not reachable:
             print("no host reachable over ssh")
-    print("\nIf ssh asks for a password or is refused: this account has no key for srv5; ask IT, or run the part "
-          "4 commands (in this file, REMOTE) on srv5 by hand.")
     return 0
 
 
