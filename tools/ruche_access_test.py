@@ -594,7 +594,8 @@ def home_exposure(home=None, skip=("miniforge3", "Desktop/ANTARES-srv-main", "AN
             if stat.S_ISREG(mode) and mode & stat.S_IROTH:
                 item = os.path.relpath(path, home)
                 readable.append(item)
-                if item.startswith((".ssh", ".antares", ".gnupg", ".netrc", ".bash_history", ".config")):
+                if item.startswith((".ssh", ".antares", ".gnupg", ".netrc", ".bash_history", ".pgpass")) or \
+                        "keepass" in item.lower() or "keyring" in item.lower():
                     sensitive.append(item)
     return readable, sensitive
 
@@ -647,20 +648,18 @@ def viewer_as_user_part(login, password):
     print("       home %s: %s (others need x to reach the Python env and the programs)" % (
         home, stat.filemode(os.stat(home).st_mode)))
     readable, sensitive = home_exposure(home)
-    groups = {}
-    for item in readable:
-        top = item.split(os.sep, 1)[0] + ("/" if os.sep in item else "")
-        groups[top] = groups.get(top, 0) + 1
-    print("       files of the home readable by others today (outside the env and the repository): %d%s" % (
-        len(readable), (": " + ", ".join("%s (%d)" % kv if kv[1] > 1 else kv[0] for kv in sorted(groups.items())))
-        if readable else ""))
+    tops = {item.split(os.sep, 1)[0] for item in readable}
+    print("       files of the home readable by others today (outside the env and the repository): %d, in %d top-level "
+          "entries (names not printed: they include people's folders)" % (len(readable), len(tops)))
     if sensitive:
-        print("       SENSITIVE among them (would become reachable): %s" % ", ".join(sensitive))
+        print("       SENSITIVE among them (would become reachable): %d: %s" % (len(sensitive), ", ".join(
+            sensitive[:15])))
     for place in SHARED_PLACES:
         print("       shared place %-34s %s" % (place, "writable by com-antares" if os.access(place, os.W_OK)
                                                else ("exists, not writable" if os.path.isdir(place) else "absent")))
-    result = "window %s, temporary HOME %s, Python with all the viewer's modules for %s: %s" % (
-        "YES" if window else "NO", "yes" if "TMP_HOME_OK" in text else "NO", login,
+    result = "screen (X) %s, window %s, temporary HOME %s, Python with all the viewer's modules for %s: %s" % (
+        "YES" if "X_CONNECT_OK" in text else "NO", "YES" if window else "not tried (no Python with PyQt5, no "
+        "xmessage)" if "X_CONNECT_OK" in text else "NO", "yes" if "TMP_HOME_OK" in text else "NO", login,
         ", ".join(usable) if usable else "NONE")
     print("     -> " + result)
     return result

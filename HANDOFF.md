@@ -225,6 +225,19 @@ Data acquisition (Python Control, `acquisition/`):
   read only: com-antares' home mode, its files already readable by others (they would be reachable once the home
   is opened with o+x; sensitive ones flagged), and the places writable by com-antares for a shared copy (/opt,
   /usr/local, /usr/Local, ...). Nothing is built until this report is read.
+  **Result 7e (srv12, 2026-12-01 11:36):** the SCREEN WORKS for the proposal account: DISPLAY is a TCP display
+  (172.19.24.17:0, X.Org; why xhost +si:localuser failed); this session's X cookie (57 bytes) handed over the pipe
+  into a private temporary HOME let its process connect (xdpyinfo OK). What is missing is a PYTHON it can run: only
+  /usr/bin/python3 (3.6.8) and /usr/Local/miniforge3 (base, 3.14) are reachable, both without numpy, scipy,
+  matplotlib, h5py, PIL, PyQt5, pyqtgraph; our env is in com-antares' home (drwxr-x---). Opening that home (o+x) is
+  NOT advised: 5684 files there are readable by others (people's measurement folders, .antares_access,
+  .ssh/authorized_keys2, KeePass config, ...) and would become reachable by any account that guesses a path.
+  com-antares can write only in /nfs/srv5/spool1 and /nfs/ruche-antares/share-temp (data disks), not in /opt,
+  /usr/local, /usr/Local. So for "the ARPES viewer as the user": ask IT for a folder readable by every account and
+  writable by com-antares on srv11 / srv12 (e.g. /usr/Local/antares or /opt/antares) for a Python env + a copy of
+  the programs; the rest (su with the typed password, X cookie over the pipe, temporary HOME) is proven. The test
+  no longer prints the names in com-antares' home (people's folders); the srv12 report of 11:36 lists them: do not
+  upload it to GitHub as is.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 
