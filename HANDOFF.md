@@ -205,6 +205,17 @@ Data acquisition (Python Control, `acquisition/`):
   Until connected, every scan card is greyed ("connect the data first: Data storage"). Before building, the test
   checks what the proposal account can use (part 7d): HOME, this Python env (numpy, h5py, PyQt5, tango), the
   repository readable, a window on the screen, a pipe from this program to its process (fd 9).
+  **Result 7d (srv12, 2026-12-01 11:24, login 20260700):** su still writes in antares-users/20260700 (folder +
+  file made, removed: the proposal account can make SUBFOLDERS there, e.g. one per sample); the pipe from this
+  program reaches its process. But the proposal account cannot run our programs: its HOME
+  (/home/experiences/projects/20260700) does not exist; /home/experiences/antares/com-antares is drwxr-x--- so this
+  Python env and the repository are out of its reach; xhost +si:localuser fails (X error BadValue: this X server
+  does not take server-interpreted addresses). So "the ARPES viewer as the user" (decision 1) is NOT possible as
+  the servers are now; it needs IT: a Python env + the programs in a place readable by the proposal accounts, and a
+  way to grant the screen. What works today: Data acquisition (as com-antares) writes each .nxs in a staging folder
+  it owns (the viewer, as com-antares, opens it), and a helper started with su as the proposal account (shell only:
+  mkdir, cp, sha256sum; no Python needed) makes the sample subfolders and copies each closed file to
+  antares-users/<proposal>/<subfolder>, checksum checked. Owner to choose (asked 2026-12-01).
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 
