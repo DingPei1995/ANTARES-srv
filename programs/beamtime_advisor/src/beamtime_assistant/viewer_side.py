@@ -207,6 +207,14 @@ def adapt_launcher(ui, window):
         for i, name in enumerate(("rename", "save", "remove")):
             button = ui.DatasetButtons[name]
             row.insertWidget(at + i, button)
+    if row is not None:                               # the files of the project on Ruche (Data acquisition's link)
+        button = QtWidgets.QPushButton("Beamline files")
+        button.setToolTip("The files of the project folder on Ruche (connected in Data acquisition > Data storage): "
+                          "choose one, it is fetched and listed here. The fetched copies are deleted when ARPES "
+                          "viewer closes.")
+        button.clicked.connect(lambda: open_beamline_files(window))
+        row.insertWidget(row.indexOf(ui.PickFilesButton) + 1, button)
+        ui.BeamlineFilesButton = button
     ui.AboutLabel.setText(f"<b>{TITLE}</b>")
     ui.AboutLabel.setToolTip("")
     if ui.ToolTabs.count() == 1:
@@ -214,8 +222,164 @@ def adapt_launcher(ui, window):
     ui.AssistantButton.hide()                         # the AI assistant is a window of the main panel
 
 
+APP = None                                              # ARPES viewer's app module (install)
+FETCHED: list = []                                      # the copies fetched by this ARPES viewer (deleted at close)
+
+
+def ruche_link():
+    """Python Control's data connection module (programs/python_control/acquisition/ruche_link.py)."""
+    from . import python_control
+    python_control.ensure()
+    from acquisition import ruche_link as module
+    return module
+
+
+class BeamlineFiles(QtWidgets.QDialog):
+    """The files of the project folder on Ruche (the list Data acquisition keeps on the srv5 spool): choose, fetch,
+    list them in ARPES viewer."""
+
+    def __init__(self, parent, state: dict):
+        super().__init__(parent)
+        self.state = state
+        self.setWindowTitle(f"Beamline files — project {state.get('project')}")
+        self.resize(760, 520)
+        lay = QtWidgets.QVBoxLayout(self)
+        self.where = QtWidgets.QLabel()
+        self.where.setWordWrap(True)
+        lay.addWidget(self.where)
+        self.filter = QtWidgets.QLineEdit()
+        self.filter.setPlaceholderText("filter (part of the name or of the sample folder)")
+        self.filter.textChanged.connect(self.fill)
+        lay.addWidget(self.filter)
+        self.table = QtWidgets.QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels(["File (sample folder / name)", "Size (MB)", "Date"])
+        self.table.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
+        self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
+        self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.table.doubleClicked.connect(lambda *_: self.open_selected())
+        lay.addWidget(self.table, 1)
+        row = QtWidgets.QHBoxLayout()
+        self.open_button = QtWidgets.QPushButton("Open")
+        self.open_button.clicked.connect(self.open_selected)
+        refresh = QtWidgets.QPushButton("Refresh the list")
+        refresh.clicked.connect(self.refresh)
+        close = QtWidgets.QPushButton("Close")
+        close.clicked.connect(self.reject)
+        for b in (self.open_button, refresh):
+            row.addWidget(b)
+        row.addStretch(1)
+        row.addWidget(close)
+        lay.addLayout(row)
+        self.files: list = []
+        self.load()
+
+    def load(self):
+        try:
+            with open(self.state["file_list"], "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError, KeyError) as exc:
+            data = {"files": [], "time": f"not read ({exc})"}
+        self.files = data.get("files") or []
+        self.where.setText(f"{self.state.get('root')} — {len(self.files)} file(s), list of {data.get('time')}. "
+                           + ("Opened where they are (com-antares)." if self.state.get("direct") else
+                              "A file opened is fetched from Ruche to srv5 first (deleted when ARPES viewer closes)."))
+        self.fill()
+
+    def fill(self, *_):
+        import time as _time
+        words = self.filter.text().strip().lower()
+        shown = [f for f in self.files if not words or words in f["path"].lower()]
+        self.table.setRowCount(len(shown))
+        for i, f in enumerate(shown):
+            for j, text in enumerate((f["path"], f"{f['size'] / 1e6:.1f}",
+                                      _time.strftime("%Y-%m-%d %H:%M", _time.localtime(f["mtime"])))):
+                item = QtWidgets.QTableWidgetItem(text)
+                if j == 1:
+                    item.setTextAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+                self.table.setItem(i, j, item)
+
+    def refresh(self):
+        try:
+            ruche_link().ask_fetch(self.state, "", timeout=60, op="refresh", tick=QtWidgets.QApplication.processEvents)
+        except Exception as exc:                        # noqa: BLE001
+            QtWidgets.QMessageBox.warning(self, "Beamline files", f"The list was not refreshed: {exc}")
+        self.load()
+
+    def chosen(self) -> list:
+        rows = sorted({i.row() for i in self.table.selectedIndexes()})
+        return [self.table.item(r, 0).text() for r in rows]
+
+    def open_selected(self):
+        names = self.chosen()
+        if not names:
+            return
+        module, paths = ruche_link(), []
+        progress = QtWidgets.QProgressDialog("Fetching from Ruche ...", "Cancel", 0, len(names), self)
+        progress.setWindowModality(QtCore.Qt.WindowModal)
+        progress.setMinimumDuration(300)
+
+        def tick():
+            QtWidgets.QApplication.processEvents()
+            return not progress.wasCanceled()
+        for n, name in enumerate(names):
+            progress.setLabelText(f"Fetching {name} from Ruche ...")
+            progress.setValue(n)
+            try:
+                path = module.ask_fetch(self.state, name, timeout=1800, tick=tick)
+            except Exception as exc:                    # noqa: BLE001 (not connected, cancelled, refused)
+                progress.close()
+                QtWidgets.QMessageBox.warning(self, "Beamline files", f"{name}: not fetched ({exc})")
+                break
+            cache = os.path.abspath(self.state.get("cache") or "/nonexistent")
+            if os.path.abspath(path).startswith(cache + os.sep):
+                FETCHED.append(path)                    # a copy: deleted when ARPES viewer closes
+            paths.append(path)
+        progress.close()
+        if paths and APP is not None:
+            APP.ui.FilePathLE.setText(os.path.dirname(paths[0]))
+            APP.add_files(paths)
+            self.accept()
+
+
+def open_beamline_files(window):
+    state = ruche_link().viewer_state()
+    if not state:
+        QtWidgets.QMessageBox.information(
+            window, "Beamline files", "No data connection: open Data acquisition > Data storage and connect the "
+            "project (proposal number and its password). The files are then listed here.")
+        return None
+    dialog = BeamlineFiles(window, state)
+    dialog.exec_()
+    return dialog
+
+
+def remove_fetched():
+    """The copies this ARPES viewer fetched (only those, only in the cache folder) are deleted."""
+    state = {}
+    try:
+        state = ruche_link().viewer_state()
+    except Exception:                                   # noqa: BLE001
+        pass
+    for path in list(FETCHED):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        FETCHED.remove(path)
+        cache = os.path.abspath(state.get("cache") or os.path.dirname(path))
+        folder = os.path.dirname(os.path.abspath(path))
+        while folder.startswith(cache + os.sep):        # empty sample folders of the cache
+            try:
+                os.rmdir(folder)
+            except OSError:
+                break
+            folder = os.path.dirname(folder)
+
+
 def install(main_window_module, app_module, windows_module):
     """Patch ARPES viewer's modules (in memory) before its window is built."""
+    global APP
+    APP = app_module
     from arpes_viewer.ui.common import platform_style
     apply_style = platform_style.apply_style
 
@@ -271,6 +435,7 @@ def one_viewer(app_module):
         guard = single_instance.Guard(VIEWER_KEY, app_module.app)
         guard.show_requested.connect(lambda: bring_to_front(getattr(app_module, "win", None)))
         app_module._single_guard = guard
+        app_module.app.aboutToQuit.connect(remove_fetched)      # the fetched copies go when ARPES viewer closes
         return initialise(*args, **kwargs)
     app_module.InitializeUIWidgets = initialise_once
 
@@ -288,7 +453,15 @@ def beamline_data_folder() -> str:
     """The folder of the beamline's data for this beamtime: the data storage's spool project folder on srv5
     (/nfs/srv5/spool1/tangorecorder/<project>[/<dataSubDirectory>], where Python Control writes the .nxs files) as
     Python Control last read it from the RecordingManager (~/.antares_data_paths.json, acquisition/data_sync.py), else the newest
-    project folder of the spool root (configs/acquisition.json "data_sync"); "" when none is reachable here."""
+    project folder of the spool root (Python Control's config/acquisition.json "data_sync"); "" when none is reachable here."""
+    try:                                                # the data connection of Data acquisition (Ruche)
+        state = ruche_link().viewer_state()
+    except Exception:                                   # noqa: BLE001
+        state = {}
+    if state:
+        folder = os.path.join(state["root"], state.get("sample") or "") if state.get("direct") else state.get("cache")
+        if folder and os.path.isdir(folder):
+            return folder.rstrip(os.sep)
     path = os.environ.get("ANTARES_DATA_PATHS_FILE") or os.path.join(os.path.expanduser("~"),
                                                                       ".antares_data_paths.json")
     try:
@@ -301,8 +474,8 @@ def beamline_data_folder() -> str:
     except (OSError, ValueError):
         pass
     try:
-        from .settings import CONFIGS
-        with open(CONFIGS / "acquisition.json", "r", encoding="utf-8") as fh:
+        from . import python_control
+        with open(python_control.config_file("acquisition.json"), "r", encoding="utf-8") as fh:
             spec = json.load(fh).get("data_sync") or {}
     except (OSError, ValueError, ImportError):
         spec = {}

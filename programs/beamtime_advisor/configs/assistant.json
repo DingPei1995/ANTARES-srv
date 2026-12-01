@@ -16,7 +16,7 @@
   "autonomy": "L1",
   "data_folder": "",
   "stage_configs": "configs/stage_alignment",
-  "acquisition_config": "configs/acquisition.json",
+  "acquisition_config": "",
   "plate": "standard",
   "optic": "capillary",
   "symmetry": "hexagonal",

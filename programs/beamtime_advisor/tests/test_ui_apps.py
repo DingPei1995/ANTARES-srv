@@ -267,74 +267,27 @@ def test_main_panel_cards_open_their_windows_and_closing_it_closes_them_all(make
     assert a.journal.recent(1)[0]["type"] == "end"
 
 
-def _acquisition_in(tmp_path, monkeypatch):
-    """Python Control's scan engine writing into tmp_path (never into the copy's scan_results/)."""
-    import sys
-    from beamtime_assistant.ui.chamber import APPS
-    if APPS not in sys.path:
-        sys.path.append(APPS)
-    from acquisition import engine
-    results = str(tmp_path / "scan_results")
-    monkeypatch.setattr(engine, "RESULTS", results)
-    monkeypatch.setattr(engine, "LIVE_DIR", str(tmp_path / "scan_results" / "_live"))
-    return engine
-
-
-def test_data_acquisition_card_opens_python_controls_windows_and_runs_nothing(make_assistant, tmp_path, monkeypatch):
+def test_data_acquisition_card_starts_python_controls_own_program(make_assistant, monkeypatch):
+    """No copy of Data acquisition in this program (2026-12-01): its card starts Python Control's own program from
+    programs/python_control (simulated devices with the twin; one per server: an open one comes to the front)."""
+    import subprocess
+    from beamtime_assistant import python_control
     from beamtime_assistant.ui.main_panel import MainPanel
-    engine = _acquisition_in(tmp_path, monkeypatch)
     started = []
-    monkeypatch.setattr(engine.ScanManager, "start_queue", lambda self, *a, **k: started.append((a, k)))
-    q = app()
-    panel = MainPanel(make_assistant(), confirm=False, guard=None)
-    panel.acquisition.bind_viewer = False
-    panel.show()
-    acq = panel.acquisition
-    assert acq.backend == "simulation" and acq.ctx is None                  # built when the card is first opened
-    launcher = panel.open_acquisition()
-    assert launcher.isVisible() and "simulation" in launcher.windowTitle() and not acq.read_only
-    from widgets import style
-    assert launcher.styleSheet() == style.SHEET                             # Python Control's cards, as there
-    assert panel.open_acquisition() is launcher                             # one launcher, raised again
-    # Python Control's own cards, unchanged; opening each sends nothing and starts no scan nor dry run
-    assert launcher.keys[:5] == ["@analyser", "spem", "focus", "map_cut", "photon_energy"] and "@recording" in launcher.keys
-    for key in ("map_cut", "spem", "beamline_alignment", "@custom", "@recording"):
-        assert launcher.open_key(key) is not None
-        _pump(q, 0.2)
-    assert not started and acq.ctx.scans.status()["state"] == "idle"
-    assert all(w.styleSheet() == style.SHEET for w in acq.ctx.windows.values())
-    assert not os.path.exists(os.path.join(engine.RESULTS, "_dry_run"))
-    assert panel.open_count() >= 3
-    panel.refresh()
-    assert panel.cards["acquisition"].facts.text() == "simulation"
-    panel.close()
-    _pump(q)
-    assert acq.window is None and not acq.ctx.windows
 
-
-def test_data_acquisition_on_tango_is_read_only(make_assistant, tmp_path, monkeypatch):
-    from beamtime_assistant.ui.acquisition import Acquisition, acquisition_backend
-    _acquisition_in(tmp_path, monkeypatch)
-    assert acquisition_backend({"backend": "twin"}) == "simulation"
-    assert acquisition_backend({"backend": "tango"}) == "tango"
-    from tango_access import gateway as gw_module
-    from tango_access.backend_sim import SimBackend
-    real = gw_module.make_gateway
-
-    def fake(settings, data):                       # no Tango here: the simulated devices, with the tango settings
-        assert settings["read_only"] is True and settings["allow_unlock_in_ui"] is False
-        return real(dict(settings, backend="simulation"), data)
-    monkeypatch.setattr(gw_module, "make_gateway", fake)
+    class FakePopen:
+        def __init__(self, command, **kwargs):
+            started.append(command)
+    monkeypatch.setattr(subprocess, "Popen", FakePopen)
     app()
-    acq = Acquisition(make_assistant())
-    acq.backend = "tango"                                    # as with "backend": "tango" in configs/assistant.json
-    acq.bind_viewer = False
-    w = acq.open()
-    assert acq.read_only and acq.ctx.gateway.read_only and "read only" in w.windowTitle()
-    with pytest.raises(Exception):
-        acq.ctx.scans.start("map_cut", {})                   # a real scan is refused while read only
-    acq.close_all()
-    assert isinstance(acq.ctx.gateway.backend, SimBackend)
+    panel = MainPanel(make_assistant(), confirm=False, guard=None)
+    panel.refresh()
+    panel.open_acquisition()
+    assert started and started[0][1] == os.path.join(python_control.path(), "main.py")
+    assert started[0][2:] == ["--module", "acquisition", "--simulate"]
+    assert panel.cards["acquisition"].facts.text() == "Python Control's program"
+    assert not hasattr(panel, "acquisition")
+    panel.shutdown()
 
 
 def test_main_panel_asks_before_closing_what_is_open(make_assistant, monkeypatch):
@@ -509,7 +462,7 @@ def test_python_control_launch_and_hidden_ai_assistant(make_assistant, monkeypat
     panel.open_acquisition()
     assert started == [["run.sh", "control", "--tango", "--module", "chamber"],
                        ["run.sh", "control", "--tango", "--module", "acquisition"]]
-    assert not panel.chamber.ctx.windows and panel.acquisition.ctx is None       # no copy opened in this program
+    assert not panel.chamber.ctx.windows                                         # nothing opened in this program
     assert panel.cards["motors"].facts.text() == "Python Control's program"
     panel.shutdown()
 
@@ -582,9 +535,9 @@ def test_arpes_viewer_starts_in_the_beamline_data_folder(tmp_path, monkeypatch):
     paths.write_text(json.dumps({"project": "20262169", "spool": str(spool), "sub_directory": "python_control"}))
     assert start("/home/x") == str(spool / "python_control")
     paths.write_text(json.dumps({"spool": "/not/mounted"}))
-    from beamtime_assistant import settings
+    from beamtime_assistant import python_control
     configs = tmp_path / "configs"
     configs.mkdir()
     (configs / "acquisition.json").write_text(json.dumps({"data_sync": {"spool_root": str(tmp_path / "spool")}}))
-    monkeypatch.setattr(settings, "CONFIGS", configs)
+    monkeypatch.setattr(python_control, "config_file", lambda name, settings=None: str(configs / name))
     assert viewer_side.beamline_data_folder() == str(spool)

@@ -318,8 +318,19 @@ on the cut**: the integrated EDC (the cut summed over all angles) instead of the
 are first sent to 150. Fine: X = PI X, Y = PI Y (0 .. 300 um). These ranges are the motor limits
 (`config/acquisition.json`, `motors.axes.<axis>.limits`); a value outside is refused.
 
-**Data storage**: the RecordingManager `storage/management/recordingmanager.1`, as the Data Storage
+**Data storage**: first the **Data connection** (`acquisition/ruche_link.py`): the proposal number and its
+password (used once to start, with `su`, a helper as the proposal account; never stored). The data are kept ONLY in
+the project folder on Ruche, `/nfs/ruche-antares/antares-users/<proposal>/<sample folder>`: each scan writes its
+`.nxs` in a private staging folder of the srv5 spool and the helper moves it to Ruche after the scan (checksum
+checked); project `com-antares` (no password) writes straight into `antares-soleil/com-antares/<sample>`. The srv5
+spool keeps the file list of the project; the ARPES viewer's *Beamline files* lists it and fetches the file opened
+(deleted when it closes). On the beamline servers the measurement cards stay grey until connected
+(`ruche_link.required`). Below it, the RecordingManager `storage/management/recordingmanager.1`, as the Data Storage
 window of the COOX main screen.
+
+**One scan at a time across programs** (`acquisition/scan_lock.py`): srv11, srv12 and the Beamtime Assistant may
+all have Data acquisition open; a lock in the shared home lets one scan at a time, the others show who scans, and
+STOP SCAN of any of them stops it.
 
 **One copy of each program**: starting the main panel, Data acquisition, the Data viewer or a
 panel of the `apps` folder a second time only brings the running one to the front (Trend excepted).

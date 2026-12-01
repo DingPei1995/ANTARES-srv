@@ -57,7 +57,9 @@ def _pair(tmp_path):
     info = twin.world.write_inputs()
     manual = Assistant(overrides={"data_folder": data, "work_folder": str(tmp_path / "work"), "backend": "manual",
                                   "autonomy": "L1", "envelope": BIG_ENVELOPE, "manual": {"approval_wait_s": 30}})
-    from beamtime_assistant._vendor.antares_control.acquisition import engine
+    from beamtime_assistant import python_control
+    python_control.ensure()
+    from acquisition import engine
     engine.RESULTS = os.path.join(data, "assistant_scans")   # one engine module for both: the twin writes to the share
     engine.LIVE_DIR = os.path.join(engine.RESULTS, "_live")
     engine.LIVE_FILE = os.path.join(engine.LIVE_DIR, "live.jsonl")

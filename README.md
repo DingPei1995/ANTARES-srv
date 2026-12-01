@@ -152,8 +152,7 @@ it enlarges the X server's whole picture by stretching it, and every window look
 ## Development machine
 
 ```
-python -m pytest tests                    # this repository's own files (and the Assistant's copies up to date)
-cd programs/beamtime_advisor && python devtools/sync_upstream.py --only control   # after a change of Python Control
+python -m pytest tests                    # this repository's own files
 cd programs/beamtime_advisor && python -m pytest                                 # the Beamtime Assistant
 cd programs/python_control && QT_QPA_PLATFORM=offscreen python tests/test_ui_panels.py   # Python Control (and the other tests/*.py)
 ```

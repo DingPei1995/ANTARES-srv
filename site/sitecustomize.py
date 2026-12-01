@@ -3,7 +3,7 @@
 run.sh puts this folder (alone) on PYTHONPATH, so Python imports this file before the program. The copies in
 programs/ stay as they are upstream; when one of the modules below is imported, it is adjusted right after:
 
-* runtime.atk, runtime.tango_tools (Python Control, also its copy inside the Beamtime Assistant): on Linux the
+* runtime.atk, runtime.tango_tools (Python Control, also as used by the Beamtime Assistant): on Linux the
   Tango Java tools are started by the scripts of TangoRoot (``$TANGO_ROOT``, else ``/usr/Local/TangoRoot``,
   ``bin/linux/atkpanel``, ``jive``, ``astor``), read only with their own read-only option;
 * tools.readonly_test (Python Control): WARNING_CATEGORIES, used but not defined upstream (ecd3d04), so the
@@ -18,7 +18,7 @@ programs/ stay as they are upstream; when one of the modules below is imported, 
   agent control off, whatever its configs/assistant.json says. Its Motor positions and Data acquisition cards start
   Python Control's own program through run.sh (``python_control.launch``: one window for both programs), and its
   AI assistant card is hidden (``ui.ai_assistant`` false).
-* tango_access.gateway (Python Control, and both copies inside the Beamtime Assistant): every command or write
+* tango_access.gateway (Python Control, also as used by the Beamtime Assistant): every command or write
   that fails, or is refused, is also written with its traceback to error_logs/write_errors_<date>.log of this
   repository (``ANTARES_ERROR_LOGS``: another folder), one file per day, shared by srv11 and srv12. Its day
   files of the hardware operations (OperationsLog, a week kept) go to operation_logs/ of this repository
@@ -235,7 +235,6 @@ PATCHES = {
     "config.settings": _patch_settings,
     "beamtime_assistant.settings": _patch_assistant_settings,
     "tango_access.gateway": _patch_gateway,
-    "beamtime_assistant._vendor.antares_control.tango_access.gateway": _patch_gateway,
 }
 
 

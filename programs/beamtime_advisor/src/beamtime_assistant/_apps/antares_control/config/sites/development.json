@@ -1,7 +1,0 @@
-{
-  "_comment": "A PC without the beamline: the simulated devices.",
-  "settings": {
-    "backend": "simulation"
-  },
-  "acquisition": {}
-}

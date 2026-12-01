@@ -12,16 +12,17 @@ shown, read and written as `1234.5`:
 
 ## Copied code: never edit `src/beamtime_assistant/_vendor/` or `src/beamtime_assistant/_apps/`
 
-Python Control lives in ANTARES-srv (`../python_control` when this is ANTARES-srv's `programs/beamtime_advisor`, the
-repository where this program is edited since 2026-11-30). `_vendor/` holds parts of ANTARES-stage-alignment (QuickAlignment, with its windows), ARPES viewer (ANTARES
-reader, native writer, bridge client) and ANTARES Python Control (gateway, scans), imports rewritten; `_apps/`
-holds whole programs unchanged: ARPES viewer (run by `viewer_app.py`) and Python Control's panels (run by
-`ui/chamber.py`) and Data acquisition with its Data viewer (run by `ui/acquisition.py`). One upstream program alone:
-`--only control`. Also copied: `agent/protocol.py`, `configs/acquisition.json`, `configs/beamline_panels.json`
-and `configs/stage_alignment/`. Change them upstream, then `python devtools/sync_upstream.py` (UPSTREAM.md
-records the commits; `tests/test_vendor.py` checks the copies). Adapt them from the assistant's own modules
-(e.g. ARPES viewer's tool panel is trimmed by replacing its table before its window is built), never by editing
-the copies. The user wants the programs' own windows used as they are, not redrawn.
+ANTARES Python Control is NOT copied (since 2026-12-01, owner: "srv first"): it is used where it is,
+`../python_control` (ANTARES-srv's `programs/python_control`), through `src/beamtime_assistant/python_control.py`
+(its folder on the Python path; `python_control.path` or `BTA_PYTHON_CONTROL` for another place). Change it there;
+no sync. The *Data acquisition* card starts its own program; Motor positions opens its panel in this process.
+`_vendor/` holds parts of ANTARES-stage-alignment (QuickAlignment, with its windows) and ARPES viewer (ANTARES
+reader, native writer, bridge client), imports rewritten; `_apps/` holds ARPES viewer unchanged (run by
+`viewer_app.py`). Also copied: `agent/protocol.py` and `configs/stage_alignment/`. Change them upstream, then
+`python devtools/sync_upstream.py` (UPSTREAM.md records the commits; `tests/test_vendor.py` checks the copies).
+Adapt them from the assistant's own modules (e.g. ARPES viewer's tool panel is trimmed by replacing its table before
+its window is built), never by editing the copies. The user wants the programs' own windows used as they are, not
+redrawn.
 
 ## Documentation
 

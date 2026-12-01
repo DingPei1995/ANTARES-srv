@@ -190,22 +190,7 @@ def load_config():
     return modes.apply_mode(config)
 
 
-def save_to_ruche(link, path, say):
-    """After a scan, in a background thread: its file from the srv5 staging folder to the Ruche project folder
-    (checksum checked there), then any file left before (a failed copy). The scan never waits for it."""
-    def run():
-        try:
-            say("saving to Ruche: %s ..." % os.path.basename(path))
-            say("SAVED on Ruche: %s (checksum OK; staging copy removed)" % link.save(path))
-        except Exception as exc:                        # noqa: BLE001 (kept in the staging folder: next time)
-            say("NOT saved on Ruche yet: %s (%s); it stays in %s and is saved at the next scan or connection"
-                % (os.path.basename(path), exc, os.path.dirname(path)))
-            return
-        for name, result in link.save_pending():
-            say("left before: %s %s" % (name, result))
-    thread = threading.Thread(target=run, name="save-to-ruche", daemon=True)
-    thread.start()
-    return thread
+SIMULATED = ("simulation", "twin")     # nothing moves: no scan lock (twin: the Beamtime Assistant's digital twin)
 
 
 class ScanContext(object):
@@ -260,8 +245,9 @@ class ScanContext(object):
                     paths = data_sync.read_paths(self.gateway, self.config)     # the RecordingManager, read only
                     link = ruche_link.current()
                     if link.connected and not os.environ.get("ANTARES_NEXUS_DIR"):
-                        folder = link.staging_dir()                 # moved to Ruche at the end of the scan
-                        where = "srv5 staging, moved to Ruche at the end: %s" % link.describe()
+                        folder = link.staging_dir()     # srv5 staging moved to Ruche after; com-antares: Ruche itself
+                        where = ("Ruche project folder directly (com-antares): %s" if link.direct else
+                                 "srv5 staging, moved to Ruche at the end: %s") % link.describe()
                     else:
                         folder, where = nexus_file.choose_folder(self.config, paths)
                     self.nexus = nexus_file.NexusFile(self.config, folder, paths.get("root_file_name", ""))
@@ -293,8 +279,8 @@ class ScanContext(object):
                 self.say("NeXus file: closing failed (%s); its points are in the file" % exc)
             folder, nexus, self.nexus = self.nexus.folder, self.nexus, None
             link = ruche_link.current()
-            if link.connected and os.path.abspath(folder) == os.path.abspath(link.work_dir("writing")):
-                self.manager.sync_thread = save_to_ruche(link, nexus.path, self.say)
+            if link.connected and os.path.abspath(folder) == os.path.abspath(link.staging_dir()):
+                self.manager.sync_thread = link.after_scan(nexus.path, self.say)
             else:
                 self.manager.sync_thread = data_sync.sync_after_scan(self.gateway, self.config, folder,
                                                                      nexus_file.local_folder(self.config), self.say)
@@ -845,7 +831,7 @@ class ScanManager(object):
     def uses_lock(self):
         """The cross-program scan lock (scan_lock.py): on the beamline, not in simulation."""
         return bool((self.config.get("scan_lock") or {}).get("enabled", True)) \
-            and self.gateway.backend.name != "simulation"
+            and self.gateway.backend.name not in SIMULATED
 
     def other_scan(self):
         """The scan of ANOTHER Data acquisition program (srv11 / srv12 / the Assistant), or None."""

@@ -1,8 +1,8 @@
-"""The simplified control: Python Control's gateway and scan engine (copied), without its windows.
+"""The simplified control: Python Control's gateway and scan engine (programs/python_control, used where it is),
+without its windows.
 
-Everything that acts goes through the Gateway of Python Control (`_vendor/antares_control/tango_access`): the
-read-only switch, logs/actions.log (REFUSED / SENT / OK / FAILED), the backend's second lock. On top of it this
-module adds the assistant's own gate (`agent_control_enabled` for the real beamline) and:
+Everything that acts goes through the Gateway of Python Control (its tango_access): the read-only switch,
+logs/actions.log (REFUSED / SENT / OK / FAILED), the backend's second lock. On top of it this module adds the assistant's own gate (`agent_control_enabled` for the real beamline) and:
 
 * `positions()`  the stage, the optic and the photon energy, read from the beamline;
 * `move()`       several axes, one after the other in a safe order, each waited for (as Python Control's scans);
@@ -22,10 +22,13 @@ import os
 import threading
 import time
 
-from .._vendor.antares_control.acquisition import engine
-from .._vendor.antares_control.tango_access import gateway as gateway_module
-from .._vendor.antares_control.tango_access.gateway import Gateway, ReadOnlyError
+from .. import python_control
 from ..settings import ROOT, resolve
+
+python_control.ensure()                                 # Python Control itself (programs/python_control), no copy
+from acquisition import engine                                          # noqa: E402
+from tango_access import gateway as gateway_module                      # noqa: E402
+from tango_access.gateway import Gateway, ReadOnlyError                 # noqa: E402
 
 STAGE_AXES = {"st": "S-T", "sz": "S-Z", "sn": "S-N", "srn": "S-Rn", "srz": "S-Rz", "pix": "PI X", "piy": "PI Y"}
 OPTIC_AXES = {"capillary": "CAP S", "zone plate + OSA": "ZP S"}
@@ -50,7 +53,9 @@ class Beamline:
     def __init__(self, settings: dict, optic: str, world=None, data=None):
         self.settings = settings
         self.data = data
-        with open(resolve(settings["acquisition_config"]), "r", encoding="utf-8") as fh:
+        config_path = (resolve(settings["acquisition_config"]) if settings.get("acquisition_config")
+                       else python_control.config_file("acquisition.json", settings))
+        with open(config_path, "r", encoding="utf-8") as fh:
             self.config = json.load(fh)
         self.optic_axis = OPTIC_AXES.get(optic, "CAP S")
         results = os.path.join(settings["work_folder"] or settings["data_folder"], "assistant_scans")
@@ -81,7 +86,7 @@ class Beamline:
             read_only, allow_unlock = False, True          # nothing can be sent: every action is the person's
             self.agent_control = True
         else:
-            from .._vendor.antares_control.tango_access.backend_tango import TangoBackend
+            from tango_access.backend_tango import TangoBackend
             t = settings["tango"]
             backend = TangoBackend(t.get("tango_host") or None, int(t.get("timeout_ms", 3000)))
             self.analyser = None
@@ -115,7 +120,7 @@ class Beamline:
     def _axis_spec(self, axis: str) -> dict:
         spec = self.config["motors"]["axes"].get(axis)
         if not spec:
-            raise ValueError(f"Axis {axis!r} is not in configs/acquisition.json")
+            raise ValueError(f"Axis {axis!r} is not in Python Control's config/acquisition.json")
         return spec
 
     def read_axis(self, axis: str) -> float | None:

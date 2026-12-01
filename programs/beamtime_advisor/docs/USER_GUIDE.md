@@ -126,6 +126,10 @@ Three windows are used for the rest of the beamtime, each opened from its card o
 
 - Files come in with **Quick add…** (the data folder is listed when it starts, and when you change it in the main panel); **Rename**, **Save** and
   **Remove** sit beside it. Double-click a file to open it.
+- **Beamline files** (beside *Pick files*): the files of the project folder on Ruche, once Data acquisition is
+  connected (Data storage: proposal number and password). Choose one (filter by name or sample folder): it is
+  fetched from Ruche to srv5 and listed; the fetched copies are deleted when ARPES viewer closes. com-antares files
+  are opened where they are. One ARPES viewer per server: starting it again brings the open one to the front.
 - **One *Tools* column**: E_F (Fermi edge fit, Fermi surface correction), the detector grid, the k conversions,
   the core-level check, EDC / MDC fits, kz, the Brillouin zone overlay. Not here: smoothing, second derivative,
   curvature, stack plots, detector corrections, background subtraction, the 3-D views, the figure composer, the
@@ -270,10 +274,10 @@ with its cards and the same windows (only its title says where it reads).
   (combine the slices to 20). Its own anti-collision check is off here: the assistant's moves and scans go through
   its safety checks (QuickAlignment model) instead.
 - How each window works: Python Control's `README.md`, section *Data acquisition*.
-- **On the beamline servers** (ANTARES-srv) `configs/assistant.json` gets `"python_control": {"launch": [...]}`: the
-  *Motor positions* and *Data acquisition* cards then start Python Control's own program (the same windows as its
-  launchers; one copy of each, brought to the front when already open; reading and writing as that program), not the
-  read-only copies of this program. `"ui": {"ai_assistant": false}` hides the *AI assistant* card (srv: until it is
+- The *Data acquisition* card always starts Python Control's own Data acquisition program (programs/python_control;
+  one per server: an open one comes to the front; with the twin its simulated devices). **On the beamline servers**
+  (ANTARES-srv) `configs/assistant.json` gets `"python_control": {"launch": [...]}`: the *Motor positions* card then
+  starts Python Control's own program too (reading and writing as that program). `"ui": {"ai_assistant": false}` hides the *AI assistant* card (srv: until it is
   opened to the users).
 
 ## 9. The AI assistant and the agent (optional)

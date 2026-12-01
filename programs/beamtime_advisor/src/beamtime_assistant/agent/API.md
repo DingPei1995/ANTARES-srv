@@ -138,7 +138,7 @@ Say: "FlakeA is 42 um off: I correct and move onto it." and make that call.
  "work_folder": "",
  "data_cache_s": 5.0,
  "stage_configs": "configs/stage_alignment",
- "acquisition_config": "configs/acquisition.json",
+ "acquisition_config": "",
  "plate": "standard",
  "optic": "capillary",
  "symmetry": "hexagonal",

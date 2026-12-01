@@ -306,6 +306,7 @@ class RecordingPage(QWidget):
         note.setObjectName("note")
         note.setWordWrap(True)
         body.addWidget(note)
+        body.addWidget(DataConnectionCard(ctx, self))
         self.direct = self.manager.mode()["storage"] == "local"
         if self.direct:
             warn = QLabel("acquisition_mode = direct: the scans of this program do NOT use the data storage below; "
@@ -478,6 +479,140 @@ class RecordingPage(QWidget):
         self.scope.release()
 
 
+class DataConnectionCard(QFrame):
+    """Data connection (acquisition/ruche_link.py): the proposal number and its password; the data then go to the
+    project folder on Ruche (sample subfolder), the srv5 spool keeps a file list and the copies the ARPES viewer
+    fetches. The password is never stored: it goes once to su, which starts the helper as the proposal account."""
+
+    def __init__(self, ctx, page):
+        super(DataConnectionCard, self).__init__()
+        from PyQt5.QtCore import QTimer
+        from PyQt5.QtWidgets import QComboBox
+        from acquisition import ruche_link
+        self.ctx, self.link, self.ruche_link = ctx, ruche_link.current(), ruche_link
+        self.setObjectName("card")
+        box = QVBoxLayout(self)
+        box.setContentsMargins(14, 10, 14, 12)
+        box.addWidget(label("Data connection (Ruche)", "sectionTitle"))
+        hint = label("The data of the scans are kept ONLY in the project folder on Ruche "
+                     "(/nfs/ruche-antares/antares-users/<proposal>/<sample folder>). Type the proposal number and "
+                     "its password (the password is used once to open the connection, never stored); "
+                     "com-antares (commissioning) needs no password. Until connected, the scans are locked. The ARPES "
+                     "viewer lists the files of the project and fetches the one opened.", "muted")
+        hint.setWordWrap(True)
+        box.addWidget(hint)
+        row = QHBoxLayout()
+        self.project = QLineEdit()
+        self.project.setPlaceholderText("proposal number (e.g. 20262169), or com-antares")
+        self.password = QLineEdit()
+        self.password.setEchoMode(QLineEdit.Password)
+        self.password.setPlaceholderText("password of the proposal account")
+        self.connect_button = QPushButton("Connect")
+        self.connect_button.clicked.connect(self._connect)
+        self.password.returnPressed.connect(self._connect)
+        self.disconnect_button = QPushButton("Disconnect")
+        self.disconnect_button.clicked.connect(self._disconnect)
+        for widget, stretch in ((label("Project", "rowName"), 0), (self.project, 1), (label("Password", "rowName"), 0),
+                                (self.password, 1), (self.connect_button, 0), (self.disconnect_button, 0)):
+            row.addWidget(widget, stretch)
+        box.addLayout(row)
+        row = QHBoxLayout()
+        self.sample = QComboBox()
+        self.sample.setEditable(True)
+        self.sample.setMinimumWidth(260)
+        self.sample.lineEdit().setPlaceholderText("sample folder (new name, or one already there)")
+        self.sample_button = QPushButton("Use this sample folder")
+        self.sample_button.clicked.connect(self._sample)
+        self.refresh_button = QPushButton("Refresh the file list")
+        self.refresh_button.clicked.connect(self._refresh)
+        for widget, stretch in ((label("Sample folder", "rowName"), 0), (self.sample, 1), (self.sample_button, 0),
+                                (self.refresh_button, 0)):
+            row.addWidget(widget, stretch)
+        box.addLayout(row)
+        self.state = label("", "cardTitle")
+        self.state.setWordWrap(True)
+        box.addWidget(self.state)
+        self._shown = None
+        self.timer = QTimer(self)                       # the helper may stop at any time (thread): read the state
+        self.timer.timeout.connect(self._show)
+        self.timer.start(1000)
+        self._show()
+
+    def _busy(self, function, *args):
+        from PyQt5.QtCore import Qt
+        from PyQt5.QtWidgets import QApplication
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            return function(*args), None
+        except Exception as exc:                        # noqa: BLE001 (LinkError, OSError: shown to the person)
+            return None, str(exc)
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    def _connect(self):
+        if self.ctx.scans.is_busy():
+            QMessageBox.information(self, "Data connection", "A scan is running: connect after its end.")
+            return
+        self.link.say = self.ctx.scans._log
+        project, password = self.project.text().strip(), self.password.text()
+        self.password.clear()                           # not kept in the window either
+        result, error = self._busy(self.link.connect, project, password, self.sample.currentText().strip())
+        password = None
+        if error:
+            QMessageBox.warning(self, "Data connection", "Not connected: %s" % error)
+        else:
+            self.ctx.gateway.log_action("DATA CONNECTION %s" % result)
+        self._show(force=True)
+
+    def _disconnect(self):
+        if self.ctx.scans.is_busy():
+            QMessageBox.information(self, "Data connection", "A scan is running: disconnect after its end.")
+            return
+        self.link.disconnect()
+        self._show(force=True)
+
+    def _sample(self):
+        result, error = self._busy(self.link.set_sample, self.sample.currentText().strip())
+        if error:
+            QMessageBox.warning(self, "Sample folder", error)
+        self._show(force=True)
+
+    def _refresh(self):
+        _result, error = self._busy(self.link.refresh)
+        if error:
+            QMessageBox.warning(self, "File list", error)
+        self._show(force=True)
+
+    def _show(self, force=False):
+        link = self.link
+        connected = link.connected
+        key = (connected, link.project, link.sample, link.listed, tuple(link.dirs))
+        if key == self._shown and not force:
+            return
+        self._shown = key
+        for widget in (self.project, self.password, self.connect_button):
+            widget.setEnabled(not connected)
+        for widget in (self.disconnect_button, self.sample, self.sample_button, self.refresh_button):
+            widget.setEnabled(connected)
+        if connected:
+            self.project.setText(link.project)
+            current = self.sample.currentText()
+            self.sample.blockSignals(True)
+            self.sample.clear()
+            self.sample.addItems([""] + list(link.dirs))
+            self.sample.setEditText(link.sample or current)
+            self.sample.blockSignals(False)
+            self.state.setText("CONNECTED: %s\n%d file(s) in the project folder (list of %s). New scans: %s" % (
+                link.root, len(link.files), link.listed or "?", os.path.join(link.root, link.sample or "")))
+        else:
+            required = self.ruche_link.required(self.ctx.scans.config, self.ctx.gateway.backend.name)
+            self.state.setText("NOT connected." + (" The scans are locked until the data are connected." if required
+                                                   else " (Not required here: the files go where they always went.)"))
+        self.state.setObjectName("cardTitle" if connected else "warn")
+        self.state.style().unpolish(self.state)
+        self.state.style().polish(self.state)
+
+
 def mode_banner_text(mode):
     """(text, warning?) of the acquisition mode line of the launcher window."""
     if mode["storage"] == "local":
@@ -582,6 +717,7 @@ class AcquisitionWindow(BaseWindow):
         # while this window is open (real system only; the ScanServer is not simulated)
         self.beamline_scan = None
         self.other_scan = None                          # the scan of another Data acquisition program (scan_lock)
+        self.data_locked = self._data_locked()          # the data are not connected (ruche_link): scans locked
         self.launcher_scope = None
         if ctx.gateway.backend.name != "simulation":
             self.launcher_scope = Scope(ctx.gateway, ctx.poller, self, self)
@@ -665,15 +801,26 @@ class AcquisitionWindow(BaseWindow):
             owner = None
         from acquisition import scan_lock
         new = scan_lock.describe(owner) if owner else None
-        if new != self.other_scan:
-            self.other_scan = new
+        locked = self._data_locked()
+        if new != self.other_scan or locked != self.data_locked:
+            self.other_scan, self.data_locked = new, locked
             self._show(self.ctx.scans.status())
+
+    def _data_locked(self):
+        """True while the data must be connected first (acquisition/ruche_link.py: on the beamline servers)."""
+        try:
+            from acquisition import ruche_link
+            return ruche_link.required(self.ctx.scans.config, self.ctx.gateway.backend.name) \
+                and not ruche_link.current().connected
+        except Exception:                               # noqa: BLE001
+            return False
 
     def running_keys(self, status):
         """The cards that stay open while a scan runs: the running scan's window (for a test run: the analyser
         window that is open), and the pages that are not measurements. None = no scan runs (all open)."""
         busy = status["state"] in ("running", "paused", "stopping")
-        if not busy and not self.beamline_scan and not getattr(self, "other_scan", None):
+        if not busy and not self.beamline_scan and not getattr(self, "other_scan", None) \
+                and not getattr(self, "data_locked", False):
             return None
         keep = {"@analyser", "@recording", "@viewer"}
         if busy:
@@ -695,13 +842,15 @@ class AcquisitionWindow(BaseWindow):
             why = "%s is running in this program" % what
         elif getattr(self, "other_scan", None):
             why = "another Data acquisition program is scanning (%s)" % self.other_scan
+        elif getattr(self, "data_locked", False) and not self.beamline_scan:
+            why = "the data are not connected: open Data storage, type the proposal number and its password"
         else:
             why = "a scan runs on the beamline (%s, not started by this program, e.g. from COOX)" % self.beamline_scan
         for key, card in getattr(self, "cards", {}).items():
             locked = keep is not None and key not in keep
             card.setEnabled(not locked)
-            card.setToolTip("Locked: %s. Only its window and the settings (Analyser, Data storage, Data viewer) "
-                            "can be opened until it ends." % why if locked else "")
+            card.setToolTip("Locked: %s. Only %s the settings (Analyser, Data storage, Data viewer) can be opened "
+                            "until then." % (why, "its window and" if busy else "") if locked else "")
         self.locked_reason = why if keep is not None else ""
 
     def is_locked(self, key):
@@ -837,6 +986,10 @@ class AcquisitionWindow(BaseWindow):
         if other and not busy:
             self.state.setText("Another Data acquisition program is scanning: %s. The measurement windows are locked "
                                "until it ends; STOP SCAN here stops it." % other)
+            return
+        if getattr(self, "data_locked", False) and not busy and not self.beamline_scan:
+            self.state.setText("The data are NOT connected: the measurement windows are locked. Open Data storage "
+                               "and connect the project (proposal number and its password).")
             return
         if self.beamline_scan and not busy:
             self.state.setText("A scan runs on the beamline (%s, not started by this program, e.g. from COOX). The "

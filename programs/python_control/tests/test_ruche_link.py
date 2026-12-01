@@ -133,12 +133,17 @@ def main():
     check("project com-antares: connected without password (direct)", link.connected and isinstance(
         link.access, ruche_link.Direct))
     link.set_sample("BLStartUp1")
-    staged = os.path.join(link.staging_dir(), "BLS_1.nxs")
-    with open(staged, "wb") as fh:
+    folder = link.staging_dir()
+    check("commissioning: the scan writes STRAIGHT into antares-soleil/com-antares/<sample> (no srv5 staging)",
+          folder == os.path.join(soleil, "com-antares", "BLStartUp1") and link.direct, folder)
+    with open(os.path.join(folder, "BLS_1.nxs"), "wb") as fh:
         fh.write(b"commissioning")
-    where = link.save(staged)
-    check("commissioning: saved in antares-soleil/com-antares/<sample>", where == os.path.join(
-        soleil, "com-antares", "BLStartUp1", "BLS_1.nxs") and os.path.exists(where), where)
+    link.after_scan(os.path.join(folder, "BLS_1.nxs"), lambda text: None).join(10)
+    state = ruche_link.viewer_state(link.state_file)
+    got = ruche_link.ask_fetch(state, "BLStartUp1/BLS_1.nxs", timeout=20)
+    check("commissioning: the list knows it; the ARPES viewer gets the file itself (no copy in the cache)",
+          any(p == "BLStartUp1/BLS_1.nxs" for p, _s, _m in link.files) and got == os.path.join(folder, "BLS_1.nxs")
+          and state.get("direct") is True and not os.listdir(link.work_dir("viewer_cache")), got)
     ok, why = raises(lambda: link.set_sample("a/../../x"), "sample folder")
     check("a sample folder name with .. is refused", ok, why)
     link.disconnect()
@@ -199,12 +204,24 @@ def engine_checks(base, soleil, spool):
             thread.join(60)
         saved = os.listdir(os.path.join(soleil, "com-antares", "Engine_sample"))
         staging = os.listdir(link.work_dir("writing"))
-        check("engine: the scan's .nxs saved in the Ruche sample folder, nothing left in the staging folder",
+        check("engine (com-antares): the scan's .nxs written straight into the Ruche sample folder, nothing on srv5",
               manager.status()["state"] == "finished" and len(saved) == 1 and saved[0].endswith("_map_cut.nxs")
               and staging == [], (manager.status()["message"], saved, staging,
                                   [l for l in manager.status()["log"] if "Ruche" in l]))
-        check("engine: the log says where the file went", any("SAVED on Ruche" in line
+        check("engine: the log says where the file went", any("Ruche project folder directly" in line
                                                               for line in manager.status()["log"]))
+        link.disconnect()
+        link.connect("20260700", "pw", sample="Engine_proposal")        # the helper as the proposal account
+        manager.start("map_cut", params)
+        end = time.time() + 60
+        while manager.is_busy() and time.time() < end:
+            time.sleep(0.05)
+        manager.sync_thread.join(60)
+        saved = os.listdir(os.path.join(base, "users", "20260700", "Engine_proposal"))
+        check("engine (proposal): written in the srv5 staging folder, then SAVED by the helper into the Ruche sample "
+              "folder; staging empty", len(saved) == 1 and saved[0].endswith("_map_cut.nxs")
+              and os.listdir(link.work_dir("writing")) == [] and any(
+                  "SAVED on Ruche" in line for line in manager.status()["log"]), (saved, manager.status()["log"][-4:]))
     finally:
         ruche_link.required = real
         link.disconnect()

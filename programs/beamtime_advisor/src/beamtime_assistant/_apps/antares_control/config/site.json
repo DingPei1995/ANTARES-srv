@@ -1,4 +1,0 @@
-{
-  "_comment": "Where this program runs: analyser_pc (the Windows PC of the analyser), srv (the beamline servers: set by run.sh through ANTARES_SITE), development (simulation). What changes per place: config/sites/<site>.json. See config/site.py.",
-  "site": "analyser_pc"
-}

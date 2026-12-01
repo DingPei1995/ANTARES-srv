@@ -1,6 +1,6 @@
 """Motor positions: ANTARES Python Control's Main Chamber Positions panel (renamed), beside ARPES viewer.
 
-Python Control's own panel (bundled in _apps/antares_control, unchanged), opened in this process on a gateway that
+Python Control's own panel (programs/python_control, imported where it is), opened in this process on a gateway that
 is forced read only. The values come from one of two sources (configs/assistant.json, "python_control":
 {"positions_from": ...}, or `--motors file|tango`):
 
@@ -31,7 +31,6 @@ from .assistant_prompt import prompt
 from ..stage import navigate as nav
 from .. import settings as settings_module
 
-APPS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_apps", "antares_control")
 TITLE = "Motor positions"
 AXIS_KEYS = {"S-T": "st", "S-Z": "sz", "S-N": "sn", "S-Rn": "srn", "S-Rz": "srz", "PI X": "pix", "PI Y": "piy",
              "CAP S": "cps", "ZP S": "zps"}
@@ -112,7 +111,9 @@ def positions_source(settings: dict) -> str:
 
 
 def control_path(settings: dict) -> str:
-    return (settings.get("python_control") or {}).get("path") or APPS
+    """Python Control's own folder (programs/python_control; no copy inside the assistant)."""
+    from .. import python_control
+    return python_control.path(settings)
 
 
 def styled(ctx):

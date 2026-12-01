@@ -28,7 +28,7 @@ from .._vendor.quickalignment.core.stage import (
     MotorPositions, StageModel, apply_found_offset, found_offset,
 )
 
-# scan axes of the control (configs/acquisition.json) -> stage motors
+# scan axes of the control (Python Control's config/acquisition.json) -> stage motors
 AXIS_TO_MOTOR = {"S-T": "st", "S-Z": "sz", "S-N": "sn", "S-Rn": "srn", "S-Rz": "srz", "PI X": "pix", "PI Y": "piy"}
 MOTOR_TO_AXIS = {v: k for k, v in AXIS_TO_MOTOR.items()}
 OPTIC_AXIS = {"capillary": "CAP S", "zone plate + OSA": "ZP S"}

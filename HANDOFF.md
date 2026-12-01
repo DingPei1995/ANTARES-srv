@@ -284,6 +284,35 @@ Data acquisition (Python Control, `acquisition/`):
   Added: the ARPES viewer (viewer_side.one_viewer, before its window shows; tests/test_single_viewer.py with two real
   processes), and the Assistant's Data acquisition card on Tango brings Python Control's Data acquisition program
   forward when it is open instead of opening its read-only copy. The Assistant's main panel and twin had it already.
+- **No copy of Python Control in the Beamtime Assistant (owner, 2026-12-01: "srv first"; the downstream repositories
+  may be redone later):** _vendor/antares_control, _apps/antares_control, configs/acquisition.json,
+  configs/beamline_panels.json and the Assistant's embedded Data acquisition (ui/acquisition.py) are deleted. The
+  Assistant uses programs/python_control where it is (src/beamtime_assistant/python_control.py: its folder on
+  sys.path; python_control.path / BTA_PYTHON_CONTROL for another place): its gateway and scan engine (control/
+  beamline.py, panels.py, sim/twin.py), its config/acquisition.json (acquisition_config "" = that file), the
+  Undulator / Beamline optics panels resolved at start from its layout (control/panels.snapshot), its Main Chamber
+  Positions panel (ui/chamber.py). The Data acquisition card ALWAYS starts Python Control's own Data acquisition
+  program (servers: run.sh control --tango; elsewhere main.py --tango [--read-only] or --simulate; one per server).
+  devtools/sync_upstream.py copies only QuickAlignment and ARPES viewer now (no --only control after a change of
+  Python Control). The twin keeps Python Control's invented values (SimBackend(snapshot=False): its snapshot has the
+  ScanServer MOVING) and takes no scan lock / needs no Ruche link (backend "twin" counted as simulated).
+- **Data connection finished (2026-12-01; ruche_link.required now TRUE):** Data acquisition > Data storage has a
+  "Data connection (Ruche)" card: project (proposal number, or com-antares), password (cleared at once, given only to
+  su), Connect / Disconnect, sample folder (editable list of the project's folders; "Use this sample folder" makes
+  it), "Refresh the file list". Until connected, on the servers, the launcher greys every measurement card (Analyser,
+  Data storage, Data viewer stay open) and says why; the engine refuses real scans too (dry runs allowed). Proposal:
+  the .nxs is written in <spool>/<proposal>/.antares/writing (0700), the helper (su, the proposal account) moves it to
+  antares-users/<proposal>/<sample> after the scan (checksum), files left by a crash are moved at the next scan or
+  connection. **com-antares (owner, 2026-12-01): written STRAIGHT into antares-soleil/com-antares/<sample>, no srv5
+  staging, and the ARPES viewer opens it there (no copy).** ARPES viewer: "Beamline files" button beside Pick files:
+  the file list (filter, size, date), Open fetches the chosen file(s) through Data acquisition (requests on the
+  spool, any server) into <spool>/<project>/.antares/viewer_cache (0700) and lists them; those copies (only those)
+  are deleted when ARPES viewer closes; copies older than a day are removed at the next connection; its start
+  folder is the cache (or the com-antares sample folder). Fixed on the way: the helper's pipes could be clobbered
+  when one end was fd 8 (also in tools/ruche_access_test.py). Tests: python_control tests/test_ruche_link.py (32,
+  with the scan engine for com-antares and a proposal through a fake su), tests/test_ui_panels.py (the card and the
+  greyed cards), beamtime_advisor tests/test_beamline_files.py. NOT yet tried on the beamline: a real connect with a
+  proposal password from Data acquisition, a real scan saved to Ruche, Beamline files on srv11 / srv12.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 

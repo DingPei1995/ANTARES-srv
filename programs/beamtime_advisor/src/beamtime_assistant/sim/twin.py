@@ -259,8 +259,11 @@ class TwinBackend:
     writes_allowed = None
 
     def __init__(self, world: TwinWorld, config: dict, move_time_s: float = 0.0):
-        from .._vendor.antares_control.tango_access.backend_sim import SimBackend
-        self.other = SimBackend()           # every other device (undulator, beamline optics): Python Control's fakes
+        from .. import python_control
+        python_control.ensure()
+        from tango_access.backend_sim import SimBackend
+        self.other = SimBackend(snapshot=False)   # every other device: Python Control's invented values (not its
+        #                                           snapshot of the beamline, where the ScanServer may be MOVING)
         self.world = world
         self.move_time_s = move_time_s
         self.devices = {}

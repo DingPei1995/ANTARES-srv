@@ -1,13 +1,13 @@
 """The Undulator and Beamline optics panels of Python Control: read them, and change what they let change.
 
-The panels are a snapshot of Python Control's interface (configs/beamline_panels.json, written by
-devtools/sync_upstream.py from its config/layout.json, data/interface.json and corrections): Machine (read only),
+The panels are read from Python Control itself (programs/python_control: config/layout.json, data/interface.json
+and its corrections, resolved by its own config/layout.py, when the assistant starts): Machine (read only),
 Beamline energy (energy, monochromator), the undulator in use (HU60 / HU256: gap, phase, polarisation ...), mirror
 M1, slits, Wolter mirrors M3 / M4, monochromator. Only the set-points and commands listed there can be sent, and
 only through the Gateway (read-only switch, actions.log) and the assistant's approval queue.
 
 The undulator is not controlled by the beamline: the control room changes HU60 <-> HU256. As in Python Control,
-the undulator in use is selected (configs/state.json, Python Control's Interlock copied): set-points and
+the undulator in use is selected (configs/state.json, Python Control's Interlock): set-points and
 commands of the other one are refused by the Gateway.
 """
 from __future__ import annotations
@@ -15,15 +15,51 @@ from __future__ import annotations
 import json
 import os
 
-from .._vendor.antares_control.tango_access.interlock import Interlock
+from .. import python_control
 from ..settings import CONFIGS
+
+python_control.ensure()
+from tango_access.interlock import Interlock                            # noqa: E402
+
+
+PANELS = ("source", "optics")       # Python Control's Undulator and Beamline optics panels
+
+
+def snapshot() -> dict:
+    """The Undulator and Beamline optics panels of Python Control, resolved by its own code (config/layout.py on
+    data/interface.json with config/tango_corrections.json): devices, attributes, set-points, commands, and the
+    exclusive groups (HU60 / HU256)."""
+    folder = python_control.ensure()
+    from config import corrections, layout
+    with open(os.path.join(folder, "data", "interface.json"), "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    corrections.apply(data)
+    resolved = layout.resolve(data)
+    raw = layout.load_layout_file()
+
+    def brief(group):
+        return {"title": group["title"], "note": group.get("note") or "", "exclusive": group["exclusive"],
+                "option": group["option"], "read_only": bool(group["readonly"]),
+                "devices": [{"device": e["device"], "label": e.get("label") or e.get("title") or e["device"],
+                             "attributes": [a["name"] for a in e["attrs"]],
+                             "setpoints": [] if e["readonly"] else [a["name"] for a in e["attrs"] if a.get("editable")],
+                             "commands": [] if e["readonly"] else [c["name"] for c in e["commands"]]}
+                            for e in group["devices"]],
+                "groups": [brief(c) for c in group["children"]]}
+
+    panels = [{"id": p["id"], "title": p["title"], "description": p.get("description", ""),
+               "groups": [brief(g) for g in p["groups"]]} for p in resolved["panels"] if p["id"] in PANELS]
+    return {"panels": panels, "exclusive": raw.get("exclusive", {})}
 
 
 class Panels:
     def __init__(self, beamline, path: str | None = None, state_file: str | None = None):
         self.beamline = beamline
-        with open(path or os.path.join(CONFIGS, "beamline_panels.json"), "r", encoding="utf-8") as fh:
-            data = json.load(fh)
+        if path:                                        # a given snapshot (tests)
+            with open(path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+        else:
+            data = snapshot()
         self.panels = {p["id"]: p for p in data["panels"]}
         self.interlock = Interlock(data.get("exclusive", {}), state_file or os.path.join(CONFIGS, "state.json"))
         beamline.gateway.interlock = self.interlock

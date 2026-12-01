@@ -142,17 +142,14 @@ GATEWAY_TEST = """
 """
 
 
-@pytest.mark.parametrize("where", ["python_control", "assistant_vendor", "assistant_apps"])
+@pytest.mark.parametrize("where", ["python_control", "assistant"])
 def test_write_errors_logged(tmp_path, where):
     if where == "python_control":
         cwd, extra, imports = CONTROL, "", "from tango_access import gateway as gw_module"
-    elif where == "assistant_vendor":
+    else:                                           # the Beamtime Assistant uses Python Control where it is
         cwd, extra = ASSISTANT, ":" + os.path.join(ASSISTANT, "src")
-        imports = "from beamtime_assistant._vendor.antares_control.tango_access import gateway as gw_module"
-    else:
-        cwd = ASSISTANT
-        extra = ":" + os.path.join(ASSISTANT, "src", "beamtime_assistant", "_apps", "antares_control")
-        imports = "from tango_access import gateway as gw_module"
+        imports = ("from beamtime_assistant import python_control\n    python_control.ensure()\n"
+                   "    from tango_access import gateway as gw_module")
     imports += "\n    Gateway, ReadOnlyError = gw_module.Gateway, gw_module.ReadOnlyError"
     logs = tmp_path / "error_logs"
     out = run_python(GATEWAY_TEST.format(imports=imports), cwd, extra, ANTARES_ERROR_LOGS=str(logs),
@@ -213,13 +210,13 @@ def test_shell_scripts_parse():
         subprocess.run(["bash", "-n", path], check=True)
 
 
-def test_assistant_copies_of_python_control_are_up_to_date():
-    """programs/ are the sources (2026-11-30): the Beamtime Assistant's copies of Python Control (_apps, _vendor)
-    must equal programs/python_control (its devtools/sync_upstream.py --only control --check)."""
-    advisor = os.path.join(REPO, "programs", "beamtime_advisor")
-    out = subprocess.run([sys.executable, os.path.join(advisor, "devtools", "sync_upstream.py"), "--only", "control",
-                          "--check"], cwd=advisor, capture_output=True, text=True)
-    assert out.returncode == 0, out.stdout + out.stderr
+def test_the_assistant_has_no_copy_of_python_control():
+    """Since 2026-12-01 ("srv first"): no copy of Python Control inside the Beamtime Assistant; it imports
+    programs/python_control where it is (src/beamtime_assistant/python_control.py)."""
+    src = os.path.join(REPO, "programs", "beamtime_advisor", "src", "beamtime_assistant")
+    assert not os.path.exists(os.path.join(src, "_vendor", "antares_control"))
+    assert not os.path.exists(os.path.join(src, "_apps", "antares_control"))
+    assert not os.path.exists(os.path.join(src, "ui", "acquisition.py"))
 
 def test_check_sh_imports_the_readonly_test():
     """Run as a script (python tools/readonly_test.py) the module is __main__ and sitecustomize cannot add

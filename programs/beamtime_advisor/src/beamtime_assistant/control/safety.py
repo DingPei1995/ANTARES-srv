@@ -9,7 +9,7 @@ A move is planned axis by axis in a safe order:
 4. axes that go TOWARDS the analyser / optic last: SN decreasing, the optic going downstream.
 
 After every step the plate is checked against the analyser and the optic with QuickAlignment's anti-collision
-model (copied), and every value against the limits of configs/acquisition.json and of QuickAlignment. A plan with
+model (copied), and every value against the limits of Python Control's config/acquisition.json and of QuickAlignment. A plan with
 a problem cannot be run (no approval can override it). The envelope (configs/assistant.json) decides, in
 autonomy L2, which moves may run without a person's approval.
 """
@@ -60,7 +60,7 @@ def plan_move(current: dict, target: dict, stage, beamline, settings: dict, tol:
     for key in ordered:
         axis = beamline.optic_axis if key == "optic" else MOTOR_TO_AXIS[key]
         plan.steps.append((axis, changes[key], key))
-    # limits: the control's (configs/acquisition.json) and QuickAlignment's travel ranges
+    # limits: the control's (Python Control's config/acquisition.json) and QuickAlignment's travel ranges
     for axis, value, key in plan.steps:
         lim = beamline.limits(axis)
         if lim and not lim[0] <= value <= lim[1]:

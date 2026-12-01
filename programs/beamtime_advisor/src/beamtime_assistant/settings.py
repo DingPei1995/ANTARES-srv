@@ -37,7 +37,7 @@ DEFAULTS = {
     # the data folder's listing is kept this many seconds (a network share is slow to list)
     "data_cache_s": 5.0,
     "stage_configs": "configs/stage_alignment",     # QuickAlignment calibration configurations (read only)
-    "acquisition_config": "configs/acquisition.json",
+    "acquisition_config": "",          # "" = Python Control's own config/acquisition.json (python_control.py)
     "plate": "standard",
     "optic": "capillary",
     "symmetry": "hexagonal",            # lattice of the samples for the orientation judgment (2, 3, 4, 6-fold)
@@ -48,9 +48,11 @@ DEFAULTS = {
     # the panels of ANTARES Python Control (bundled): Motor positions, Undulator, Beamline optics.
     # "positions_from": "file" = the experiment info of the file shown in ARPES viewer; "tango" = read the beamline
     # through PyTango (reading only, whatever "tango" above allows; TANGO_HOST or tango.tango_host)
-    # "launch": a command starting ANTARES Python Control's OWN program (e.g. ["run.sh", "control", "--tango"] on the
-    # beamline servers): Motor positions and Data acquisition then open its windows (one copy of each, brought to the
-    # front when open; reading / writing as that program), not this program's read-only copies. [] = the copies.
+    # "path": Python Control's folder ("" = ../python_control beside this program, ANTARES-srv's programs/).
+    # "launch": a command starting ANTARES Python Control's OWN program (["run.sh", "control", "--tango"] on the
+    # beamline servers, site/sitecustomize.py). Data acquisition is always that program (one copy, brought to the
+    # front when open); [] = this Python with Python Control's main.py (--tango [--read-only] or --simulate).
+    # Motor positions: that program when "launch" is given, else Python Control's panel in this process (read only).
     "python_control": {"path": "", "positions_from": "file", "launch": []},
     # what the main panel shows: "ai_assistant" false hides the AI assistant card (until it is opened to users)
     "ui": {"ai_assistant": True},

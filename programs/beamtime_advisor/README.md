@@ -60,9 +60,17 @@ python -m beamtime_assistant
 
 (or double-click `BeamtimeAssistant.pyw`; `--twin` / `--tango`; `--agent` opens the agent window alone.)
 
-## The three programs inside
+## The programs it uses
 
-Nothing of them is edited here. `devtools/sync_upstream.py` copies them and records the commits in
+ANTARES Python Control is NOT copied (since 2026-12-01: "srv first"): the assistant uses it where it is,
+`programs/python_control` of ANTARES-srv (`src/beamtime_assistant/python_control.py`: its folder on the Python
+path; `python_control.path` in configs/assistant.json, or `BTA_PYTHON_CONTROL`, for another place). Its gateway and
+scan engine drive the agent's moves and scans; its Main Chamber Positions, Undulator and Beamline optics panels
+open in this program (read only, on the file's experiment info or Tango); its own `config/acquisition.json` and
+`config/layout.json` are read where they are; the *Data acquisition* card starts its own Data acquisition program
+(one per server: an open one comes to the front).
+
+The other two are copied unchanged: `devtools/sync_upstream.py` copies them and records the commits in
 [UPSTREAM.md](UPSTREAM.md); `tests/test_vendor.py` checks the copies.
 
 | Copied | Where | Used for |
@@ -70,8 +78,6 @@ Nothing of them is edited here. `devtools/sync_upstream.py` copies them and reco
 | QuickAlignment (ANTARES-stage-alignment): stage model, rotations, photon energy, its windows | `src/beamtime_assistant/_vendor/quickalignment` | the start dialog and Samples tab; every position computed |
 | ARPES viewer: the whole program | `src/beamtime_assistant/_apps/arpes_viewer` | started as its own program with its agent bridge; `beamtime_assistant.viewer_app` / `viewer_side.py` simplify it before its window is built (one Tools column, Quick add only, the beamline buttons); the modules only its left-out tools use are not copied |
 | ARPES viewer: the ANTARES reader, the native file writer, the MCP protocol, the bridge client | `src/beamtime_assistant/_vendor/arpes_viewer`, `agent/protocol.py` | reading the data; writing every scan as an ARPES viewer `.nxs` with the stage positions |
-| ANTARES Python Control: panels, widgets, configuration | `src/beamtime_assistant/_apps/antares_control` | Motor positions, Undulator, Beamline optics (opened in this program on a read-only gateway fed by the file's experiment info); Data acquisition with its Data viewer (`ui/acquisition.py`: read only on Tango, simulated devices on the twin) |
-| ANTARES Python Control: gateway and scan engine | `src/beamtime_assistant/_vendor/antares_control` | the agent's moves and scans (twin; the beamline later) |
 
 ## The agent (optional)
 
@@ -110,7 +116,7 @@ src/beamtime_assistant/
   agent/      tools, workflow, llama.cpp runner, MCP server
   sim/        the digital twin; twin_app.py its own program (agent training)
   _vendor/, _apps/   the copies (never edited here)
-configs/      assistant.json, acquisition.json, beamline_panels.json, state.json, stage_alignment/
+configs/      assistant.json, state.json, stage_alignment/
 docs/         USER_GUIDE.md, images/ (devtools/screenshots.py)
 tests/        python -m pytest
 ```

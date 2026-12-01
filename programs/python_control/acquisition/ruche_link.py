@@ -12,6 +12,10 @@ each step on srv12): the data are kept ONLY on Ruche, in the project folder of t
                 requests/       "fetch this file" from the ARPES viewer (any server: the spool is shared)
                 viewer_cache/   the fetched copies; the ARPES viewer deletes its own when it closes
 
+Project com-antares (commissioning): this program writes antares-soleil/com-antares itself, so the scan's .nxs is
+written STRAIGHT into <Ruche project>/<sample> (no staging on srv5) and the ARPES viewer opens the files there (no
+fetched copy); only the file list goes to the spool.
+
 Connect (Data acquisition > Data storage): the proposal number and its password. The password goes once into the
 terminal of `su <proposal>` (never stored, never on a command line); su starts the HELPER as the proposal account:
 the system Python 3 (3.6 on the servers, standard library only), talking to this program over two pipes (fd 8 to
@@ -24,18 +28,18 @@ Until connected, the scans are refused on the real beamline (the launcher greys 
 import hashlib
 import json
 import os
-import pty
 import re
-import select
 import shlex
 import shutil
 import threading
 import time
 
 try:
+    import pty
+    import select
     import termios
-except ImportError:                                     # Windows: no su, no link (the analyser PC)
-    termios = None
+except ImportError:                                     # Windows: no su (the ARPES viewer side still works)
+    pty = select = termios = None
 
 USERS_ROOT = "/nfs/ruche-antares/antares-users"
 SOLEIL_ROOT = "/nfs/ruche-antares/antares-soleil"
@@ -183,8 +187,11 @@ class Helper(object):
         self.pid, self.pty = pty.fork()
         if self.pid == 0:                               # the child: su, in the C locale (prompt "Password:")
             try:
-                os.dup2(to_child, 8, inheritable=True)
-                os.dup2(from_child, 9, inheritable=True)
+                import fcntl                            # both ends above 9 first: one may BE 8 or 9
+                high_to = fcntl.fcntl(to_child, fcntl.F_DUPFD, 20)
+                high_from = fcntl.fcntl(from_child, fcntl.F_DUPFD, 20)
+                os.dup2(high_to, 8, inheritable=True)
+                os.dup2(high_from, 9, inheritable=True)
                 os.execvpe("su", ["su", login, "-c", command], dict(os.environ, LC_ALL="C", LANG="C"))
             finally:
                 os._exit(127)
@@ -411,6 +418,11 @@ class RucheLink(object):
     def connected(self):
         return self.access is not None
 
+    @property
+    def direct(self):
+        """com-antares: this program reaches the Ruche project folder itself (no staging, no fetched copies)."""
+        return isinstance(self.access, Direct)
+
     def work_dir(self, *parts):
         return os.path.join(self.spool_root, self.project, ".antares", *parts)
 
@@ -494,6 +506,7 @@ class RucheLink(object):
 
     def _write_state(self):
         state = {"project": self.project, "root": self.root, "sample": self.sample, "pid": os.getpid(),
+                 "direct": self.direct,
                  "host": os.uname()[1] if hasattr(os, "uname") else "", "file_list": self.work_dir("file_list.json"),
                  "requests": self.work_dir("requests"), "cache": self.work_dir("viewer_cache"),
                  "time": time.strftime("%Y-%m-%d %H:%M:%S")}
@@ -541,8 +554,38 @@ class RucheLink(object):
         return files
 
     def staging_dir(self):
+        """Where the scan writes its .nxs: the srv5 staging folder (moved to Ruche after the scan), or, for
+        com-antares, the Ruche sample folder itself."""
         self._access()
+        if self.direct:
+            folder = os.path.join(self.root, self.sample) if self.sample else self.root
+            os.makedirs(folder, exist_ok=True)
+            return folder
         return self.work_dir("writing")
+
+    def after_scan(self, path, say):
+        """After a scan, in a background thread: its file moved to Ruche (staging), or, written there already
+        (com-antares), the file list refreshed. The scan never waits for it."""
+        def run():
+            if self.direct:
+                try:
+                    self.refresh()
+                    say("on Ruche: %s" % path)
+                except Exception as exc:                # noqa: BLE001
+                    say("file list not refreshed (%s)" % exc)
+                return
+            try:
+                say("saving to Ruche: %s ..." % os.path.basename(path))
+                say("SAVED on Ruche: %s (checksum OK; staging copy removed)" % self.save(path))
+            except Exception as exc:                    # noqa: BLE001 (kept in the staging folder: next time)
+                say("NOT saved on Ruche yet: %s (%s); it stays in %s and is saved at the next scan or connection"
+                    % (os.path.basename(path), exc, os.path.dirname(path)))
+                return
+            for name, result in self.save_pending():
+                say("left before: %s %s" % (name, result))
+        thread = threading.Thread(target=run, name="after-scan-ruche", daemon=True)
+        thread.start()
+        return thread
 
     def save(self, local, delete=True):
         """A closed file of the staging folder to <Ruche project>/<sample>/<name>; checksum checked by the
@@ -575,6 +618,11 @@ class RucheLink(object):
     def fetch(self, rel):
         """A file of the project folder copied into the private cache of the srv5 spool; its local path."""
         rel = check_rel(rel)
+        if self.direct:                                 # com-antares: the file itself, no copy
+            path = self.access._path(rel)
+            if not os.path.isfile(path):
+                raise LinkError("not in the project folder: %s" % rel)
+            return path
         dest = os.path.join(self.work_dir("viewer_cache"), rel)
         known = {p: s for p, s, _ in self.files}
         if os.path.isfile(dest) and known.get(rel) == os.path.getsize(dest):
@@ -652,7 +700,8 @@ def required(config, backend_name, users_root=None):
     """True when the scans need the connection: on the beamline servers (Ruche mounted here; not the analyser PC,
     not a development computer), not in simulation, config ruche_link."""
     spec = config.get("ruche_link") or {}
-    return bool(spec.get("enabled", True) and spec.get("required", True)) and backend_name != "simulation" \
+    return bool(spec.get("enabled", True) and spec.get("required", True)) \
+        and backend_name not in ("simulation", "twin") \
         and not os.environ.get("ANTARES_NEXUS_DIR") and os.path.isdir(users_root or USERS_ROOT)
 
 

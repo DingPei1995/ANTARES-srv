@@ -775,8 +775,11 @@ class Helper(object):
         self.pid, self.pty = pty.fork()
         if self.pid == 0:
             try:
-                os.dup2(to_child, 8, inheritable=True)
-                os.dup2(from_child, 9, inheritable=True)
+                import fcntl                            # both ends above 9 first: one may BE 8 or 9
+                high_to = fcntl.fcntl(to_child, fcntl.F_DUPFD, 20)
+                high_from = fcntl.fcntl(from_child, fcntl.F_DUPFD, 20)
+                os.dup2(high_to, 8, inheritable=True)
+                os.dup2(high_from, 9, inheritable=True)
                 os.execvpe("su", ["su", login, "-c", command], dict(os.environ, LC_ALL="C", LANG="C"))
             finally:
                 os._exit(127)

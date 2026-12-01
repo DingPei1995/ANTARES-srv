@@ -660,6 +660,54 @@ def main():
         pump(0.1)
     check("Data viewer: not opened with the Map/Cut window, opened once when its scan had the first data",
           on_open == [] and opened == [("map_cut", "Map/Cut Scan")], (on_open, opened))
+    # ---- the data connection (acquisition/ruche_link.py): the scans locked until connected (forced here) ----
+    from acquisition import ruche_link
+    from ui.acquisition import DataConnectionCard
+    end = time.time() + 30
+    while scans.is_busy() and time.time() < end:
+        pump(0.1)
+    roots = os.path.join(tmp, "ruche")
+    for sub in ("users", os.path.join("soleil", "com-antares"), "spool"):
+        os.makedirs(os.path.join(roots, sub))
+    ruche_link._LINK = ruche_link.RucheLink(os.path.join(roots, "users"), os.path.join(roots, "soleil"),
+                                            os.path.join(roots, "spool"), state_file=os.path.join(tmp, "link.json"))
+    real_required = ruche_link.required
+    ruche_link.required = lambda config, backend, users_root=None: True      # as on the beamline servers
+    acq._other_state()
+    pump(0.1)
+    locked = sorted(k for k, card in acq.cards.items() if not card.isEnabled())
+    check("data not connected: every measurement card locked, the settings open, the launcher says why",
+          set(locked) >= {"spem", "focus", "map_cut", "photon_energy", "beamline_alignment", "@custom"}
+          and acq.cards["@recording"].isEnabled() and acq.cards["@analyser"].isEnabled()
+          and "NOT connected" in acq.state.text(), (locked, acq.state.text()))
+    storage = acq.open_key("@recording")
+    pump(0.3)
+    card = storage.findChild(DataConnectionCard) if storage is not None else None
+    check("Data storage: the Data connection card (project, password, sample folder)", card is not None
+          and card.connect_button.isEnabled() and not card.sample_button.isEnabled())
+    if card is not None:
+        card.project.setText("com-antares")
+        card.sample.setEditText("UI_sample")
+        card._connect()
+        pump(0.2)
+        acq._other_state()
+        pump(0.1)
+        check("connected (com-antares, no password): sample folder made, cards open again, the card says where",
+              ruche_link.current().connected and os.path.isdir(os.path.join(roots, "soleil", "com-antares",
+                                                                            "UI_sample"))
+              and acq.cards["spem"].isEnabled() and "CONNECTED" in card.state.text()
+              and not card.connect_button.isEnabled() and card.password.text() == "", card.state.text())
+        if SHOTS:
+            shot(storage, "acq_data_connection")
+        card._disconnect()
+        pump(0.1)
+    ruche_link.required = real_required
+    ruche_link.current().disconnect()
+    ruche_link._LINK = None
+    acq._other_state()
+    if storage is not None:
+        storage.close()
+    pump(0.1)
     acq.open_key("@analyser")                           # windows open for the closing check below
     acq.open_key("@custom")
     pump(0.2)
