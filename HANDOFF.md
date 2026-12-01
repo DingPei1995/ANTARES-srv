@@ -133,6 +133,18 @@ Data acquisition (Python Control, `acquisition/`):
   devices and every attribute of the devices that watch srv5 itself (ControlSystemMonitor/1, ds_CompactPCICrate/srv5,
   ds_FSMonitor/1), part 3b (NFS) the size, free space and mount options of /nfs/srv5/spool1. Not reachable this way:
   srv5's Python / PyTango / h5py, its CPU and memory use (unless those devices publish them), the account's rights.
+  **Result without ssh (srv12, 2026-12-01 10:04):** tango/sysadmin/srv5 (CompactPCICrate) says srv5 is up 31 days
+  (since 2026-10-30 ~12:36, the same time NexusExtractor and that device started: a restart or reinstall then, which
+  may explain the new ssh host key - told to IT), physical memory 91.9 % used, SWAP 100 % used, memoryFreeTrend about
+  1.85 (GB presumably) free; its CPU values are all 0 and its status "Not initialised", so CPU is not trusted from
+  there. => srv5 is short of memory today: do not add a writer there before IT looks at it (which processes hold the
+  memory: the next run lists processesList sorted by memory). TangoRecorder is in ALARM: it cannot read
+  i12-m-c04/op/mono1/realconstraint (one of the attributes it records); RecordingManager ON, FileTransfer STANDBY with
+  2 jobs (a CalibrationCap .nxs of 09:35 waiting to be copied to Ruche), FSMonitor: both Ruche file systems ok (Ruche
+  Soleil was slow once, 7.9 s, on 2026-11-25). Spool over NFS: 100.9 GB, 93.4 GB free; NFS v3, hard, 1 MB rsize /
+  wsize. The owner reported the host key warning to IT (2026-12-01) and waits for the answer before any ssh step.
+  Test changes: processesList sorted by memory (top 25 + total), numeric spectra as min / max / last, logs and
+  histories as their last 8 lines, status up to 1500 characters, the root file system no longer listed as NFS.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 

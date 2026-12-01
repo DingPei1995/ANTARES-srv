@@ -573,3 +573,17 @@ def test_srv5_environment_test_nfs_part_reads_a_folder(tmp_path):
         module.without_ssh_nfs(str(tmp_path))
         module.without_ssh_nfs(str(tmp_path / "missing"))
     assert "GB free" in buf.getvalue() and "not mounted here" in buf.getvalue()
+
+
+def test_srv5_environment_test_shows_processes_and_trends():
+    """srv5_env_test.py: CompactPCICrate's processesList sorted by memory; a numeric spectrum as min / max / last."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("srv5_env_test", os.path.join(REPO, "tools", "srv5_env_test.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    lines = module.process_lines(["Processes List :", "PROC PID\tPROC NAME\t\tPPID\tMEM USED",
+                                  "1 \tsystemd \t0 \t 43484 kB\t1\troot \t/sbin/init",
+                                  "77 \tjava \t1 \t 4194304 kB\t80\tcom \tjava TangoRecorder"])
+    assert lines[0].startswith("2 processes, 4.0 GB") and "java TangoRecorder" in lines[1]
+    assert module.show_value([0, 3, 1.5]) == "3 values: min 0, max 3, last 1.5"
+    assert module.show_value(["a", "b"]) == "['a', 'b']"

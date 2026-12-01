@@ -23,6 +23,7 @@ or changed there; no password is asked).
 ANTARES_TEST_SIMULATE=1: nothing is read (tests of this repository); ANTARES_SRV5_HOST: the host to try first.
 """
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -117,9 +118,33 @@ NFS_SPOOL = "/nfs/srv5/spool1"
 
 
 def show_value(value, width=160):
+    """One line: numbers of a spectrum as count / min / max / last (not 'np.int32(0), ...'), text as is."""
     if hasattr(value, "__iter__") and not isinstance(value, str):
         value = list(value)
+        try:
+            numbers = [float(v) for v in value]
+        except (TypeError, ValueError):
+            numbers = None
+        if numbers:
+            return "%d values: min %.4g, max %.4g, last %.4g" % (len(numbers), min(numbers), max(numbers),
+                                                                 numbers[-1])
+        value = [str(v) for v in value]
     return " ".join(str(value).split())[:width]
+
+
+def process_lines(value, top=25):
+    """CompactPCICrate's processesList: its process lines, the largest memory first (MEM USED in kB)."""
+    rows = []
+    for line in value:
+        match = re.search(r"\t\s*(\d+)\s*kB", str(line))
+        if match:
+            rows.append((int(match.group(1)), " ".join(str(line).split())))
+    rows.sort(reverse=True)
+    total = sum(kb for kb, _ in rows)
+    out = ["%d processes, %.1f GB together (MEM USED); the %d largest:" % (len(rows), total / 1048576.0,
+                                                                         min(top, len(rows)))]
+    out += ["%8.0f MB  %s" % (kb / 1024.0, line[:220]) for kb, line in rows[:top]]
+    return out
 
 
 def read_device(tango, name, everything):
@@ -128,7 +153,7 @@ def read_device(tango, name, everything):
         proxy = tango.DeviceProxy(name)
         proxy.set_timeout_millis(3000)
         print("  %s  [%s]  state %s" % (name, proxy.info().dev_class, proxy.state()))
-        print("    status: %s" % show_value(proxy.status(), 300))
+        print("    status: %s" % show_value(proxy.status(), 1500))
         if not everything:
             return
         shown = 0
@@ -142,6 +167,16 @@ def read_device(tango, name, everything):
             try:
                 value = proxy.read_attribute(conf.name).value
                 unit = (" " + conf.unit) if conf.unit and conf.unit.lower() not in ("no unit", "") else ""
+                if conf.name.lower() == "processeslist" and value is not None:
+                    print("    %s:" % conf.name)
+                    for line in process_lines(value):
+                        print("      " + line)
+                    continue
+                if conf.name.lower().endswith(("log", "history")) and value is not None and len(value) > 1:
+                    print("    %s (last 8 of %d):" % (conf.name, len(value)))
+                    for line in list(value)[-8:]:
+                        print("      " + " ".join(str(line).split())[:220])
+                    continue
                 print("    %-32s %s%s" % (conf.name, show_value(value), unit))
             except Exception as exc:                    # noqa: BLE001
                 print("    %-32s NOT READ (%s)" % (conf.name, why(exc, 90)))
@@ -189,7 +224,7 @@ def without_ssh_nfs(path=NFS_SPOOL):
         with open("/proc/mounts") as handle:
             for line in handle:
                 fields = line.split()
-                if len(fields) > 3 and (path.startswith(fields[1]) or fields[1].startswith("/nfs/srv5")):
+                if len(fields) > 3 and fields[1].startswith("/nfs/srv5"):
                     print("  mount: %s on %s type %s (%s)" % (fields[0], fields[1], fields[2], fields[3][:300]))
     except Exception as exc:                            # noqa: BLE001
         print("  /proc/mounts not read (%s)" % exc)
