@@ -126,6 +126,9 @@ Data acquisition (Python Control, `acquisition/`):
   host was added once per storage device (srv5.antares.rcl compared with "srv5"), so parts 1-2 were printed six
   times; DevFailed now gives its reason and description; servers the Starter keeps stopped are marked as expected;
   a changed host key gets its own explanation.
+  Same test from srv12 (2026-12-01 09:46, the fixed script): parts 1-2 once, 49 running servers all at 0.0-0.1 ms,
+  the 7 stopped ones marked expected, 0 running but silent; ssh refused the same way with the same fingerprint (the
+  home and its known_hosts are shared by srv11 and srv12, so one fix after IT's answer serves both).
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 
