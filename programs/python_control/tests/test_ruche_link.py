@@ -96,6 +96,9 @@ def main():
         fh.write(b"again")
     ok, why = raises(lambda: link.save(staged), "already there")
     check("a file of the same name is never overwritten (staging copy kept)", ok and os.path.exists(staged), why)
+    check("status: the failed move is the ERROR of the light, the file is counted as waiting on srv5",
+          link.error and link.error[0] == "saving" and "NOT moved to Ruche" in link.error[1]
+          and link.pending() == [os.path.basename(staged)] and link.activity is None, (link.error, link.pending()))
     os.remove(staged)
     pending = os.path.join(link.staging_dir(), "S2.nxs")
     with open(pending, "wb") as fh:
@@ -123,17 +126,57 @@ def main():
     ruche_link.ask_fetch(state, "", timeout=20, op="refresh")
     check("the ARPES viewer can ask for a fresh list", True)
 
+    staged = os.path.join(link.staging_dir(), "S3.nxs")
+    with open(staged, "wb") as fh:
+        fh.write(b"next")
+    link.failed("saving", "an earlier move failed")
+    link.save(staged)
+    check("status: a move that succeeds clears the error of the moves", link.error is None, link.error)
+    try:
+        link.fetch("sampleA/nothing_like_this.nxs")
+    except Exception:                                   # noqa: BLE001
+        pass
+    check("status: a failed fetch for the ARPES viewer is an error", link.error and link.error[0] == "fetching")
+    link.clear_error()
+    link.busy("writing", "scan running: writing x.nxs")
+    check("status: the work now (writing / moving / fetching / listing) is shown, then cleared",
+          link.activity[0] == "writing" and (link.idle("writing") or link.activity is None))
+    helper = link.access
+    os.kill(helper.pid, 9)                              # the helper killed: the connection is lost
+    time.sleep(0.3)
+    alive = link.check_alive()
+    check("status: a helper that stopped is an error (connection lost) and the link is disconnected",
+          not alive and not link.connected and link.error and link.error[0] == "connection", link.error)
+    link.clear_error()
+    link.connect("20260700", "pw", sample="sampleA")
     helper = link.access
     link.disconnect()
     time.sleep(0.2)
     check("disconnect: helper stopped, state removed, listeners told", not link.connected and not helper.alive()
           and not os.path.exists(link.state_file) and seen[-1] is False)
 
-    link.connect("com-antares")
-    check("project com-antares: connected without password (direct)", link.connected and isinstance(
-        link.access, ruche_link.Direct))
     old_run = os.path.join(soleil, "com-antares", "2014", "Run1", "Pinhole")
     os.makedirs(old_run)
+    for n in range(300):                                # years of commissioning data: many folders, many files
+        deep = os.path.join(soleil, "com-antares", "2015", "Run%d" % (n % 30), "S%d" % n)
+        os.makedirs(deep)
+        with open(os.path.join(deep, "f.nxs"), "w") as fh:
+            fh.write("x")
+    walked = []
+    real_walk, real_scandir = os.walk, os.scandir
+    os.walk = lambda *a, **k: (walked.append(a[0]), real_walk(*a, **k))[1]
+    os.scandir = lambda *a, **k: (walked.append(a[0]), real_scandir(*a, **k))[1]
+    try:
+        link.connect("com-antares")
+    finally:
+        os.walk, os.scandir = real_walk, real_scandir
+    check("project com-antares: connected without password (direct)", link.connected and isinstance(
+        link.access, ruche_link.Direct))
+    check("connecting com-antares reads ONE directory (its first level), no file: fast with years of data",
+          len([w for w in walked if str(w).startswith(soleil)]) == 1 and link.files == []
+          and sorted(link.dirs) == ["2014", "2015"], (walked, link.dirs))
+    check("a level is read when asked (the folder window opens it)", link.folders("2014") == ["2014/Run1"]
+          and len(link.folders("2015")) == 30 and link.folders("2014/Run1") == ["2014/Run1/Pinhole"])
     os.symlink(os.path.join(old_run, "gone.nxs"), os.path.join(old_run, "Pinhole_2014-02-11.nxs"))   # broken
     for n in range(3):
         with open(os.path.join(old_run, "old_%d.nxs" % n), "w") as fh:
@@ -142,7 +185,7 @@ def main():
     check("a full path inside the project is taken as the relative folder; prefix = its last part",
           link.sample == "2026/Run5" and link.prefix == "Run5", (link.sample, link.prefix))
     check("com-antares: the file list holds the chosen folder only (not years of data); a broken file is skipped",
-          link.files == [] and "2014/Run1/Pinhole" in link.dirs and "2026/Run5" in link.dirs, (link.files[:3],))
+          link.files == [] and "2014" in link.dirs and "2026" in link.dirs, (link.files[:3], link.dirs))
     link.set_sample("BLStartUp1", "BLS")
     check("a prefix given is kept", link.prefix == "BLS")
     link.set_sample("BLStartUp1")

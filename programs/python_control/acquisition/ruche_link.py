@@ -134,7 +134,7 @@ while True:
                     break
             send({"ok": True, "files": files})
         elif op == "dirs":
-            dirs, depth = [], int(req.get("depth", 4))
+            dirs, depth = [], int(req.get("depth", 1))
 
             def walk(folder, level):
                 if level > depth or len(dirs) > 5000:
@@ -301,8 +301,8 @@ class Helper(object):
     def listing(self, scope="."):
         return self.call({"op": "list", "path": scope or "."})["files"]
 
-    def folders(self, depth=4):
-        return self.call({"op": "dirs", "path": ".", "depth": depth})["dirs"]
+    def folders(self, scope=".", depth=1):
+        return self.call({"op": "dirs", "path": scope or ".", "depth": depth})["dirs"]
 
     def remove(self, rel):
         self.call({"op": "remove", "path": rel})
@@ -405,7 +405,7 @@ class Direct(object):
                 break
         return files
 
-    def folders(self, depth=4):
+    def folders(self, scope=".", depth=1):
         dirs = []
 
         def walk(folder, level):
@@ -418,7 +418,7 @@ class Direct(object):
             for name in entries:
                 dirs.append(os.path.relpath(os.path.join(folder, name), self.root))
                 walk(os.path.join(folder, name), level + 1)
-        walk(self.root, 1)
+        walk(self._path(scope or "."), 1)
         return dirs
 
     def remove(self, rel):
@@ -450,6 +450,8 @@ class RucheLink(object):
         self._stop = threading.Event()
         self._thread = None
         self.say = lambda text: None
+        self.activity = None            # (kind, text, since): writing / saving / fetching / listing (status light)
+        self.error = None               # (what failed, time): kept until the same work succeeds or is cleared
 
     # -- state --
     @property
@@ -543,8 +545,38 @@ class RucheLink(object):
             access = self.access
         if access is not None and not access.alive():
             self.disconnect()
+            self.failed("connection", "the connection to %s was lost (the helper stopped): connect again"
+                        % self.project)
             return False
         return access is not None
+
+    # -- what is going on, for the status light of Data storage --
+    def busy(self, kind, text):
+        self.activity = (kind, text, time.time())
+
+    def idle(self, kind=None):
+        if kind is None or (self.activity and self.activity[0] == kind):
+            self.activity = None
+
+    def failed(self, kind, text):
+        self.error = (kind, text, time.strftime("%H:%M:%S"))
+        self.say("DATA CONNECTION ERROR (%s): %s" % (kind, text))
+
+    def succeeded(self, kind):
+        if self.error and self.error[0] == kind:
+            self.error = None
+
+    def clear_error(self):
+        self.error = None
+
+    def pending(self):
+        """The files of the srv5 staging folder not yet on Ruche (not the one being written now)."""
+        folder = self.work_dir("writing") if self.project else ""
+        writing = self.activity[1] if self.activity and self.activity[0] == "writing" else ""
+        try:
+            return sorted(n for n in os.listdir(folder) if n.endswith(".nxs") and not writing.endswith(n))
+        except OSError:
+            return []
 
     def _write_state(self):
         state = {"project": self.project, "root": self.root, "sample": self.sample, "prefix": self.prefix,
@@ -595,16 +627,32 @@ class RucheLink(object):
         clean = re.sub(r"[^A-Za-z0-9_.\-]", "_", last or self.project or "scan")
         return clean[:64] or "scan"
 
-    def folders(self):
-        """The folders of the project (4 levels), for the choice of the folder of the new files."""
-        return self._access().folders()
+    def folders(self, rel=""):
+        """The folders directly inside `rel` (one level: one directory read, fast on NFS), as paths relative to the
+        project folder; the folder window opens a level only when it is expanded."""
+        return self._access().folders(rel or ".", 1)
 
     def refresh(self):
         """The file list of the Ruche project folder, also written for the ARPES viewer. com-antares (years of
         commissioning data): only the files of the chosen folder; a proposal: the whole project."""
+        self.busy("listing", "reading the file list of %s" % os.path.join(self.root, self.sample).rstrip("/"))
+        try:
+            files = self._refresh()
+        except Exception as exc:                        # noqa: BLE001
+            self.failed("listing", "the file list was not read: %s" % exc)
+            raise
+        finally:
+            self.idle("listing")
+        self.succeeded("listing")
+        return files
+
+    def _refresh(self):
         access = self._access()
-        files = access.listing(self.sample if self.direct else ".")
-        dirs = access.folders()
+        if self.direct and not self.sample:             # com-antares: nothing listed before a folder is chosen
+            files = []
+        else:
+            files = access.listing(self.sample if self.direct else ".")
+        dirs = access.folders(".", 1)                   # the first level only
         files.sort(key=lambda f: f[2], reverse=True)
         with self.lock:
             self.files, self.dirs, self.listed = files, sorted(dirs), time.strftime("%Y-%m-%d %H:%M:%S")
@@ -662,7 +710,16 @@ class RucheLink(object):
         receiving side; the staging copy deleted after. Returns the path on Ruche."""
         name = os.path.basename(local)
         rel = "/".join(x for x in (self.sample, name) if x)
-        self._access().put(local, rel)
+        self.busy("saving", "moving %s to Ruche (%.1f MB)" % (name, os.path.getsize(local) / 1e6))
+        try:
+            self._access().put(local, rel)
+        except Exception as exc:                        # noqa: BLE001 (kept in the staging folder)
+            self.failed("saving", "%s NOT moved to Ruche: %s (kept on srv5, moved at the next scan or connection)"
+                        % (name, exc))
+            raise
+        finally:
+            self.idle("saving")
+        self.succeeded("saving")
         if delete:
             os.remove(local)
         try:
@@ -688,6 +745,18 @@ class RucheLink(object):
     def fetch(self, rel):
         """A file of the project folder copied into the private cache of the srv5 spool; its local path."""
         rel = check_rel(rel)
+        self.busy("fetching", "fetching %s for an ARPES viewer" % rel)
+        try:
+            path = self._fetch(rel)
+        except Exception as exc:                        # noqa: BLE001
+            self.failed("fetching", "%s not fetched for the ARPES viewer: %s" % (rel, exc))
+            raise
+        finally:
+            self.idle("fetching")
+        self.succeeded("fetching")
+        return path
+
+    def _fetch(self, rel):
         if self.direct:                                 # com-antares: the file itself, no copy
             path = self.access._path(rel)
             if not os.path.isfile(path):

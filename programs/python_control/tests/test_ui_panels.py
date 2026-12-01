@@ -699,28 +699,65 @@ def main():
         from ui.acquisition import FolderDialog
         asked = []
 
+        os.makedirs(os.path.join(roots, "soleil", "com-antares", "2026", "Run5"))
+        os.makedirs(os.path.join(roots, "soleil", "com-antares", "2014"))
+
         class Chooser(FolderDialog):                    # the folder window, answered as a person would
             def exec_(self):
-                asked.append((self.link.root, len(self.link.dirs)))
+                top = [self.tree.topLevelItem(i) for i in range(self.tree.topLevelItemCount())]
+                item = next((t for t in top if t.text(0) == "2026"), None)
+                closed = item is not None and item.child(0).text(0) == "..."
+                if item is not None:
+                    item.setExpanded(True)              # the next level is read now
+                opened = [item.child(i).text(0) for i in range(item.childCount())] if item is not None else []
+                asked.append((self.link.root, sorted(t.text(0) for t in top), closed, opened))
                 self.folder.setText(asked_folder[0])
                 return True
-        asked_folder = ["Run5/UI_sample"]
+        asked_folder = ["2026/Run5/UI_sample"]
         card.chooser = Chooser
         card.project.setText("com-antares")
         card._connect()
         pump(0.2)
         acq._other_state()
         pump(0.1)
-        check("Connect opens the folder window of the project (relative folder, made at OK)",
-              asked and asked[0][0].endswith(os.path.join("soleil", "com-antares")), asked)
+        check("Connect opens the folder window of the project: its first level only, a level read when opened",
+              asked and asked[0][0].endswith(os.path.join("soleil", "com-antares"))
+              and asked[0][1] == ["2014", "2026"] and asked[0][2] and asked[0][3] == ["Run5"], asked)
         check("connected: the scan window asked by --open opens by itself", "acq:map_cut" in ctx.windows,
               sorted(ctx.windows))
         check("connected (com-antares, no password): folder made, prefix from it, cards open again, the card says "
               "where", ruche_link.current().connected and os.path.isdir(os.path.join(
-                  roots, "soleil", "com-antares", "Run5", "UI_sample")) and ruche_link.current().prefix == "UI_sample"
-              and acq.cards["spem"].isEnabled() and "CONNECTED" in card.state.text()
-              and "Run5/UI_sample/UI_sample_<YYYY" in card.state.text()
+                  roots, "soleil", "com-antares", "2026", "Run5", "UI_sample")) and ruche_link.current().prefix ==
+              "UI_sample" and acq.cards["spem"].isEnabled() and "CONNECTED" in card.state.text()
+              and "2026/Run5/UI_sample/UI_sample_<YYYY" in card.state.text()
               and not card.connect_button.isEnabled() and card.password.text() == "", card.state.text())
+        link = ruche_link.current()
+        colours = []
+        card._light()
+        colours.append(card.light_colour)               # connected, idle
+        link.busy("saving", "moving S1.nxs to Ruche (3.0 MB)")
+        card._light()
+        colours.append((card.light_colour, "Moving S1.nxs" in card.light_text.text()))
+        link.idle("saving")
+        link.failed("saving", "S1.nxs NOT moved to Ruche: disk full")
+        card._light()
+        colours.append((card.light_colour, card.clear_button.isVisibleTo(card)))
+        card._clear_error()
+        card._scanserver = {"busy": True, "device": "i12-m-c00/ex/scan.1", "run_name": "COOX map"}
+        card._light()
+        colours.append((card.light_colour, "COOX map" in card.light_text.text()))
+        card._scanserver = None
+        real_other = scans.other_scan
+        scans.other_scan = lambda: {"scan": "SPEM", "program": "Data acquisition", "host": "srv12", "pid": 1,
+                                    "started": "2026-12-01 10:00:00"}
+        card._light()
+        colours.append((card.light_colour, "srv12" in card.light_text.text()))
+        scans.other_scan = real_other
+        card._light()
+        check("status light: green idle; blue moving to Ruche; red error (Clear shown, clears it); orange ScanServer "
+              "busy (COOX) and another program scanning", colours == [
+                  "green", ("blue", True), ("red", True), ("orange", True), ("orange", True)]
+              and card.light_colour == "green", colours)
         page.show_soleil.setChecked(True)
         pump(0.2)
         check("ticked: the SOLEIL data recorder part is built and shown", page.soleil is not None
@@ -735,6 +772,8 @@ def main():
         card._connect()
         pump(0.1)
         check("no folder chosen (Cancel): not connected", not ruche_link.current().connected)
+        card._light()
+        check("status light: grey when not connected", card.light_colour == "grey", card.light_text.text())
         pump(0.1)
     ruche_link.required = real_required
     ruche_link.current().disconnect()

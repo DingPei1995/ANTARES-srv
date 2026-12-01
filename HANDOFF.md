@@ -346,6 +346,16 @@ Data acquisition (Python Control, `acquisition/`):
   shows the data connection's folder + prefix (it showed the RecordingManager's fileName, live from Tango); the
   Start confirmation names the file. Tools: resource_test measures the srv5 spool and Ruche com-antares;
   readonly_test lists the RecordingManager as read only.
+- **Connect com-antares fast + status light (owner, 2026-12-01: "connecting com-antares is too slow, it has too many
+  subfolders"; "a status light: ScanServer busy, reading / writing, moving to Ruche, errors"):** the connection read
+  nothing but the first level of the project; com-antares lists NO file until a folder is chosen (it walked years
+  of data before); the folder window opens one level at a time (one directory read per folder opened). Data storage
+  has a status light (refreshed every second, ScanServer read every 2 s): RED an error (connection lost, a move to
+  Ruche, a fetch, the file list, the NeXus file; kept until the same work succeeds or Clear), ORANGE the ScanServer
+  busy with a scan not started by this program (COOX), another Data acquisition program scanning, or files waiting
+  on srv5, BLUE the work now (writing the scan's file, moving it to Ruche, fetching for an ARPES viewer, reading
+  the list), GREEN connected and idle, GREY not connected. ruche_link: busy / idle / failed / succeeded /
+  pending; the engine marks "writing" while a scan writes its file.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 

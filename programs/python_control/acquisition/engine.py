@@ -257,8 +257,12 @@ class ScanContext(object):
                                                     "mode": self.config.get("_mode", {}).get("mode", "")})
                     self.say("NeXus file (written point by point, in the background): %s   [%s; names from %s]" % (
                         self.nexus.path, where, paths.get("source") or "nothing"))
+                    if link.connected:
+                        link.busy("writing", "scan running: writing %s" % self.nexus.path)
                 except Exception as exc:                # noqa: BLE001 (no h5py, no folder, disk full...)
                     self.nexus = None
+                    if ruche_link.current().connected:
+                        ruche_link.current().failed("writing", "the NeXus file cannot be written: %s" % exc)
                     if (self.config.get("nexus_file") or {}).get("required", True):
                         raise ScanError("the NeXus file cannot be written (%s: %s); the scan was NOT started. "
                                         "Folder: %s" % (type(exc).__name__, exc, nexus_file.folder_of(self.config)))
@@ -279,6 +283,8 @@ class ScanContext(object):
                 self.say("NeXus file: closing failed (%s); its points are in the file" % exc)
             folder, nexus, self.nexus = self.nexus.folder, self.nexus, None
             link = ruche_link.current()
+            link.idle("writing")
+            link.succeeded("writing")
             if link.connected and os.path.abspath(folder) == os.path.abspath(link.staging_dir()):
                 self.manager.sync_thread = link.after_scan(nexus.path, self.say)
             else:

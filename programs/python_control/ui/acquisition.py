@@ -18,6 +18,7 @@ A window reads its devices only while it is open; closing the launcher closes th
 """
 import json
 import os
+import time
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
@@ -483,14 +484,10 @@ class FolderDialog(QDialog):
         head.setWordWrap(True)
         box.addWidget(head)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["Folders of the project (4 levels)"])
-        items = {"": self.tree.invisibleRootItem()}
-        for rel in sorted(link.dirs):
-            parent_rel = rel.rsplit("/", 1)[0] if "/" in rel else ""
-            parent_item = items.get(parent_rel, self.tree.invisibleRootItem())
-            item = QTreeWidgetItem(parent_item, [rel.rsplit("/", 1)[-1]])
-            item.setData(0, Qt.UserRole, rel)
-            items[rel] = item
+        self.tree.setHeaderLabels(["Folders of the project (a level is read when it is opened)"])
+        self._item = QTreeWidgetItem
+        self._add_children(self.tree.invisibleRootItem(), sorted(d for d in link.dirs if "/" not in d))
+        self.tree.itemExpanded.connect(self._expand)
         self.tree.itemSelectionChanged.connect(self._picked)
         box.addWidget(self.tree, 1)
         form = QFormLayout()
@@ -512,9 +509,31 @@ class FolderDialog(QDialog):
         box.addWidget(buttons)
         self._preview()
 
+    def _add_children(self, parent, rels):
+        for rel in rels:
+            item = self._item(parent, [rel.rsplit("/", 1)[-1]])
+            item.setData(0, Qt.UserRole, rel)
+            self._item(item, ["..."]).setData(0, Qt.UserRole, None)     # placeholder: read when opened
+
+    def _expand(self, item):
+        """One level read when a folder is opened (one directory read: fast even with many folders)."""
+        if item.childCount() != 1 or item.child(0).data(0, Qt.UserRole) is not None:
+            return
+        item.takeChild(0)
+        from PyQt5.QtWidgets import QApplication
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            children = self.link.folders(item.data(0, Qt.UserRole))
+        except Exception as exc:                        # noqa: BLE001 (shown in the tree)
+            children = []
+            self._item(item, ["(not read: %s)" % str(exc)[:80]]).setData(0, Qt.UserRole, None)
+        finally:
+            QApplication.restoreOverrideCursor()
+        self._add_children(item, sorted(children))
+
     def _picked(self):
         items = self.tree.selectedItems()
-        if items:
+        if items and items[0].data(0, Qt.UserRole):
             self.folder.setText(items[0].data(0, Qt.UserRole))
             self.prefix.clear()
 
@@ -524,7 +543,7 @@ class FolderDialog(QDialog):
     def _preview(self):
         folder, prefix = self.values()
         prefix = prefix or self.link.default_prefix(folder)
-        exists = not folder or folder in self.link.dirs
+        exists = not folder or os.path.isdir(os.path.join(self.link.root, folder)) if self.link.direct else True
         self.full.setText("New files: %s/%s_<YYYY-MM-DD_HH-MM-SS>.nxs%s" % (
             os.path.join(self.link.root, folder).rstrip("/"), prefix, "" if exists else "   (new folder: made at OK)"))
 
@@ -544,6 +563,20 @@ class DataConnectionCard(QFrame):
         box = QVBoxLayout(self)
         box.setContentsMargins(14, 10, 14, 12)
         box.addWidget(label("Data connection (Ruche)", "sectionTitle"))
+        # the status light: what the data work is doing now (refreshed every second)
+        row = QHBoxLayout()
+        self.light = QLabel()
+        self.light.setFixedSize(18, 18)
+        row.addWidget(self.light)
+        self.light_text = label("", "cardTitle")
+        self.light_text.setWordWrap(True)
+        row.addWidget(self.light_text, 1)
+        self.clear_button = QPushButton("Clear")
+        self.clear_button.setToolTip("Clear the error message (it is also cleared when the same work succeeds)")
+        self.clear_button.clicked.connect(self._clear_error)
+        row.addWidget(self.clear_button)
+        box.addLayout(row)
+        self._scanserver, self._ticks = None, 0
         hint = label("1. Type the project: the proposal number with its password (used once, never stored), or "
                      "com-antares (commissioning, no password).  2. Connect: the folders of the project open; choose "
                      "or make the folder of the new files (inside the project).  The data of the scans are then kept "
@@ -582,9 +615,68 @@ class DataConnectionCard(QFrame):
         self.chooser = FolderDialog                     # replaced in tests (no dialog waits there)
         self._shown = None
         self.timer = QTimer(self)                       # the helper may stop at any time (thread): read the state
-        self.timer.timeout.connect(self._show)
+        self.timer.timeout.connect(self._tick)
         self.timer.start(1000)
         self._show()
+        self._light()
+
+    COLOURS = {"red": "#d32f2f", "orange": "#f39c12", "blue": "#1e88e5", "green": "#2e7d32", "grey": "#9e9e9e"}
+
+    def _tick(self):
+        self._show()
+        self._ticks += 1
+        if self._ticks % 2 == 1:                        # the ScanServer (Tango) read every 2 s only
+            try:
+                self._scanserver = self.ctx.scans.beamline_scan()
+            except Exception:                           # noqa: BLE001
+                self._scanserver = None
+        self._light()
+
+    def status(self):
+        """(colour, text) of the status light, the most important first: an error; the ScanServer or another
+        Data acquisition program busy; the work now (writing, moving to Ruche, fetching, listing); files waiting on
+        srv5; connected and idle; not connected."""
+        link, scans = self.link, self.ctx.scans
+        if link.error:
+            kind, text, when = link.error
+            return "red", "ERROR at %s (%s): %s" % (when, kind, text)
+        server = self._scanserver or {}
+        if server.get("busy"):
+            return "orange", ("ScanServer %s busy: a scan NOT started by this program runs (COOX?) - %s. Scans "
+                              "wait for its end." % (server.get("device"), server.get("run_name") or server.get(
+                                  "state")))
+        try:
+            other = scans.other_scan()
+        except Exception:                               # noqa: BLE001
+            other = None
+        if other:
+            from acquisition import scan_lock
+            return "orange", "Another Data acquisition program is scanning: %s" % scan_lock.describe(other)
+        if link.activity:
+            kind, text, since = link.activity
+            return "blue", "%s (for %.0f s)" % (text[0].upper() + text[1:], time.time() - since)
+        if scans.is_busy():
+            return "blue", "Scan running (%s)" % scans.status().get("state")
+        if not link.connected:
+            return "grey", "Not connected"
+        waiting = link.pending() if not link.direct else []
+        if waiting:
+            return "orange", "%d file(s) on srv5 waiting to be moved to Ruche (moved at the next scan or " \
+                             "connection): %s" % (len(waiting), ", ".join(waiting[:3]))
+        return "green", "Connected, idle: every file is on Ruche (%s)" % os.path.join(link.root, link.sample).rstrip(
+            "/")
+
+    def _light(self):
+        colour, text = self.status()
+        self.light.setStyleSheet("border-radius: 9px; border: 1px solid #555; background: %s;" % self.COLOURS[colour])
+        self.light.setToolTip(colour)
+        self.light_text.setText(text)
+        self.clear_button.setVisible(colour == "red")
+        self.light_colour = colour
+
+    def _clear_error(self):
+        self.link.clear_error()
+        self._light()
 
     def _busy(self, function, *args):
         from PyQt5.QtWidgets import QApplication
