@@ -680,8 +680,13 @@ def main():
           set(locked) >= {"spem", "focus", "map_cut", "photon_energy", "beamline_alignment", "@custom"}
           and acq.cards["@recording"].isEnabled() and acq.cards["@analyser"].isEnabled()
           and "NOT connected" in acq.state.text(), (locked, acq.state.text()))
-    storage = acq.open_key("@recording")
+    acq.ctx.windows.get("acq:map_cut") and acq.ctx.windows["acq:map_cut"].close()
+    pump(0.1)
+    storage = acq.open_start("map_cut")                 # the scan tests: --open map_cut before the data are connected
     pump(0.3)
+    check("--open before the data connection: Data storage opens, the scan window waits", storage is not None
+          and "acq:@recording" in ctx.windows and "acq:map_cut" not in ctx.windows
+          and getattr(acq, "_pending_open", None) == "map_cut", sorted(ctx.windows))
     card = storage.findChild(DataConnectionCard) if storage is not None else None
     check("Data storage: the Data connection card (project, password, sample folder)", card is not None
           and card.connect_button.isEnabled() and not card.sample_button.isEnabled())
@@ -692,6 +697,8 @@ def main():
         pump(0.2)
         acq._other_state()
         pump(0.1)
+        check("connected: the scan window asked by --open opens by itself", "acq:map_cut" in ctx.windows,
+              sorted(ctx.windows))
         check("connected (com-antares, no password): sample folder made, cards open again, the card says where",
               ruche_link.current().connected and os.path.isdir(os.path.join(roots, "soleil", "com-antares",
                                                                             "UI_sample"))

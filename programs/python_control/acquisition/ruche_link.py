@@ -574,6 +574,12 @@ class RucheLink(object):
                 except Exception as exc:                # noqa: BLE001
                     say("file list not refreshed (%s)" % exc)
                 return
+            try:                                        # checked here: this account cannot read it once on Ruche
+                from .nexus_file import summary
+                for line in summary(path):
+                    say("checked before the move to Ruche: %s" % line.strip())
+            except Exception:                           # noqa: BLE001 (no h5py: the move still happens)
+                pass
             try:
                 say("saving to Ruche: %s ..." % os.path.basename(path))
                 say("SAVED on Ruche: %s (checksum OK; staging copy removed)" % self.save(path))

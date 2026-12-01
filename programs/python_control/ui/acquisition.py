@@ -805,6 +805,10 @@ class AcquisitionWindow(BaseWindow):
         if new != self.other_scan or locked != self.data_locked:
             self.other_scan, self.data_locked = new, locked
             self._show(self.ctx.scans.status())
+            pending = getattr(self, "_pending_open", None)
+            if pending and not locked and not self.is_locked(pending):     # --open waited for the data connection
+                self._pending_open = None
+                self.open_key(pending)
 
     def _data_locked(self):
         """True while the data must be connected first (acquisition/ruche_link.py: on the beamline servers)."""
@@ -956,6 +960,11 @@ class AcquisitionWindow(BaseWindow):
         if key not in self.keys + ["@viewer"]:
             self.statusBar().showMessage("--open %s: unknown window (%s)" % (name, ", ".join(self.keys)), 15000)
             return None
+        if getattr(self, "data_locked", False) and self.is_locked(key):     # connect first, then that window
+            self._pending_open = key
+            self.statusBar().showMessage("Connect the data first (Data storage); %s opens then by itself"
+                                         % self.titles_by_key.get(key, key), 30000)
+            return self.open_key("@recording")
         return self.open_key(key)
 
     def ensure_page(self, key):

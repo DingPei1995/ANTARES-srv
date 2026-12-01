@@ -58,15 +58,35 @@ def main():
              if "NeXus file (written point by point" in line and "): " in line]
     local = [p for p in glob.glob(os.path.join(args.data, "*.nxs"))
              if datetime.datetime.fromtimestamp(os.path.getmtime(p)) >= since]
+    # data connection (ruche_link): a proposal's file is written in the srv5 staging folder and MOVED to Ruche after
+    # the scan (this account cannot read it there: it was checked before the move, "checked before the move" lines)
+    moved = {}
+    for line in lines:
+        if "SAVED on Ruche: " in line:
+            dest = line.split("SAVED on Ruche: ", 1)[1].split(" (checksum", 1)[0].strip()
+            moved[os.path.basename(dest)] = dest
     files = sorted(set(p for p in named if os.path.isfile(p)) | set(local))
     for path in named:
-        if not os.path.isfile(path):
-            print("MISSING: %s (named in the scan log)" % path)
+        if os.path.isfile(path):
+            continue
+        dest = moved.get(os.path.basename(path))
+        if dest:
+            print("MOVED TO RUCHE: %s (checksum checked; its check before the move is in the session record above)"
+                  % dest)
+            if os.access(dest, os.R_OK):
+                files.append(dest)
+        else:
+            print("MISSING: %s (named in the scan log, not saved on Ruche either)" % path)
     for path in files:
         print("\n".join(nexus_file.summary(path)))
         print("   size %.1f MB" % (os.path.getsize(path) / 1e6))
-    print("%d file(s)%s" % (len(files), "" if len(files) == len(real) else
-                            "   <- NOT one per real scan (%d real scans ended)" % len(real)))
+    found = len(set(files) | set(moved.values()))
+    print("%d file(s) (%d moved to Ruche)%s" % (found, len(moved), "" if found == len(real) else
+                                                 "   <- NOT one per real scan (%d real scans ended)" % len(real)))
+    still = [line for line in lines if "NOT saved on Ruche yet" in line]
+    if still:
+        print("NOT on Ruche yet (kept in the srv5 staging folder, saved at the next scan or connection):")
+        print("\n".join(still))
 
     section("Errors and warnings of the program during the test")
     log = os.path.join(os.getcwd(), "logs", "app_acquisition.log")

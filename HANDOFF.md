@@ -313,6 +313,14 @@ Data acquisition (Python Control, `acquisition/`):
   with the scan engine for com-antares and a proposal through a fake su), tests/test_ui_panels.py (the card and the
   greyed cards), beamtime_advisor tests/test_beamline_files.py. NOT yet tried on the beamline: a real connect with a
   proposal password from Data acquisition, a real scan saved to Ruche, Beamline files on srv11 / srv12.
+- **Server tests checked against the data connection (owner, 2026-12-01):** the scan tests (Test_SPEM.sh ...,
+  tools/scan_test.sh) stay valid: the box says to connect first; --open waits (Data storage opens, the scan window
+  opens by itself once connected); the report knows a proposal's file moved to Ruche (checked before the move: lines
+  "checked before the move to Ruche", report "MOVED TO RUCHE"). Test_Data_sync.sh (old srv5 -> Ruche copy, wrote
+  files) is REPLACED by Test_Data_connection.sh (tools/data_connection_test.py, read only). Still valid unchanged:
+  Test_Resources.sh, Test_srv5_environment.sh, Test_Ruche_access.sh, the server test icon (dry runs only),
+  vacuum colours, trend. Suggested for the beamline: a scan test with com-antares, one with a proposal, then
+  Test_Data_connection.sh.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 

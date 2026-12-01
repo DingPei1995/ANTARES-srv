@@ -203,7 +203,7 @@ def test_shell_scripts_parse():
     for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh", "tools/find_tango_trend.sh",
                                                        "tools/server_test.sh", "tools/test_trend_launcher.sh",
                                                        "tools/test_new_scans.sh", "tools/test_vacuum_colours.sh",
-                                                       "tools/scan_test.sh", "tools/data_sync_test.sh",
+                                                       "tools/scan_test.sh", "tools/data_connection_test.sh",
                                                        "tools/resource_test.sh", "tools/srv5_env_test.sh",
                                                        "tools/ruche_access_test.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
@@ -354,12 +354,12 @@ SCAN_TESTS = os.path.join(REPO, "tests", "scan_tests")
 @pytest.mark.parametrize("name", sorted(n for n in os.listdir(SCAN_TESTS) if n.endswith(".sh")))
 def test_scan_test_files(name):
     """tests/scan_tests/Test_*.sh: one double-click each; tools/scan_test.sh with a window Data acquisition knows
-    (Test_Data_sync.sh: tools/data_sync_test.sh)."""
+    (Test_Data_connection.sh: tools/data_connection_test.sh)."""
     path = os.path.join(SCAN_TESTS, name)
     assert os.access(path, os.X_OK)
     subprocess.run(["bash", "-n", path], check=True)
     line = [l for l in open(path, encoding="utf-8").read().splitlines() if l.startswith("exec ")][0]
-    tools = {"Test_Data_sync.sh": "data_sync_test.sh", "Test_Resources.sh": "resource_test.sh",
+    tools = {"Test_Data_connection.sh": "data_connection_test.sh", "Test_Resources.sh": "resource_test.sh",
              "Test_srv5_environment.sh": "srv5_env_test.sh", "Test_Ruche_access.sh": "ruche_access_test.sh"}
     if name in tools:
         tool = tools[name]
@@ -489,40 +489,67 @@ def test_scan_test_report(tmp_path):
     assert out.returncode == 0, out.stderr
     assert "FINISHED: 4 points" in out.stdout and "2 scan(s) ended: 1 real, 1 dry run(s)" in out.stdout
     assert "spem, state finished, 4 point(s)" in out.stdout and "scan_data/data_12 [2, 2, 3, 4]" in out.stdout
-    assert "1 file(s)\n" in out.stdout
+    assert "1 file(s) (0 moved to Ruche)\n" in out.stdout
+    # a proposal's file: written in the srv5 staging folder, checked, then moved to Ruche (not readable here)
+    staging = tmp_path / "staging" / "S1_2026-12-01_12-00-00.nxs"
+    session.write_text("2026-12-01 12:00:01  SPEM\n"
+                       "2026-12-01 12:00:01  NeXus file (written point by point, in the background): %s   [srv5 staging]\n"
+                       "2026-12-01 12:00:09  FINISHED: 4 points\n"
+                       "2026-12-01 12:00:10  checked before the move to Ruche: S1.nxs: spem, state finished, 4 point(s)\n"
+                       "2026-12-01 12:00:12  SAVED on Ruche: /nfs/ruche-antares/antares-users/20260700/A/"
+                       "S1_2026-12-01_12-00-00.nxs (checksum OK; staging copy removed)\n" % staging)
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "scan_test_report.py"), "--session",
+                          str(session), "--data", str(tmp_path / "empty"), "--since", "2000-01-01 00:00:00"],
+                         cwd=CONTROL, env=environ, capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    assert "MOVED TO RUCHE: /nfs/ruche-antares/antares-users/20260700/A/S1_2026-12-01_12-00-00.nxs" in out.stdout
+    assert "MISSING" not in out.stdout and "1 file(s) (1 moved to Ruche)\n" in out.stdout
 
 
-def test_data_sync_test_in_simulation(tmp_path):
-    """tools/data_sync_test.py (Test_Data_sync.sh): the RecordingManager's paths (the snapshot of srv11: spool
-    /nfs/srv5/spool1/tangorecorder/20262169, Ruche /nfs/ruche-antares/antares-users/20262169), the folders, the
-    sync of test_data/ to a spool of this test, the checksums."""
-    data = tmp_path / "test_data"
-    spool = tmp_path / "spool"
-    (spool / "20262169").mkdir(parents=True)
+def test_data_connection_test(tmp_path):
+    """tools/data_connection_test.py (Test_Data_connection.sh, read only): a com-antares scan file on "Ruche" checked,
+    a proposal's file still in the staging folder, an old fetched copy, a connection left by a program that ended,
+    the scan lock free."""
+    soleil, spool = tmp_path / "soleil", tmp_path / "spool"
+    for folder in (soleil / "com-antares", spool, tmp_path / "users"):
+        folder.mkdir(parents=True)
+    state = tmp_path / "link.json"
     run_in_control("""
+        import os, time
         import numpy as np
-        from acquisition import nexus_file
+        from acquisition import nexus_file, ruche_link
+        link = ruche_link.RucheLink(%r, %r, %r, state_file=%r)
+        link.connect("com-antares", sample="S1")
         class S(object):
             id, title = "map_cut", "Map/Cut Scan"
-        w = nexus_file.NexusFile({})
+        w = nexus_file.NexusFile({}, link.staging_dir(), "BLS")
         w.begin(S(), {}, {})
         w.point(1, {"x": 0.0, "image": np.ones((3, 4), dtype=np.int32), "energies": [90.0, 0.1, 4],
                     "angles": [0.0, 1.0, 3]})
         w.end("finished", "1 point")
-        """, tmp_path, ANTARES_NEXUS_DIR=str(data))
-    config = tmp_path / "paths.json"
-    import json
-    config.write_text(json.dumps({"project": "20262169", "spool": str(spool / "20262169"),
-                                  "ruche": str(tmp_path / "ruche" / "20262169")}))
+        link.refresh()
+        work = os.path.join(%r, "20260700", ".antares")
+        for sub in ("writing", "viewer_cache"):
+            os.makedirs(os.path.join(work, sub))
+        open(os.path.join(work, "writing", "S2.nxs"), "wb").write(b"x" * 1000)
+        old = os.path.join(work, "viewer_cache", "old.nxs")
+        open(old, "wb").write(b"x")
+        os.utime(old, (time.time() - 3 * 86400, time.time() - 3 * 86400))
+        """ % (str(tmp_path / "users"), str(soleil), str(spool), str(state), str(spool)), tmp_path)
     environ = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "ANTARES_ACCESS")}
-    environ.update(PYTHONPATH=os.path.join(REPO, "site"), ANTARES_TEST_SIMULATE="1", ANTARES_NEXUS_FALLBACK=str(data),
-                   ANTARES_DATA_PATHS_FILE=str(config), QT_QPA_PLATFORM="offscreen")
-    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "data_sync_test.py")], cwd=CONTROL, env=environ,
-                         capture_output=True, text=True, timeout=120)
-    assert "spoolProjectPath     /nfs/srv5/spool1/tangorecorder/20262169" in out.stdout, out.stdout + out.stderr
-    assert "storageProjectPath   /nfs/ruche-antares/antares-users/20262169" in out.stdout
-    # the snapshot's paths are not mounted here: reported, nothing copied
-    assert "FAILED" in out.stdout and "not mounted" in out.stdout and out.returncode == 1
+    environ.update(PYTHONPATH=os.path.join(REPO, "site"), ANTARES_SPOOL_ROOT=str(spool),
+                   ANTARES_SOLEIL_ROOT=str(soleil), ANTARES_RUCHE_LINK_FILE=str(state),
+                   ANTARES_SCAN_LOCK_DIR=str(tmp_path), ANTARES_NEXUS_FALLBACK=str(tmp_path / "test_data"))
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "data_connection_test.py")], cwd=CONTROL,
+                         env=environ, capture_output=True, text=True, timeout=120)
+    text = out.stdout
+    assert out.returncode == 0, text + out.stderr
+    assert "project com-antares" in text and "NOT running: left by a crash" in text
+    assert "-- project com-antares" in text and "staging: empty" in text and "S1/BLS_" in text
+    assert "-- project 20260700" in text and "NOT on Ruche yet" in text and "S2.nxs" in text
+    assert "1 older than a day" in text
+    assert "map_cut, state finished, 1 point(s)" in text
+    assert "=== 4. The scan lock" in text and "  free" in text
 
 
 def test_resource_test_in_simulation():

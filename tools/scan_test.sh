@@ -7,9 +7,10 @@
 #  1. asks the setup of the end station (normal / beam without optic / test without beam and optic);
 #  2. starts Data acquisition (on Tango, read or write as the access switch says) with that window open; set the
 #     parameters there and run the scans (as many as wanted); then CLOSE the Data acquisition program;
-#  3. every real scan writes ONE NeXus file, point by point, on srv5 where the data storage always wrote
-#     (/nfs/srv5/spool1/tangorecorder/<project>/<sub directory>/<root>_<time>.nxs; test_data/ of this repository when
-#     srv5 cannot be written): acquisition/nexus_file.py;
+#  3. the scans need the data connection first (Data storage: project com-antares, no password, or a proposal
+#     number + its password; acquisition/ruche_link.py). Every real scan writes ONE NeXus file, point by point:
+#     com-antares straight into /nfs/ruche-antares/antares-soleil/com-antares/<sample folder>; a proposal in a srv5
+#     staging folder, checked, then moved to /nfs/ruche-antares/antares-users/<proposal>/<sample folder>;
 #  4. the report reports/scan_test_<window>_<server>_<time>.txt: the setup, every line of every scan (the
 #     session record), the NeXus files of this test checked (state, points, data shapes), the errors logged;
 #     a last box asks what was seen (added to the report). Also srv11's load every 5 s while the test runs (memory of
@@ -52,8 +53,11 @@ access="WRITE"
 [ "$(head -c 20 "$HOME/.antares_access" 2>/dev/null | tr -d '[:space:]')" = read ] && access="READ ONLY"
 box info "Data acquisition opens with the window '$WINDOW' (setup: $setup; access: $access$([ "$access" = "READ ONLY" ] && echo ': only dry runs possible, switch the access to WRITE for real scans')).
 
-Set the parameters, run the scan(s). Each real scan writes a NeXus file on srv5
-(/nfs/srv5/spool1/tangorecorder/<project>/...; if srv5 cannot be written: $DATA).
+FIRST connect the data: Data storage > Data connection: project com-antares (tests: no password)
+or a proposal number with its password, and a sample folder. Until then the scan windows are locked.
+
+Set the parameters, run the scan(s). Each real scan writes a NeXus file on Ruche
+(com-antares: antares-soleil/com-antares/<sample folder>; a proposal: antares-users/<proposal>/<sample folder>).
 
 When finished, CLOSE the Data acquisition program: the report is written then."
 
@@ -81,7 +85,7 @@ kill "$SAMPLER" 2>/dev/null
     echo "server $(hostname)   started $STARTED   ended $(date '+%F %T')   TANGO_HOST=$TANGO_HOST"
     git -C "$REPO" log -1 --format='repository: %h %ad %s' --date=short 2>/dev/null
     echo "setup chosen: $setup    access: $access    exit code of the program: $code"
-    echo "NeXus files: on srv5 (data storage folder of the project); fallback folder: $DATA"
+    echo "NeXus files: on Ruche (the project of the data connection, sample folder); fallback folder: $DATA"
     if [ -x "$PY" ]; then
         (cd "$REPO/programs/python_control" && env -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
             PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 \
@@ -112,5 +116,5 @@ cat "$REPORT"
 box info "Scan test finished. Report:
 $REPORT
 
-NeXus files: on srv5, listed in the report.
+NeXus files: on Ruche, listed in the report.
 Upload the report to GitHub (ANTARES-srv, folder reports/) and tell Claude."
