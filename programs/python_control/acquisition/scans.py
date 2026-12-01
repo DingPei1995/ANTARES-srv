@@ -431,9 +431,9 @@ class RasterScan(Scan):
         for key in ("x_from", "x_to", "y_from", "y_to"):
             if params[key] is None:
                 raise ScanError("The scan limits are needed (%s: from and to)" % (x_axis if key[0] == "x" else y_axis))
-        if not params.get("step_time_ms") or params["step_time_ms"] < 1 or not params.get("n_scans") or \
-                params["n_scans"] < 1:
-            raise ScanError("Analyser settings: the step time (ms) and the number of scans must be at least 1")
+        if params.get("step_time_ms") is None or params["step_time_ms"] < 0 or \
+                (params.get("n_scans") is not None and params["n_scans"] < 1):
+            raise ScanError("Analyser settings: a step time (ms, not negative) is needed, and at least 1 scan")
         for axis, keys in ((x_axis, ("x_from", "x_to")), (y_axis, ("y_from", "y_to"))):
             for key in keys:                            # motor limits: refused before anything moves
                 check_axis_value(config, axis, params[key], "%s (%s)" % (axis, "X, slow" if key[0] == "x"
