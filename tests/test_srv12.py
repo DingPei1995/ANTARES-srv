@@ -207,7 +207,8 @@ def test_shell_scripts_parse():
                                                        "tools/server_test.sh", "tools/test_trend_launcher.sh",
                                                        "tools/test_new_scans.sh", "tools/test_vacuum_colours.sh",
                                                        "tools/scan_test.sh", "tools/data_sync_test.sh",
-                                                       "tools/resource_test.sh", "tools/srv5_env_test.sh")]
+                                                       "tools/resource_test.sh", "tools/srv5_env_test.sh",
+                                                       "tools/ruche_access_test.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
@@ -309,15 +310,30 @@ def test_trend_launcher_test_without_display(tmp_path):
     assert len(list(tmp_path.glob("trend_launcher_*.txt"))) == 1
 
 
-def test_server_test_is_the_new_scans_check(tmp_path):
-    """The current server test (icon "ANTARES server test"): the new scans, read only, dry runs. In simulation here:
-    every section runs, the gateway is read only, the 2D size check and the rotation trajectory are reported."""
-    assert "test_new_scans.sh" in open(os.path.join(REPO, "tools", "server_test.sh")).read()
+def test_server_test_is_the_ruche_access_check(tmp_path):
+    """The current server test (icon "ANTARES server test"): direct writing to Ruche and a user's login. In
+    simulation here: nothing read, one report, the final list names it."""
+    assert "ruche_access_test.sh" in open(os.path.join(REPO, "tools", "server_test.sh")).read()
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS", "ANTARES_TEST_LOGIN")}
+    env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1")
+    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+    assert out.returncode == 0, out.stderr
+    report = list(tmp_path.glob("ruche_access_*.txt"))
+    assert len(report) == 1 and "nothing read" in report[0].read_text() and "exit code: 0" in report[0].read_text()
+    assert "Upload these reports" in out.stdout and report[0].name in out.stdout
+
+
+def test_new_scans_and_vacuum_colours_checks(tmp_path):
+    """The earlier server tests (new scans, read only, dry runs; vacuum colours). In simulation here: every section
+    runs, the gateway is read only, the 2D size check and the rotation trajectory are reported."""
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS")}
     env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
                ANTARES_OPTIC="ZP", ANTARES_ORANGE="PI.2 C04")
-    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
+    out = subprocess.run([os.path.join(REPO, "tools", "test_new_scans.sh")], env=dict(env, ANTARES_NO_FINAL_BOX="1"),
+                         capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stderr
+    subprocess.run([os.path.join(REPO, "tools", "test_vacuum_colours.sh")], env=env, capture_output=True, text=True,
+                   timeout=600, stdin=subprocess.DEVNULL, check=True)
     text = out.stdout
     assert "READ ONLY: True" in text and "exit code: 0" in text
     for part in ("=== 1.", "=== 2.", "=== 3.", "=== 4.", "=== 5.", "=== 6."):
@@ -333,7 +349,6 @@ def test_server_test_is_the_new_scans_check(tmp_path):
     vacuum = report[0].read_text()
     assert "orange on the COOX vacuum screen now (the user): PI.2 C04" in vacuum and "=== Summary" in vacuum
     assert "i12-m-cx1/vi/jpen.2" in vacuum and "Python Control today" in vacuum and "exit code: 0" in vacuum
-    assert "Upload these reports" in text and report[0].name in text
 
 
 SCAN_TESTS = os.path.join(REPO, "tests", "scan_tests")
@@ -348,7 +363,7 @@ def test_scan_test_files(name):
     subprocess.run(["bash", "-n", path], check=True)
     line = [l for l in open(path, encoding="utf-8").read().splitlines() if l.startswith("exec ")][0]
     tools = {"Test_Data_sync.sh": "data_sync_test.sh", "Test_Resources.sh": "resource_test.sh",
-             "Test_srv5_environment.sh": "srv5_env_test.sh"}
+             "Test_srv5_environment.sh": "srv5_env_test.sh", "Test_Ruche_access.sh": "ruche_access_test.sh"}
     if name in tools:
         tool = tools[name]
         rel = re.search(r'\)/(\S*%s)"' % re.escape(tool), line).group(1)
@@ -587,3 +602,33 @@ def test_srv5_environment_test_shows_processes_and_trends():
     assert lines[0].startswith("2 processes, 4.0 GB") and "java TangoRecorder" in lines[1]
     assert module.show_value([0, 3, 1.5]) == "3 values: min 0, max 3, last 1.5"
     assert module.show_value(["a", "b"]) == "['a', 'b']"
+
+
+def _ruche_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ruche_access_test", os.path.join(REPO, "tools",
+                                                                                     "ruche_access_test.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_ruche_access_test_mounts_probe_and_conclusions(tmp_path):
+    """tools/ruche_access_test.py: sec= read from the mounts (sys when absent), the write probe leaves nothing, the
+    conclusion says what a password can and cannot do."""
+    module = _ruche_module()
+    found = module.mounts("srv5:/srv/spool1 /nfs/srv5/spool1 nfs rw,vers=3,sec=sys 0 0\n"
+                          "ruche:/antares /nfs/ruche-antares nfs4 rw,vers=4.2,sec=krb5p 0 0\n"
+                          "/dev/sda1 / ext4 rw 0 0\n")
+    assert [m["target"] for m in found] == ["/nfs/srv5/spool1", "/nfs/ruche-antares"]
+    assert module.security(found[0]) == "sys" and module.security(found[1]) == "krb5p"
+    assert module.security(module.mounts("r:/a /nfs/ruche-antares nfs rw,vers=3 0 0")[0]) == "sys"
+    result = module.probe(str(tmp_path), megabytes=1)
+    assert result.startswith("YES") and "same (checksum)" in result and os.listdir(tmp_path) == []
+    assert module.probe(str(tmp_path / "missing")).startswith("not reachable")
+    text = " ".join(module.conclusions({"sec": "sys", "account": "com-antares", "probes": [("x", "YES")]}))
+    assert "cannot give this program more rights" in text and "Direct write to x: YES" in text
+    assert "Kerberos ticket" in " ".join(module.conclusions({"sec": "krb5", "account": "a", "probes": []}))
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "ruche_access_test.py")], capture_output=True,
+                         text=True, timeout=60, env=dict(os.environ, ANTARES_TEST_SIMULATE="1"))
+    assert out.returncode == 0 and "nothing read" in out.stdout

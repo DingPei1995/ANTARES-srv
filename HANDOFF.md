@@ -155,6 +155,20 @@ Data acquisition (Python Control, `acquisition/`):
   writing from srv11 / srv12 is the better choice while srv5 is short of memory (srv5 still receives the file over
   NFS: kernel work, little memory). To watch instead: the spool (93.4 GB free: about 12 raw N = 800 scans) and the gzip
   CPU on srv11 for N = 800 (3 MB per point). To confirm by Test_Resources.sh / the scan tests (memory measured).
+- **Owner's request (2026-12-01): write the data directly from srv11 / srv12 to Ruche, the user "connects" his
+  project folder (antares-users/<project>) in Data acquisition > Data storage with his credentials; until then every
+  scan is greyed with "connect the data first"; then the ARPES viewer and the other paths point to that project
+  folder.** Feasible now: the greyed scans (the windows already lock cards), the project choice, the check of the
+  folder (exists, writable), the paths of nexus_file / data_sync / the viewer. NOT known, hence the test
+  tests/scan_tests/Test_Ruche_access.sh -> tools/ruche_access_test.py (the current "ANTARES server test"): (1) can
+  com-antares write in the Ruche project folders at all (only FileTransfer on srv5 copied there so far, as an account
+  still unknown); (2) how Ruche is mounted: with sec=sys (srv5's spool is) the file server trusts the Unix account of
+  the program, so a user's password can only PROVE who he is (kinit, his groups vs the folder's group), not give the
+  program more rights; with sec=krb5 a kinit of the user opens his own folders; (3) LDAP / sssd / Kerberos on the
+  servers, sudo rights; (4) the commands of the ProjectManager / RecordingManager (names only) - how COOX links a
+  project. The only change of the test: a probe folder + 4 MB file in the current Ruche project and in
+  antares-soleil/com-antares, removed at once. Optional: one user's login (password in a zenity window, private
+  ticket cache, destroyed; never written). Build the "connect" page after this report.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 
