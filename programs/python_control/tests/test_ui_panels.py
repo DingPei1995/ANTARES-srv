@@ -125,22 +125,9 @@ def main():
     pump(0.3)
     from PyQt5.QtWidgets import QPushButton
     button = next((b for b in chamber.header.findChildren(QPushButton) if b.text() == "Stage schematic"), None)
-    if button is not None:
-        button.click()
-        pump(1.6)
-    dialog = button.dialog() if button is not None else None
-    check("Main Chamber Positions: the push button 'Stage schematic' beside the title opens the live "
-          "QuickAlignment drawing", dialog is not None and dialog.isVisible() and dialog.figure is not None
-          and len(dialog.figure.axes) >= 2, button)
-    check("stage schematic: drawn from the live positions (7 stage axes read while it is open)",
-          dialog is not None and all(k in dialog.values for k in ("st", "sn", "sz", "srn", "srz", "pix", "piy"))
-         , getattr(dialog, "values", None))
-    texts = [t.get_text() for ax in (dialog.figure.axes if dialog is not None else []) for t in ax.texts]
-    check("stage schematic: +ST, +SN, +SZ directions and the analyser slit are marked",
-          all(any(w in t for t in texts) for w in ("+ST", "+SN", "+SZ", "slit")), texts)
+    check("Main Chamber Positions: no 'Stage schematic' button any more (removed 2026-12-01; the stage model "
+          "stays for the anti-collision check of the scans)", button is None, button)
     shot(chamber, "06_chamber")
-    if dialog is not None:
-        shot(dialog, "06b_stage_schematic")
     chamber.close()
     pump(0.15)
 

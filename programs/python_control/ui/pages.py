@@ -50,11 +50,7 @@ def panel_window(ctx, panel, parent_window, standalone=False):
         factory = lambda w: HomingPage(panel, ctx, w)             # noqa: E731
     else:
         factory = lambda w: GroupsPage(panel, ctx, w)             # noqa: E731
-    window = make_window(ctx, panel["title"], factory, parent_window, standalone, emergency=panel["motors"])
-    if panel.get("id") == "chamber":                    # the stage axes, as in ANTARES-stage-alignment
-        from .stage_schematic import schematic_button
-        window.header.add_beside_title(schematic_button(ctx, window))
-    return window
+    return make_window(ctx, panel["title"], factory, parent_window, standalone, emergency=panel["motors"])
 
 
 class Page(QWidget):

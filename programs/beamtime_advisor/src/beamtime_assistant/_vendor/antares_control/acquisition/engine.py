@@ -27,7 +27,7 @@ import time
 
 from beamtime_assistant._vendor.antares_control.tango_access.gateway import ReadOnlyError
 
-from . import data_sync, livedata, modes, nexus_file, preflight, scanserver, storage
+from . import data_sync, livedata, modes, nexus_file, preflight, ruche_link, scanserver, storage
 from .analyser import AnalyserError, make_analyser, region_mode
 
 log = logging.getLogger("antares.scan")
@@ -190,6 +190,24 @@ def load_config():
     return modes.apply_mode(config)
 
 
+def save_to_ruche(link, path, say):
+    """After a scan, in a background thread: its file from the srv5 staging folder to the Ruche project folder
+    (checksum checked there), then any file left before (a failed copy). The scan never waits for it."""
+    def run():
+        try:
+            say("saving to Ruche: %s ..." % os.path.basename(path))
+            say("SAVED on Ruche: %s (checksum OK; staging copy removed)" % link.save(path))
+        except Exception as exc:                        # noqa: BLE001 (kept in the staging folder: next time)
+            say("NOT saved on Ruche yet: %s (%s); it stays in %s and is saved at the next scan or connection"
+                % (os.path.basename(path), exc, os.path.dirname(path)))
+            return
+        for name, result in link.save_pending():
+            say("left before: %s %s" % (name, result))
+    thread = threading.Thread(target=run, name="save-to-ruche", daemon=True)
+    thread.start()
+    return thread
+
+
 class ScanContext(object):
     def __init__(self, manager, gateway, config, analyser, dry):
         self.manager, self.gateway, self.config, self._analyser, self.dry = manager, gateway, config, analyser, dry
@@ -233,11 +251,19 @@ class ScanContext(object):
         self.nexus, self.plan = None, None
         if scan.save_result and nexus_file.enabled(self.config):
             if self.dry:
-                self.say("[dry run] a NeXus file would be written in %s" % nexus_file.folder_of(self.config))
+                link = ruche_link.current()
+                self.say("[dry run] a NeXus file would be written in %s" % (
+                    "the Ruche project folder (%s)" % link.describe() if link.connected else
+                    nexus_file.folder_of(self.config)))
             else:
                 try:
                     paths = data_sync.read_paths(self.gateway, self.config)     # the RecordingManager, read only
-                    folder, where = nexus_file.choose_folder(self.config, paths)
+                    link = ruche_link.current()
+                    if link.connected and not os.environ.get("ANTARES_NEXUS_DIR"):
+                        folder = link.staging_dir()                 # moved to Ruche at the end of the scan
+                        where = "srv5 staging, moved to Ruche at the end: %s" % link.describe()
+                    else:
+                        folder, where = nexus_file.choose_folder(self.config, paths)
                     self.nexus = nexus_file.NexusFile(self.config, folder, paths.get("root_file_name", ""))
                     self.nexus.begin(scan, params, {"setup": self.manager.setup, "backend": self.gateway.backend.name,
                                                     "mode": self.config.get("_mode", {}).get("mode", "")})
@@ -265,9 +291,13 @@ class ScanContext(object):
                 self.say("NeXus file closed: %s (%d points, %s)" % (path, self.nexus.count, state))
             except Exception as exc:                    # noqa: BLE001 (its points are already in the file)
                 self.say("NeXus file: closing failed (%s); its points are in the file" % exc)
-            folder, self.nexus = self.nexus.folder, None
-            self.manager.sync_thread = data_sync.sync_after_scan(self.gateway, self.config, folder,
-                                                                 nexus_file.local_folder(self.config), self.say)
+            folder, nexus, self.nexus = self.nexus.folder, self.nexus, None
+            link = ruche_link.current()
+            if link.connected and os.path.abspath(folder) == os.path.abspath(link.work_dir("writing")):
+                self.manager.sync_thread = save_to_ruche(link, nexus.path, self.say)
+            else:
+                self.manager.sync_thread = data_sync.sync_after_scan(self.gateway, self.config, folder,
+                                                                     nexus_file.local_folder(self.config), self.say)
         return where
 
     @property
@@ -745,6 +775,10 @@ class ScanManager(object):
             raise ScanError("%d points: more than max_points (%s)" % (total, self.config.get("max_points")))
         if not dry_run and self.gateway.read_only:
             raise ReadOnlyError("Read-only mode: the scan was NOT started. A dry run is possible.")
+        if not dry_run and any(scan.save_result for scan, _p, _c in plan) and ruche_link.required(
+                self.config, self.gateway.backend.name) and not ruche_link.current().check_alive():
+            raise ScanError("The data are not connected: the scan was NOT started. Connect the data first "
+                            "(Data acquisition > Data storage: the proposal number and its password).")
         if not dry_run:
             beamline = self.beamline_scan()
             if beamline.get("busy"):

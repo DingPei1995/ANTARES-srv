@@ -250,6 +250,24 @@ Data acquisition (Python Control, `acquisition/`):
   next start; the fetch needs Data acquisition open and connected. Test part 7f (Test_Ruche_access.sh) checks this
   helper: a 100 MB probe saved into a sample subfolder, listed, fetched back into a 0700 folder on the spool,
   checksums, speeds; removed after.
+  **Result 7f (srv12, 2026-12-01 12:37):** the helper ran as 20260700 (uid 445451) with /usr/bin/python3 3.6.8:
+  sample subfolder made, 100 MB SAVED to Ruche at 49 MB/s (checksum checked by the helper), LISTED, FETCHED to a
+  0700 folder on the spool at 189 MB/s (checksum same), all removed. (A SPEM of 7.5 GB: about 2.5 min to Ruche after
+  the scan, about 40 s to fetch.)
+  **Built so far (2026-12-01):** acquisition/ruche_link.py (the helper as the proposal account through su and two
+  pipes, the direct way for com-antares, connect / sample folder / file list / save / pending files / fetch / the
+  ARPES viewer's requests on the spool / cache cleaning) with tests/test_ruche_link.py (fake su; 30 checks, also the
+  scan engine: refused when not connected, staging -> Ruche sample folder after the scan); engine.py uses it when
+  connected (staging folder, save_to_ruche after the scan, else the old data_sync). config ruche_link.required is
+  FALSE until the Data storage page can connect (then true: the scans are refused until connected, only where Ruche
+  is mounted, not in simulation). NEXT: the Data storage page (project, password, sample folder, file list),
+  the launcher cards greyed until connected, the ARPES viewer's "Beamline files" (list, fetch, open, delete its
+  fetched copies at close).
+- **Stage schematic removed (owner, 2026-12-01):** the "Stage schematic" button of Main Chamber Positions and its
+  window (ui/stage_schematic.py, assets/images/stage_geometry.png) are gone. stage_model/ (the QuickAlignment core
+  copied from ANTARES-stage-alignment) is unchanged: the anti-collision check of every scan (acquisition/preflight.py)
+  uses it, and QuickAlignment in the Beamtime Assistant has its own copy (_vendor). Assistant re-synced
+  (devtools/sync_upstream.py --only control; ruche_link added to its copied acquisition modules).
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 

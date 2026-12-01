@@ -577,7 +577,6 @@ BLOCKS = [
         ["Onduleur, énergie de la ligne", "`config/layout.json` (`source`)", "Écrans source / onduleur (HU60, HU256), barre d'énergie Beamline / Mono"],
         ["Optique de la ligne", "`config/layout.json` (`optics`)", "Écrans M1, fentes, Wolter et monochromateur (`MonoFunctions.view`...)"],
         ["Main Chamber Positions", "`config/layout.json` (`chamber`)", "Écrans échantillon, ZP / OSA, capillaire et sténopé"],
-        ["Schéma de la platine", "`ui/stage_schematic.py`, `stage_model/`", "Nouveau (issu du projet ANTARES-stage-alignment)"],
         ["Trend", "`ui/trend.py`", "Boutons « ATK Trend » et graphiques d'attributs"],
         ["Homing (personnel seulement)", "`config/homing.json`, `ui/pages.py`", "Écrans de prise d'origine (`HomingPrevacManipulator.view`, `Manual_Homing_*`...), texte copié mot pour mot ; « List of devices to init »"],
         ["Map/Cut, Photon Energy, SPEM, Focus, Beamline Alignment", "`acquisition/scans.py`, `ui/scan_page.py`", "Multi ARPES DeflX, PhD, Image Acquisition, ZP OSA Alignment, scan M1A (écrans Passerelle)"],

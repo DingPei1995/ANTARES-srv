@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
 Copy the core of ANTARES-stage-alignment into stage_model/, and its calibrations into config/stage_alignment/
-(development machine; run it after every change of ANTARES-stage-alignment, then test Main Chamber Positions'
-"Stage schematic").
+(development machine; run it after every change of ANTARES-stage-alignment, then run tests/test_acquisition_modes.py:
+the anti-collision check of the scans, acquisition/preflight.py, uses it).
 
     python tools/sync_stage_model.py [--stage DIR] [--check]
 
@@ -21,7 +21,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE = "src/quickalignment/core"
-FILES = ("calibration", "collision", "fileio", "geometry", "schematic", "stage")    # what the drawing needs
+FILES = ("calibration", "collision", "fileio", "geometry", "schematic", "stage")    # the QuickAlignment core
 REWRITES = {"calibration": [(r"REPO_ROOT = Path\(__file__\)\.resolve\(\)\.parents\[\d+\]",
                              "REPO_ROOT = Path(__file__).resolve().parents[1]"),
                             (r'DEFAULT_FOLDER = REPO_ROOT / "configs"',

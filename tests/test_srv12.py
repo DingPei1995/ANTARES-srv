@@ -745,3 +745,12 @@ def test_ruche_access_test_transfer_helper(tmp_path, capsys, monkeypatch):
     finally:
         helper.ask({"op": "quit"})
         helper.finish()
+
+
+def test_python_control_data_connection():
+    """programs/python_control/tests/test_ruche_link.py: the data connection to the Ruche project folder (helper as
+    the proposal account through a fake su, file list, save, fetch for the ARPES viewer, the scan engine)."""
+    folder = os.path.join(REPO, "programs", "python_control")
+    out = subprocess.run([sys.executable, os.path.join("tests", "test_ruche_link.py")], cwd=folder,
+                         capture_output=True, text=True, timeout=300, env=dict(os.environ, QT_QPA_PLATFORM="offscreen"))
+    assert out.returncode == 0 and "0 failed" in out.stdout, out.stdout[-3000:] + out.stderr[-2000:]

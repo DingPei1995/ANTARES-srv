@@ -56,7 +56,7 @@ details), then one card per panel with its Open button, in this order:
 | Prep chamber sample stage | PREVAC manipulator on one page: drawing with the axes X, Y, R1, Z, the drawing of positions 1 / 2 / 3, the one-key positions |
 | Undulator (id `source`) | Machine (read only), beamline energy with the monochromator energy beside it, undulator in use (only the selected undulator is shown) |
 | Beamline optics | Mirror M1 (buttons "Temperature" and "Cooling" open their own windows), slits, Wolter mirrors, monochromator |
-| Main Chamber Positions | Left: optics (zone plate, OSA, capillary, pinhole). Right: sample stage, piezo stage, sample temperature. **Stage schematic** (button beside the title): the QuickAlignment drawing of ANTARES-stage-alignment (top view + sample plane) from the live positions (ST, SN, SZ, SRn, SRz, PIX, PIY, ZP S or CAP S), with the directions of +ST, +SN, +SZ, PIX, PIY and the analyser slit (along ST); "Axis definitions (figure)" opens the axis figure of ANTARES-stage-alignment. Needs matplotlib |
+| Main Chamber Positions | Left: optics (zone plate, OSA, capillary, pinhole). Right: sample stage, piezo stage, sample temperature |
 | Trend | On Tango: the ATK Trend (Tango Java tools); in simulation: a new trend window at each click |
 | Homing (staff only) | Only in staff mode. One push button per equipment; each opens the COOX instructions and the motors in its own window |
 | Data acquisition | Starts the separate Data acquisition program |

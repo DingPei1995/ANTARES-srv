@@ -1,0 +1,694 @@
+# -*- coding: utf-8 -*-
+"""
+The data connection of the Data acquisition program (owner's design, 2026-12-01; tools/ruche_access_test.py proved
+each step on srv12): the data are kept ONLY on Ruche, in the project folder of the proposal.
+
+    Ruche   /nfs/ruche-antares/antares-users/<proposal>/<sample subfolder>/<file>.nxs     (rwxrwx---, the proposal
+            account and its group only: this program, as com-antares, can neither read nor write there)
+            /nfs/ruche-antares/antares-soleil/com-antares/...  (commissioning: com-antares writes there itself)
+    srv5    /nfs/srv5/spool1/tangorecorder/<project>/.antares/   (0700, com-antares only)
+                writing/        the .nxs of the running scan (h5py needs a real file); moved to Ruche at its end
+                file_list.json  the files and folders of the Ruche project folder (the ARPES viewer reads it)
+                requests/       "fetch this file" from the ARPES viewer (any server: the spool is shared)
+                viewer_cache/   the fetched copies; the ARPES viewer deletes its own when it closes
+
+Connect (Data acquisition > Data storage): the proposal number and its password. The password goes once into the
+terminal of `su <proposal>` (never stored, never on a command line); su starts the HELPER as the proposal account:
+the system Python 3 (3.6 on the servers, standard library only), talking to this program over two pipes (fd 8 to
+it, fd 9 from it: JSON lines + payloads of exact size). Every access to the Ruche project folder goes through it:
+make a sample subfolder, list, save (checksum checked by the helper before the file gets its name), fetch. It can
+only reach the project folder. Project com-antares: no password, the same operations done directly.
+
+Until connected, the scans are refused on the real beamline (the launcher greys their cards).
+"""
+import hashlib
+import json
+import os
+import pty
+import re
+import select
+import shlex
+import shutil
+import threading
+import time
+
+try:
+    import termios
+except ImportError:                                     # Windows: no su, no link (the analyser PC)
+    termios = None
+
+USERS_ROOT = "/nfs/ruche-antares/antares-users"
+SOLEIL_ROOT = "/nfs/ruche-antares/antares-soleil"
+SPOOL_ROOT = "/nfs/srv5/spool1/tangorecorder"
+COMMISSIONING = "com-antares"
+STATE_FILE = os.environ.get("ANTARES_RUCHE_LINK_FILE") or os.path.join(os.path.expanduser("~"),
+                                                                         ".antares_ruche_link.json")
+PROJECT = re.compile(r"^(\d{5,10}|com-antares)$")
+SAMPLE = re.compile(r"^[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+){0,3}$")
+HELPER_PYTHONS = ("/usr/bin/python3", "/usr/Local/miniforge3/bin/python")
+CACHE_HOURS = 24.0
+
+HELPER = r"""
+import hashlib, json, os, shutil, sys, time
+root = os.path.realpath(sys.argv[1])
+inp = os.fdopen(8, "rb")
+out = os.fdopen(9, "wb")
+
+
+def send(obj):
+    out.write((json.dumps(obj) + "\n").encode())
+    out.flush()
+
+
+def inside(path):
+    full = os.path.realpath(path if os.path.isabs(path) else os.path.join(root, path))
+    if full != root and not full.startswith(root + os.sep):
+        raise ValueError("outside the project folder: %s" % path)
+    return full
+
+
+os.umask(0o007)
+send({"ready": True, "uid": os.getuid(), "python": sys.version.split()[0], "root": root})
+while True:
+    line = inp.readline()
+    if not line:
+        break
+    req = json.loads(line.decode())
+    op = req.get("op")
+    left = int(req.get("size", 0)) if op == "put" else 0
+    try:
+        if op == "quit":
+            send({"ok": True})
+            break
+        path = inside(req.get("path", "."))
+        if op == "mkdir":
+            os.makedirs(path, exist_ok=True)
+            send({"ok": True})
+        elif op == "put":
+            if os.path.exists(path):
+                raise ValueError("already there: %s" % req.get("path"))
+            parent = os.path.dirname(path)
+            if not os.path.isdir(parent):
+                os.makedirs(parent)
+            digest, part, start = hashlib.sha256(), path + ".part", time.time()
+            with open(part, "wb") as fh:
+                while left:
+                    block = inp.read(min(left, 1 << 20))
+                    if not block:
+                        raise IOError("the pipe closed")
+                    left -= len(block)
+                    fh.write(block)
+                    digest.update(block)
+                fh.flush()
+                os.fsync(fh.fileno())
+            if digest.hexdigest() != req.get("sha256"):
+                os.remove(part)
+                send({"ok": False, "error": "checksum differs"})
+                continue
+            os.rename(part, path)
+            send({"ok": True, "seconds": time.time() - start})
+        elif op == "get":
+            size = os.path.getsize(path)
+            send({"ok": True, "size": size})
+            with open(path, "rb") as fh:
+                shutil.copyfileobj(fh, out, 1 << 20)
+            out.flush()
+        elif op == "list":
+            files, dirs = [], []
+            for folder, subdirs, names in os.walk(path):
+                subdirs[:] = sorted(d for d in subdirs if not d.startswith("."))
+                for d in subdirs:
+                    dirs.append(os.path.relpath(os.path.join(folder, d), root))
+                for name in names:
+                    if name.startswith(".") or name.endswith(".part"):
+                        continue
+                    full = os.path.join(folder, name)
+                    st = os.stat(full)
+                    files.append([os.path.relpath(full, root), st.st_size, st.st_mtime])
+                if len(files) > 50000:
+                    break
+            send({"ok": True, "files": files, "dirs": dirs})
+        elif op == "remove":
+            if path == root:
+                raise ValueError("not the project folder itself")
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+            else:
+                os.remove(path)
+            send({"ok": True})
+        else:
+            send({"ok": False, "error": "unknown op %s" % op})
+    except Exception as exc:
+        while left:                                     # keep the pipe in step: drop the rest of the payload
+            block = inp.read(min(left, 1 << 20))
+            if not block:
+                break
+            left -= len(block)
+        send({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
+"""
+
+
+class LinkError(Exception):
+    pass
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def check_rel(rel):
+    """A path inside the project folder, as the file list gives it ("" or ".." are refused)."""
+    rel = str(rel or "").strip().strip("/")
+    parts = rel.split("/")
+    if not rel or any(p in ("", ".", "..") for p in parts) or "\\" in rel:
+        raise LinkError("not a file of the project folder: %r" % rel)
+    return rel
+
+
+# ---- the two ways to reach the project folder --------------------------------------------------------------
+class Helper(object):
+    """The helper as the proposal account (see the module text)."""
+
+    def __init__(self, login, password, root, timeout=30.0):
+        if termios is None:
+            raise LinkError("no su on this computer")
+        to_child, self._to = os.pipe()
+        self._from, from_child = os.pipe()
+        command = "for p in %s; do [ -x \"$p\" ] && exec \"$p\" -c %s %s; done; echo NO_PYTHON" % (
+            " ".join(HELPER_PYTHONS), shlex.quote(HELPER), shlex.quote(root))
+        self.pid, self.pty = pty.fork()
+        if self.pid == 0:                               # the child: su, in the C locale (prompt "Password:")
+            try:
+                os.dup2(to_child, 8, inheritable=True)
+                os.dup2(from_child, 9, inheritable=True)
+                os.execvpe("su", ["su", login, "-c", command], dict(os.environ, LC_ALL="C", LANG="C"))
+            finally:
+                os._exit(127)
+        os.close(to_child)
+        os.close(from_child)
+        self.lock = threading.Lock()
+        self.write = os.fdopen(self._to, "wb")
+        self.read = os.fdopen(self._from, "rb")
+        said = self._password(password, timeout)
+        line = self.read.readline()
+        if not line:
+            tail = self.close()
+            text = " ".join((said + " " + tail).split())
+            if "Authentication failure" in text or "incorrect" in text.lower():
+                raise LinkError("the password of %s was refused" % login)
+            raise LinkError("the helper did not start as %s (%s)" % (login, text[:200] or "no answer"))
+        self.ready = json.loads(line.decode())
+
+    def _password(self, password, timeout):
+        output, deadline = b"", time.time() + timeout
+        while time.time() < deadline:
+            ready, _, _ = select.select([self.pty], [], [], 0.5)
+            if self.pty not in ready:
+                continue
+            try:
+                data = os.read(self.pty, 4096)
+            except OSError:
+                break
+            if not data:
+                break
+            output += data
+            if b"assword" in output:
+                try:
+                    attrs = termios.tcgetattr(self.pty)
+                    attrs[3] &= ~termios.ECHO
+                    termios.tcsetattr(self.pty, termios.TCSANOW, attrs)
+                except termios.error:
+                    pass
+                os.write(self.pty, (password + "\n").encode())
+                return ""
+        return output.decode("utf-8", "replace").strip()
+
+    def _ask(self, request):
+        self.write.write((json.dumps(request) + "\n").encode())
+        self.write.flush()
+
+    def _answer(self):
+        line = self.read.readline()
+        if not line:
+            raise LinkError("the connection to the project folder was lost (helper stopped)")
+        return json.loads(line.decode())
+
+    def call(self, request):
+        with self.lock:
+            self._ask(request)
+            answer = self._answer()
+        if not answer.get("ok"):
+            raise LinkError(answer.get("error") or "refused")
+        return answer
+
+    def put(self, local, rel):
+        size, digest = os.path.getsize(local), sha256_of(local)
+        with self.lock:
+            self._ask({"op": "put", "path": rel, "size": size, "sha256": digest})
+            with open(local, "rb") as fh:
+                shutil.copyfileobj(fh, self.write, 1 << 20)
+            self.write.flush()
+            answer = self._answer()
+        if not answer.get("ok"):
+            raise LinkError(answer.get("error") or "refused")
+        return digest
+
+    def get(self, rel, local):
+        with self.lock:
+            self._ask({"op": "get", "path": rel})
+            answer = self._answer()
+            if not answer.get("ok"):
+                raise LinkError(answer.get("error") or "refused")
+            left = int(answer["size"])
+            with open(local, "wb") as fh:
+                while left:
+                    block = self.read.read(min(left, 1 << 20))
+                    if not block:
+                        raise LinkError("the connection was lost during the fetch")
+                    left -= len(block)
+                    fh.write(block)
+
+    def mkdir(self, rel):
+        self.call({"op": "mkdir", "path": rel})
+
+    def listing(self):
+        answer = self.call({"op": "list", "path": "."})
+        return answer["files"], answer["dirs"]
+
+    def remove(self, rel):
+        self.call({"op": "remove", "path": rel})
+
+    def alive(self):
+        try:
+            return os.waitpid(self.pid, os.WNOHANG)[0] == 0
+        except OSError:
+            return False
+
+    def close(self):
+        """Stop the helper; its terminal output (never the password)."""
+        try:
+            with self.lock:
+                self._ask({"op": "quit"})
+        except Exception:                               # noqa: BLE001 (already gone)
+            pass
+        for handle in ("write", "read"):
+            try:
+                getattr(self, handle).close()
+            except Exception:                           # noqa: BLE001
+                pass
+        output, deadline = b"", time.time() + 5
+        while time.time() < deadline and self.pid:
+            ready, _, _ = select.select([self.pty], [], [], 0.2)
+            if self.pty in ready:
+                try:
+                    data = os.read(self.pty, 4096)
+                except OSError:
+                    data = b""
+                output += data
+                if data:
+                    continue
+            try:
+                if os.waitpid(self.pid, os.WNOHANG)[0]:
+                    self.pid = 0
+            except OSError:
+                self.pid = 0
+        if self.pid:
+            try:
+                os.kill(self.pid, 9)
+                os.waitpid(self.pid, 0)
+            except OSError:
+                pass
+            self.pid = 0
+        try:
+            os.close(self.pty)
+        except OSError:
+            pass
+        return output.decode("utf-8", "replace").replace("\r", "").strip()
+
+
+class Direct(object):
+    """The same operations, done by this program itself (project com-antares, and the tests)."""
+
+    def __init__(self, root):
+        self.root = os.path.realpath(root)
+        self.ready = {"uid": os.getuid(), "root": self.root}
+
+    def _path(self, rel):
+        full = os.path.realpath(os.path.join(self.root, rel))
+        if full != self.root and not full.startswith(self.root + os.sep):
+            raise LinkError("outside the project folder: %s" % rel)
+        return full
+
+    def mkdir(self, rel):
+        os.makedirs(self._path(rel), exist_ok=True)
+
+    def put(self, local, rel):
+        dest = self._path(rel)
+        if os.path.exists(dest):
+            raise LinkError("already there: %s" % rel)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        digest = sha256_of(local)
+        part = dest + ".part"
+        shutil.copyfile(local, part)
+        if sha256_of(part) != digest:
+            os.remove(part)
+            raise LinkError("checksum differs")
+        os.replace(part, dest)
+        return digest
+
+    def get(self, rel, local):
+        shutil.copyfile(self._path(rel), local)
+
+    def listing(self):
+        files, dirs = [], []
+        for folder, subdirs, names in os.walk(self.root):
+            subdirs[:] = sorted(d for d in subdirs if not d.startswith("."))
+            dirs += [os.path.relpath(os.path.join(folder, d), self.root) for d in subdirs]
+            for name in names:
+                if name.startswith(".") or name.endswith(".part"):
+                    continue
+                full = os.path.join(folder, name)
+                st = os.stat(full)
+                files.append([os.path.relpath(full, self.root), st.st_size, st.st_mtime])
+        return files, dirs
+
+    def remove(self, rel):
+        path = self._path(rel)
+        if path == self.root:
+            raise LinkError("not the project folder itself")
+        shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+
+    def alive(self):
+        return os.path.isdir(self.root)
+
+    def close(self):
+        return ""
+
+
+# ---- the connection -------------------------------------------------------------------------------------------
+class RucheLink(object):
+    """The data connection of this process (one at a time). Thread safe."""
+
+    def __init__(self, users_root=USERS_ROOT, soleil_root=SOLEIL_ROOT, spool_root=SPOOL_ROOT,
+                 state_file=None, poll_s=1.0):
+        self.users_root, self.soleil_root, self.spool_root = users_root, soleil_root, spool_root
+        self.state_file = state_file or STATE_FILE
+        self.poll_s = poll_s
+        self.project, self.root, self.sample, self.access = "", "", "", None
+        self.files, self.dirs, self.listed = [], [], ""
+        self.lock = threading.RLock()
+        self.listeners = []
+        self._stop = threading.Event()
+        self._thread = None
+        self.say = lambda text: None
+
+    # -- state --
+    @property
+    def connected(self):
+        return self.access is not None
+
+    def work_dir(self, *parts):
+        return os.path.join(self.spool_root, self.project, ".antares", *parts)
+
+    def describe(self):
+        if not self.connected:
+            return "NOT connected: connect the data first (Data acquisition > Data storage)"
+        return "connected to %s%s" % (self.root, (" / sample folder " + self.sample) if self.sample else "")
+
+    def _changed(self):
+        for listener in list(self.listeners):
+            try:
+                listener(self)
+            except Exception:                           # noqa: BLE001 (a closed window)
+                pass
+
+    def _private_dir(self, path):
+        os.makedirs(path, exist_ok=True)
+        os.chmod(path, 0o700)
+        return path
+
+    # -- connect / disconnect --
+    def connect(self, project, password=None, sample=""):
+        project = str(project or "").strip()
+        if not PROJECT.match(project):
+            raise LinkError("project: a proposal number (digits) or %s" % COMMISSIONING)
+        commissioning = project == COMMISSIONING
+        root = os.path.join(self.soleil_root if commissioning else self.users_root, project)
+        if not os.path.isdir(root):
+            raise LinkError("the project folder %s is not on Ruche. Set the project once in the Data Storage window "
+                            "of COOX (it makes the folder), or ask IT; this program does not make it." % root)
+        if not os.path.isdir(self.spool_root) or not os.access(self.spool_root, os.W_OK):
+            raise LinkError("the srv5 spool %s cannot be written by this account" % self.spool_root)
+        self.disconnect()
+        if commissioning:
+            if not os.access(root, os.W_OK):
+                raise LinkError("%s is not writable by this account" % root)
+            access = Direct(root)
+        else:
+            if not password:
+                raise LinkError("the password of the proposal account %s is needed" % project)
+            access = Helper(project, password, root)
+        password = None
+        with self.lock:
+            self.project, self.root, self.access, self.sample = project, root, access, ""
+            for sub in ("", "writing", "requests", "viewer_cache"):
+                self._private_dir(self.work_dir(sub))
+        self.clean_cache()
+        if sample:
+            self.set_sample(sample)
+        self.refresh()
+        self._write_state()
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._serve, name="ruche-link", daemon=True)
+        self._thread.start()
+        self.say("data connection: %s (as uid %s)" % (self.describe(), access.ready.get("uid")))
+        self._changed()
+        return self.describe()
+
+    def disconnect(self):
+        with self.lock:
+            access, self.access = self.access, None
+            self._stop.set()
+        if access is None:
+            return
+        access.close()
+        try:
+            os.remove(self.state_file)
+        except OSError:
+            pass
+        self.say("data connection closed (%s)" % self.project)
+        self._changed()
+
+    def check_alive(self):
+        """False (and disconnected) when the helper has stopped (e.g. killed)."""
+        with self.lock:
+            access = self.access
+        if access is not None and not access.alive():
+            self.disconnect()
+            return False
+        return access is not None
+
+    def _write_state(self):
+        state = {"project": self.project, "root": self.root, "sample": self.sample, "pid": os.getpid(),
+                 "host": os.uname()[1] if hasattr(os, "uname") else "", "file_list": self.work_dir("file_list.json"),
+                 "requests": self.work_dir("requests"), "cache": self.work_dir("viewer_cache"),
+                 "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+        try:
+            with open(self.state_file + ".tmp", "w", encoding="utf-8") as fh:
+                json.dump(state, fh, indent=1)
+            os.chmod(self.state_file + ".tmp", 0o600)
+            os.replace(self.state_file + ".tmp", self.state_file)
+        except OSError:
+            pass
+
+    def _access(self):
+        with self.lock:
+            if self.access is None:
+                raise LinkError("NOT connected: connect the data first (Data acquisition > Data storage)")
+            return self.access
+
+    # -- the project folder --
+    def set_sample(self, name):
+        name = str(name or "").strip().strip("/")
+        if name and (not SAMPLE.match(name) or ".." in name.split("/")):
+            raise LinkError("sample folder: letters, digits, _ . - (and / for a subfolder)")
+        if name:
+            self._access().mkdir(name)
+        with self.lock:
+            self.sample = name
+        self._write_state()
+        self.refresh()
+        self._changed()
+        return name
+
+    def refresh(self):
+        """The file list of the Ruche project folder, also written for the ARPES viewer."""
+        files, dirs = self._access().listing()
+        files.sort(key=lambda f: f[2], reverse=True)
+        with self.lock:
+            self.files, self.dirs, self.listed = files, sorted(dirs), time.strftime("%Y-%m-%d %H:%M:%S")
+        data = {"project": self.project, "root": self.root, "time": self.listed,
+                "dirs": self.dirs, "files": [{"path": p, "size": s, "mtime": m} for p, s, m in files]}
+        path = self.work_dir("file_list.json")
+        with open(path + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+        os.replace(path + ".tmp", path)
+        self._changed()
+        return files
+
+    def staging_dir(self):
+        self._access()
+        return self.work_dir("writing")
+
+    def save(self, local, delete=True):
+        """A closed file of the staging folder to <Ruche project>/<sample>/<name>; checksum checked by the
+        receiving side; the staging copy deleted after. Returns the path on Ruche."""
+        name = os.path.basename(local)
+        rel = "/".join(x for x in (self.sample, name) if x)
+        self._access().put(local, rel)
+        if delete:
+            os.remove(local)
+        try:
+            self.refresh()
+        except LinkError:
+            pass
+        return os.path.join(self.root, rel)
+
+    def save_pending(self):
+        """The files left in the staging folder (a scan whose copy failed, a crash): saved now. [(name, result)]"""
+        out = []
+        folder = self.work_dir("writing")
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            path = os.path.join(folder, name)
+            if not name.endswith(".nxs") or time.time() - os.path.getmtime(path) < 5:
+                continue
+            try:
+                out.append((name, "saved to %s" % self.save(path)))
+            except Exception as exc:                    # noqa: BLE001
+                out.append((name, "NOT saved (%s)" % exc))
+        return out
+
+    def fetch(self, rel):
+        """A file of the project folder copied into the private cache of the srv5 spool; its local path."""
+        rel = check_rel(rel)
+        dest = os.path.join(self.work_dir("viewer_cache"), rel)
+        known = {p: s for p, s, _ in self.files}
+        if os.path.isfile(dest) and known.get(rel) == os.path.getsize(dest):
+            return dest
+        self._private_dir(os.path.dirname(dest))
+        part = dest + ".part"
+        self._access().get(rel, part)
+        os.replace(part, dest)
+        return dest
+
+    def clean_cache(self, hours=CACHE_HOURS):
+        """Fetched copies older than `hours` (an ARPES viewer that crashed) are removed."""
+        cache = self.work_dir("viewer_cache")
+        for folder, _dirs, names in os.walk(cache):
+            for name in names:
+                path = os.path.join(folder, name)
+                try:
+                    if time.time() - os.path.getmtime(path) > hours * 3600:
+                        os.remove(path)
+                except OSError:
+                    pass
+
+    # -- the requests of the ARPES viewers (any server: the spool is shared) --
+    def serve_requests(self):
+        folder = self.work_dir("requests")
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            if not name.endswith(".request.json"):
+                continue
+            path = os.path.join(folder, name)
+            answer_path = path[:-len(".request.json")] + ".answer.json"
+            try:
+                with open(path, "r", encoding="utf-8") as fh:
+                    request = json.load(fh)
+                os.remove(path)
+                if request.get("op") == "refresh":
+                    self.refresh()
+                    answer = {"ok": True}
+                else:
+                    answer = {"ok": True, "path": self.fetch(request.get("file"))}
+                    self.say("ARPES viewer: %s fetched from Ruche" % request.get("file"))
+            except Exception as exc:                    # noqa: BLE001
+                answer = {"ok": False, "error": str(exc)}
+            with open(answer_path + ".tmp", "w", encoding="utf-8") as fh:
+                json.dump(answer, fh)
+            os.replace(answer_path + ".tmp", answer_path)
+
+    def _serve(self):
+        try:                                            # files left by a crash or a failed copy: saved now
+            for name, result in self.save_pending():
+                self.say("left before: %s %s" % (name, result))
+        except Exception:                               # noqa: BLE001
+            pass
+        while not self._stop.wait(self.poll_s):
+            if not self.check_alive():
+                return
+            try:
+                self.serve_requests()
+            except Exception:                           # noqa: BLE001 (the next turn)
+                pass
+
+
+# ---- the link of this process ------------------------------------------------------------------------------------
+_LINK = None
+
+
+def current():
+    """The data connection of this process (made at its first use)."""
+    global _LINK
+    if _LINK is None:
+        _LINK = RucheLink()
+    return _LINK
+
+
+def required(config, backend_name, users_root=None):
+    """True when the scans need the connection: on the beamline servers (Ruche mounted here; not the analyser PC,
+    not a development computer), not in simulation, config ruche_link."""
+    spec = config.get("ruche_link") or {}
+    return bool(spec.get("enabled", True) and spec.get("required", True)) and backend_name != "simulation" \
+        and not os.environ.get("ANTARES_NEXUS_DIR") and os.path.isdir(users_root or USERS_ROOT)
+
+
+# ---- the ARPES viewer's side (another process, maybe another server) ----------------------------------------------
+def viewer_state(state_file=None):
+    """The connection as the Data acquisition program wrote it, or {}."""
+    try:
+        with open(state_file or STATE_FILE, "r", encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def ask_fetch(state, rel, timeout=600.0, tick=None, op="fetch"):
+    """Ask the Data acquisition program for a file (its request folder on the srv5 spool); its local path."""
+    rel = check_rel(rel) if op == "fetch" else ""
+    stem = os.path.join(state["requests"], "%s_%d_%d" % (os.uname()[1].split(".")[0], os.getpid(),
+                                                          int(time.time() * 1000)))
+    with open(stem + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump({"op": op, "file": rel}, fh)
+    os.replace(stem + ".tmp", stem + ".request.json")
+    answer_path = stem + ".answer.json"
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if os.path.exists(answer_path):
+            with open(answer_path, "r", encoding="utf-8") as fh:
+                answer = json.load(fh)
+            os.remove(answer_path)
+            if not answer.get("ok"):
+                raise LinkError(answer.get("error") or "refused")
+            return answer.get("path", "")
+        if tick is not None and tick() is False:
+            break
+        time.sleep(0.2)
+    try:
+        os.remove(stem + ".request.json")
+    except OSError:
+        pass
+    raise LinkError("no answer from the Data acquisition program (is it open and connected?)")

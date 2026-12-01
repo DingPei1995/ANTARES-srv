@@ -14,6 +14,7 @@ Copied from ANTARES-stage-alignment-main/src/quickalignment/core/ (2026-11-12):
 The only change: DEFAULT_FOLDER in calibration.py. To update: copy the six files again and keep that
 line, and copy the newest calibration_*.json into config/stage_alignment/.
 
-The extra marks of this interface (axis directions, analyser slit) are drawn by ui/stage_schematic.py
-on top of schematic.draw_schematic, so these files stay as in ANTARES-stage-alignment.
+Used here by the anti-collision check before every scan (acquisition/preflight.py). The "Stage schematic"
+window of Main Chamber Positions that drew schematic.py was removed (2026-12-01); these files stay as in
+ANTARES-stage-alignment (QuickAlignment).
 """

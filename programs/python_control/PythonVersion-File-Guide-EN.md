@@ -47,9 +47,7 @@ About 15,000 lines of Python in 73 files (launchers and empty `__init__.py` incl
 | `runtime/single_instance.py`, `runtime/programs.py` | One copy of each program (a second start brings the first to the front); starting another program of the interface | Important | Operation PC |
 | `ui/viewer.py` | The Data viewer: right = analyser cut (angle x energy) of a point, growing while it integrates; left = constant-energy map (Map / hv scan), total-intensity image (SPEM / focus), spectrum (test run) or curves; progress and log below | Important | Simulation, `tests/test_viewer.py` |
 | `ui/imageview.py` | `ImageView`: 2D array as a colour image with real axes, colour tables, marker lines, click in axis units; `LevelBar`: Min% / Max% / Gamma / Clip as ARPES viewer (numpy, no plotting library) | Important | Simulation |
-| `ui/stage_schematic.py` | "Stage schematic" button of Main Chamber Positions and its window: the QuickAlignment drawing from the live stage positions, axis directions, analyser slit | Important | Simulation |
-| `stage_model/` | Copy of the core of ANTARES-stage-alignment (stage, geometry, collision, calibration, schematic); only `DEFAULT_FOLDER` changed (`tools/sync_stage_model.py`). Configurations in `config/stage_alignment/` | Important | Simulation |
-| `assets/images/stage_geometry.png` | The axis-definition figure of ANTARES-stage-alignment (geometry_draft_v2.png) | Supporting | – |
+| `stage_model/` | Copy of the core of ANTARES-stage-alignment (stage, geometry, collision, calibration, schematic); only `DEFAULT_FOLDER` changed (`tools/sync_stage_model.py`). Used by the anti-collision check before every scan (`acquisition/preflight.py`). Configurations in `config/stage_alignment/` | Important | Simulation |
 | `ui/plot.py` | `PlotWidget`: curves (beamline alignment, test-run spectrum) | Supporting | Simulation |
 | `main.py` | Same as `ANTARES.pyw` from a terminal; `--module <panel>`, `--simulate`, `--tango`, `--tango-host`, `--read-only` | Supporting | Yes |
 | `ANTARES_Tango_ReadOnly.pyw` | Main panel on the **real Tango system, read-only forced** | Important | Not on the beamline |

@@ -1,0 +1,215 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+The data connection (acquisition/ruche_link.py), with a fake `su` (the same account) and folders in a temporary
+place: connect (wrong project, missing folder, missing password), the helper as "the proposal account", sample
+subfolders, the file list, save with checksum, the pending files, fetch through a request of the ARPES viewer,
+paths outside the project refused, the cache cleaned, disconnect; the commissioning project without password.
+
+    python tests/test_ruche_link.py
+"""
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+os.chdir(ROOT)
+
+CHECKS = []
+
+
+def check(name, ok, detail=""):
+    CHECKS.append(bool(ok))
+    print("%s %s%s" % ("ok  " if ok else "FAIL", name, "" if ok else "   -> %s" % (detail,)))
+
+
+def raises(function, text):
+    from acquisition.ruche_link import LinkError
+    try:
+        function()
+    except LinkError as exc:
+        return text in str(exc), str(exc)
+    return False, "no error"
+
+
+def main():
+    from acquisition import ruche_link
+    base = tempfile.mkdtemp(prefix="ruche_link_test_")
+    fake = os.path.join(base, "bin")
+    os.makedirs(fake)
+    with open(os.path.join(fake, "su"), "w") as fh:     # asks the password; "wrong" is refused like su does
+        fh.write('#!/bin/sh\nprintf "Password: "\nread -r pw\n[ "$pw" = "wrong" ] && { echo "su: Authentication '
+                 'failure"; exit 1; }\nexec sh -c "$3"\n')
+    os.chmod(os.path.join(fake, "su"), 0o755)
+    os.environ["PATH"] = fake + os.pathsep + os.environ["PATH"]
+    ruche_link.HELPER_PYTHONS = (sys.executable,)
+    users, soleil, spool = [os.path.join(base, n) for n in ("users", "soleil", "spool")]
+    for folder in (os.path.join(users, "20260700"), os.path.join(soleil, "com-antares"), spool):
+        os.makedirs(folder)
+    with open(os.path.join(users, "20260700", "old.nxs"), "wb") as fh:
+        fh.write(b"old data")
+    link = ruche_link.RucheLink(users, soleil, spool, state_file=os.path.join(base, "state.json"), poll_s=0.1)
+    seen = []
+    link.listeners.append(lambda l: seen.append(l.connected))
+
+    ok, why = raises(lambda: link.connect("../etc"), "proposal number")
+    check("a project name that is not a number is refused", ok, why)
+    ok, why = raises(lambda: link.connect("20269999", "pw"), "not on Ruche")
+    check("a project folder missing on Ruche: refused, nothing made", ok and not os.path.exists(
+        os.path.join(users, "20269999")), why)
+    ok, why = raises(lambda: link.connect("20260700"), "password")
+    check("a proposal needs its password", ok, why)
+    ok, why = raises(lambda: link.connect("20260700", "wrong"), "refused")
+    check("a wrong password: refused, not connected", ok and not link.connected, why)
+    ok, why = raises(lambda: link.staging_dir(), "connect the data first")
+    check("not connected: no staging folder (the scans are refused)", ok, why)
+
+    text = link.connect("20260700", "pw", sample="sampleA")
+    state = ruche_link.viewer_state(link.state_file)
+    check("connected as the proposal account (helper), sample folder made", link.connected and
+          os.path.isdir(os.path.join(users, "20260700", "sampleA")) and "sampleA" in text, text)
+    check("listeners told", seen and seen[-1] is True, seen)
+    work = os.path.join(spool, "20260700", ".antares")
+    check("private work folders on the spool (0700)", all(
+        oct(os.stat(os.path.join(work, n)).st_mode & 0o777) == "0o700" for n in ("", "writing", "requests",
+                                                                                 "viewer_cache")))
+    listing = json.load(open(os.path.join(work, "file_list.json")))
+    check("file list written: the old file and the sample folder", [f["path"] for f in listing["files"]] ==
+          ["old.nxs"] and "sampleA" in listing["dirs"], listing)
+    check("state for the ARPES viewer (0600)", state.get("project") == "20260700" and oct(
+        os.stat(link.state_file).st_mode & 0o777) == "0o600", state)
+
+    staged = os.path.join(link.staging_dir(), "S1_2026-12-01_12-00-00.nxs")
+    with open(staged, "wb") as fh:
+        fh.write(os.urandom(300000))
+    digest = ruche_link.sha256_of(staged)
+    where = link.save(staged)
+    check("save: the file is on Ruche in the sample folder, same checksum, staging copy gone",
+          where.endswith("20260700/sampleA/S1_2026-12-01_12-00-00.nxs") and ruche_link.sha256_of(where) == digest
+          and not os.path.exists(staged), where)
+    check("the list knows the new file", any(p == "sampleA/S1_2026-12-01_12-00-00.nxs" for p, _s, _m in link.files))
+    with open(staged, "wb") as fh:
+        fh.write(b"again")
+    ok, why = raises(lambda: link.save(staged), "already there")
+    check("a file of the same name is never overwritten (staging copy kept)", ok and os.path.exists(staged), why)
+    os.remove(staged)
+    pending = os.path.join(link.staging_dir(), "S2.nxs")
+    with open(pending, "wb") as fh:
+        fh.write(b"left by a crash")
+    os.utime(pending, (time.time() - 60, time.time() - 60))
+    result = link.save_pending()
+    check("files left in the staging folder are saved at the next chance", result and "saved to" in result[0][1]
+          and os.path.exists(os.path.join(users, "20260700", "sampleA", "S2.nxs")), result)
+
+    got = ruche_link.ask_fetch(state, "sampleA/S1_2026-12-01_12-00-00.nxs", timeout=20)
+    check("the ARPES viewer's request: the file fetched into the private cache, same checksum",
+          got.startswith(os.path.join(work, "viewer_cache")) and ruche_link.sha256_of(got) == digest, got)
+    for bad in ("../../etc/passwd", "/etc/passwd", ""):
+        ok, why = raises(lambda: ruche_link.ask_fetch(state, bad, timeout=5), "")
+        check("a request outside the project folder is refused: %r" % bad, ok, why)
+    ok, why = raises(lambda: link._access().mkdir("../elsewhere"), "outside the project folder")
+    check("the helper itself refuses paths outside the project folder", ok and not os.path.exists(
+        os.path.join(users, "elsewhere")), why)
+    old = os.path.join(work, "viewer_cache", "stale.nxs")
+    with open(old, "w") as fh:
+        fh.write("x")
+    os.utime(old, (time.time() - 2 * 86400, time.time() - 2 * 86400))
+    link.clean_cache()
+    check("fetched copies older than a day are removed", not os.path.exists(old) and os.path.exists(got))
+    ruche_link.ask_fetch(state, "", timeout=20, op="refresh")
+    check("the ARPES viewer can ask for a fresh list", True)
+
+    helper = link.access
+    link.disconnect()
+    time.sleep(0.2)
+    check("disconnect: helper stopped, state removed, listeners told", not link.connected and not helper.alive()
+          and not os.path.exists(link.state_file) and seen[-1] is False)
+
+    link.connect("com-antares")
+    check("project com-antares: connected without password (direct)", link.connected and isinstance(
+        link.access, ruche_link.Direct))
+    link.set_sample("BLStartUp1")
+    staged = os.path.join(link.staging_dir(), "BLS_1.nxs")
+    with open(staged, "wb") as fh:
+        fh.write(b"commissioning")
+    where = link.save(staged)
+    check("commissioning: saved in antares-soleil/com-antares/<sample>", where == os.path.join(
+        soleil, "com-antares", "BLStartUp1", "BLS_1.nxs") and os.path.exists(where), where)
+    ok, why = raises(lambda: link.set_sample("a/../../x"), "sample folder")
+    check("a sample folder name with .. is refused", ok, why)
+    link.disconnect()
+    check("required on the beamline servers only (Ruche mounted), not in simulation", ruche_link.required(
+        {}, "tango", users) and not ruche_link.required({}, "simulation", users) and not ruche_link.required(
+        {"ruche_link": {"required": False}}, "tango", users) and not ruche_link.required(
+        {}, "tango", os.path.join(base, "not_mounted")))
+    engine_checks(base, soleil, spool)
+    print("\n%d checks, %d failed" % (len(CHECKS), CHECKS.count(False)))
+    return 0 if all(CHECKS) else 1
+
+
+def engine_checks(base, soleil, spool):
+    """The scan engine (simulation): refused while not connected (as on the beamline); connected: the .nxs is
+    written in the srv5 staging folder, then saved into <Ruche project>/<sample> after the scan."""
+    from acquisition import engine, modes, ruche_link
+    from tango_access import gateway as gateway_module
+    from tango_access.backend_sim import SimBackend
+    os.environ.pop("ANTARES_NEXUS_DIR", None)
+    gateway_module.ROOT = base
+    os.makedirs(os.path.join(base, "logs"), exist_ok=True)
+    engine.RESULTS = os.path.join(base, "scan_results")
+    engine.LIVE_DIR = os.path.join(engine.RESULTS, "_live")
+    with open(os.path.join(ROOT, "config", "acquisition.json"), encoding="utf-8") as fh:
+        config = json.load(fh)
+    config["acquisition_mode"] = "tango"
+    config["analyser"].update(write_settle_s=0.0, mode_switch_settle_s=0.0, poll_s=0.02, live_image_period_s=0.05,
+                              start_grace_s=0.5)
+    config = modes.apply_mode(config)
+    params = {"regions": [{"enabled": True, "mode": "Fixed", "lens_mode": "L4Ang0d8", "pass_energy": "PE050",
+                           "fix_energy": 95.0, "step_time_ms": 10, "n_scans": 3, "position": "All",
+                           "deflx_from": -1.0, "deflx_to": 1.0, "deflx_step": 1.0}], "positions": [{"enabled": True}]}
+    link = ruche_link.RucheLink(os.path.join(base, "users"), soleil, spool, state_file=os.path.join(base, "s2.json"))
+    ruche_link._LINK = link
+    gw = gateway_module.Gateway(SimBackend(None, snapshot=False), read_only=False, allow_unlock=True,
+                                log_read_errors=False)
+    manager = engine.ScanManager(gw, config)
+    real = ruche_link.required
+    ruche_link.required = lambda config, backend: True        # as on the beamline
+    try:
+        try:
+            manager.start("map_cut", params)
+            refused = ""
+        except engine.ScanError as exc:
+            refused = str(exc)
+        check("engine: a scan is refused while the data are not connected", "not connected" in refused, refused)
+        dry = manager.start("map_cut", params, dry_run=True)
+        check("engine: a dry run is still allowed", dry["state"] == "running")
+        while manager.is_busy():
+            time.sleep(0.05)
+        link.connect("com-antares", sample="Engine_sample")
+        manager.start("map_cut", params)
+        end = time.time() + 60
+        while manager.is_busy() and time.time() < end:
+            time.sleep(0.05)
+        thread = getattr(manager, "sync_thread", None)
+        if thread is not None:
+            thread.join(60)
+        saved = os.listdir(os.path.join(soleil, "com-antares", "Engine_sample"))
+        staging = os.listdir(link.work_dir("writing"))
+        check("engine: the scan's .nxs saved in the Ruche sample folder, nothing left in the staging folder",
+              manager.status()["state"] == "finished" and len(saved) == 1 and saved[0].endswith("_map_cut.nxs")
+              and staging == [], (manager.status()["message"], saved, staging,
+                                  [l for l in manager.status()["log"] if "Ruche" in l]))
+        check("engine: the log says where the file went", any("SAVED on Ruche" in line
+                                                              for line in manager.status()["log"]))
+    finally:
+        ruche_link.required = real
+        link.disconnect()
+        ruche_link._LINK = None
+
+
+if __name__ == "__main__":
+    sys.exit(main())

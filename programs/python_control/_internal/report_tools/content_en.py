@@ -557,7 +557,6 @@ BLOCKS = [
         ["Undulator, beamline energy", "`config/layout.json` (`source`)", "Source / undulator screens (HU60, HU256), energy bar Beamline / Mono"],
         ["Beamline optics", "`config/layout.json` (`optics`)", "M1, slits, Wolter and monochromator screens (`MonoFunctions.view`...)"],
         ["Main Chamber Positions", "`config/layout.json` (`chamber`)", "Sample, ZP / OSA, capillary and pinhole screens"],
-        ["Stage schematic", "`ui/stage_schematic.py`, `stage_model/`", "New (from the ANTARES-stage-alignment project)"],
         ["Trend", "`ui/trend.py`", "\u201cATK Trend\u201d buttons and attribute charts"],
         ["Homing (staff only)", "`config/homing.json`, `ui/pages.py`", "Homing screens (`HomingPrevacManipulator.view`, `Manual_Homing_*`...), text copied word for word; \u201cList of devices to init\u201d"],
         ["Map/Cut, Photon Energy, SPEM, Focus, Beamline Alignment", "`acquisition/scans.py`, `ui/scan_page.py`", "Multi ARPES DeflX, PhD, Image Acquisition, ZP OSA Alignment, M1A scan (Passerelle screens)"],
