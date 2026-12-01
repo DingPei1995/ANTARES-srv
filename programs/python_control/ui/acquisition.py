@@ -61,13 +61,17 @@ def summary_of(scan_id, params):
         return "hv %s .. %s eV, step %s; %d region(s)" % (number("hv_start"), number("hv_end"), number("hv_step"),
                                                          len([r for r in params.get("regions", []) if r.get("enabled")]))
     if scan_id == "spem":
-        return "%s image: X %s..%s step %s  x  Y %s..%s step %s; %s s" % (
-            params.get("mode"), number("x_from"), number("x_to"), number("x_step"),
-            number("y_from"), number("y_to"), number("y_step"), number("dwell_s"))
+        from acquisition.scans import SpemScan
+        spec = SpemScan.MODES.get(params.get("mode"), {})
+        return "%s image: %s %s..%s step %s  x  %s %s..%s step %s; step time %s ms" % (
+            params.get("mode"), spec.get("x", "X"), number("x_from"), number("x_to"), number("x_step"),
+            spec.get("y", "Y"), number("y_from"), number("y_to"), number("y_step"), number("step_time_ms"))
     if scan_id == "focus":
-        return "%s: X %s..%s step %s  x  %s %s..%s step %s; %s s" % (
-            params.get("optic"), number("x_from"), number("x_to"), number("x_step"),
-            params.get("y_axis"), number("y_from"), number("y_to"), number("y_step"), number("dwell_s"))
+        optics = {"ZP": "ZP S", "Capillary": "CAP S"}
+        return "%s: %s %s..%s step %s  x  %s %s..%s step %s; step time %s ms" % (
+            params.get("optic"), optics.get(params.get("optic"), "X"), number("x_from"), number("x_to"),
+            number("x_step"), params.get("y_axis"), number("y_from"), number("y_to"), number("y_step"),
+            number("step_time_ms"))
     if scan_id == "set_beam":
         parts = []
         if params.get("energy") not in (None, ""):
@@ -811,7 +815,8 @@ class AcquisitionWindow(BaseWindow):
                           "windows down. It also opens by itself when a scan has its first data.")]
         self.entries += [scan(sid) for sid in STAFF_ONLY]   # last, and only in staff mode
         self.keys = [e[0] for e in self.entries if e[0] != "@viewer"]   # the windows of this program
-        self.saved = {}                                 # scan id -> parameters of its window when it was closed
+        from .scan_page import remembered
+        self.saved = remembered()                       # scan id -> parameters last used (kept between sessions)
         self.queue_items = []                           # the scan sequence (shown by 'Scan sequence')
         page = QWidget()
         page.setObjectName("page")
@@ -1025,10 +1030,13 @@ class AcquisitionWindow(BaseWindow):
                             open_analyser=lambda: self.open_key("@analyser"))
             if key in self.saved:
                 page.form.set_values(self.saved[key])
+                page.fill_tables = False                # the remembered regions stay; fields: the analyser now
             release = page.release
 
             def keep_and_release():                     # remember the parameters of the closed window
+                from .scan_page import remember
                 self.saved[key] = page.values()
+                remember(key, self.saved[key])
                 release()
             page.release = keep_and_release
             return page

@@ -67,9 +67,23 @@ FIXED_MODE_FIELDS = [
     {"key": "pass_energy", "label": "Pass energy", "type": "option", "options": "pass_energy", "default": "PE050",
      "group": ANALYSER},
     {"key": "fix_energy", "label": "Centre energy (eV)", "type": "number", "default": 95.0, "group": ANALYSER},
+    {"key": "step_time_ms", "label": "Step time (ms)", "type": "number", "default": 100.0, "group": ANALYSER},
     {"key": "n_scans", "label": "Nb scans", "type": "int", "default": 1, "group": ANALYSER},
     DEFLX_FIXED,
 ]
+# The analyser settings of the forms that the window fills from the analyser as it is now (block "analyser",
+# "attributes" of config/acquisition.json) when it opens: form key -> key of "attributes".
+FROM_ANALYSER = {"mode": "acquisition", "lens_mode": "lens_mode", "pass_energy": "pass_energy",
+                 "fix_energy": "center_ke", "low_energy": "start_ke", "high_energy": "end_ke",
+                 "energy_step": "step_size", "step_time_ms": "step_time", "n_scans": "n_scans"}
+
+
+def axis_row(axis, title, defaults=None, group="Scan limits"):
+    """The from / to / step fields of one scanned axis, shown on ONE line named after the motor (axis "x" or "y")."""
+    defaults = defaults or {}
+    return [{"key": "%s_%s" % (axis, part), "label": "%s %s" % (title, part if part != "step" else "step size"),
+             "type": "number", "default": defaults.get(part), "group": group, "axis": axis, "part": part}
+            for part in ("from", "to", "step")]
 # No output name in the forms: the name of the NeXus file is fixed by the data storage (root file name,
 # i.e. the sample, followed by the start time of the measurement); see the page "Data storage".
 
@@ -148,7 +162,13 @@ class Scan(object):
     def schema(self, config):
         return {"id": self.id, "title": self.title, "description": self.description, "coox_screen": self.source,
                 "fields": self._fields(config), "tables": self.tables, "uses_analyser": self.uses_analyser,
-                "queue_only": self.queue_only, "in_queue": self.in_queue}
+                "queue_only": self.queue_only, "in_queue": self.in_queue, "axis_names": self.axis_names(config),
+                "units": {k: v.get("unit", "") for k, v in config.get("motors", {}).get("axes", {}).items()}}
+
+    def axis_names(self, config):
+        """How the form names its scanned axes after the motors: {"x": {"field": key, "map": {value: motor}},
+        "y": ...} ("map" None: the value of the field is the motor itself); {} for no scanned motor axis."""
+        return {}
 
     def _fields(self, config):
         return self.fields
@@ -213,6 +233,15 @@ class Scan(object):
     def count(self, params):
         raise NotImplementedError
 
+    def acquisition_seconds(self, params, config):
+        """Time spent measuring (analyser cuts: step time x Nb scans, dwell times) for these parameters, without
+        the moves; None when not known."""
+        try:
+            plan = self.plan_for(params, config, {})
+        except Exception:                               # noqa: BLE001 (a plan needing the positions now)
+            return None
+        return None if plan is None else plan.acquisition_seconds()
+
     def run(self, ctx, params):
         """The generic scan, with the plan of this scan window."""
         from . import preflight
@@ -248,7 +277,10 @@ class MapCutScan(Scan):
     description = ("For every enabled sample position and every enabled energy region: step the analyser "
                    "deflector DeflX and record one spectrum per DeflX value. DeflX from = to gives a single cut; "
                    "a range gives a map.")
-    fields = []
+    ROUGH = ("S-N", "S-Z", "S-T")
+    fields = [{"key": "move_rough", "label": "Move the rough sample motors S-N, S-Z, S-T to the positions of the "
+                                            "table (off: they stay where they are; only PI X / PI Y move)",
+               "type": "bool", "default": True, "group": "Sample positions"}]
     tables = [
         {"key": "regions", "label": "Energy regions. 'Sample position' = the row number of the table 'Sample "
                                      "positions' where this region is measured (All = at every enabled position). "
@@ -276,7 +308,7 @@ class MapCutScan(Scan):
         self.check_regions(params["regions"])
         positions = params["positions"]
         for i, position in enumerate(positions, 1):
-            for axis in self.AXES:
+            for axis in self.moved_axes(params):
                 if position["enabled"]:
                     check_axis_value(config, axis, position.get(axis), "Sample position %d" % i)
         for i, r in enumerate(params["regions"], 1):
@@ -289,6 +321,16 @@ class MapCutScan(Scan):
             if not positions[int(where) - 1]["enabled"]:
                 raise ScanError("Region %d is measured at sample position %s, but that position is switched off"
                                 % (i, where))
+
+    def moved_axes(self, params):
+        return [a for a in self.AXES if params.get("move_rough", True) or a not in self.ROUGH]
+
+    def view_for(self, params):
+        """One cut per region and position (DeflX from = to everywhere): no map on the left of the viewer."""
+        regions = [r for r in params.get("regions") or [] if r.get("enabled")]
+        if regions and all(len(frange(r["deflx_from"], r["deflx_to"], r["deflx_step"])) == 1 for r in regions):
+            return "single_cut"
+        return self.view
 
     def _positions(self, params):
         """[(row number of the position, position, [(row number of the region, region), ...]), ...]"""
@@ -310,12 +352,15 @@ class MapCutScan(Scan):
         """Outer loop: the sample positions (with their regions); regions OUTSIDE the DeflX points (order of
         Multi_ARPES_DeflX.moml); on the beamline the ScanServer may step DeflX (scanserver.py)."""
         outer = [{"say": "sample position %d: region(s) %s" % (p_index, ", ".join(str(i) for i, _ in regions)),
-                  "moves": [(axis, position.get(axis)) for axis in self.AXES], "record": {"position": p_index},
-                  "regions": regions} for p_index, position, regions in self._positions(params)]
+                  "moves": [(axis, position.get(axis)) for axis in self.moved_axes(params)],
+                  "record": {"position": p_index}, "regions": regions, "skip_if_there": True}
+                 for p_index, position, regions in self._positions(params)]
         deflx = generic.Axis("DeflX", lambda region: frange(region["deflx_from"], region["deflx_to"],
                                                             region["deflx_step"]))
+        says = [] if params.get("move_rough", True) else ["rough motors S-N, S-Z, S-T NOT moved (option of the "
+                                                            "window): only PI X / PI Y of the table"]
         return generic.Plan(self.id, [deflx], regions=[], detector=self.detector(params), region_loop="outside",
-                            outer=outer)
+                            outer=outer, says=says)
 
 
 # --------------------------------------------------------------------------
@@ -365,16 +410,16 @@ class RasterScan(Scan):
         raise NotImplementedError
 
     def _range_fields(self):
-        return [
-            {"key": "x_from", "label": "X (slow) from", "type": "number", "default": -1.0, "group": "Scan limits"},
-            {"key": "x_to", "label": "X (slow) to", "type": "number", "default": 1.0, "group": "Scan limits"},
-            {"key": "x_step", "label": "X step size", "type": "number", "default": 0.2, "group": "Scan limits"},
-            {"key": "y_from", "label": "Y (fast) from", "type": "number", "default": -1.0, "group": "Scan limits"},
-            {"key": "y_to", "label": "Y (fast) to", "type": "number", "default": 1.0, "group": "Scan limits"},
-            {"key": "y_step", "label": "Y step size", "type": "number", "default": 0.2, "group": "Scan limits"},
-            {"key": "dwell_s", "label": "Integration time (s)", "type": "number", "default": 0.1,
-             "group": "Scan limits"},
-        ]
+        """X: slow axis (outer loop), Y: fast axis. The time per point is the step time of the analyser settings
+        (the 'Integration time' field was removed on 2026-12-01: it was the same thing)."""
+        return axis_row("x", "X (slow)", {"from": -1.0, "to": 1.0, "step": 0.2}) + \
+            axis_row("y", "Y (fast)", {"from": -1.0, "to": 1.0, "step": 0.2})
+
+    def clean(self, params, config):
+        params = dict(params or {})
+        if params.get("step_time_ms") in (None, "") and params.get("dwell_s") not in (None, ""):
+            params["step_time_ms"] = float(params["dwell_s"]) * 1000.0     # parameters saved before 2026-12-01
+        return super(RasterScan, self).clean(params, config)
 
     def check(self, params, config):
         x_axis, y_axis = self._axes(params, config)
@@ -385,10 +430,14 @@ class RasterScan(Scan):
                 raise ScanError("Axis '%s' is not defined in config/acquisition.json" % axis)
         for key in ("x_from", "x_to", "y_from", "y_to"):
             if params[key] is None:
-                raise ScanError("The scan limits are needed")
+                raise ScanError("The scan limits are needed (%s: from and to)" % (x_axis if key[0] == "x" else y_axis))
+        if not params.get("step_time_ms") or params["step_time_ms"] < 1 or not params.get("n_scans") or \
+                params["n_scans"] < 1:
+            raise ScanError("Analyser settings: the step time (ms) and the number of scans must be at least 1")
         for axis, keys in ((x_axis, ("x_from", "x_to")), (y_axis, ("y_from", "y_to"))):
             for key in keys:                            # motor limits: refused before anything moves
-                check_axis_value(config, axis, params[key], "X" if key[0] == "x" else "Y")
+                check_axis_value(config, axis, params[key], "%s (%s)" % (axis, "X, slow" if key[0] == "x"
+                                                                          else "Y, fast"))
         params["_x_axis"], params["_y_axis"] = x_axis, y_axis
 
     def count(self, params):
@@ -404,7 +453,7 @@ class RasterScan(Scan):
         x_axis, y_axis = params["_x_axis"], params["_y_axis"]
         region = {"mode": "Fixed", "fix_energy": params["fix_energy"], "lens_mode": params["lens_mode"],
                   "pass_energy": params["pass_energy"], "n_scans": params["n_scans"],
-                  "step_time_ms": (params["dwell_s"] or 0) * 1000.0}
+                  "step_time_ms": params.get("step_time_ms") or 0.0}
         axes = [generic.Axis(x_axis, frange(params["x_from"], params["x_to"], params["x_step"]), x_axis),
                 generic.Axis(y_axis, frange(params["y_from"], params["y_to"], params["y_step"]), y_axis)]
         return generic.Plan(self.id, axes, regions=[(1, region)], keep=generic.TOTAL_AND_CUT,
@@ -441,7 +490,7 @@ class SpemScan(RasterScan):
             (x0, x1, xu), (y0, y1, yu) = self._range(config, spec["x"]), self._range(config, spec["y"])
             sets[mode] = {"x_from": x0, "x_to": x1, "x_step": spec.get("x_step"),
                           "y_from": y0, "y_to": y1, "y_step": spec.get("y_step")}
-            texts.append("%s: X (slow) = %s, %s .. %s %s; Y (fast) = %s, %s .. %s %s" % (
+            texts.append("%s: %s (slow) %s .. %s %s, %s (fast) %s .. %s %s" % (
                 mode, spec["x"], x0, x1, xu, spec["y"], y0, y1, yu))
         first = "rough" if "rough" in modes else list(modes)[0]
         fields = [{"key": "mode", "label": "Image", "type": "choice", "choices": list(modes), "default": first,
@@ -451,6 +500,11 @@ class SpemScan(RasterScan):
                 field = dict(field, default=sets[first][field["key"]])
             fields.append(field)
         return fields + FIXED_MODE_FIELDS
+
+    def axis_names(self, config):
+        modes = self.modes(config)
+        return {"x": {"field": "mode", "map": {m: spec["x"] for m, spec in modes.items()}},
+                "y": {"field": "mode", "map": {m: spec["y"] for m, spec in modes.items()}}}
 
     def _axes(self, params, config):
         spec = self.modes(config)[params["mode"]]
@@ -476,10 +530,14 @@ class FocusScan(RasterScan):
         return [
             {"key": "optic", "label": "Focusing optic", "type": "choice", "choices": list(optics), "default": "ZP",
              "group": "Scan limits",
-             "help": "   |   ".join("%s: X (slow) = %s" % (k, v) for k, v in optics.items())},
-            {"key": "y_axis", "label": "Y axis (fast)", "type": "choice", "choices": y_axes, "default": y_axes[0],
-             "group": "Scan limits"},
+             "help": "   |   ".join("%s: slow axis %s" % (k, v) for k, v in optics.items())},
+            {"key": "y_axis", "label": "Fast axis (across the beam)", "type": "choice", "choices": y_axes,
+             "default": y_axes[0], "group": "Scan limits"},
         ] + ranges + FIXED_MODE_FIELDS
+
+    def axis_names(self, config):
+        return {"x": {"field": "optic", "map": dict(config.get("focus_optics") or self.OPTICS)},
+                "y": {"field": "y_axis", "map": None}}
 
     def _axes(self, params, config):
         optics = config.get("focus_optics") or self.OPTICS
@@ -622,13 +680,7 @@ class MotorScan(Scan):
 
     def _fields(self, config):
         axes = list(config["motors"]["axes"]) + list(SPECIAL_AXES)
-        rng = []
-        for a, title in (("x", "X (slow)"), ("y", "Y (fast)")):
-            rng += [{"key": "%s_from" % a, "label": "%s from" % title, "type": "number", "default": None,
-                     "group": "Axes"},
-                    {"key": "%s_to" % a, "label": "%s to" % title, "type": "number", "default": None, "group": "Axes"},
-                    {"key": "%s_step" % a, "label": "%s step" % title, "type": "number", "default": None,
-                     "group": "Axes"}]
+        rng = axis_row("x", "X (slow)", group="Axes") + axis_row("y", "Y (fast)", group="Axes")
         return ([{"key": "x_axis", "label": "X axis (slow)", "type": "choice", "choices": axes, "default": "S-T",
                   "group": "Axes"},
                  {"key": "y_axis", "label": "Y axis (fast; none = 1D scan)", "type": "choice",
@@ -642,6 +694,9 @@ class MotorScan(Scan):
                   "type": "choice", "choices": ["ZP", "Capillary", "None"],
                   "default": (config.get("collision_check") or {}).get("optic", "ZP"), "group": "Axes"},
                  DEFLX_FIXED])
+
+    def axis_names(self, config):
+        return {"x": {"field": "x_axis", "map": None}, "y": {"field": "y_axis", "map": None}}
 
     def two_d(self, params):
         return params["y_axis"] != "none"
@@ -738,14 +793,10 @@ class SigRayMcpScan(Scan):
         return [
             {"key": "x_axis", "label": "X axis (slow)", "type": "choice", "choices": axes,
              "default": "PI X" if "PI X" in axes else axes[0], "group": "Scan"},
-            {"key": "x_from", "label": "X from", "type": "number", "default": 110.0, "group": "Scan"},
-            {"key": "x_to", "label": "X to", "type": "number", "default": 190.0, "group": "Scan"},
-            {"key": "x_step", "label": "X step", "type": "number", "default": 1.0, "group": "Scan"},
             {"key": "y_axis", "label": "Y axis (fast)", "type": "choice", "choices": axes,
-             "default": "PI Z" if "PI Z" in axes else axes[-1], "group": "Scan"},
-            {"key": "y_from", "label": "Y from", "type": "number", "default": 50.0, "group": "Scan"},
-            {"key": "y_to", "label": "Y to", "type": "number", "default": 250.0, "group": "Scan"},
-            {"key": "y_step", "label": "Y step", "type": "number", "default": 10.0, "group": "Scan"},
+             "default": "PI Z" if "PI Z" in axes else axes[-1], "group": "Scan"}] + \
+            axis_row("x", "X (slow)", {"from": 110.0, "to": 190.0, "step": 1.0}, "Scan") + \
+            axis_row("y", "Y (fast)", {"from": 50.0, "to": 250.0, "step": 10.0}, "Scan") + [
             {"key": "hv_from", "label": "Photon energy first (eV; empty = as it is, one raster)", "type": "number",
              "default": None, "group": "Photon energy and exposure"},
             {"key": "hv_to", "label": "Photon energy last (eV)", "type": "number", "default": None,
@@ -809,6 +860,9 @@ class SigRayMcpScan(Scan):
             len(frange(params["y_from"], params["y_to"], params["y_step"]))
 
     intensity = staticmethod(generic.intensity)
+
+    def axis_names(self, config):
+        return {"x": {"field": "x_axis", "map": None}, "y": {"field": "y_axis", "map": None}}
 
     def plan(self, params, config, now):
         """Outer loop: the photon energies (with the exposure time of each); PI X x PI Z x the MCP intensity."""

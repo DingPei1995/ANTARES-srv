@@ -6,7 +6,7 @@ State for the next session: **real tests of Data acquisition on the beamline**. 
 double-click (desktop icon "ANTARES server test" = `launchers/Server_test.sh` -> `tools/server_test.sh`); it asks
 what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads the reports; then fix and merge.**
 
-## 0. Now (2026-11-30)
+## 0. Now (2026-11-30; scan-test fixes of 2026-12-01 at the end of this part)
 
 **Since 2026-11-30 this repository holds Python Control (`programs/python_control`, merged with its history up to
 64e2af0; the repository ANTARES-Python-Control can be deleted) and the Beamtime Assistant (`programs/beamtime_advisor`,
@@ -359,6 +359,39 @@ Data acquisition (Python Control, `acquisition/`):
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 
+- **Scan tests of srv12 (2026-12-01 14:37-15:03: SPEM x 3, Map/Cut x 3, Focus x 1) and the fixes (owner's list):**
+  SPEM 31 x 31 PI X / PI Y finished (961 points, 6.4 min, file on Ruche com-antares), SPEM 16 x 16 as 20260700
+  saved to antares-users/20260700 (checksum OK); Map/Cut 21 points and 2 positions x 2 regions finished. Three scans
+  FAILED on "Axis position is not writable in DISABLE state!" (S-T in SPEM rough, S-N in Map/Cut, ZP S in Focus):
+  the PowerPMAC axes are DISABLE for a while after a move (motor cooling). Changes:
+  1. engine.ScanContext.move reads the state first: DISABLE (motors.wait_states) -> waits until it is ready
+     (STANDBY), at most motors.disable_wait_s 600 s, says so in the scan log and in the window ("WAITING: ...");
+     a write still refused for DISABLE is tried again after the wait (disable_retries 5). Only then it fails.
+  2. Data viewer, left image: one pixel per point at its exact scanned value; the mouse shows the point of the
+     pixel (scanned value and the position read back after the move), a click chooses the pixel's point (was: the
+     nearest in axis units). The points carry x_read / y_read (engine reads the position after each move).
+  3. Time left: status eta_s / ends_at (mean time per point so far, moves and waits included), shown in the scan
+     window ("about 3 min 20 s left (ends ~15:12:30)") and the viewer's progress bar; before the start the window
+     shows the number of points (e.g. "PI X 31 x PI Y 31") and the measuring time alone (step time x Nb scans).
+  4. Analyser settings of a window = the analyser now when it opens (fields read once from LensMode, PASSENERGY,
+     CenterKE, Frames, NoScans...; the first energy region too when nothing is remembered); a value the scans cannot
+     use (FixedTrigd, a lens mode not in LMList) leaves the default. SPEM / Focus have a "Step time (ms)" there.
+  5. While a scan runs the windows read their read-backs every 0.5 s (poll period, was 2 s) and at once after
+     every point; under Start a line "Now: PI X 150 (read 150.012), PI Y 140 (read 139.998)" from the scan itself.
+  6. Forms: the from / to / step of a scanned motor on ONE line named after the motor (e.g. "ZP S (slow axis,
+     outer loop)", "PI X (fast axis, inner loop)", with its unit), renamed when the image / optic / axis changes;
+     the "Integration time (s)" of SPEM / Focus removed (it was the step time; old parameters with dwell_s are
+     converted); bool options on their own line; the Start box lists "PI X (X, slow axis): from .. to .., step .."
+     and the points / time. Parameters remembered in ~/.antares_scan_parameters.json (at Start and when a window
+     closes), so a window opens with the last values, also after a restart.
+  7. Map/Cut: option "Move the rough sample motors S-N, S-Z, S-T" (off: only PI X / PI Y of the table move); an axis
+     already at its position (motors.tolerance 0.0005) is not written. Viewer: the map has its final size (every
+     DeflX value of the region, x_grid in the points) from the first cut; one cut per region (DeflX from = to):
+     no left image ("single_cut").
+  Tests: programs/python_control/tests/test_scan_window_fixes.py (26 checks, a simulated axis that is DISABLE after
+  each move). NOT verified on the beamline: how long the axes stay DISABLE (the scan log now says), the read-back
+  positions of PI X / PI Y.
+
 NOT verified yet (the real tests should check them, with short scans first):
 1. NeXus recording through the RecordingManager (`recording.enabled` false): file and entries as COOX? the names
    of motor_scan / rotation axes (expName / rootNode) are not from COOX.
@@ -475,6 +508,13 @@ NOT verified yet (the real tests should check them, with short scans first):
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- **2026-12-01 srv12 扫描测试后的修改：** (1) 马达 DISABLE（冷却）时扫描等待它回到 STANDBY 再移动，最多 600 秒，不再直接
+  失败；(2) Data viewer 左图每个点一个像素、坐标准确，鼠标显示该点的扫描值和移动后读回的位置；(3) 扫描时显示剩余时间和
+  预计结束时间，开始前显示点数和测量时间；(4) 打开扫描窗口时分析器设置取自分析器当前值，SPEM / Focus 增加 Step time；
+  (5) 扫描时读数每 0.5 秒刷新且每个点后立即刷新，Start 下方显示当前点的位置（读回值）；(6) 参数面板：同一马达的
+  from / to / step 放在一行并以马达名命名，删除 Integration time，确认窗口写明马达名，参数自动记住（重启后也保留）；
+  (7) Map/Cut 可选择不移动 S-N / S-Z / S-T，已在位置的轴不再写入；Map 图一开始就是完整尺寸；单个 cut 时左图隐藏。
 
 - **需要考虑（用户提醒）：数据处理占用 srv11 的内存和 CPU。** 现在每张 cut 在 srv11 上的 Data acquisition 进程里排队、压缩
   （gzip，占 CPU），再经 NFS 写到 srv5；srv11 本地还有缩小的副本和 Data viewer 的实时文件。原来的数据记录器（TangoRecorder）

@@ -116,6 +116,57 @@ def data_destination_mode(manager):
         nexus_file.local_folder(manager.config))
 
 
+def hms(seconds):
+    """1 h 05 min, 3 min 20 s, 45 s."""
+    seconds = int(round(max(0.0, float(seconds))))
+    h, rest = divmod(seconds, 3600)
+    m, s = divmod(rest, 60)
+    if h:
+        return "%d h %02d min" % (h, m)
+    return "%d min %02d s" % (m, s) if m else "%d s" % s
+
+
+def parameters_file():
+    """The parameters last used in every scan window (remembered between sessions)."""
+    return os.environ.get("ANTARES_SCAN_PARAMETERS_FILE") or os.path.join(os.path.expanduser("~"),
+                                                                           ".antares_scan_parameters.json")
+
+
+def remembered():
+    try:
+        with open(parameters_file(), "r", encoding="utf-8") as fh:
+            content = json.load(fh)
+        return content if isinstance(content, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def remember(scan_id, values):
+    """Keep the parameters of a scan window (at Start and when the window closes); errors are ignored."""
+    content = remembered()
+    content[scan_id] = values
+    try:
+        path = parameters_file()
+        with open(path + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(content, fh, indent=1)
+        os.replace(path + ".tmp", path)
+    except OSError:
+        pass
+
+
+def poll_fast(poller, on, period=0.5):
+    """While a scan runs the read-backs of the windows (motors, analyser) are read every `period` s, and at once
+    after every point, so that they show the point being measured."""
+    if poller is None:
+        return
+    if on and getattr(poller, "_normal_period", None) is None:
+        poller._normal_period = poller.period
+        poller.period = min(poller.period, period)
+        poller.refresh_now()
+    elif not on and getattr(poller, "_normal_period", None) is not None:
+        poller.period, poller._normal_period = poller._normal_period, None
+
+
 def show_dry_run(ctx):
     """The button "Dry run" belongs to the test phase: shown with the simulation backend, or when
     config/settings.json says "show_dry_run": true."""
@@ -127,7 +178,8 @@ class RunPanel(QFrame):
     state. The progress and the log of the scan are shown by the Data viewer, not here.
     "Dry run" is only present in the test phase (show_dry_run)."""
 
-    def __init__(self, scan_id, title, ctx, scope, launch, also=(), summary=None, beam_scans=None, viewer=None):
+    def __init__(self, scan_id, title, ctx, scope, launch, also=(), summary=None, beam_scans=None, viewer=None,
+                 estimate=None):
         """launch(dry_run) starts the scan; it may raise ReadOnlyError or ScanError.
         viewer: (id, title) of the Data viewer bound to this window (default: the scan); the viewer is opened
         when the first data of a scan of this panel arrive (the "data" event), or with the button.
@@ -140,8 +192,12 @@ class RunPanel(QFrame):
         self.scan_ids, self.summary = (scan_id,) + tuple(also), summary
         self.beam_scans = beam_scans or (lambda: [scan_id])
         self.viewer_bind = viewer or (scan_id, title)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(14, 8, 14, 8)
+        self.estimate = estimate                        # estimate() -> text (points, time) of the form, idle
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(14, 8, 14, 6)
+        outer.setSpacing(3)
+        row = QHBoxLayout()
+        outer.addLayout(row)
         row.setSpacing(8)
         row.addWidget(label("Scan", "sectionTitle"))
         self.start = QPushButton("Start")
@@ -181,6 +237,17 @@ class RunPanel(QFrame):
                                "the scan). It is a separate program with its own memory.")
         self.viewer.clicked.connect(lambda: open_viewer(self, ctx, self.viewer_bind))
         row.addWidget(self.viewer)
+        # second line: before the start the number of points and the time; during the scan the point being
+        # measured (positions read back after the move), the time left and any wait (motor DISABLE)
+        self.point_line = label("", "muted")
+        self.point_line.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.point_line.setWordWrap(True)
+        outer.addWidget(self.point_line)
+        self._last_point, self._refreshed = None, 0.0
+        from PyQt5.QtCore import QTimer
+        self._estimate_timer = QTimer(self)
+        self._estimate_timer.timeout.connect(self._show_estimate)
+        self._estimate_timer.start(1500)
         ctx.bridge.event.connect(self._on_event)
         self.show_status(self.manager.status())
 
@@ -262,10 +329,58 @@ class RunPanel(QFrame):
         try:
             if event == "data" and payload.get("scan") in self.scan_ids and getattr(self.ctx, "bind_viewer", True):
                 open_viewer(self, self.ctx, self.viewer_bind)   # the scan has data now: they are shown there
-            if event != "point":                        # the points are drawn by the Data viewer program
+            if event == "point":                        # the points are drawn by the Data viewer program; here
+                self._last_point = payload              # only where the scan is
+                self._refresh_readbacks()
+            else:
                 self.show_status(payload)
         except RuntimeError:                           # page deleted
             pass
+
+    def _refresh_readbacks(self):
+        """The motor and analyser read-backs of the windows are read again now (at most ~3 times a second)."""
+        import time
+        poller = getattr(self.ctx, "poller", None)
+        if poller is not None and time.time() - self._refreshed > 0.3:
+            self._refreshed = time.time()
+            poller.refresh_now()
+
+    @staticmethod
+    def point_text(record):
+        """Where the point is: the scanned values, with the positions read back after the move."""
+        if not record:
+            return ""
+        parts = []
+        for key in ("x", "y"):
+            value = record.get(key)
+            if value is None:
+                continue
+            name = record.get(key + "_label") or key.upper()
+            text = "%s %.6g" % (name, value) if isinstance(value, (int, float)) else "%s %s" % (name, value)
+            read = record.get(key + "_read")
+            if isinstance(read, (int, float)):
+                text += " (read %.6g)" % read
+            parts.append(text)
+        if record.get("position") is not None:
+            parts.insert(0, "sample position %s" % record["position"])
+        if record.get("region") is not None:
+            parts.insert(0, "region %s" % record["region"])
+        return ",  ".join(parts)
+
+    def _show_estimate(self):
+        if not self.isVisible():
+            return
+        status = self.manager.status()
+        if status["state"] in ("running", "paused", "stopping"):
+            return
+        if self.estimate is None:
+            return
+        try:
+            text = self.estimate()
+        except Exception as exc:                        # noqa: BLE001 (an incomplete form)
+            text = "Check the parameters: %s" % str(exc).splitlines()[0]
+        if self.point_line.text() != text:
+            self.point_line.setText(text)
 
     def show_status(self, status):
         mine = status["scan"] in self.scan_ids
@@ -277,6 +392,7 @@ class RunPanel(QFrame):
         self.pause.setEnabled(busy and mine and status["state"] == "running")
         self.resume.setEnabled(busy and mine and status["state"] == "paused")
         self.stop.setEnabled(busy)
+        poll_fast(getattr(self.ctx, "poller", None), busy)
         if not mine:
             self.state.setText("idle" if not busy else "another scan is running (%s)" % status["scan"])
             return
@@ -287,7 +403,15 @@ class RunPanel(QFrame):
             text += "    step %d of %d: %s" % (status["queue"]["index"], status["queue"]["count"],
                                                status["queue"]["title"])
         if busy:
+            if not status["done"]:
+                self._last_point = None
             text += "    %d of %d points" % (status["done"], max(1, status["total"]))
+            if status.get("eta_s") is not None and status["state"] == "running":
+                text += "    about %s left (ends ~%s)" % (hms(status["eta_s"]), status.get("ends_at") or "?")
+            line = "Now: %s" % (self.point_text(self._last_point) or "moving to the first point")
+            if status.get("waiting"):
+                line = "WAITING: %s.   %s" % (status["waiting"], line)
+            self.point_line.setText(line)
         elif status["message"]:
             text += "    " + status["message"].splitlines()[0]
         self.state.setText(text)
@@ -300,7 +424,7 @@ class RunPanel(QFrame):
             pass
 
 
-def settings_text(schema, values, limit=1400):
+def settings_text(schema, values, limit=1600, names=None):
     """The settings of a scan form as text, for the confirmation window of Start."""
     lines = []
     for table in schema["tables"]:
@@ -323,12 +447,29 @@ def settings_text(schema, values, limit=1400):
             shown += 1
         if not shown:
             lines.append("   (no row switched on)")
+    names, units = names or {}, schema.get("units") or {}
+    group = None
     for field in schema["fields"]:
         value = values.get(field["key"])
-        if value in (None, ""):
+        if field.get("axis"):
+            if field["part"] != "from":                 # one line per motor: from, to, step together
+                continue
+            axis = field["axis"]
+            if axis in names and names[axis] is None:
+                continue
+            motor = names.get(axis) or field["label"].rsplit(" ", 1)[0]
+            line = "%s (%s): from %s to %s, step %s %s" % (
+                motor, "X, slow axis" if axis == "x" else "Y, fast axis", values.get("%s_from" % axis),
+                values.get("%s_to" % axis), values.get("%s_step" % axis), units.get(motor, ""))
+        elif value in (None, ""):
             continue
-        lines.append("%s: %s" % (field["label"].split("(")[0].strip(), "yes" if value is True else
-                                 ("no" if value is False else value)))
+        else:
+            text = field["label"] if len(field["label"]) <= 40 else field["label"].split("(")[0].strip()
+            line = "%s: %s" % (text, "yes" if value is True else ("no" if value is False else value))
+        if field.get("group") != group:
+            group = field.get("group")
+            lines.append("%s:" % (group or "Parameters"))
+        lines.append("   " + line.rstrip())
     text = "\n".join(lines)
     return text if len(text) <= limit else text[:limit] + "\n..."
 
@@ -342,6 +483,7 @@ class ScanForm(QWidget):
         super(ScanForm, self).__init__()
         self.schema, self.options = schema, options or {}
         self.inputs, self.tables = {}, {}
+        self.axis_rows = {}                             # "x" / "y" -> the line of that scanned motor
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         boxes, forms = {}, {}
@@ -408,8 +550,18 @@ class ScanForm(QWidget):
                 widget = QLineEdit("" if field.get("default") is None else str(field["default"]))
                 widget.setMaximumWidth(150)
             self.inputs[field["key"]] = (field, widget)
+            if field.get("axis"):                       # from / to / step of a scanned motor: one line per motor
+                if field["axis"] not in self.axis_rows:
+                    self.axis_rows[field["axis"]] = self._axis_row(box, field["axis"])
+                self.axis_rows[field["axis"]]["edits"].append((field, widget))
+                self.axis_rows[field["axis"]]["line"].insertWidget(
+                    self.axis_rows[field["axis"]]["line"].count() - 1, label(field["part"], "muted"))
+                self.axis_rows[field["axis"]]["line"].insertWidget(
+                    self.axis_rows[field["axis"]]["line"].count() - 1, widget)
+                widget.setMaximumWidth(110)
+                continue
             grid = forms[name]
-            wide = len(field["label"]) > 30 or field.get("help")
+            wide = len(field["label"]) > 30 or field.get("help") or field["type"] == "bool"
             cell = getattr(grid, "_cells", 0)
             if wide and cell % 3:
                 cell += 3 - cell % 3
@@ -429,6 +581,12 @@ class ScanForm(QWidget):
                 cell += 1
             grid._cells = cell
             grid.setColumnStretch(5, 1)
+        for row in self.axis_rows.values():             # the unit and the limits after the three numbers
+            row["line"].insertWidget(row["line"].count() - 1, row["unit"])
+        for spec in (schema.get("axis_names") or {}).values():   # the lines are named after the chosen motors
+            if spec.get("field") in self.inputs and isinstance(self.inputs[spec["field"]][1], QComboBox):
+                self.inputs[spec["field"]][1].currentTextChanged.connect(lambda _t: self.refresh_axis_names())
+        self.refresh_axis_names()
         self.boxes = boxes
         for name in order:
             if name not in detached:
@@ -443,6 +601,44 @@ class ScanForm(QWidget):
         column.addLayout(files)
         column.addStretch(1)
 
+    # ---- the lines of the scanned motors ------------------------------------
+    def _axis_row(self, box, axis):
+        line = QHBoxLayout()
+        line.setSpacing(6)
+        title = QLabel()
+        title.setObjectName("rowName")
+        title.setMinimumWidth(230)
+        line.addWidget(title)
+        line.addStretch(1)
+        box.layout().addLayout(line)
+        return {"line": line, "title": title, "edits": [], "unit": label("", "muted")}
+
+    def axis_names(self):
+        """{"x": motor, "y": motor or None}: the motors the form scans now (schema "axis_names")."""
+        out = {}
+        for axis, spec in (self.schema.get("axis_names") or {}).items():
+            entry = self.inputs.get(spec.get("field"))
+            if entry is None:
+                continue
+            value = entry[1].currentText().strip()
+            name = value if spec.get("map") is None else spec["map"].get(value, value)
+            out[axis] = None if not name or name.lower() == "none" else name
+        return out
+
+    def refresh_axis_names(self):
+        names, units = self.axis_names(), self.schema.get("units") or {}
+        roles = {"x": "slow axis, outer loop", "y": "fast axis, inner loop"}
+        for axis, row in self.axis_rows.items():
+            name = names.get(axis, row["edits"][0][0]["label"].rsplit(" ", 1)[0] if row["edits"] else axis)
+            if axis in names and names[axis] is None:
+                row["title"].setText("%s: none (1D scan)" % axis.upper())
+            else:
+                row["title"].setText("%s   (%s)" % (name, roles.get(axis, axis)))
+            for _field, widget in row["edits"]:
+                widget.setEnabled(not (axis in names and names[axis] is None))
+            unit = units.get(name, "") if name else ""
+            row["unit"].setText(unit)
+
     def _apply_sets(self, field, text):
         for key, value in (field["sets"].get(text) or {}).items():
             if key not in self.inputs or value is None:
@@ -452,6 +648,7 @@ class ScanForm(QWidget):
                 widget.setCurrentText(str(value))
             else:                                       # e.g. the SPEM ranges follow the image type
                 widget.setText("%g" % value if isinstance(value, (int, float)) else str(value))
+        self.refresh_axis_names()
 
     # ---- drop-downs ("option") ------------------------------------------
     def _combo(self, spec, value):
@@ -584,6 +781,20 @@ class ScanForm(QWidget):
                 widget.setRowCount(0)
                 for row in values[key]:
                     self.add_row(key, row)
+        self.refresh_axis_names()
+
+    def set_cell(self, key, row, column_key, value):
+        """One cell of a table (drop-down or text); nothing if the row or the column does not exist."""
+        table, widget = self.tables[key]
+        columns = [c["key"] for c in table["columns"]]
+        if column_key not in columns or not 0 <= row < widget.rowCount():
+            return
+        col = columns.index(column_key)
+        combo = widget.cellWidget(row, col)
+        if combo is not None:
+            self._select(combo, value)
+        elif widget.item(row, col) is not None:
+            widget.item(row, col).setText(str(value))
 
     def set_field(self, key, value):
         if key in self.inputs:
@@ -736,9 +947,8 @@ class ScanPage(QWidget):
         body.addWidget(note)
         analyser = bool(schema.get("uses_analyser"))
         self.form = ScanForm(schema, analyser_options(ctx) if analyser else None, detached=(ANALYSER,))
-        self.run = RunPanel(schema["id"], schema["title"], ctx, self.scope,
-                            lambda dry: self.manager.start(schema["id"], self.form.values(), dry_run=dry),
-                            also=(TEST_SCAN,) if analyser else (), summary=self._summary)
+        self.run = RunPanel(schema["id"], schema["title"], ctx, self.scope, self._start,
+                            also=(TEST_SCAN,) if analyser else (), summary=self._summary, estimate=self.estimate)
         # 0. Start / Pause / Resume / STOP, above everything. On the same line, read only, the name the
         #    NeXus file gets from the data connection (Data storage): folder, prefix + start time of the scan.
         mode = self.manager.mode()
@@ -787,9 +997,96 @@ class ScanPage(QWidget):
         # the Data viewer of this window (data, progress and log of the scan; a separate program) is opened by the
         # run panel when the scan has its first data, not when the window opens
         self.viewer_id = schema["id"]
+        # the analyser settings of the form start as the analyser is now ("Analyser now"); the region tables only
+        # when no parameters of this window are remembered (ScanPage.fill_tables, set by the launcher)
+        self.fill_tables = True
+        self._from_analyser = set()
+        if analyser:
+            self._watch_analyser()
+
+    def _start(self, dry):
+        values = self.form.values()
+        if not dry:
+            remember(self.schema["id"], values)         # the next window starts with these parameters
+        return self.manager.start(self.schema["id"], values, dry_run=dry)
+
+    def estimate(self):
+        """Points and time of the form as it is (the line under Start)."""
+        scan = self.manager.scans[self.schema["id"]]
+        params = scan.clean(self.form.values(), self.manager.config)
+        points = scan.count(params)
+        names = self.form.axis_names()
+        grid = ""
+        if names.get("x") and names.get("y") and "x_from" in params and params.get("x_from") is not None:
+            from acquisition.scans import frange
+            grid = " (%s %d x %s %d)" % (names["x"], len(frange(params["x_from"], params["x_to"], params["x_step"])),
+                                         names["y"], len(frange(params["y_from"], params["y_to"], params["y_step"])))
+        seconds = scan.acquisition_seconds(params, self.manager.config)
+        text = "%d points%s" % (points, grid)
+        if seconds:
+            text += ";  measuring alone about %s (the moves add to it; the time left is shown during the scan)" \
+                % hms(seconds)
+        return text
+
+    # ---- the analyser settings of the form = the analyser now, when the window opens ----------------------
+    def _watch_analyser(self):
+        from acquisition.scans import FROM_ANALYSER
+        cfg = self.manager.config.get("analyser", {})
+        device, attributes = cfg.get("device"), cfg.get("attributes", {})
+        if not device:
+            return
+        for key, name in FROM_ANALYSER.items():
+            if name in attributes and (key in self.form.inputs or "regions" in self.form.tables):
+                self.scope.watch_attribute(device, attributes[name],
+                                           lambda payload, k=key: self._analyser_value(k, payload))
+
+    def _analyser_value(self, key, payload):
+        """One analyser setting read: put once into the form (the fixed-mode fields; the first energy region)."""
+        if key in self._from_analyser or not payload.get("ok"):
+            return
+        value = payload.get("value")
+        if value is None or isinstance(value, (list, tuple)):
+            return
+        value = self._analyser_text(key, value)
+        if value is None:                               # not a value a scan can send: the default stays
+            return
+        self._from_analyser.add(key)
+        try:
+            if key in self.form.inputs:
+                field, widget = self.form.inputs[key]
+                if field["type"] in ("option", "choice"):
+                    self.form._select(widget, value)
+                else:
+                    widget.setText(value)
+            if self.fill_tables and "regions" in self.form.tables:
+                self.form.set_cell("regions", 0, key, value)
+        except RuntimeError:                            # window closed
+            pass
+
+    def _analyser_text(self, key, value):
+        """The text of an analyser value for the form, or None when the scans could not use it."""
+        text = str(value).strip()
+        if key == "mode":
+            return text.capitalize() if text.lower() in ("fixed", "swept") else None   # not FixedTrigd, Dither
+        if key in ("lens_mode", "pass_energy"):
+            offered = [str(v).lower() for v in (self.form.options.get(key) or ([], True))[0]]
+            return text if text and (not offered or text.lower() in offered) else None
+        try:
+            number = float(text)
+        except ValueError:
+            return None
+        if key == "n_scans":
+            return "%d" % int(round(number)) if number >= 1 else None
+        if key == "step_time_ms":
+            return "%.6g" % number if number >= 1 else None
+        return "%.6g" % number
 
     def _summary(self):
-        text = settings_text(self.schema, self.form.values())
+        text = settings_text(self.schema, self.form.values(), names=self.form.axis_names())
+        try:
+            text = self.estimate() + "\n\n" + text
+        except Exception:                               # noqa: BLE001 (the start says what is wrong)
+            pass
         warnings = self.manager.beam_warnings([{"scan": self.schema["id"], "parameters": self.form.values()}])
         if warnings:                                    # polarisation not reachable at these energies
             text = "\n".join(warnings) + "\n\n" + text
@@ -838,8 +1135,8 @@ class ScanPage(QWidget):
                                    "position and DeflX range are not used." % number if number
                                    else "Add an energy region first.")
         else:
-            self.test_note.setText("Uses the lens mode, pass energy, centre energy, number of scans and "
-                                   "integration time of this form, in fixed mode.")
+            self.test_note.setText("Uses the lens mode, pass energy, centre energy, step time and number of "
+                                   "scans of this form, in fixed mode.")
 
     def _test_params(self):
         """Parameters of the test run, from the selected energy region or from the fixed-mode fields."""
@@ -851,13 +1148,9 @@ class ScanPage(QWidget):
                 return None, ""
             return {k: region.get(k) for k in keys}, "row %d of the energy regions" % number
         values = self.form.values()
-        try:
-            step_time = float(str(values.get("dwell_s") or "").replace(",", ".")) * 1000.0
-        except ValueError:
-            step_time = ""
         return {"mode": "Fixed", "lens_mode": values.get("lens_mode"), "pass_energy": values.get("pass_energy"),
                 "fix_energy": values.get("fix_energy"), "n_scans": values.get("n_scans"),
-                "step_time_ms": step_time}, "the fixed-mode settings of this form"
+                "step_time_ms": values.get("step_time_ms")}, "the fixed-mode settings of this form"
 
     def _test_start(self):
         params, source = self._test_params()

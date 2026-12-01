@@ -22,6 +22,8 @@ import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["ANTARES_SIM_SNAPSHOT"] = "off"          # the tests use the invented values, not data/sim_snapshot.json
+# the parameters remembered by the scan windows: a file of this test, never the user's ~/.antares_scan_parameters.json
+os.environ["ANTARES_SCAN_PARAMETERS_FILE"] = os.path.join(tempfile.mkdtemp(prefix="antares_params_"), "p.json")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)

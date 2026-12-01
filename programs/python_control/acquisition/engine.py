@@ -197,6 +197,7 @@ class ScanContext(object):
     def __init__(self, manager, gateway, config, analyser, dry):
         self.manager, self.gateway, self.config, self._analyser, self.dry = manager, gateway, config, analyser, dry
         self.positions = {}                 # axis name -> last value set by the scan
+        self.read_positions = {}            # axis name -> position read back after its last move
         self.photon_energy = None
         self.polarisation = None            # name of the last polarisation set by the scan list
         self.actions = 0
@@ -321,6 +322,13 @@ class ScanContext(object):
         self._acquired = False
         record = dict(record)
         record.setdefault("positions", dict(self.positions))
+        if self.read_positions:
+            record.setdefault("read", dict(self.read_positions))
+        plan = getattr(self, "plan", None)
+        if plan is not None and plan.axes:              # the exact position of the point (read back), not only the
+            for key, axis in zip(("x", "y"), plan.axes):  # commanded value
+                if axis.name in self.read_positions and key in record:
+                    record.setdefault(key + "_read", self.read_positions[axis.name])
         if self.photon_energy is not None:
             record.setdefault("photon_energy", self.photon_energy)
         if not self.dry:
@@ -362,8 +370,91 @@ class ScanContext(object):
         self.checkpoint()
         self.positions[axis] = float(value)
         if self._act("move %s to %g   (%s/%s)" % (axis, value, spec["device"], spec["attribute"])):
-            self.gateway.write_attribute(spec["device"], spec["attribute"], float(value))
+            self._write_when_enabled(axis, spec, float(value))
             self._wait_idle(spec["device"], set(motors["moving_states"]), motors["move_timeout_s"])
+            self._read_back(axis, spec)
+
+    # A PowerPMAC axis goes to DISABLE for a while after a move (its motor cools down) and refuses a new position
+    # until it is STANDBY again ("Axis position is not writable in DISABLE state!", srv12 2026-12-01). The scan
+    # waits for it and moves then, instead of failing.
+    def _disabled_states(self):
+        return {s.upper() for s in self.config["motors"].get("wait_states", ["DISABLE"])}
+
+    def _state_of(self, device):
+        try:
+            state = self.gateway.read_state(device)
+        except Exception:                               # noqa: BLE001 (not read: the write tells)
+            return None
+        state = state[0] if isinstance(state, (tuple, list)) else state
+        return str(state).upper()
+
+    def _wait_enabled(self, axis, device, why):
+        """Waits until `device` leaves the DISABLE state (motors.wait_states), at most motors.disable_wait_s."""
+        motors = self.config["motors"]
+        limit = float(motors.get("disable_wait_s", 600))
+        start = time.time()
+        self.say("%s is %s (%s): waiting until it is ready (STANDBY) again, at most %.0f s" % (
+            axis, "DISABLE", why, limit))
+        self.manager._set(waiting="%s DISABLE (cooling): waiting" % axis)
+        try:
+            while True:
+                self.checkpoint()
+                state = self._state_of(device)
+                if state is not None and state not in self._disabled_states():
+                    self.say("%s is %s again after %.1f s: the scan goes on" % (axis, state, time.time() - start))
+                    return
+                if time.time() - start > limit:
+                    raise ScanError("%s stayed DISABLE for more than %.0f s (config motors.disable_wait_s): the scan "
+                                    "stopped here. Check the motor (cooling, amplifier) in its panel." % (axis, limit))
+                time.sleep(float(motors.get("disable_poll_s", 0.5)))
+        finally:
+            self.manager._set(waiting=None)
+
+    def _write_when_enabled(self, axis, spec, value):
+        device = spec["device"]
+        if self._state_of(device) in self._disabled_states():
+            self._wait_enabled(axis, device, "motor cooling after the last move")
+        tries = int(self.config["motors"].get("disable_retries", 5))
+        for attempt in range(tries + 1):
+            try:
+                self.gateway.write_attribute(device, spec["attribute"], value)
+                return
+            except ReadOnlyError:
+                raise
+            except Exception as exc:                    # noqa: BLE001 (Tango error)
+                text = str(exc)
+                if "DISABLE" not in text.upper() or attempt >= tries:
+                    raise
+                self._wait_enabled(axis, device, "refused the position: %s" % (
+                    "not writable in DISABLE state" if "not writable" in text else "DISABLE"))
+
+    def _read_back(self, axis, spec):
+        """The position the axis really reached (its read value), for the points and the windows."""
+        try:
+            value = self.gateway.read_attribute(spec["device"], spec["attribute"])["value"]
+            self.read_positions[axis] = float(value)
+        except Exception:                               # noqa: BLE001 (the commanded value stays)
+            self.read_positions.pop(axis, None)
+
+    def is_there(self, axis, value):
+        """True when the axis is already at `value` (its read position, within motors.axes.<axis>.tolerance,
+        default motors.tolerance 0.0005): the move can be left out (no write, no DISABLE wait). Dry run: False."""
+        if value is None or self.dry:
+            return value is None
+        spec = self.config["motors"]["axes"].get(axis)
+        if not spec:
+            return False
+        tolerance = float(spec.get("tolerance", self.config["motors"].get("tolerance", 0.0005)))
+        try:
+            now = float(self.gateway.read_attribute(spec["device"], spec["attribute"])["value"])
+        except Exception:                               # noqa: BLE001 (not read: move it)
+            return False
+        if abs(now - float(value)) <= tolerance:
+            self.positions[axis] = float(value)
+            self.read_positions[axis] = now
+            self.say("%s is already at %g (read %g): not moved" % (axis, float(value), now))
+            return True
+        return False
 
     def set_photon_energy(self, value):
         spec = self.config["photon_energy"]
@@ -757,8 +848,10 @@ class ScanManager(object):
             self.points = []
             self._status.update(state="running", scan=plan[0][0].id if single else "custom", dry_run=bool(dry_run),
                                 done=0, total=total, message="", result_file=None,
-                                started=time.strftime("%Y-%m-%d %H:%M:%S"), log=[],
+                                started=time.strftime("%Y-%m-%d %H:%M:%S"), log=[], eta_s=None, ends_at=None,
+                                elapsed_s=0.0, waiting=None,
                                 queue=None if single else {"index": 0, "count": len(plan), "title": ""})
+            self._t0 = time.time()
             self._thread = threading.Thread(target=self._run, args=(plan, bool(dry_run), single, token),
                                             name="scan", daemon=True)
             try:
@@ -1047,11 +1140,23 @@ class ScanManager(object):
             self._take_cut(record)
         self._first_data()
         self.points.append(record)
-        self.live.write("point", dict(record, _done=getattr(self, "_offset", 0) + done))
+        estimate = self._estimate(getattr(self, "_offset", 0) + done, self._status.get("total") or 0)
+        self.live.write("point", dict(record, _done=getattr(self, "_offset", 0) + done, _eta_s=estimate["eta_s"],
+                                      _ends_at=estimate["ends_at"]))
         with self._lock:
             self._status.update(done=getattr(self, "_offset", 0) + done)
+            self._status.update(self._estimate(self._status["done"], self._status["total"]))
         self._emit("point", record)
         self._emit("status", self.status())
+
+    def _estimate(self, done, total):
+        """Time left, from the mean time per point so far (moves, waits and acquisitions included)."""
+        elapsed = time.time() - getattr(self, "_t0", time.time())
+        out = {"elapsed_s": elapsed, "eta_s": None, "ends_at": None}
+        if done > 0 and total >= done:
+            left = elapsed / float(done) * (total - done)
+            out.update(eta_s=left, ends_at=time.strftime("%H:%M:%S", time.localtime(time.time() + left)))
+        return out
 
     def _emit(self, event, payload):
         for callback in list(self._listeners):

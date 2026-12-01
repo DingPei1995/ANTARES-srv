@@ -50,7 +50,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESULTS = os.path.join(ROOT, "scan_results")
 LIVE_DIR = os.path.join(RESULTS, "_live")
 LIVE_FILE = os.path.join(LIVE_DIR, "live.jsonl")
-VIEWS = ("curve", "map", "raster", "cut")
+VIEWS = ("curve", "map", "raster", "cut", "single_cut")
 ENERGY_LABEL = "Kinetic energy (eV)"
 ANGLE_LABEL = "Angle (deg)"
 
@@ -115,7 +115,8 @@ class ViewerWindow(QMainWindow):
         body.addWidget(self.header)
 
         split = QSplitter(Qt.Horizontal)
-        split.addWidget(self._left_panel())
+        self.left_widget = self._left_panel()
+        split.addWidget(self.left_widget)
         split.addWidget(self._right_panel())
         split.setSizes([660, 660])
         body.addWidget(split, 4)
@@ -302,13 +303,15 @@ class ViewerWindow(QMainWindow):
     # ---- data ------------------------------------------------------------------
     def _set_view(self, view):
         self.view = view if view in VIEWS else "curve"
-        self.stack.setCurrentIndex({"curve": 0, "cut": 0, "map": 1, "raster": 2}[self.view])
+        self.left_widget.setVisible(self.view != "single_cut")    # one cut per region: only the cut, on the right
+        self.stack.setCurrentIndex({"curve": 0, "cut": 0, "map": 1, "raster": 2, "single_cut": 0}[self.view])
         self.left_caption.setText({
+            "single_cut": "",
             "curve": "Scan: the measured values against the scanned value.",
             "cut": "Test run: the spectrum (sum of the cut over the angles).",
             "map": "Constant-energy map: angle x scanned value at the chosen energy (integrated over the width).",
-            "raster": "Image: total intensity of every point (X slow, horizontal / Y fast, vertical). "
-                      "Click a pixel to see its cut."}[self.view])
+            "raster": "Image: total intensity of every point (X slow, horizontal / Y fast, vertical), one pixel per "
+                      "point at its exact position (nothing interpolated). Click a pixel to see its cut."}[self.view])
         self._hv = False
         self.scale.setVisible(False)
 
@@ -412,12 +415,16 @@ class ViewerWindow(QMainWindow):
                 self.cut.clear("No 2D cut for this point" if self.view != "curve" else "This scan has no analyser cut.")
         self._mark_cut(record)
         parts = ["point %d of %d" % (number, len(self.points))]
-        for key, text in (("position", "sample position %s"), ("region", "region %s"), ("x", "%s"), ("y", "y %s"),
+        for key, text in (("position", "sample position %s"), ("region", "region %s"), ("x", "%s"), ("y", "%s"),
                           ("total", "total %s")):
             if record.get(key) is not None:
                 value = record[key]
                 shown = "%.6g" % value if isinstance(value, float) else str(value)
-                parts.append((record.get("x_label", "x") + " " + shown) if key == "x" else text % shown)
+                if key in ("x", "y"):
+                    shown = "%s %s" % (record.get(key + "_label", key), shown)
+                    if isinstance(record.get(key + "_read"), (int, float)):
+                        shown += " (read %.6g)" % record[key + "_read"]
+                parts.append(text % shown)
         self.detail.setText("    ".join(parts))
         if self.view == "map" and self.group.count() > 1:   # the map follows the group of the chosen point
             index = self.group.findData(self._group_key(record))
@@ -573,10 +580,24 @@ class ViewerWindow(QMainWindow):
             xs.append(float(p.get("x") or 0.0))
         if not rows:
             return
-        y_step = (xs[-1] - xs[0]) / (len(xs) - 1) if len(xs) > 1 else 1.0
         label = points[-1].get("x_label") or "scanned value"
         scale = "E - hv" if self._hv and self.scale.currentIndex() == 1 else "E kin"
-        self.map.set_data(np.vstack(rows), angles, [xs[0], y_step or 1.0, len(xs)], ANGLE_LABEL, label,
+        grid = points[-1].get("x_grid")
+        if grid and int(grid[2]) > 1 and float(grid[1]) and all(p.get("x_grid") == grid for p in points):
+            # the whole map from the first cut (its final size: it does not rescale with every new cut); every cut
+            # in the row of its own scanned value, the rows not measured yet empty
+            first, step, n = float(grid[0]), float(grid[1]), int(grid[2])
+            image = np.full((n, len(rows[0])), np.nan, dtype=np.float32)
+            for x, row in zip(xs, rows):
+                i = int(round((x - first) / step))
+                if 0 <= i < n:
+                    image[i] = row
+            y_spec = [first, step, n]
+        else:
+            ordered = sorted(zip(xs, range(len(rows))))
+            xs, image = [x for x, _ in ordered], np.vstack([rows[i] for _, i in ordered])
+            y_spec = [xs[0], ((xs[-1] - xs[0]) / (len(xs) - 1) if len(xs) > 1 else 1.0) or 1.0, len(xs)]
+        self.map.set_data(image, angles, y_spec, ANGLE_LABEL, label,
                           "%s = %.3f eV  (width %.3f eV),  %d cuts" % (scale, energy, 2 * half, len(rows)))
         if self.points:
             self._mark_cut(self.points[self.number.value() - 1] if self.number.value() else self.points[-1])
@@ -629,12 +650,30 @@ class ViewerWindow(QMainWindow):
         self.raster.set_data(image, spec(xs, nx), spec(ys, ny), pts[-1].get("x_label", "X"),
                              pts[-1].get("y_label", "Y"), "total intensity, %d of %d points" % (len(pts), nx * ny))
         self._raster_specs = (spec(xs, nx), spec(ys, ny))
+        by_pixel = {(int(p["ix"]), int(p["iy"])): p for p in pts}
+
+        def describe(ix, iy):
+            """The point of a pixel: its exact scanned values and the positions read back there."""
+            p = by_pixel.get((ix, iy))
+            if p is None:
+                return None
+            text = []
+            for key in ("x", "y"):
+                part = "%s %.6g" % (p.get(key + "_label", key), float(p.get(key) or 0.0))
+                if isinstance(p.get(key + "_read"), (int, float)):
+                    part += " (read %.6g)" % p[key + "_read"]
+                text.append(part)
+            return "   ".join(text) + "   total %.4g" % float(p.get("total") or 0.0)
+        self.raster.describe = describe
 
     def _raster_clicked(self, x, y):
         pts = [p for p in self.points if "ix" in p]
         if not pts:
             return
-        best = min(pts, key=lambda p: (float(p.get("x") or 0) - x) ** 2 + (float(p.get("y") or 0) - y) ** 2)
+        best = self.raster.pixel_of(x, y)                  # the pixel clicked, not the nearest in axis units
+        best = next((p for p in pts if (int(p["ix"]), int(p["iy"])) == best), None) if best else None
+        if best is None:
+            best = min(pts, key=lambda p: (float(p.get("x") or 0) - x) ** 2 + (float(p.get("y") or 0) - y) ** 2)
         self.last.setChecked(False)
         self._select(self.points.index(best) + 1)
         self.raster.set_marker(x=best.get("x"), y=best.get("y"))
@@ -700,6 +739,7 @@ class ViewerWindow(QMainWindow):
         elif kind == "start":
             if record.get("step", 1) == 1:
                 self.log.clear()
+                self.progress.setFormat("%v of %m points")
                 self.progress.setMaximum(max(1, int(record.get("total") or 1)))
                 self.progress.setValue(0)
             self._set_state("running", "")
@@ -717,6 +757,10 @@ class ViewerWindow(QMainWindow):
                 text += "      saved: %s" % record["result_file"]
             self.header.setText(text)
         else:
+            eta, ends = record.pop("_eta_s", None), record.pop("_ends_at", None)
+            if eta is not None:
+                from .scan_page import hms
+                self.progress.setFormat("%%v of %%m points   -   about %s left (ends ~%s)" % (hms(eta), ends or "?"))
             done = record.pop("_done", None)
             if done is not None:
                 if int(done) > self.progress.maximum():    # the monitor does not know the number of points

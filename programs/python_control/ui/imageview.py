@@ -109,11 +109,13 @@ class ImageView(QWidget):
         self.title = ""
         self.markers = {"x": None, "y": None}
         self.hover = ""
+        self.describe = None                            # describe(ix, iy) -> text of the point of a pixel, or None
         self._image, self._range = None, (0.0, 1.0)
 
     # ---- public ------------------------------------------------------------
     def clear(self, text=None):
         self.data, self._image, self.title = None, None, ""
+        self.describe = None
         if text is not None:
             self.empty_text = text
         self.update()
@@ -236,22 +238,36 @@ class ImageView(QWidget):
         y = y1 - (pos.y() - area.top()) / area.height() * (y1 - y0)
         return x, y
 
-    def _value_at(self, x, y):
+    def pixel_of(self, x, y):
+        """(ix, iy) of the pixel under the axis values x, y, or None."""
+        if self.data is None:
+            return None
         ix = int(round((x - self.x_axis[0]) / self.x_axis[1]))
         iy = int(round((y - self.y_axis[0]) / self.y_axis[1]))
         if 0 <= iy < self.data.shape[0] and 0 <= ix < self.data.shape[1]:
-            return float(self.data[iy, ix])
+            return ix, iy
         return None
+
+    def _value_at(self, x, y):
+        pixel = self.pixel_of(x, y)
+        return None if pixel is None else float(self.data[pixel[1], pixel[0]])
 
     # ---- events --------------------------------------------------------------
     def mouseMoveEvent(self, event):
         got = self._to_axis(event.pos())
+        pixel = None if got is None else self.pixel_of(*got)
         if got is None:
             text = ""
+        elif pixel is not None:                         # the exact values of the pixel, not the mouse position
+            ix, iy = pixel
+            text = self.describe(ix, iy) if self.describe is not None else None
+            if not text:
+                value = float(self.data[iy, ix])
+                text = "%s %s   %s %s   value %s" % (
+                    self.labels[0] or "x", _fmt(self.x_axis[0] + ix * self.x_axis[1]), self.labels[1] or "y",
+                    _fmt(self.y_axis[0] + iy * self.y_axis[1]), "-" if not np.isfinite(value) else "%.4g" % value)
         else:
-            value = self._value_at(*got)
-            text = "%s %s   %s %s   value %s" % (self.labels[0] or "x", _fmt(got[0]), self.labels[1] or "y",
-                                                   _fmt(got[1]), "-" if value is None else "%.4g" % value)
+            text = ""
         if text != self.hover:
             self.hover = text
             self.update()

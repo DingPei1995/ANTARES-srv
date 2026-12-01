@@ -227,6 +227,11 @@
       "RUNNING"
     ],
     "move_timeout_s": 300,
+    "wait_states": ["DISABLE"],
+    "disable_wait_s": 600,
+    "disable_retries": 5,
+    "tolerance": 0.0005,
+    "_wait_states": "A PowerPMAC axis is DISABLE for a while after a move (its motor cools down) and refuses a new position then ('Axis position is not writable in DISABLE state!', srv12 2026-12-01). Before every move the scan reads the state: in wait_states it waits (state read every disable_poll_s, default 0.5 s) until the axis is ready (STANDBY) again, at most disable_wait_s, and says so in the scan log; a write refused for that reason is tried again after the wait (disable_retries). tolerance: Map/Cut does not write an axis already at its position (read value within this, or motors.axes.<axis>.tolerance).",
     "axes": {
       "S-N": {
         "device": "i12-m-cx1/ex/sample-mt_sn",

@@ -108,6 +108,38 @@ class Plan(object):
         return n
 
 
+    def acquisition_seconds(self):
+        """The time spent measuring (without the moves): analyser cuts (step time x Nb scans), dwell times."""
+        total = 0.0
+        for item in self.outer_items():
+            if self.sensor == "mbs":
+                regions = item.get("regions", self.regions)
+                if self.region_loop == "outside" or self.two_d:
+                    total += sum(_grid_size(self.axes, r) * _region_seconds(r) for _, r in regions)
+                else:
+                    total += _grid_size(self.axes, None) * sum(_region_seconds(r) for _, r in regions)
+            elif self.sensor == "attributes":
+                total += _grid_size(self.axes, None) * float(self.dwell_s or 0)
+            else:
+                exposure = item.get("exposure_ms") or (self.mcp or {}).get("default_exposure_ms", 100.0)
+                total += _grid_size(self.axes, None) * 2 * float(exposure) / 1000.0
+        return total
+
+
+def _region_seconds(region):
+    return float((region or {}).get("step_time_ms") or 0) * float((region or {}).get("n_scans") or 1) / 1000.0
+
+
+def grid_of(values):
+    """[first, step, n] of a list of scanned values (the whole scan, for the Data viewer: its image has the final
+    size from the first point); step 0 for one value."""
+    values = list(values)
+    if not values:
+        return None
+    step = (values[-1] - values[0]) / float(len(values) - 1) if len(values) > 1 else 0.0
+    return [float(values[0]), step, len(values)]
+
+
 def _grid_size(axes, region):
     n = 1
     for axis in axes:
@@ -250,7 +282,7 @@ class _Runner(object):
                 ctx.set_deflector_x(self.plan.deflx)
         ctx.start_region(number, region)
 
-    def base_record(self, item, ix, iy, x, y, region_number=None):
+    def base_record(self, item, ix, iy, x, y, region_number=None, region=None):
         plan, record = self.plan, {}
         record.update(item.get("record") or {})
         if plan.two_d:
@@ -261,6 +293,8 @@ class _Runner(object):
             if region_number is not None:
                 record["region"] = region_number
             record.update(x=x, x_label=plan.axes[0].label)
+            if all(isinstance(v, (int, float)) for v in plan.axes[0].values(region)):
+                record["x_grid"] = grid_of(plan.axes[0].values(region))
         if plan.tracking and plan.axes and plan.axes[0].name == plan.tracking.axis and not plan.two_d:
             record.update({k: v for k, v in plan.tracking.targets[x].items() if k in ("S-T", "S-N", "S-Z")})
         return record
@@ -310,6 +344,8 @@ class _Runner(object):
         if item.get("say"):
             ctx.say(item["say"])
         for axis, value in item.get("moves") or []:
+            if item.get("skip_if_there") and ctx.is_there(axis, value):
+                continue                                # Map/Cut: an axis already at its position is not written
             ctx.move(axis, value)
         if item.get("hv") is not None:
             ctx.set_photon_energy(item["hv"])
@@ -344,7 +380,7 @@ class _Runner(object):
                 self.set_axis(plan.axes[0], x)
             if plan.two_d:
                 self.set_axis(plan.axes[1], y)
-            record = self.base_record(item, ix, iy, x, y, number if not plan.two_d else None)
+            record = self.base_record(item, ix, iy, x, y, number if not plan.two_d else None, region)
             self.measure(region, ix, iy, x, y, record)
 
     def scanserver_line(self, item, number, region):
