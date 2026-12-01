@@ -20,20 +20,33 @@ can already do.
        and removed at once
     6. the identity services on this computer: nsswitch, sssd, Kerberos (kinit / klist / realm), the owners of the
        project folders known by name (LDAP)?, sudo -n -l (what this account may run as another user; nothing run)
-    7. OPTIONAL, only if a login was typed (ANTARES_TEST_LOGIN; the password is asked in a window, never written):
-       that user's groups (id), is he in the group of the current project folder, does kinit accept his password
-       (a private ticket cache, destroyed at once)
+    7. OPTIONAL, only if a login was typed (ANTARES_TEST_LOGIN, e.g. a proposal account 20260700; the password is
+       asked once in a window, never written, passed only through a pty or a private 0600 file removed at once):
+       that user's groups and project folder (antares-users/<login>), then three ways a password could open it:
+       a. LDAP (the server the ProjectManager uses): is the password accepted (bind with StartTLS only: never in
+          clear over the network)
+       b. su: a process AS THAT USER (his uid and groups) - can it write in his project folder (probe folder + 4 MB
+          file, removed)
+       c. SMB on the Ruche file server (port 445): the shares this login sees, and a probe folder made / removed in
+          his project folder
+       (Kerberos only if kinit is installed.)
     8. what this means for "connect to the project folder with the user's credentials" (conclusions)
+Personal data of the ProjectManager (main proposer: name, address, mail, telephone: attributes mu*) is NOT printed:
+the reports go to GitHub.
 ANTARES_TEST_SIMULATE=1: nothing is read (tests of this repository).
 """
 import grp
 import hashlib
 import os
+import pty
 import pwd
 import re
+import select
+import shlex
 import shutil
 import socket
 import stat
+import termios
 import subprocess
 import sys
 import tempfile
@@ -47,6 +60,10 @@ COMMISSIONING = SOLEIL + "/com-antares"                 # where FileTransfer cop
 RECORDING_MANAGER = "storage/management/recordingmanager.1"
 PROJECT_MANAGER = "storage/management/projectmanager.1"
 PROBE_MB = 4
+SPOOL = "/nfs/srv5/spool1/tangorecorder"
+RUCHE_SERVER = "ruche-antares"
+PERSONAL = ("mu",)                                      # ProjectManager: main user's name, address, mail, phone
+DETAILED_COMMANDS = ("SetProject", "UpdateProjectsList", "IncProjectCounter")
 
 
 def section(title):
@@ -194,7 +211,7 @@ def tango_part():
     except ImportError as exc:
         print("  PyTango not here (%s)" % exc)
         return ""
-    ruche = ""
+    ruche, ldap = "", ""
     for device, attributes in ((RECORDING_MANAGER, ("projectCode", "spoolProjectPath", "storageProjectPath",
                                                      "dataSubDirectory", "rootFileName")), (PROJECT_MANAGER, None)):
         try:
@@ -202,19 +219,34 @@ def tango_part():
             proxy.set_timeout_millis(5000)
             print("  %s  state %s" % (device, proxy.state()))
             for name in attributes or sorted(proxy.get_attribute_list(), key=str.lower):
+                if name.lower().startswith(PERSONAL):
+                    print("    attr %-26s (personal data: not printed)" % name)
+                    continue
                 try:
                     value = proxy.read_attribute(name).value
                     value = value.tolist() if hasattr(value, "tolist") else value
                     if name == "storageProjectPath":
                         ruche = str(value).strip()
+                    found = re.search(r"ldaps?://[A-Za-z0-9.\-]+(:\d+)?", str(value))
+                    if found and not ldap:
+                        ldap = found.group(0)
+                    if name.lower() == "log" and isinstance(value, (list, tuple)):
+                        print("    attr log (last 10 of %d):" % len(value))
+                        for line in list(value)[-10:]:
+                            print("      " + " ".join(str(line).split())[:200])
+                        continue
                     print("    attr %-26s %s" % (name, " ".join(str(value).split())[:300]))
                 except Exception as exc:                # noqa: BLE001
                     print("    attr %-26s NOT READ (%s)" % (name, why(exc, 100)))
             commands = proxy.command_list_query()
             print("    commands (names only, none is run): %s" % ", ".join(c.cmd_name for c in commands))
+            for c in commands:
+                if c.cmd_name in DETAILED_COMMANDS:
+                    print("      %s: argument %s (%s) -> %s (%s)" % (c.cmd_name, c.in_type, " ".join(
+                        str(c.in_type_desc).split())[:120], c.out_type, " ".join(str(c.out_type_desc).split())[:80]))
         except Exception as exc:                        # noqa: BLE001
             print("  %s NOT READ (%s)" % (device, why(exc)))
-    return ruche if ruche.startswith("/") else ""
+    return (ruche if ruche.startswith("/") else ""), ldap
 
 
 def identity_part():
@@ -250,50 +282,203 @@ def identity_part():
     return realm
 
 
-def login_part(login, project_folder, realm):
-    """The optional user check: groups, project group, password accepted by Kerberos (never written)."""
-    code, text = run(["id", login])
-    print("  id %s: %s" % (login, text[:600]))
-    if project_folder and os.path.isdir(project_folder):
-        gid = os.stat(project_folder).st_gid
-        try:
-            members = grp.getgrgid(gid).gr_mem
-        except KeyError:
-            members = []
-        groups = text.split("groups=")[-1] if "groups=" in text else ""
-        inside = "(%s)" % group_name(gid) in groups or login in members
-        print("  the group of %s is %s: %s is %sin it" % (project_folder, group_name(gid), login,
-                                                        "" if inside else "NOT "))
-    password = ask_password(login)
-    if not password:
-        print("  password: not typed (kinit not tried)")
-        return
-    cache = tempfile.NamedTemporaryFile(prefix="antares_krb5cc_", delete=False)
-    cache.close()
-    env = dict(os.environ, KRB5CCNAME="FILE:" + cache.name)
-    principal = login if "@" in login or not realm else "%s@%s" % (login, realm)
+def secret_file(lines):
+    """A private file (mode 0600) with `lines`; the caller removes it."""
+    handle = tempfile.NamedTemporaryFile("w", prefix="antares_secret_", delete=False)
+    os.chmod(handle.name, 0o600)
+    handle.write("\n".join(lines) + "\n")
+    handle.close()
+    return handle.name
+
+
+def su_run(login, password, command, timeout=60):
+    """(exit code, output) of `command` run AS `login` through su (password typed into a pty, never on a command
+    line). (None, why) when su cannot run."""
     try:
-        code, text = run(["kinit", principal], stdin=password + "\n", timeout=20, env=env)
-        if code is None:
-            print("  kinit %s: %s" % (principal, text))
-        elif code == 0:
-            print("  kinit %s: ACCEPTED (the login and password are valid for Kerberos here)" % principal)
-            print("  " + " | ".join(run(["klist"], env=env)[1].splitlines()[:6]))
-        else:
-            print("  kinit %s: REFUSED (%s)" % (principal, " ".join(text.split())[:200]))
-    finally:
-        run(["kdestroy"], env=env)
+        pid, fd = pty.fork()
+    except OSError as exc:
+        return None, "no pty (%s)" % exc
+    if pid == 0:                                        # the child: su in the C locale (prompt "Password:")
         try:
-            os.remove(cache.name)
+            os.execvpe("su", ["su", login, "-c", command], dict(os.environ, LC_ALL="C", LANG="C"))
+        finally:
+            os._exit(127)
+    output, sent, deadline = b"", False, time.time() + timeout
+    while time.time() < deadline:
+        ready, _, _ = select.select([fd], [], [], 0.5)
+        if fd not in ready:
+            continue
+        try:
+            data = os.read(fd, 4096)
+        except OSError:
+            break
+        if not data:
+            break
+        output += data
+        if not sent and b"assword" in output:
+            try:                                        # no echo of the password, whatever su does
+                attrs = termios.tcgetattr(fd)
+                attrs[3] &= ~termios.ECHO
+                termios.tcsetattr(fd, termios.TCSANOW, attrs)
+            except termios.error:
+                pass
+            os.write(fd, (password + "\n").encode())
+            sent, output = True, b""                    # nothing of the prompt or of the password kept
+    else:
+        try:
+            os.kill(pid, 9)
         except OSError:
             pass
+    _, status = os.waitpid(pid, 0)
+    code = os.WEXITSTATUS(status) if os.WIFEXITED(status) else None
+    text = output.decode("utf-8", "replace").replace("\r", "")
+    return code, (text.replace(password, "(password removed)") if password else text).strip()
+
+
+def probe_command(folder, megabytes=PROBE_MB):
+    """Shell commands of the write probe run as the user (a folder + file made, checked, removed)."""
+    q = shlex.quote(folder)
+    return ("id; d=%s/._antares_probe_$$; if mkdir \"$d\" 2>/dev/null; then "
+            "head -c %d /dev/urandom > \"$d/p\" && sync && echo \"PROBE_WRITE_OK $(du -k \"$d/p\" | cut -f1) kB\" "
+            "|| echo PROBE_WRITE_FILE_NO; rm -rf \"$d\"; if [ -e \"$d\" ]; then echo PROBE_NOT_REMOVED; fi; "
+            "else echo PROBE_WRITE_NO; fi" % (q, megabytes * 1048576))
+
+
+def ldap_part(login, password, url):
+    print("  a. LDAP (%s)" % (url or "server unknown"))
+    if not url:
+        print("     skipped: the ProjectManager's log did not name its LDAP server")
+        return "unknown server"
+    host = re.sub(r"^ldaps?://", "", url).split(":")[0]
+    print("     ports: 389 %s, 636 (ldaps) %s" % (port(host, 389), port(host, 636)))
+    for tool in ("ldapsearch", "ldapwhoami"):
+        print("     %-10s %s" % (tool, shutil.which(tool) or "not installed"))
+    try:
+        import ldap3                                    # noqa: F401
+        print("     python ldap3: yes")
+    except ImportError:
+        print("     python ldap3: not installed")
+    code, text = run(["ldapsearch", "-x", "-LLL", "-H", url, "(uid=%s)" % login, "dn", "uidNumber", "gidNumber"])
+    dn = ""
+    if code is None:
+        print("     anonymous lookup: %s" % text)
+    else:
+        match = re.search(r"^dn:\s*(.+)$", text, re.M)
+        dn = match.group(1).strip() if match else ""
+        print("     anonymous lookup of uid=%s: %s" % (login, " | ".join(text.splitlines()[:4]) or "nothing"))
+    if not dn or not password:
+        return "not tried (no ldapsearch / no entry / no password)"
+    secret = secret_file([password])
+    try:
+        with open(secret, "w") as fh:                   # ldapwhoami -y: the password without a newline
+            fh.write(password)
+        code, text = run(["ldapwhoami", "-x", "-ZZ", "-H", url, "-D", dn, "-y", secret], timeout=20)
+    finally:
+        os.remove(secret)
+    if code == 0:
+        print("     bind with StartTLS: ACCEPTED (%s)" % text[:120])
+        return "password ACCEPTED by LDAP"
+    print("     bind with StartTLS: %s (%s)" % ("NOT DONE" if code is None else "REFUSED or no StartTLS",
+                                                " ".join(text.split())[:200]))
+    print("     (a plain bind is not tried: the password would cross the network in clear)")
+    return "not confirmed (%s)" % " ".join(text.split())[:80]
+
+
+def su_part(login, password, folder):
+    print("  b. su %s (a process as that user)" % login)
+    if not folder or not os.path.isdir(folder):
+        print("     skipped: no project folder %s" % (folder or ""))
+        return "skipped"
+    code, text = su_run(login, password, probe_command(folder))
+    for line in text.splitlines()[:8]:
+        print("     " + line[:300])
+    if "PROBE_WRITE_OK" in text:
+        result = "YES: a process as %s wrote in %s (probe removed)" % (login, folder)
+    elif code is None:
+        result = "su did not run (%s)" % text[:120]
+    elif "uid=" not in text:
+        result = "NO: su refused (wrong password, or this user may not log in here) - exit %s" % code
+    else:
+        result = "NO: su worked but the write did not"
+    print("     -> " + result)
+    return result
+
+
+def smb_part(login, password, folder_name):
+    print("  c. SMB on %s (port 445: %s)" % (RUCHE_SERVER, port(RUCHE_SERVER, 445)))
+    tool = shutil.which("smbclient")
+    print("     smbclient: %s" % (tool or "not installed"))
+    try:
+        import smbclient                                # noqa: F401  (python smbprotocol)
+        print("     python smbprotocol: yes")
+    except ImportError:
+        print("     python smbprotocol: not installed")
+    if not tool:
+        return "not tried (no smbclient)"
+    auth = secret_file(["username = %s" % login, "password = %s" % password])
+    try:
+        code, text = run(["smbclient", "-L", "//%s" % RUCHE_SERVER, "-A", auth, "-m", "SMB3"], timeout=30)
+        shares = re.findall(r"^\s*(\S+)\s+Disk", text, re.M)
+        print("     shares seen by %s: %s" % (login, ", ".join(shares) or " ".join(text.split())[:200]))
+        result = "login refused or no share" if not shares else "login ACCEPTED, shares: " + ", ".join(shares)
+        for share in shares:
+            if "user" not in share.lower() and login not in share:
+                continue
+            probe_dir = "._antares_probe_smb_%d" % os.getpid()
+            where = folder_name if "user" in share.lower() else "."
+            command = 'cd "%s"; mkdir %s; ls %s; rmdir %s' % (where, probe_dir, probe_dir, probe_dir)
+            code, text = run(["smbclient", "//%s/%s" % (RUCHE_SERVER, share), "-A", auth, "-m", "SMB3", "-c",
+                              command], timeout=30)
+            ok = code == 0 and "NT_STATUS" not in text
+            print("     //%s/%s %s: mkdir / rmdir %s (%s)" % (RUCHE_SERVER, share, where, "OK" if ok else "FAILED",
+                                                            " ".join(text.split())[:200]))
+            if ok:
+                result = "YES: %s can make a folder in //%s/%s/%s over SMB" % (login, RUCHE_SERVER, share, where)
+        return result
+    finally:
+        os.remove(auth)
+
+
+def login_part(login, project_folder, realm, ldap_url=""):
+    """The optional user check. Returns {"a": ldap, "b": su, "c": smb} results (the password is never kept)."""
+    code, text = run(["id", login])
+    print("  id %s: %s" % (login, text[:600]))
+    own = os.path.join(USERS, login)
+    print("  his project folder: " + describe(own))
+    for folder in (project_folder, own):
+        if folder and os.path.isdir(folder):
+            gid = os.stat(folder).st_gid
+            inside = "(%s)" % group_name(gid) in text
+            print("  the group of %s is %s: %s is %sin it" % (folder, group_name(gid), login, "" if inside else "NOT "))
+    password = ask_password(login)
+    if not password:
+        print("  password: not typed (the password checks are skipped)")
+        return {}
+    results = {}
+    try:
+        results["LDAP"] = ldap_part(login, password, ldap_url)
+        results["su"] = su_part(login, password, own)
+        results["SMB"] = smb_part(login, password, login)
+        if shutil.which("kinit"):
+            cache = tempfile.NamedTemporaryFile(prefix="antares_krb5cc_", delete=False)
+            cache.close()
+            env = dict(os.environ, KRB5CCNAME="FILE:" + cache.name)
+            principal = login if "@" in login or not realm else "%s@%s" % (login, realm)
+            code, text = run(["kinit", principal], stdin=password + "\n", timeout=20, env=env)
+            results["Kerberos"] = "ACCEPTED" if code == 0 else "refused (%s)" % " ".join(text.split())[:100]
+            run(["kdestroy"], env=env)
+            os.remove(cache.name)
+        else:
+            results["Kerberos"] = "kinit not installed"
+    finally:
         password = None
+    return results
 
 
 def ask_password(login):
     if not os.environ.get("DISPLAY"):
         return ""
-    code, text = run(["zenity", "--password", "--title=Password of %s (only for kinit, never written)" % login],
+    code, text = run(["zenity", "--password", "--title=Password of %s (only for the checks, never written)" % login],
                      timeout=300)
     return text if code == 0 else ""
 
@@ -314,10 +499,15 @@ def conclusions(found):
         lines.append("Ruche mount not found here: no direct access from this computer (only through srv5 / "
                      "FileTransfer).")
     for label, result in found.get("probes", []):
-        lines.append("Direct write to %s: %s" % (label, result))
-    lines.append("The Data storage page can therefore: ask the project (number), check the folder (exists, "
-                 "writable: this test's probe), optionally check the user's login (kinit + group of the folder), "
-                 "and only then enable the scans; where the files go follows from the probes above.")
+        lines.append("Direct write (as %s) to %s: %s" % (found["account"], label, result))
+    if found.get("users_closed"):
+        lines.append("The user project folders of antares-users are closed to %s (owner = the proposal account, "
+                     "group g<proposal>, mode rwxrwx---): the program as it runs now cannot write there."
+                     % found["account"])
+    for way, result in (found.get("login") or {}).items():
+        lines.append("With the user's password, %s: %s" % (way, result))
+    lines.append("Whatever the way, the Data storage page can: ask the project and the login, check them, and only "
+                 "then enable the scans; the files go where the check succeeded.")
     return lines
 
 
@@ -357,18 +547,35 @@ def main():
         print("  not listed: %s" % total)
     else:
         print("  %d project folder(s)" % total)
+        closed = 0
         for name in names:
-            print("  " + describe(os.path.join(USERS, name)))
+            path = os.path.join(USERS, name)
+            print("  " + describe(path))
+            if name.isdigit() and not os.access(path, os.W_OK):
+                closed += 1
+        found["users_closed"] = closed > 0 and closed >= sum(1 for n in names if n.isdigit()) - 1
+
+    section("3b. The spool of srv5 (%s): root and project folders (newest 15)" % SPOOL)
+    print("  " + describe(SPOOL))
+    spool_names, spool_total = projects(SPOOL, 15)
+    if spool_names is None:
+        print("  not listed: %s" % spool_total)
+    else:
+        for name in spool_names:
+            print("  " + describe(os.path.join(SPOOL, name)))
 
     section("4. The data storage (Tango, read only)")
-    ruche_project = tango_part()
+    ruche_project, ldap_url = tango_part()
     print("  current Ruche project folder: %s" % (ruche_project or "(not read)"))
+    print("  LDAP server of the ProjectManager: %s" % (ldap_url or "(not seen in its log)"))
 
     section("5. WRITE PROBE (the only change: a folder and a %d MB file, removed at once)" % PROBE_MB)
+    tried = set()
     for label, folder in (("the current Ruche project folder", ruche_project), ("antares-soleil/com-antares",
                                                                                  COMMISSIONING)):
-        if label.startswith("the current") and not folder:
+        if not folder or os.path.normpath(folder) in tried:
             continue
+        tried.add(os.path.normpath(folder))
         result = probe(folder)
         found["probes"].append(("%s (%s)" % (label, folder), result))
         print("  %s: %s" % (folder, result))
@@ -384,7 +591,7 @@ def main():
     if login and not re.match(r"^[A-Za-z0-9._@-]{1,64}$", login):
         print("  login %r refused (letters, digits, . _ @ - only)" % login[:64])
     elif login:
-        login_part(login, ruche_project, realm)
+        found["login"] = login_part(login, ruche_project, realm, ldap_url)
     else:
         print("  no login typed (skipped)")
 

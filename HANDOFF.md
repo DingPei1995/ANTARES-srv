@@ -169,6 +169,20 @@ Data acquisition (Python Control, `acquisition/`):
   project. The only change of the test: a probe folder + 4 MB file in the current Ruche project and in
   antares-soleil/com-antares, removed at once. Optional: one user's login (password in a zenity window, private
   ticket cache, destroyed; never written). Build the "connect" page after this report.
+  **Result (srv12, 2026-12-01 10:50):** Ruche = ruche-antares, NFS v3 sec=sys (share-temp, antares-users,
+  antares-soleil), smb 445 open, ssh closed. com-antares (uid 100011, group grp-com-antares) writes in
+  antares-soleil/com-antares (the current project of RecordingManager / ProjectManager: probe 4 MB, about 95 MB/s
+  write, 150 MB/s read, checksum OK). The user project folders antares-users/<proposal> (365) are owned by the
+  proposal account, group g<proposal>, rwxrwx---: CLOSED to com-antares. So a password cannot make the program (as
+  com-antares) write there over NFS. How SOLEIL does it: the ProjectManager (projectsList 20262169, com-antares)
+  authenticates the proposal account against LDAP (ldap://195.221.10.1:389, its log) and sets the project
+  (projectUID / projectGID); the TangoRecorder writes in the spool and FileTransfer copies to Ruche. The servers
+  resolve users by LDAP (nsswitch files ldap; proposal login 20260700 = uid 445451, group g20260700); no Kerberos
+  (no kinit, no realm), no sudo. Ways left, now in the test (part 7, with a proposal login + password): LDAP bind
+  (StartTLS only), su (a process as the proposal account writing in its folder), SMB on ruche-antares. Also read
+  now: the argument types of SetProject / UpdateProjectsList, the spool project folders. The test no longer prints
+  the ProjectManager's mu* attributes (main proposer's name, address, mail, telephone; also in data_sync_test):
+  the srv12 report of 10:49 contains them and must not be uploaded to GitHub as is.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 

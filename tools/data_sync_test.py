@@ -56,6 +56,9 @@ def dump_device(name):
     proxy.set_timeout_millis(5000)
     lines = ["## %s   state %s" % (name, proxy.state())]
     for attribute in sorted(proxy.get_attribute_list(), key=str.lower):
+        if name.endswith("projectmanager.1") and attribute.lower().startswith("mu"):
+            lines.append("  attr %-32s (personal data of the main proposer: not printed)" % attribute)
+            continue
         try:
             value = proxy.read_attribute(attribute).value
             if hasattr(value, "tolist"):

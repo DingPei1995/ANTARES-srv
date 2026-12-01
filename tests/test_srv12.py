@@ -627,8 +627,30 @@ def test_ruche_access_test_mounts_probe_and_conclusions(tmp_path):
     assert result.startswith("YES") and "same (checksum)" in result and os.listdir(tmp_path) == []
     assert module.probe(str(tmp_path / "missing")).startswith("not reachable")
     text = " ".join(module.conclusions({"sec": "sys", "account": "com-antares", "probes": [("x", "YES")]}))
-    assert "cannot give this program more rights" in text and "Direct write to x: YES" in text
+    assert "cannot give this program more rights" in text and "Direct write (as com-antares) to x: YES" in text
     assert "Kerberos ticket" in " ".join(module.conclusions({"sec": "krb5", "account": "a", "probes": []}))
     out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "ruche_access_test.py")], capture_output=True,
                          text=True, timeout=60, env=dict(os.environ, ANTARES_TEST_SIMULATE="1"))
     assert out.returncode == 0 and "nothing read" in out.stdout
+
+
+def test_ruche_access_test_su_through_a_pty(tmp_path):
+    """ruche_access_test.su_run: the password goes into the pty when asked, the output comes back without it; the
+    probe commands run as written (a fake su here)."""
+    module = _ruche_module()
+    fake = tmp_path / "bin" / "su"
+    fake.parent.mkdir()
+    fake.write_text('#!/bin/sh\nprintf "Password: "\nread -r pw\n[ "$pw" = "s3cret" ] || { echo "su: Authentication '
+                    'failure"; exit 1; }\nexec sh -c "$3"\n')
+    fake.chmod(0o755)
+    folder = tmp_path / "project"
+    folder.mkdir()
+    path = os.environ["PATH"]
+    os.environ["PATH"] = "%s:%s" % (fake.parent, path)
+    try:
+        code, text = module.su_run("someone", "s3cret", module.probe_command(str(folder), megabytes=1))
+        assert code == 0 and "PROBE_WRITE_OK" in text and "s3cret" not in text and os.listdir(folder) == []
+        code, text = module.su_run("someone", "wrong", "id")
+        assert code == 1 and "Authentication failure" in text
+    finally:
+        os.environ["PATH"] = path
