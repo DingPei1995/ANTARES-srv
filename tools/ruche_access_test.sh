@@ -16,8 +16,8 @@ if [ -z "$login" ] && [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; th
     login="$(zenity --entry --title="ANTARES Ruche access test" --width=620 \
         --text="Optional: a SOLEIL proposal login (e.g. 20260700), to check whether its password could open its
 project folder antares-users/<login>: LDAP (as the ProjectManager), su (a process as that user, a probe file
-made and removed), SMB on ruche-antares, and whether that user can run our programs (Python, a small test
-window appears for a moment). The password is asked next, never written.
+made and removed), SMB on ruche-antares, whether that user can run our programs and the ARPES viewer (small test
+windows appear for a moment; nothing of com-antares is changed). The password is asked next, never written.
 Empty = skip this part." 2>/dev/null)"
 fi
 {

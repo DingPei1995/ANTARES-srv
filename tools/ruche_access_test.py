@@ -33,6 +33,11 @@ can already do.
        d. can that user run OUR programs (for "Ruche only, the viewer as the user"): his HOME, this Python
           environment (h5py, numpy, PyQt5, tango), the repository readable, a window on this screen (xhost
           +si:localuser:<login> for the test only, removed after), a pipe from this program to his process
+       e. the ARPES viewer as that user, without changing anything of com-antares: the screen through this
+          session's X cookie handed over the pipe (never printed; a private temporary HOME, removed after), a
+          small window; the Python environments that user can reach (numpy, scipy, matplotlib, h5py, PIL, PyQt5,
+          pyqtgraph: what the ARPES viewer needs); and, read only, what opening com-antares' home would expose
+          (its files readable by others) and where else a shared copy could go
     8. what this means for "connect to the project folder with the user's credentials" (conclusions)
 Personal data of the ProjectManager (main proposer: name, address, mail, telephone: attributes mu*) is NOT printed:
 the reports go to GitHub.
@@ -534,6 +539,133 @@ def user_env_part(login, password):
     return result
 
 
+VIEWER_MODULES = ("numpy", "scipy", "matplotlib", "h5py", "PIL", "PyQt5.QtWidgets", "pyqtgraph")
+VIEWER_PYTHONS = ("/usr/bin/python3", "/usr/Local/pyroot/bin/python", "/usr/Local/miniforge3/bin/python",
+                  "/usr/Local/miniforge3/envs/*/bin/python", "/opt/*/bin/python3", "/usr/local/bin/python3")
+SHARED_PLACES = ("/home/experiences/antares", "/usr/Local", "/opt", "/usr/local", "/nfs/srv5/spool1",
+                 "/nfs/ruche-antares/share-temp")
+
+
+def x_cookie():
+    """(cookie bytes of this session's display or b"", words about the display). The cookie is never printed."""
+    display = os.environ.get("DISPLAY", "")
+    if not display:
+        return b"", "no DISPLAY"
+    words = ["DISPLAY=%s" % display]
+    if display.startswith(":"):
+        socket_file = "/tmp/.X11-unix/X%s" % display[1:].split(".")[0]
+        try:
+            words.append("socket %s %s" % (socket_file, stat.filemode(os.stat(socket_file).st_mode)))
+        except OSError as exc:
+            words.append("socket %s: %s" % (socket_file, exc.strerror))
+    else:
+        words.append("a TCP / forwarded display (not a local socket)")
+    code, text = run(["xdpyinfo"])
+    if code == 0:
+        words += [" ".join(l.split()) for l in text.splitlines() if l.startswith(("vendor string",
+                                                                                 "vendor release"))][:2]
+    if not shutil.which("xauth"):
+        return b"", "; ".join(words + ["xauth not installed"])
+    try:
+        out = subprocess.run(["xauth", "extract", "-", display], capture_output=True, timeout=10)
+        cookie = out.stdout if out.returncode == 0 else b""
+    except (OSError, subprocess.TimeoutExpired):
+        cookie = b""
+    words.append("X cookie of this session: %s" % ("%d bytes (not printed)" % len(cookie) if cookie else "NONE"))
+    return cookie, "; ".join(words)
+
+
+def home_exposure(home=None, skip=("miniforge3", "Desktop/ANTARES-srv-main", "ANTARES-srv")):
+    """Read only: the files of com-antares' home that others could read if the home were opened (o+x), outside
+    the Python env and the repository."""
+    home = home or os.path.expanduser("~")
+    readable, sensitive = [], []
+    for root, dirs, files in os.walk(home):
+        rel = os.path.relpath(root, home)
+        depth = 0 if rel == "." else rel.count(os.sep) + 1
+        dirs[:] = [d for d in dirs if depth < 4 and not any(
+            os.path.join(rel, d).lstrip("./").startswith(x) for x in skip)]
+        for name in files:
+            path = os.path.join(root, name)
+            try:
+                mode = os.lstat(path).st_mode
+            except OSError:
+                continue
+            if stat.S_ISREG(mode) and mode & stat.S_IROTH:
+                item = os.path.relpath(path, home)
+                readable.append(item)
+                if item.startswith((".ssh", ".antares", ".gnupg", ".netrc", ".bash_history", ".config")):
+                    sensitive.append(item)
+    return readable, sensitive
+
+
+def viewer_as_user_part(login, password):
+    """e. The ARPES viewer as `login`, changing nothing of com-antares: X through the cookie over a pipe, a private
+    temporary HOME, the Python environments that user can reach; read only: what opening the home would expose."""
+    print("  e. the ARPES viewer as %s (nothing of com-antares changed)" % login)
+    cookie, words = x_cookie()
+    print("     display: " + words)
+    q = shlex.quote
+    display = os.environ.get("DISPLAY", "")
+    pythons = " ".join(VIEWER_PYTHONS)
+    modules = "import importlib\nfor m in %r:\n    try:\n        importlib.import_module(m); print('  MOD_OK', m)\n" \
+              "    except Exception as e:\n        print('  MOD_NO', m, type(e).__name__)\n" % (VIEWER_MODULES,)
+    script = "; ".join([
+        'umask 077', 'T=$(mktemp -d /tmp/antares_viewer_XXXXXX) || exit 3',
+        'cat <&9 > "$T/Xauthority"', 'export HOME="$T" XAUTHORITY="$T/Xauthority" DISPLAY=%s' % q(display),
+        'echo "TMP_HOME_OK (private: $(stat -c %A "$T"))"',
+        'if [ -s "$T/Xauthority" ]; then echo COOKIE_RECEIVED; else echo COOKIE_EMPTY; fi',
+        'if command -v xdpyinfo >/dev/null; then xdpyinfo >/dev/null 2>&1 && echo X_CONNECT_OK || echo X_CONNECT_NO; '
+        'else echo "xdpyinfo not installed"; fi',
+        'if command -v xmessage >/dev/null; then timeout 5 xmessage -timeout 2 "ANTARES test: a window of the '
+        'proposal account" >/dev/null 2>&1; echo "XMESSAGE_EXIT $?"; fi',
+        'for p in %s; do [ -x "$p" ] || continue; echo "PYTHON $p $("$p" -V 2>&1)"; "$p" -c %s 2>&1 | tail -8; '
+        '"$p" -c "import PyQt5" 2>/dev/null && QT_QPA_PLATFORM=xcb timeout 20 "$p" -c %s 2>&1 | tail -1; done'
+        % (pythons, q(modules), q(WINDOW_CHECK)),
+        'rm -rf "$T"; [ -e "$T" ] && echo TMP_NOT_REMOVED || echo TMP_REMOVED',
+    ])
+    read_end, write_end = os.pipe()
+    try:
+        os.write(write_end, cookie)                    # small (< 1 kB): fits in the pipe before su starts
+    finally:
+        os.close(write_end)
+    try:
+        code, text = su_run(login, password, script, timeout=150, pass_fd=read_end)
+    finally:
+        os.close(read_end)
+    for line in text.splitlines()[:60]:
+        print("     " + line[:200])
+    window = "WINDOW_OK" in text or "XMESSAGE_EXIT 0" in text
+    full = [line.split()[1] for line in text.splitlines() if line.startswith("PYTHON ")]
+    usable = []
+    for python in full:
+        block = text.split("PYTHON %s" % python, 1)[1].split("PYTHON ", 1)[0]
+        if all("MOD_OK %s" % m in block for m in VIEWER_MODULES):
+            usable.append(python)
+    print("     read only, com-antares' side:")
+    home = os.path.expanduser("~")
+    print("       home %s: %s (others need x to reach the Python env and the programs)" % (
+        home, stat.filemode(os.stat(home).st_mode)))
+    readable, sensitive = home_exposure(home)
+    groups = {}
+    for item in readable:
+        top = item.split(os.sep, 1)[0] + ("/" if os.sep in item else "")
+        groups[top] = groups.get(top, 0) + 1
+    print("       files of the home readable by others today (outside the env and the repository): %d%s" % (
+        len(readable), (": " + ", ".join("%s (%d)" % kv if kv[1] > 1 else kv[0] for kv in sorted(groups.items())))
+        if readable else ""))
+    if sensitive:
+        print("       SENSITIVE among them (would become reachable): %s" % ", ".join(sensitive))
+    for place in SHARED_PLACES:
+        print("       shared place %-34s %s" % (place, "writable by com-antares" if os.access(place, os.W_OK)
+                                               else ("exists, not writable" if os.path.isdir(place) else "absent")))
+    result = "window %s, temporary HOME %s, Python with all the viewer's modules for %s: %s" % (
+        "YES" if window else "NO", "yes" if "TMP_HOME_OK" in text else "NO", login,
+        ", ".join(usable) if usable else "NONE")
+    print("     -> " + result)
+    return result
+
+
 def login_part(login, project_folder, realm, ldap_url=""):
     """The optional user check. Returns {"a": ldap, "b": su, "c": smb} results (the password is never kept)."""
     code, text = run(["id", login])
@@ -555,6 +687,7 @@ def login_part(login, project_folder, realm, ldap_url=""):
         results["su"] = su_part(login, password, own)
         results["SMB"] = smb_part(login, password, login)
         results["programs as the user"] = user_env_part(login, password)
+        results["ARPES viewer as the user"] = viewer_as_user_part(login, password)
         if shutil.which("kinit"):
             cache = tempfile.NamedTemporaryFile(prefix="antares_krb5cc_", delete=False)
             cache.close()

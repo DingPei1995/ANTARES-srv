@@ -683,3 +683,36 @@ def test_ruche_access_test_programs_as_the_user(tmp_path, capsys):
             os.environ["DISPLAY"] = display
     assert "this Python yes" in result and "pipe yes" in result and "repository yes" in result
     assert "NO_DISPLAY_HERE" in capsys.readouterr().out
+
+
+def test_ruche_access_test_viewer_as_the_user(tmp_path, capsys):
+    """Part 7e with a fake su (same account): the cookie goes through the pipe into a private temporary HOME that
+    is removed; the cookie is never printed; the home exposure lists readable files, flags the sensitive ones."""
+    module = _ruche_module()
+    fake = tmp_path / "bin" / "su"
+    fake.parent.mkdir()
+    fake.write_text('#!/bin/sh\nprintf "Password: "\nread -r pw\nexec sh -c "$3"\n')
+    fake.chmod(0o755)
+    path = os.environ["PATH"]
+    os.environ["PATH"] = "%s:%s" % (fake.parent, path)
+    original = module.x_cookie
+    module.x_cookie = lambda: (b"SECRET-COOKIE-BYTES", "DISPLAY=:9 (test)")
+    try:
+        result = module.viewer_as_user_part("someone", "pw")
+    finally:
+        os.environ["PATH"] = path
+        module.x_cookie = original
+    out = capsys.readouterr().out
+    assert "COOKIE_RECEIVED" in out and "TMP_REMOVED" in out and "SECRET-COOKIE" not in out
+    assert "temporary HOME yes" in result
+    home = tmp_path / "home"
+    (home / ".ssh").mkdir(parents=True)
+    (home / ".ssh" / "known_hosts").write_text("x")
+    (home / ".ssh" / "known_hosts").chmod(0o644)
+    (home / "notes.txt").write_text("x")
+    (home / "notes.txt").chmod(0o600)
+    (home / "miniforge3").mkdir()
+    (home / "miniforge3" / "lib.py").write_text("x")
+    (home / "miniforge3" / "lib.py").chmod(0o644)
+    readable, sensitive = module.home_exposure(str(home))
+    assert readable == [os.path.join(".ssh", "known_hosts")] and sensitive == readable

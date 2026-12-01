@@ -216,6 +216,15 @@ Data acquisition (Python Control, `acquisition/`):
   it owns (the viewer, as com-antares, opens it), and a helper started with su as the proposal account (shell only:
   mkdir, cp, sha256sum; no Python needed) makes the sample subfolders and copies each closed file to
   antares-users/<proposal>/<subfolder>, checksum checked. Owner to choose (asked 2026-12-01).
+  Owner first chose "staging + Ruche", then (after the explanation: the permissions follow the Unix account of a
+  process, a typed password cannot change a running process, only a NEW process started with su runs as the
+  proposal account) asked to test way 1: the ARPES viewer started with su as the proposal account. Test part 7e
+  (nothing of com-antares changed): the screen through this session's X cookie handed over the pipe into a private
+  temporary HOME (removed after; the cookie never printed), a small window; which Python environments the proposal
+  account can reach with every module of the ARPES viewer (numpy, scipy, matplotlib, h5py, PIL, PyQt5, pyqtgraph);
+  read only: com-antares' home mode, its files already readable by others (they would be reachable once the home
+  is opened with o+x; sensitive ones flagged), and the places writable by com-antares for a shared copy (/opt,
+  /usr/local, /usr/Local, ...). Nothing is built until this report is read.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 
