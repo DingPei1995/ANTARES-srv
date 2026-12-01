@@ -443,7 +443,10 @@ class MainPanel(QtWidgets.QMainWindow):
         if self.launch_command():
             return self.launch_control("acquisition", "Data acquisition")
         try:
-            return self.acquisition.open()
+            window = self.acquisition.open()
+            if window is None and self.acquisition.note:     # the Data acquisition program came to the front
+                self.say(self.acquisition.note)
+            return window
         except Exception as exc:                            # noqa: BLE001 (no pytango, no TANGO_HOST ...)
             self.say(f"<span style='color:#c00'>Data acquisition: {exc}</span>")
             return None

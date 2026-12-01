@@ -87,6 +87,10 @@ class Acquisition:
                 return w
             except RuntimeError:                        # deleted
                 self.window = None
+        if self.backend == "tango" and self.program_running():
+            self.note = "Data acquisition is already open as its own program: it was brought to the front"
+            self.a.journal.add("data_acquisition_shown", program="Data acquisition (Python Control)")
+            return None
         if self.ctx is None:
             self.ctx = self._context()
         self.ctx.bind_viewer = self.bind_viewer
@@ -101,6 +105,18 @@ class Acquisition:
         w.show()
         self.a.journal.add("data_acquisition_opened", backend=self.backend, read_only=self.read_only)
         return w
+
+    def program_running(self) -> bool:
+        """Python Control's Data acquisition program is open on this server (one program per server): asked to
+        come to the front instead of opening a second Data acquisition here."""
+        path = control_path(self.a.settings)
+        if path not in sys.path:
+            sys.path.append(path)
+        try:
+            from runtime import single_instance
+            return single_instance.ask("acquisition", "show")
+        except Exception:                               # noqa: BLE001 (no Qt network module: open it here)
+            return False
 
     def is_open(self) -> bool:
         try:

@@ -277,6 +277,13 @@ Data acquisition (Python Control, `acquisition/`):
   (crash, server off) or whose process is gone on the same host is taken over. Dry runs and the simulation take no
   lock. config scan_lock.enabled. tests/test_scan_lock.py (13 checks). Not covered: motors moved by hand from a
   panel during a scan (only scans are locked).
+- **Every program once per server (owner, 2026-12-01: ARPES viewer could be opened twice on one server):** a second
+  start brings the open one to the front and ends (a local socket per user and program; per server, so srv11 and
+  srv12 each have their own). Python Control had it already (runtime/single_instance.py: main panel, Data
+  acquisition, Data viewer, a panel alone; a panel started alone while the main panel runs opens in the main panel).
+  Added: the ARPES viewer (viewer_side.one_viewer, before its window shows; tests/test_single_viewer.py with two real
+  processes), and the Assistant's Data acquisition card on Tango brings Python Control's Data acquisition program
+  forward when it is open instead of opening its read-only copy. The Assistant's main panel and twin had it already.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 

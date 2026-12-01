@@ -22,6 +22,7 @@ import json
 import math
 import os
 import socket
+import sys
 
 from PyQt5 import QtCore, QtWidgets
 
@@ -252,6 +253,35 @@ def install(main_window_module, app_module, windows_module):
     windows_module.ViewerWindow.build_toolbar = build_toolbar
     experiment_session(app_module, main_window_module)
     start_in_beamline_data(app_module)
+    one_viewer(app_module)
+
+
+VIEWER_KEY = "arpes-viewer"
+
+
+def one_viewer(app_module):
+    """One ARPES viewer per server and user: a second start (its icon, or run.sh arpes) brings the open one to the
+    front and ends, before its window is shown (ui/single_instance.py, as the main panel)."""
+    initialise = app_module.InitializeUIWidgets
+
+    def initialise_once(*args, **kwargs):
+        from .ui import single_instance
+        if single_instance.show_running(VIEWER_KEY):
+            sys.exit(0)                                 # the open ARPES viewer comes to the front
+        guard = single_instance.Guard(VIEWER_KEY, app_module.app)
+        guard.show_requested.connect(lambda: bring_to_front(getattr(app_module, "win", None)))
+        app_module._single_guard = guard
+        return initialise(*args, **kwargs)
+    app_module.InitializeUIWidgets = initialise_once
+
+
+def bring_to_front(window):
+    if window is None:
+        return
+    window.setWindowState((window.windowState() & ~QtCore.Qt.WindowMinimized) | QtCore.Qt.WindowActive)
+    window.show()
+    window.raise_()
+    window.activateWindow()
 
 
 def beamline_data_folder() -> str:
