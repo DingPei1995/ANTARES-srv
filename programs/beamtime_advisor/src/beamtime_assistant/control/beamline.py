@@ -73,7 +73,6 @@ class Beamline:
             read_only, allow_unlock = False, True
             self.agent_control = True
             engine.time = _FastTime()
-            self.config.setdefault("recording", {})["enabled"] = False
             # the twin has no ScanServer: every scan (Map/Cut included) is stepped by the engine itself
             ss = self.config.setdefault("scanserver", {})
             ss["points_by"] = "python"

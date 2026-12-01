@@ -4,13 +4,12 @@ One NeXus file (.nxs, HDF5) per scan, written by this program point by point IN 
 ARPES viewer's loader reads (arpes_viewer/loader/beamlines/antares.py): the files open there like the files of the
 beamline. Config: config/acquisition.json "nexus_file". Dry runs and analyser test runs write none.
 
-Where (choose_folder; the SOLEIL recording chain is NOT used, acquisition/data_sync.py):
-    on srv5, as the data storage always wrote:  <spoolProjectPath>/<dataSubDirectory>/<rootFileName>_<YYYY-MM-DD_
-    HH-MM-SS>.nxs, e.g. /nfs/srv5/spool1/tangorecorder/20262169/30TMG/S30TMG_2026-11-24_14-19-32.nxs (names read from
-    the RecordingManager, read only, else remembered); when srv5 cannot be written: the local fallback folder
-    ($ANTARES_NEXUS_FALLBACK, test_data/ on the servers; else nexus_file.fallback_folder; else scan_results/nexus),
-    copied to srv5 after the scan. $ANTARES_NEXUS_DIR forces one folder (tests).
-    Without a root file name: <YYYYmmdd_HHMMSS>_<scan id>.nxs.
+Where (the SOLEIL recording chain is NOT used): the folder of the data connection (acquisition/ruche_link.py):
+    <project folder on Ruche>/<folder chosen>/<prefix>_<YYYY-MM-DD_HH-MM-SS>.nxs (the time of this computer at the
+    start of the scan; a proposal's file is written in the srv5 staging folder first and moved there after the scan).
+    Without the data connection (development, simulation): the local folder ($ANTARES_NEXUS_FALLBACK, test_data/ on
+    the servers; else nexus_file.fallback_folder; else scan_results/nexus), named <YYYYmmdd_HHMMSS>_<scan id>.nxs.
+    $ANTARES_NEXUS_DIR forces one folder (tests).
 
 The points are handed to a BACKGROUND THREAD that writes them (the scan never waits for the network disk; at most
 nexus_file.queue_points points wait in memory). The file is OPENED, ONE POINT WRITTEN AND CLOSED again at every
@@ -69,7 +68,7 @@ def h5open(path, mode):
 
 
 def local_folder(config):
-    """The local fallback folder (srv5 not writable): $ANTARES_NEXUS_FALLBACK, else nexus_file.fallback_folder
+    """The local folder (no data connection): $ANTARES_NEXUS_FALLBACK, else nexus_file.fallback_folder
     (relative to Python Control's folder), else scan_results/nexus."""
     spec = config.get("nexus_file") or {}
     folder = os.environ.get("ANTARES_NEXUS_FALLBACK") or spec.get("fallback_folder")
@@ -79,24 +78,19 @@ def local_folder(config):
     return folder if os.path.isabs(folder) else os.path.join(ROOT, folder)
 
 
-def choose_folder(config, paths):
-    """(folder, where) for the file of the scan starting now: $ANTARES_NEXUS_DIR; srv5 (the data storage's folder of
-    the project); or the local fallback folder, with the reason."""
-    from . import data_sync
+def choose_folder(config):
+    """(folder, where) for the file of a scan WITHOUT the data connection: $ANTARES_NEXUS_DIR, else the local
+    folder."""
     if os.environ.get("ANTARES_NEXUS_DIR"):
         return os.environ["ANTARES_NEXUS_DIR"], "ANTARES_NEXUS_DIR"
-    spool = data_sync.data_folder(paths, "spool")
-    ok, why = data_sync.writable_folder(spool)
-    if ok:
-        return spool, "srv5 (data storage folder of project %s)" % (paths.get("project") or "?")
-    return local_folder(config), "LOCAL fallback: srv5 not usable (%s); copied to srv5 after the scan when it is" % why
+    return local_folder(config), "local folder (no data connection)"
 
 
 def folder_of(config):
     """Where the files go, in words (dry runs, messages)."""
     if os.environ.get("ANTARES_NEXUS_DIR"):
         return os.environ["ANTARES_NEXUS_DIR"]
-    return "<spoolProjectPath>/<dataSubDirectory> on srv5 (else %s)" % local_folder(config)
+    return "the folder of the data connection (Data storage), else %s" % local_folder(config)
 
 
 def enabled(config):

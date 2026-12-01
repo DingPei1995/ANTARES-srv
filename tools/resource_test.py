@@ -98,7 +98,7 @@ def main():
     except Exception as exc:                            # noqa: BLE001
         print("ps: %s" % exc)
 
-    from acquisition import data_sync, engine
+    from acquisition import engine, ruche_link
     from config import settings as settings_module
     from tango_access.gateway import make_gateway
     from ui.app import _load_data
@@ -132,10 +132,11 @@ def main():
         print("  %s" % exc)
 
     section("4. Writing speed (%d MB written, synced, removed)" % MB)
-    paths = data_sync.read_paths(gateway, config)
-    spool = data_sync.data_folder(paths, "spool")
-    for label, folder in (("srv11 local /tmp", tempfile.gettempdir()), ("srv5 data folder (NFS)", spool)):
-        if not folder or not os.path.isdir(folder) or (SIMULATE and label.startswith("srv5")):
+    spool = ruche_link.SPOOL_ROOT                       # where a proposal's file is written first (staging)
+    ruche = os.path.join(ruche_link.SOLEIL_ROOT, "com-antares")     # where com-antares files are written
+    for label, folder in (("srv11 local /tmp", tempfile.gettempdir()), ("srv5 spool (NFS)", spool),
+                          ("Ruche com-antares (NFS)", ruche)):
+        if not folder or not os.path.isdir(folder) or (SIMULATE and "NFS" in label):
             print("  %-24s %s: not reachable" % (label, folder or "?"))
             continue
         try:

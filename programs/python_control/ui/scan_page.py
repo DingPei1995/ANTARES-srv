@@ -111,13 +111,9 @@ def data_destination_mode(manager):
             "" if link.direct else " (written on srv5 first, moved there at the end of the scan)")
     if ruche_link.required(manager.config, manager.gateway.backend.name):
         return text + "The data are NOT connected (Data storage): a real scan is refused."
-    if manager.recording_enabled():
-        rec = mode.get("recording", {})
-        how = ("Map/Cut: the ScanServer makes the points and records them, as COOX; other scans: one NeXus "
-               "entry per cut" if rec.get("points_by") == "scanserver"
-               else "one NeXus entry per cut" if rec.get("per_point") else "metadata per region only")
-        return text + "NeXus recording on the server through the RecordingManager: ON (%s)" % how
-    return text + "NeXus recording: off (result saved as a JSON file in scan_results/)"
+    from acquisition import nexus_file
+    return text + "No data connection here: the NeXus file goes to the local folder %s" % (
+        nexus_file.local_folder(manager.config))
 
 
 def show_dry_run(ctx):
@@ -744,9 +740,7 @@ class ScanPage(QWidget):
                             lambda dry: self.manager.start(schema["id"], self.form.values(), dry_run=dry),
                             also=(TEST_SCAN,) if analyser else (), summary=self._summary)
         # 0. Start / Pause / Resume / STOP, above everything. On the same line, read only, the name the
-        #    data storage gives to the NeXus file: root file name (sample) + start time of the measurement.
-        #    It cannot be changed here.
-        recorder = self.manager.config.get("recording", {}).get("device")
+        #    NeXus file gets from the data connection (Data storage): folder, prefix + start time of the scan.
         mode = self.manager.mode()
         if mode["storage"] == "local":                  # direct mode: no RecordingManager, files on this PC
             folder = mode["local_storage"]["folder"]
@@ -754,13 +748,17 @@ class ScanPage(QWidget):
                                "full to %s\\<date>\\<scan>_<time>\\ (config/acquisition.json, local_storage)"
                                % folder))
             self.run.add(label(folder, "muted", folder))
-        elif recorder:
-            tip = ("Read from %s. The name is fixed: root file name (the sample, set with the project in "
-                   "'Data storage') followed by the start time of the measurement." % recorder)
-            self.run.add(label("NeXus file", "rowName", tip))
-            self.nexus_name = ValueField(recorder, "fileName", self.scope, "string")
+        else:
+            self.run.add(label("NeXus file", "rowName", "Set in 'Data storage' (the data connection): the folder in "
+                               "the project on Ruche and the prefix; the name ends with the start time of the scan."))
+            self.nexus_name = label("", "muted")
             self.nexus_name.setMinimumWidth(210)
             self.run.add(self.nexus_name)
+            from PyQt5.QtCore import QTimer
+            self._nexus_timer = QTimer(self)
+            self._nexus_timer.timeout.connect(self._show_nexus_name)
+            self._nexus_timer.start(2000)
+            self._show_nexus_name()
         body.addWidget(self.run)
         # 1. the analyser as it is now (the same panel in every analyser scan window)
         self.analyser_panel = None
@@ -962,6 +960,18 @@ class ScanPage(QWidget):
 
     def values(self):
         return self.form.values()
+
+    def _show_nexus_name(self):
+        from acquisition import ruche_link
+        link = ruche_link.current()
+        if link.connected:
+            text = "%s/%s_<start time>.nxs" % (os.path.join(link.root, link.sample).rstrip("/"),
+                                               link.prefix or link.default_prefix())
+        else:
+            text = "data NOT connected (Data storage)"
+        if self.nexus_name.text() != text:
+            self.nexus_name.setText(text)
+            self.nexus_name.setToolTip(text)
 
     def release(self):
         if getattr(self.ctx, "bind_viewer", True):

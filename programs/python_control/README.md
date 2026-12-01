@@ -224,7 +224,7 @@ another one closes the first, and is refused while the first one is scanning.
 | Photon Energy Scan | Steps the beamline energy (same device as the Undulator panel); shows the current beamline and mono energy; "hv initial = current energy" |
 | Scan sequence (combine scans) | Combines the scans of the other windows into one sequence, run in order. "Add …" opens the window of one of the four measurements; set it up there and press **Add these settings to the scan sequence**: it is recorded as the next step. Also a step "photon energy / polarisation" (see "Polarisation" below). Move, remove, save / load the list |
 | Beamline Alignment | M1 motors and photodiodes (readings, positions, Go, ATK); scan: M1A to the start, then both diodes read at each M1A position and drawn. Tango only, no analyser |
-| Data storage | The SOLEIL RecordingManager: paths, sub directory, file names, counters, experimental frame; NeXus recording switch |
+| Data storage | The data connection: the project (proposal + password, or com-antares) and the folder on Ruche of the NeXus files; the SOLEIL data recorder of COOX only as information (hidden until asked, read only) |
 | Data viewer | Starts `Data_Viewer.pyw` (a separate program, see below); it also opens by itself when a scan has its first data |
 | Motor scan (staff mode only) | The general scan, as the ScanServer: one or two axes x the analyser. An axis is any motor of `config/acquisition.json`, the deflector DeflX or the photon energy hv (X slow, Y fast; Y = none: 1D, several regions). Kept per point: the E vs K cut, the EDC or the total intensity. **An S-Rn or S-Rz axis (azimuth / rotation scan) keeps the sample point on the beam and in focus**: at every angle S-T, S-N, S-Z are recomputed with the QuickAlignment model (newest calibration of the optic in use; option "keep the same sample point", on by default); the optic does not move |
 | SigRay vs MCP (capillary alignment) (staff mode only) | As `SigRay_hv_MCP.moml`: raster two axes (default PI X slow, PI Z fast) and read the **MCP intensity on the CX0 camera** at every point (sum of its image or of a ROI): the image of the MCP intensity on the 2D plane. Optional photon energies: the raster is repeated at each energy, the exposure time going linearly from "first" to "last". No analyser. Camera and attributes: `mcp` in `config/acquisition.json` (not verified on the beamline) |
@@ -235,13 +235,12 @@ viewer's loader reads (2D scans: `scan_data/data_12` [y][x][angle][energy] with 
 `actuator_1_1`, `data_04..09`, `data_11`; photon energy: one `Phd_NNNN` entry per hv; scans without a cut: one
 number per point and sensor), point by point: the file is opened, one point written and closed at every point, so
 a scan stopped, failed or cut by a crash keeps every point measured (file attribute `state`). The points are written
-from a background thread (the scan never waits for the disk). WITHOUT the SOLEIL recording chain, the file goes where
-the data storage always wrote: `<spoolProjectPath>/<dataSubDirectory>/<rootFileName>_<YYYY-MM-DD_HH-MM-SS>.nxs`, e.g.
-`/nfs/srv5/spool1/tangorecorder/20262169/30TMG/S30TMG_2026-11-24_14-19-32.nxs` (names read from the RecordingManager,
-read only, else remembered; `acquisition/data_sync.py`, config `data_sync`); when that folder cannot be written, the
-local fallback folder, copied there after a later scan; the files are then copied to Ruche
-(`<storageProjectPath>/<dataSubDirectory>`, `data_sync.to_ruche`), SHA-256 checked. Folder: `ANTARES_NEXUS_DIR` (beamline servers: `test_data/` of ANTARES-srv), else
-`nexus_file.folder`, else `scan_results/nexus/`. The scan is refused when the file cannot be created
+from a background thread (the scan never waits for the disk). WITHOUT the SOLEIL recording chain (nothing is read from or sent to the RecordingManager): the file goes to the
+folder of the data connection (page Data storage, `acquisition/ruche_link.py`): `<project folder on
+Ruche>/<folder>/<prefix>_<YYYY-MM-DD_HH-MM-SS>.nxs`, the time of the server at the start of the scan (a proposal's
+file is written on srv5 first and moved to Ruche after the scan). Without the data connection (development,
+simulation): `ANTARES_NEXUS_DIR`, else the local folder (`ANTARES_NEXUS_FALLBACK`, `nexus_file.fallback_folder`,
+`scan_results/nexus/`), named `<YYYYmmdd_HHMMSS>_<scan>.nxs`. The scan is refused when the file cannot be created
 (`nexus_file.required`, needs h5py). Start options for tests: `--open <window>` and `--setup <setup>`.
 
 **Setup** (line under the mode banner; start value `setup` in `config/acquisition.json`): *Normal* (beam on the
@@ -339,16 +338,15 @@ The Scienta analyser, cameras and fluorescence detector were removed.
 
 - **Dry run** (button "Dry run", test phase only) lists every action and sends nothing; it works in
   read-only mode. The list is in `scan_results/_dry_run/actions.txt` ("Dry-run list").
-- Map/Cut is stepped by the ScanServer `i12-m-c00/ex/scan.1` as in COOX (tango mode, real system;
-  `scanserver.scans.map_cut.points_by`); Photon Energy, SPEM and Focus are Python step scans, recorded
-  one NeXus entry per cut. Recording order as `SPEM.moml` / `Multi_ARPES_DeflX.moml`. Not yet run on
-  the beamline (test T7 of `docs/ACQUISITION_MODES_CN.md`).
+- Every scan, Map/Cut included, is stepped by this program and written in its own NeXus file (owner,
+  2026-12-01: independent of COOX). The ScanServer `i12-m-c00/ex/scan.1` can still make the Map/Cut points if
+  `scanserver.scans.map_cut.points_by` is set to `scanserver` (never verified on the beamline); its state is
+  read before every scan so that a COOX scan running is not disturbed.
 - Every name used is in `config/acquisition.json`, each block marked `"verified": false`:
   MBS attributes and start command, motor attributes (the piezo is written through
   `X / Y / Z` of `i12-m-cx1/ex/pi`), diodes, photon energy, polarisation (attribute `polarisation` of the undulator energy device).
-- Results: one JSON file per scan in `scan_results/`. With the recording switched on,
-  the SOLEIL RecordingManager commands are also sent so that the DataRecorder writes the
-  NeXus file in the project directory (not verified).
+- Results: one NeXus file per scan (above) and one JSON file per scan in `scan_results/`. The SOLEIL
+  RecordingManager is never sent anything (its recording switch was removed 2026-12-01).
 
 ### Acquisition modes: Tango (as COOX) or direct link to the LabVIEW program
 
@@ -358,7 +356,7 @@ Full explanation, the structure of `GenAcqTE.vi` and the list of things to test 
 
 | Mode | Analyser | Data |
 |---|---|---|
-| `tango` (step 1, default) | `GenAcqTE.vi` as the Tango device `i12-m-cx1/ex/mbs` (as COOX) | NeXus on the server through the RecordingManager (switch on the page Data storage). Map/Cut: the ScanServer makes and records the points, as COOX (`scanserver.scans.map_cut.points_by = scanserver`, chosen 2026-11-25; not in simulation); other scans: one entry per cut (`recording.per_point`) |
+| `tango` (step 1, default) | `GenAcqTE.vi` as the Tango device `i12-m-cx1/ex/mbs` (as COOX) | One NeXus file per scan written by this program into the folder of the data connection (Ruche); every scan stepped by this program |
 | `direct` (step 2) | the TCP server inside `GenAcqTE.vi` (`acquisition/mbs_tcp.py`; GenAcqTE.vi started with `*TangoInstance EPICS`), no Tango for the analyser | files on this PC, `local_storage.folder` (`.npy` per cut or one `.h5`) |
 
 Motors and photon energy are Tango devices in both modes. The direct link is shown to the

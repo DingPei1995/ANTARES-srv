@@ -27,7 +27,7 @@ import time
 
 from tango_access.gateway import ReadOnlyError
 
-from . import data_sync, livedata, modes, nexus_file, preflight, ruche_link, scan_lock, scanserver, storage
+from . import livedata, modes, nexus_file, preflight, ruche_link, scan_lock, scanserver, storage
 from .analyser import AnalyserError, make_analyser, region_mode
 
 log = logging.getLogger("antares.scan")
@@ -201,7 +201,6 @@ class ScanContext(object):
         self.polarisation = None            # name of the last polarisation set by the scan list
         self.actions = 0
         self.scan_id = None
-        self.server = storage.ServerStorage(self)       # RecordingManager commands (tango mode)
         self.store = storage.NoStorage()                # where the points of the current step are written
         self.nexus = None                               # the .nxs file of the current step (nexus_file.py)
         self.plan = None                                # the generic plan being run (generic.execute)
@@ -250,16 +249,14 @@ class ScanContext(object):
                                  "srv5 staging, moved to Ruche at the end: %s") % link.describe()
                         paths = {"root_file_name": link.prefix or link.default_prefix(),
                                  "source": "the data connection (file name prefix)"}
-                    else:
-                        paths = data_sync.read_paths(self.gateway, self.config)     # the RecordingManager, read only
-                        folder, where = nexus_file.choose_folder(self.config, paths)
+                    else:                               # no data connection (development, simulation): local
+                        folder, where = nexus_file.choose_folder(self.config)
+                        paths = {"root_file_name": "", "source": "no data connection"}
                     self.nexus = nexus_file.NexusFile(self.config, folder, paths.get("root_file_name", ""))
                     self.nexus.begin(scan, params, {"setup": self.manager.setup, "backend": self.gateway.backend.name,
                                                     "mode": self.config.get("_mode", {}).get("mode", "")})
                     self.say("NeXus file (written point by point, in the background): %s   [%s; names from %s]" % (
                         self.nexus.path, where, paths.get("source") or "nothing"))
-                    if where.startswith("LOCAL"):
-                        self.say("WARNING: the NeXus file is NOT on srv5: " + where)
                 except Exception as exc:                # noqa: BLE001 (no h5py, no folder, disk full...)
                     self.nexus = None
                     if (self.config.get("nexus_file") or {}).get("required", True):
@@ -285,8 +282,7 @@ class ScanContext(object):
             if link.connected and os.path.abspath(folder) == os.path.abspath(link.staging_dir()):
                 self.manager.sync_thread = link.after_scan(nexus.path, self.say)
             else:
-                self.manager.sync_thread = data_sync.sync_after_scan(self.gateway, self.config, folder,
-                                                                     nexus_file.local_folder(self.config), self.say)
+                self.manager.sync_thread = None
         return where
 
     @property
@@ -316,13 +312,11 @@ class ScanContext(object):
     def point(self, record, done, total):
         """One finished point. First the storage of the mode gets it (full image), then the Data viewer
         and the result (binned cut)."""
-        acquired, self._acquired = self._acquired, False
+        self._acquired = False
         record = dict(record)
         record.setdefault("positions", dict(self.positions))
         if self.photon_energy is not None:
             record.setdefault("photon_energy", self.photon_energy)
-        if acquired:                                    # RecordingManager, per point (a dry run lists it)
-            self.server.point(done, dict(record, _analyser=True))
         if not self.dry:
             try:
                 self.store.point(done, record)
@@ -467,29 +461,10 @@ class ScanContext(object):
                     self.say("counter %s not read: %s" % (name, str(exc).splitlines()[0]))
         return out
 
-    # ---- recording (server storage, tango mode; acquisition/storage.py) -------------
-    def record(self, command):
-        """One RecordingManager command (StartRecording, NewFile...), if recording is enabled."""
-        self.server.command(command)
-
-    def record_write(self, attribute, value):
-        """Write one RecordingManager attribute (expName, acqName, rootNode, mbsRegion), if recording is enabled."""
-        self.server.write(attribute, value)
-
-    def start_recording(self, scan_id):
-        """As the COOX sequences (.moml, 2026-11-12): expName, acqName, rootNode, then StartRecording."""
-        self.server.start(scan_id)
-
-    def new_entry(self):
-        """Before the analyser settings of a region: NewFile (made after every point instead when each
-        point is recorded on its own, recording.per_point)."""
-        self.server.new_entry()
-
+    # ---- the regions of a scan --------------------------------------------------
     def start_region(self, region_number, region=None):
-        """Before the points of one region, as Multi_ARPES_DeflX.moml: mbsRegion, RecordDefaultList,
-        then wait until the RecordingManager is STANDBY again (10 s at most). Local storage: the region
-        settings go to scan.json."""
-        self.server.start_region(region_number)
+        """Before the points of one region: its settings go to the NeXus file (and to scan.json in the direct
+        mode)."""
         if not self.dry:
             self.store.region(region_number, region)
             if self.nexus is not None:
@@ -497,9 +472,6 @@ class ScanContext(object):
                     self.nexus.region(region_number, region)
                 except Exception as exc:                # noqa: BLE001 (only the settings of the region)
                     self.say("NeXus file: region %s not written (%s)" % (region_number, exc))
-
-    def end_recording(self):
-        self.server.finish()
 
     # ---- points made by the ScanServer (scanserver.py, optional, tango mode) ------
     def scanserver_line(self, values, integration_s, on_point):
@@ -531,7 +503,7 @@ class ScanManager(object):
         self._dry = False
         self._actions = None                # the list of the actions of a dry run (text file)
         self._data_seen = False             # the first cut / point of the scan has been announced ("data" event)
-        self.sync_thread = None             # the copy of the NeXus files after the last scan (data_sync.py)
+        self.sync_thread = None             # the move of the last NeXus file to Ruche (ruche_link.after_scan)
         self.setup = SETUPS[0] if self.config.get("setup") not in SETUPS else self.config["setup"]
 
     # ---- the setup of the end station: normal, or a test without beam and without focusing optic -----------
@@ -634,18 +606,6 @@ class ScanManager(object):
 
     def describe(self, include_queue_only=True):
         return [s.schema(self.config) for s in self.scans.values() if include_queue_only or not s.queue_only]
-
-    def set_recording(self, flag):
-        """NeXus recording through the RecordingManager for the next scans (not written to the file).
-        Only in the tango mode: in the direct mode the data are saved on this PC (returns False)."""
-        if self.mode()["storage"] != "server":
-            self.config.setdefault("recording", {})["enabled"] = False
-            return False
-        self.config.setdefault("recording", {})["enabled"] = bool(flag)
-        return True
-
-    def recording_enabled(self):
-        return bool(self.config.get("recording", {}).get("enabled"))
 
     def mode(self):
         """The acquisition mode (tango / direct), where the data go, and what GenAcqTE.vi is set to."""
@@ -977,7 +937,6 @@ class ScanManager(object):
                        "backend": self.gateway.backend.name,
                        "mode": self.config.get("_mode", {}).get("mode"), "setup": self.setup,
                        "data_folder": getattr(self, "_data_folder", None),
-                       "recorded_on_server": bool(self.recording_enabled()),
                        "started": self._status["started"], "finished": time.strftime("%Y-%m-%d %H:%M:%S"),
                        "parameters": {k: v for k, v in params.items() if not k.startswith("_")},
                        "cuts_file": cuts_file, "points": points}, fh)

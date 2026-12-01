@@ -450,11 +450,10 @@ def bring_to_front(window):
 
 
 def beamline_data_folder() -> str:
-    """The folder of the beamline's data for this beamtime: the data storage's spool project folder on srv5
-    (/nfs/srv5/spool1/tangorecorder/<project>[/<dataSubDirectory>], where Python Control writes the .nxs files) as
-    Python Control last read it from the RecordingManager (~/.antares_data_paths.json, acquisition/data_sync.py), else the newest
-    project folder of the spool root (Python Control's config/acquisition.json "data_sync"); "" when none is reachable here."""
-    try:                                                # the data connection of Data acquisition (Ruche)
+    """The folder of the beamline's data now: the data connection of Data acquisition (Python Control's
+    acquisition/ruche_link.py): the folder of the new files (com-antares, on Ruche) or the private folder of the
+    fetched copies (a proposal); "" without a connection. The SOLEIL data recorder is not used."""
+    try:
         state = ruche_link().viewer_state()
     except Exception:                                   # noqa: BLE001
         state = {}
@@ -462,30 +461,6 @@ def beamline_data_folder() -> str:
         folder = os.path.join(state["root"], state.get("sample") or "") if state.get("direct") else state.get("cache")
         if folder and os.path.isdir(folder):
             return folder.rstrip(os.sep)
-    path = os.environ.get("ANTARES_DATA_PATHS_FILE") or os.path.join(os.path.expanduser("~"),
-                                                                      ".antares_data_paths.json")
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            saved = json.load(fh)
-        for key in ("spool", "ruche"):
-            if saved.get(key) and os.path.isdir(saved[key]):
-                sub = os.path.join(saved[key], saved.get("sub_directory") or "")
-                return sub.rstrip(os.sep) if saved.get("sub_directory") and os.path.isdir(sub) else saved[key]
-    except (OSError, ValueError):
-        pass
-    try:
-        from . import python_control
-        with open(python_control.config_file("acquisition.json"), "r", encoding="utf-8") as fh:
-            spec = json.load(fh).get("data_sync") or {}
-    except (OSError, ValueError, ImportError):
-        spec = {}
-    for root in (spec.get("spool_root"), spec.get("ruche_root")):
-        try:
-            names = [n for n in os.listdir(root) if n.isdigit() and os.path.isdir(os.path.join(root, n))]
-        except (OSError, TypeError):
-            continue
-        if names:
-            return os.path.join(root, max(names, key=lambda n: (os.path.getmtime(os.path.join(root, n)), n)))
     return ""
 
 

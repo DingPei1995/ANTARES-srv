@@ -3,19 +3,9 @@
 Where the data of a scan go. One storage per scan step, chosen by the acquisition mode
 (acquisition/modes.py):
 
-ServerStorage   "tango" mode (step 1, as COOX). The SOLEIL RecordingManager
-                (storage/management/recordingmanager.1) writes the NeXus file on the server; the
-                scans only send it commands. Order of the COOX sequences (.moml):
-                    expName, acqName, rootNode -> StartRecording
-                    each region: NewFile -> analyser settings -> mbsRegion -> RecordDefaultList -> wait
-                    the points
-                    RecordPostAcqList -> EndRecording
-                With recording.per_point.enabled (COOX photon energy scan as watched on 2026-11-12: one
-                NeXus entry Phd_000N per cut) each finished cut is recorded on its own:
-                    <per_point.command> -> wait until the RecordingManager is idle -> NewFile
-                The RecordingManager reads the analyser itself (I12-M-CX1/EX/MBS is in its
-                recordingDevices): nothing of the image passes through this program.
-                Off unless recording.enabled (switch on the page Data storage).
+NoStorage       "tango" mode: nothing here (the NeXus file of the scan is written by acquisition/nexus_file.py
+                into the project folder of the data connection, acquisition/ruche_link.py; the SOLEIL
+                RecordingManager is not used since 2026-12-01).
 
 LocalStorage    "direct" mode (step 2). Everything is written on this PC, folder local_storage.folder:
                     <folder>/<YYYY-MM-DD>/<scan id>_<YYYYmmdd_HHMMSS>/
@@ -85,81 +75,6 @@ class NoStorage(object):
 
     def end(self, state, message):
         pass
-
-
-class ServerStorage(NoStorage):
-    """The RecordingManager commands, sent through the scan context (dry run, read-only, log)."""
-    kind = "server"
-
-    def __init__(self, ctx):
-        self.ctx = ctx
-        self.spec = ctx.config.get("recording", {})
-        self.per_point = bool((self.spec.get("per_point") or {}).get("enabled"))
-        self.where = self.spec.get("device")
-
-    @property
-    def enabled(self):
-        return bool(self.spec.get("enabled"))
-
-    # ---- one command / one write ----------------------------------------
-    def command(self, command):
-        if not self.enabled:
-            return
-        if self.ctx._act("recording: %s   (%s)" % (command, self.spec["device"])):
-            self.ctx.gateway.command(self.spec["device"], command)
-
-    def write(self, attribute, value):
-        if not self.enabled or value is None:
-            return
-        if self.ctx._act("recording: %s = %r   (%s)" % (attribute, value, self.spec["device"])):
-            self.ctx.gateway.write_attribute(self.spec["device"], attribute, value)
-
-    def wait_idle(self, timeout):
-        """Until the RecordingManager is STANDBY again (or `timeout` s). Never raises."""
-        if not self.enabled or self.ctx.dry:
-            return
-        deadline = time.time() + float(timeout)
-        time.sleep(0.2)
-        while time.time() < deadline:
-            self.ctx.checkpoint()
-            try:
-                if self.ctx.gateway.read_state(self.spec["device"])[0] == "STANDBY":
-                    return
-            except Exception:
-                return
-            time.sleep(0.2)
-        self.ctx.say("recording: the RecordingManager was not STANDBY after %g s, going on" % timeout)
-
-    # ---- the steps of a scan (called by the scans through the context) ----
-    def start(self, scan_id):
-        names = (self.spec.get("names") or {}).get(scan_id) or {}
-        for attribute in ("expName", "acqName", "rootNode"):
-            self.write(attribute, names.get(attribute))
-        self.command("StartRecording")
-
-    def new_entry(self):
-        """Before the settings of a region (NewFile). With per-point recording the new entry is made
-        after each recorded point instead."""
-        if not self.per_point or self.ctx.points_by_scanserver:
-            self.command("NewFile")
-
-    def start_region(self, region_number):
-        self.write("mbsRegion", int(region_number))
-        if not self.per_point or self.ctx.points_by_scanserver:
-            self.command("RecordDefaultList")
-            self.wait_idle(10.0)
-
-    def point(self, index, record):
-        if not self.per_point or self.ctx.points_by_scanserver or not record.get("_analyser"):
-            return
-        spec = self.spec.get("per_point") or {}
-        self.command(spec.get("command", "RecordDefaultList"))
-        self.wait_idle(float(spec.get("wait_s", 30.0)))
-        self.command("NewFile")
-
-    def finish(self):
-        self.command("RecordPostAcqList")
-        self.command("EndRecording")
 
 
 class LocalStorage(NoStorage):

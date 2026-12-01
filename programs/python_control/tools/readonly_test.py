@@ -53,12 +53,12 @@ OUT_DIR = os.path.join(ROOT, "logs", "tango_test")
 RECORDING_MANAGER = "storage/management/recordingmanager.1"
 RECORDING_WINDOW_ATTRS = [
     (RECORDING_MANAGER, "fileName", False),             # the NeXus output name shown on the Scan line
-    (RECORDING_MANAGER, "dataSubDirectory", True),
-    (RECORDING_MANAGER, "rootFileName", True),
-    (RECORDING_MANAGER, "acqName", True),
-    (RECORDING_MANAGER, "experimentalType", True),
-    (RECORDING_MANAGER, "experimentalConditions", True),
-    (RECORDING_MANAGER, "sampleConditions", True),
+    (RECORDING_MANAGER, "dataSubDirectory", False),
+    (RECORDING_MANAGER, "rootFileName", False),
+    (RECORDING_MANAGER, "acqName", False),
+    (RECORDING_MANAGER, "experimentalType", False),
+    (RECORDING_MANAGER, "experimentalConditions", False),
+    (RECORDING_MANAGER, "sampleConditions", False),
     (RECORDING_MANAGER, "storageProjectPath", False),
     (RECORDING_MANAGER, "spoolProjectPath", False),
     (RECORDING_MANAGER, "lastFileName", False),
@@ -74,11 +74,7 @@ RECORDING_WINDOW_ATTRS = [
     ("i12-m-c00/ex/scan.1", "scanRemainingTime", False),
 ]
 ACQUISITION_EXTRA = ("i12-m-cx1/ex/dataslicer.1", "i12-m-cx1/ex/mbsacquisition-analyzer")
-RECORDING_WINDOW_COMMANDS = [
-    (RECORDING_MANAGER, "ResetFileCounter"),
-    (RECORDING_MANAGER, "ResetSessionCounter"),
-    (RECORDING_MANAGER, "ResetUserCounter"),
-]
+RECORDING_WINDOW_COMMANDS = []          # 2026-12-01: the SOLEIL data recorder is information only (read only)
 
 
 def build_expected(data, acq):

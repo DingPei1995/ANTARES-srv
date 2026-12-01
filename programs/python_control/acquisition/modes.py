@@ -54,8 +54,6 @@ def apply_mode(config):
             monitor["device"] = spec["analyser_device"]
     config["_mode"] = {"mode": mode, "storage": spec["storage"], "analyser_device": spec["analyser_device"],
                        "label": spec.get("label", mode)}
-    if spec["storage"] != "server":                               # no RecordingManager in the direct mode
-        config.setdefault("recording", {})["enabled"] = False
     return config
 
 
@@ -71,11 +69,8 @@ def describe(config):
     out = {"mode": mode, "label": spec.get("label", mode), "analyser_device": spec["analyser_device"],
            "storage": spec["storage"], "a1soft_interface_needed": spec.get("a1soft_interface"),
            "verified": bool(spec.get("verified"))}
-    if spec["storage"] == "server":
-        rec = config.get("recording", {})
-        out["recording"] = {"enabled": bool(rec.get("enabled")), "device": rec.get("device"),
-                            "per_point": (rec.get("per_point") or {}).get("enabled", False),
-                            "points_by": "scanserver" if _scanserver_map(config) else "python"}
+    if spec["storage"] == "server":                   # Map/Cut points: this program (python) or the ScanServer
+        out["points_by"] = "scanserver" if _scanserver_map(config) else "python"
     else:
         local = config.get("local_storage", {})
         out["local_storage"] = {"folder": local_folder(config), "format": local.get("format", "npy")}

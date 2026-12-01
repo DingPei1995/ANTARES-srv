@@ -13,7 +13,7 @@ written straight into antares-soleil/com-antares/<sample>. This test looks at wh
     3. Ruche: com-antares (readable here): the newest .nxs of this program, checked (state, points, data); a proposal
        folder is not readable by this account: its files are seen in the file list only
     4. the scan lock (~/.antares_scan_lock.json): free, held (who), or left by a crash
-    5. the old way (before the data connection): test_data/ (the local fallback) and ~/.antares_data_paths.json
+    5. the local folder (scans without the data connection: development, simulation): test_data/
 ANTARES_SPOOL_ROOT, ANTARES_SOLEIL_ROOT: other places (tests of this repository).
 """
 import datetime
@@ -135,10 +135,7 @@ def main():
     else:
         print("  free")
 
-    section("5. The old way (before the data connection)")
-    from acquisition import data_sync
-    print("  last paths read from the RecordingManager (%s): %s" % (data_sync.PATHS_FILE,
-                                                                     data_sync.remembered() or "none"))
+    section("5. The local folder (scans without the data connection)")
     local = os.environ.get("ANTARES_NEXUS_FALLBACK", "")
     old = [f for f in files_in(local) if f[2].endswith(".nxs")] if local and os.path.isdir(local) else []
     print("  local fallback folder %s: %d .nxs%s" % (local or "(not set)", len(old),

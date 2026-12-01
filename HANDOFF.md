@@ -334,6 +334,18 @@ Data acquisition (Python Control, `acquisition/`):
   file name "BLS" came from it); its part of the page is hidden and not read from Tango until "Show the SOLEIL data
   recorder of COOX" is ticked. Texts fixed: the Start confirmation names the NeXus file path; the launcher banner and
   the Data storage card describe the data connection.
+- **Independent of the COOX chain (owner, 2026-12-01, after the audit):** (1) Map/Cut is stepped by this program
+  (scanserver.scans.map_cut.points_by = "python"; the ScanServer variant stays in the code as an option, never
+  verified; its state is still READ before every scan so that a COOX scan is not disturbed, and recordData is
+  always written False when it is used). (2) The RecordingManager recording is removed: the switch, storage.
+  ServerStorage, the engine's record / start_recording / new_entry / end_recording / set_recording, the plans'
+  recording commands; config "recording" replaced by "soleil_recorder" (device names for the information part
+  only). The SOLEIL part of Data storage is read only (no Set, no Reset counters). (3) data_sync.py and config
+  "data_sync" removed: without the data connection the .nxs goes to the local folder (<YYYYmmdd_HHMMSS>_<scan>.nxs);
+  the ARPES viewer starts in the folder of the data connection only. (4) The "NeXus file" line of every scan window
+  shows the data connection's folder + prefix (it showed the RecordingManager's fileName, live from Tango); the
+  Start confirmation names the file. Tools: resource_test measures the srv5 spool and Ruche com-antares;
+  readonly_test lists the RecordingManager as read only.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 

@@ -471,8 +471,9 @@ def main():
         check("window %-22s opens from its button, reads %2d values, releases them when closed" % (
             key.strip("@"), reading), window in [] or (poller.counts()[0] == 0 and "acq:" + key not in ctx.windows
                                                        and (reading > 0 or key == "@custom"
-                                                            or (key == "@recording" and reading == 0))),
-              (reading, poller.counts()))       # Data storage: nothing of Tango read until the SOLEIL part is asked
+                                                            or (key in ("@recording", "sigray_mcp") and reading == 0))),
+              (reading, poller.counts()))       # Data storage: nothing of Tango read until the SOLEIL part is asked;
+    #                                             SigRay: its only reading was the RecordingManager's file name
     spem_page = acq.ensure_page("spem")
     spem_page.form.set_field("x_from", "-3")
     ctx.windows["acq:spem"].close()

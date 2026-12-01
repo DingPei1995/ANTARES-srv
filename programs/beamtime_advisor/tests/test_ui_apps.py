@@ -497,16 +497,16 @@ def test_arpes_viewer_dialogs_put_yes_left(monkeypatch):
 
 
 def test_arpes_viewer_starts_in_the_beamline_data_folder(tmp_path, monkeypatch):
-    """ARPES viewer (started by the assistant) starts in the data storage's spool folder of this beamtime: the one
-    Python Control read from the RecordingManager (~/.antares_data_paths.json), else the newest project folder of
-    the spool root; a folder it remembers inside it is kept; nothing reachable: unchanged."""
-    import json
+    """ARPES viewer (started by the assistant) starts in the folder of the data connection of Data acquisition: the
+    folder of the new files (com-antares) or the private folder of the fetched copies (a proposal); a folder it
+    remembers inside it is kept; no connection: unchanged."""
     import types
     from beamtime_assistant import viewer_side
-    spool = tmp_path / "spool" / "20262169"
-    (spool / "python_control").mkdir(parents=True)
-    paths = tmp_path / "paths.json"
-    monkeypatch.setenv("ANTARES_DATA_PATHS_FILE", str(paths))
+    folder = tmp_path / "com-antares" / "2026" / "Run5"
+    (folder / "sub").mkdir(parents=True)
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    module = viewer_side.ruche_link()
 
     class Line(object):
         def __init__(self, text):
@@ -519,25 +519,18 @@ def test_arpes_viewer_starts_in_the_beamline_data_folder(tmp_path, monkeypatch):
             self.text = text
 
     def start(remembered):
-        module = types.SimpleNamespace(InitializeUIWidgets=lambda: {"FilePathLE": remembered},
-                                       ui=types.SimpleNamespace(FilePathLE=Line(remembered)))
-        viewer_side.start_in_beamline_data(module)
-        module.InitializeUIWidgets()
-        return module.ui.FilePathLE.displayText()
+        app = types.SimpleNamespace(InitializeUIWidgets=lambda: {"FilePathLE": remembered},
+                                    ui=types.SimpleNamespace(FilePathLE=Line(remembered)))
+        viewer_side.start_in_beamline_data(app)
+        app.InitializeUIWidgets()
+        return app.ui.FilePathLE.displayText()
 
-    monkeypatch.setattr(viewer_side, "beamline_data_folder", lambda: "")
-    assert start("/home/x") == "/home/x"
-    monkeypatch.undo()
-    monkeypatch.setenv("ANTARES_DATA_PATHS_FILE", str(paths))
-    paths.write_text(json.dumps({"project": "20262169", "spool": str(spool), "ruche": "/nowhere"}))
-    assert start("/home/x") == str(spool)
-    assert start(str(spool / "python_control")) == str(spool / "python_control")
-    paths.write_text(json.dumps({"project": "20262169", "spool": str(spool), "sub_directory": "python_control"}))
-    assert start("/home/x") == str(spool / "python_control")
-    paths.write_text(json.dumps({"spool": "/not/mounted"}))
-    from beamtime_assistant import python_control
-    configs = tmp_path / "configs"
-    configs.mkdir()
-    (configs / "acquisition.json").write_text(json.dumps({"data_sync": {"spool_root": str(tmp_path / "spool")}}))
-    monkeypatch.setattr(python_control, "config_file", lambda name, settings=None: str(configs / name))
-    assert viewer_side.beamline_data_folder() == str(spool)
+    monkeypatch.setattr(module, "viewer_state", lambda state_file=None: {})
+    assert viewer_side.beamline_data_folder() == "" and start("/home/x") == "/home/x"
+    monkeypatch.setattr(module, "viewer_state", lambda state_file=None: {
+        "root": str(tmp_path / "com-antares"), "sample": "2026/Run5", "direct": True, "cache": str(cache)})
+    assert start("/home/x") == str(folder)
+    assert start(str(folder / "sub")) == str(folder / "sub")
+    monkeypatch.setattr(module, "viewer_state", lambda state_file=None: {
+        "root": "/nfs/ruche-antares/antares-users/20260700", "sample": "A", "direct": False, "cache": str(cache)})
+    assert start("/home/x") == str(cache)

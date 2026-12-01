@@ -322,12 +322,9 @@ class RecordingPage(QWidget):
     def _build_soleil(self, body):
         scope = self.scope
         note = QLabel(
-            "The SOLEIL data storage of the beamline (device %s): the same information as the Data Storage window "
-            "opened from the COOX main screen. The NeXus (.nxs) files are written on the storage server by the "
-            "recorder devices; this program only sends the recording commands (StartRecording, NewFile, "
-            "RecordDefaultList, RecordPostAcqList, EndRecording) when the switch below is on. NOT yet verified on "
-            "the beamline. Whatever the switch says, every scan is also saved as a JSON file in scan_results/."
-            % RECORDING_MANAGER)
+            "The SOLEIL data recorder of COOX (device %s), as its Data Storage window: INFORMATION ONLY, read from "
+            "Tango. The scans of this program do not use it and send it nothing: their NeXus file is written by this "
+            "program into the folder of the data connection above." % RECORDING_MANAGER)
         note.setObjectName("note")
         note.setWordWrap(True)
         body.addWidget(note)
@@ -350,7 +347,7 @@ class RecordingPage(QWidget):
             box.addWidget(label(title, "sectionTitle"))
             return frame, box
 
-        def line(box, text, device, attribute, kind="string", editable=True):
+        def line(box, text, device, attribute, kind="string", editable=False):     # information: read only
             holder = QHBoxLayout()
             name = label(text, "rowName", "%s / %s" % (device, attribute))
             name.setMinimumWidth(150)
@@ -412,44 +409,16 @@ class RecordingPage(QWidget):
         side = QVBoxLayout()
         frame, box = card("Project and counters")
         line(box, "Project", manager, "projectCode", editable=False)
-        projects = self.manager.config.get("recording", {}).get("project_manager")
+        projects = (self.manager.config.get("soleil_recorder") or {}).get("project_manager")
         if projects:
             line(box, "Expiration", projects, "expiration", editable=False)
         line(box, "Recording now", manager, "recording", kind="bool", editable=False)
-        for text, attribute, command in (("File counter", "fileCounter", "ResetFileCounter"),
-                                         ("Session counter", "sessionCounter", "ResetSessionCounter"),
-                                         ("User counter", "userCounter", "ResetUserCounter")):
-            holder = QHBoxLayout()
-            name = label(text, "rowName", "%s / %s" % (manager, attribute))
-            name.setMinimumWidth(150)
-            holder.addWidget(name)
-            holder.addWidget(ValueField(manager, attribute, scope, "number"), 1)
-            holder.addWidget(CommandButton(manager, {"name": command, "label": "Reset", "argument": False,
-                                                     "confirm": "Reset the %s of the data storage?" % text.lower()},
-                                           scope))
-            box.addLayout(holder)
+        for text, attribute in (("File counter", "fileCounter"), ("Session counter", "sessionCounter"),
+                                ("User counter", "userCounter")):
+            line(box, text, manager, attribute, kind="number", editable=False)
         side.addWidget(frame)
 
-        frame, box = card("Recording by the scans of this program")
-        self.record = QCheckBox("Record the scans in NeXus through the RecordingManager")
-        self.record.setChecked(self.manager.recording_enabled())
-        self.record.toggled.connect(self._toggle)
-        self.record.setEnabled(not self.direct)
-        box.addWidget(self.record)
-        hint = label("The switch holds until this program is closed; its start value is 'recording.enabled' "
-                     "in config/acquisition.json. Only in the tango acquisition mode.", "muted")
-        hint.setWordWrap(True)
-        box.addWidget(hint)
-        mode = self.manager.mode()
-        if not self.direct:
-            rec = mode.get("recording", {})
-            how = label("Cut of every point in the NeXus file: %s" % (
-                "made by the ScanServer (scanserver.points_by)" if rec.get("points_by") == "scanserver" else
-                "one entry per cut, %s after each cut (recording.per_point)" %
-                (self.manager.config.get("recording", {}).get("per_point") or {}).get("command", "RecordDefaultList")
-                if rec.get("per_point") else "NOT recorded (per_point off): metadata per region only"), "muted")
-            how.setWordWrap(True)
-            box.addWidget(how)
+        frame, box = card("ScanServer and analyser (information)")
         scan_server = (self.manager.config.get("scanserver") or {}).get("device", "i12-m-c00/ex/scan.1")
         state(box, "ScanServer", scan_server)
         line(box, "Scan total time", scan_server, "scanDuration", editable=False)
@@ -477,8 +446,8 @@ class RecordingPage(QWidget):
     def _chain_devices(self):
         """The recorder, file-system monitor and file-transfer devices behind the RecordingManager, found in
         the Tango database by their member name (their full names are not known to this program)."""
-        listed = self.manager.config.get("recording", {}).get("chain")
-        if listed:                                      # config/acquisition.json, recording.chain
+        listed = (self.manager.config.get("soleil_recorder") or {}).get("chain")
+        if listed:                                      # config/acquisition.json, soleil_recorder.chain
             return list(listed)
         find = getattr(self.ctx.gateway.backend, "find_devices", None)
         found = []
@@ -492,12 +461,6 @@ class RecordingPage(QWidget):
             if names:
                 found.append(names[0])
         return found
-
-    def _toggle(self, flag):
-        if not self.manager.set_recording(flag):
-            self.record.setChecked(False)
-            return
-        self.ctx.gateway.log_action("RECORDING through the RecordingManager set to %s" % bool(flag))
 
     def release(self):
         self.scope.release()
@@ -715,11 +678,9 @@ def mode_banner_text(mode):
                 "data saved on this PC in %s." % (mode["direct"]["host"], mode["direct"]["ports"].get("command", 1234),
                                                    mode["local_storage"]["folder"]))
     else:
-        rec = mode.get("recording", {})
         text = ("Acquisition mode: TANGO  -  GenAcqTE.vi = Tango device %s; one NeXus file per scan written by this "
-                "program into the project folder on Ruche (Data storage: the data connection)%s." % (
-                    mode["analyser_device"], "; ALSO recorded by the SOLEIL RecordingManager (switch on)"
-                    if rec.get("enabled") else ""))
+                "program into the project folder on Ruche (Data storage: the data connection)." % (
+                    mode["analyser_device"]))
     text += "  Change: 'acquisition_mode' in config/acquisition.json, then restart this program."
     a1 = mode.get("a1soft") or {}
     warning = False

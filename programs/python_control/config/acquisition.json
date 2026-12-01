@@ -193,8 +193,8 @@
     "device": "i12-m-c00/ex/scan.1",
     "scans": {
       "map_cut": {
-        "points_by": "scanserver",
-        "_points_by": "scanserver = exactly as COOX Map (chosen by the user 2026-11-25 after the check of 2026-11-24); python = this program steps DeflX and records one entry per cut. The ScanServer is used only in the tango acquisition mode on the real system; in the direct mode and in simulation Map/Cut is stepped by this program.",
+        "points_by": "python",
+        "_points_by": "python = this program steps DeflX and writes one entry per cut in its own NeXus file (owner, 2026-12-01: independent of the COOX chain); scanserver = the SOLEIL ScanServer makes the points as COOX Map (the choice of 2026-11-25, never verified on the beamline). The ScanServer is used only in the tango acquisition mode on the real system; in the direct mode and in simulation Map/Cut is stepped by this program.",
         "integration_time_s": 1.0,
         "_integration_time_s": "integrationTimes written for every point, as COOX (1.0): the MBS timebase acquires Frames x NoScans by itself.",
         "run_name": "root.GS.FS.LineScan_FS_MBS_DeflX",
@@ -353,54 +353,16 @@
     ],
     "move_timeout_s": 600
   },
-  "recording": {
-    "_comment": [
-      "NeXus recording through the SOLEIL RecordingManager. Off by default: results are always saved as JSON files in scan_results/.",
-      "Observed with COOX (2026-11-12): StartRecording once (the file name = root file name + that time); after each acquisition the devices of the recording configuration are recorded as a new entry (rootNode, e.g. Phd_0004) of the SAME file, then NewFile prepares the next entry; EndRecording at the end.",
-      "Order now taken from the COOX sequences (.moml, 2026-11-12): write expName, acqName, rootNode -> StartRecording; for every region: NewFile -> configure the analyser -> write mbsRegion = region number -> RecordDefaultList -> wait STANDBY (10 s) -> the points; at the end RecordPostAcqList -> EndRecording. NOT yet run on the beamline.",
-      "The cut of every point reaches the NeXus file in one of two ways (2026-11-24): per_point below (this program records each cut through the RecordingManager, as the COOX photon energy scan), or the ScanServer makes the Map/Cut points (block 'scanserver', points_by), as the COOX Map. Only in the tango mode; the direct mode writes local files instead. See docs/ACQUISITION_MODES_CN.md."
-    ],
-    "enabled": false,
-    "verified": false,
+  "soleil_recorder": {
+    "_comment": "The SOLEIL data recorder of COOX (RecordingManager, TangoRecorder, ...): NOT used by the scans of this program since 2026-12-01 (their NeXus file is written by this program into the folder of the data connection, acquisition/ruche_link.py). Only shown, read only, on the page Data storage when 'Show the SOLEIL data recorder of COOX' is ticked.",
     "device": "storage/management/recordingmanager.1",
-    "per_point": {
-      "enabled": true,
-      "command": "RecordDefaultList",
-      "wait_s": 30,
-      "_comment": "Tango mode with points_by = python: after every cut, <command> makes the RecordingManager record its devices (I12-M-CX1/EX/MBS is one of the 39: checked 2026-11-24) as one entry of the NeXus file, then NewFile prepares the next entry - what was seen during a COOX photon energy scan (2026-11-12: 'Recording devices associated with context default' after each cut = RecordDefaultList, then NewFile). RecordDefaultList exists on the RecordingManager (2026-11-24). During a COOX Map the RecordingManager does nothing per point: the ScanServer records them (scanserver.points_by)."
-    },
-    "names": {
-      "_comment": "Attributes written before StartRecording, per scan, copied from the .moml constants. [fc] is left to the RecordingManager (file counter). Scans without an entry write nothing.",
-      "map_cut": {
-        "expName": "FSDeflX",
-        "acqName": "DeflX",
-        "rootNode": "DeflX_[fc]"
-      },
-      "spem": {
-        "expName": "IMG",
-        "acqName": "Scan2D",
-        "rootNode": "img1_[fc]"
-      },
-      "_new_scans": "motor_scan from LineScan.moml (AcquisitionName LineScan, NXEntryName LS_[fc]); rotation from AzimuthalMBS.moml (AcquisitionName H). Their expName and the rootNode of rotation are not taken from COOX: check them with the data storage.",
-      "motor_scan": {
-        "expName": "LineScan",
-        "acqName": "LineScan",
-        "rootNode": "LS_[fc]"
-      },
-      "rotation": {
-        "expName": "Azimuthal",
-        "acqName": "H",
-        "rootNode": "Azi_[fc]"
-      }
-    },
+    "project_manager": "storage/management/projectmanager.1",
     "chain": [
       "storage/recorder/tangorecorder.1",
       "storage/management/fsmonitor.1",
       "storage/postacq/filetransfer.1",
       "storage/postacq/nexusextractor.1"
-    ],
-    "project_manager": "storage/management/projectmanager.1",
-    "_chain": "Devices of the storage chain shown on the page 'Data storage' (found by the monitor, 2026-11-12): the TangoRecorder writes the .nxs in the spool, the FileTransfer copies it to the storage (ruche), the NexusExtractor post-processes, the FSMonitor watches the file systems. The ProjectManager holds the project and its expiration."
+    ]
   },
   "image_scan_axes": [
     "S-T",
@@ -411,23 +373,13 @@
     "PI Z"
   ],
   "max_points": 20000,
-  "_nexus_file": "One NeXus file (.nxs, HDF5, the ANTARES layout ARPES viewer reads) per scan step, written by this program point by point from a background thread (at most queue_points points wait in memory; end of scan: flush_timeout_s at most). WITHOUT the RecordingManager / TangoRecorder: written on srv5 where the data storage always wrote, <spoolProjectPath>/<dataSubDirectory>/<rootFileName>_<YYYY-MM-DD_HH-MM-SS>.nxs (names read from the RecordingManager, read only; data_sync). srv5 not writable: fallback_folder ($ANTARES_NEXUS_FALLBACK: test_data/ on the servers; else scan_results/nexus), copied to srv5 after the scan. required: the scan is refused when no file can be created. acquisition/nexus_file.py.",
+  "_nexus_file": "One NeXus file (.nxs, HDF5, the ANTARES layout ARPES viewer reads) per scan step, written by this program point by point from a background thread (at most queue_points points wait in memory; end of scan: flush_timeout_s at most). WITHOUT the SOLEIL data recorder: into the folder of the data connection (ruche_link), <project folder on Ruche>/<folder>/<prefix>_<YYYY-MM-DD_HH-MM-SS>.nxs (the time of this computer at the start of the scan). Without the data connection (development, simulation): fallback_folder ($ANTARES_NEXUS_FALLBACK: test_data/ on the servers; else scan_results/nexus). required: the scan is refused when no file can be created. acquisition/nexus_file.py.",
   "nexus_file": {
     "enabled": true,
     "fallback_folder": "",
     "required": true,
     "queue_points": 20,
     "flush_timeout_s": 300
-  },
-  "_data_sync": "The folders of the data (acquisition/data_sync.py), the SOLEIL recording chain is not used: spool_root/<project> on srv5 (spoolProjectPath), ruche_root/<project> (storageProjectPath), dataSubDirectory, rootFileName: read from the RecordingManager at every scan start (read only; it crashes often: then the names it gave last time, ~/.antares_data_paths.json; else the newest project folder of spool_root with sub_directory / root_file_name below). After every scan: files of the local fallback folder -> srv5 (catch-up); to_ruche: the files of this program in the srv5 folder -> <ruche project>/<dataSubDirectory>. SHA-256 checked. Test: tests/scan_tests/Test_Data_sync.sh.",
-  "data_sync": {
-    "enabled": true,
-    "spool_root": "/nfs/srv5/spool1/tangorecorder",
-    "ruche_root": "/nfs/ruche-antares/antares-users",
-    "recording_manager": "storage/management/recordingmanager.1",
-    "sub_directory": "",
-    "root_file_name": "",
-    "to_ruche": true
   },
   "_ruche_link": "The data connection (acquisition/ruche_link.py): the data kept ONLY on Ruche, in the project folder of the proposal (antares-users/<proposal>/<sample folder>), saved there after each scan by a helper started with su as the proposal account (password typed in Data acquisition > Data storage, never stored); the srv5 spool keeps a file list and the copies fetched for the ARPES viewer (<spool>/<project>/.antares, 0700). required: the scans are refused until connected (beamline servers only: Ruche mounted, not in simulation, not the twin); the launcher greys the measurement cards until then. Project com-antares: no password, the .nxs written straight into antares-soleil/com-antares/<sample> (no srv5 staging), the ARPES viewer opens it there. The ARPES viewer's 'Beamline files' lists the project and fetches the file opened.",
   "ruche_link": {

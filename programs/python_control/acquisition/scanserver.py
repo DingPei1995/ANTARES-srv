@@ -80,9 +80,8 @@ def run_line(ctx, scan_id, values, integration_s, on_point):
         writes.append((attrs["actuators_delay"], float(line["actuators_delay"])))
     if line.get("run_name"):
         writes.append((attrs["run_name"], line["run_name"]))
-    if attrs.get("record_data"):                        # always written: COOX may have left it True, and the
-        writes.append((attrs["record_data"],            # switch of the page Data storage must decide
-                       bool(ctx.config.get("recording", {}).get("enabled"))))
+    if attrs.get("record_data"):                        # always False: COOX may have left it True; the SOLEIL
+        writes.append((attrs["record_data"], False))    # data recorder is not used (the NeXus file is ours)
     for attribute, value in writes:
         ctx.checkpoint()
         shown = value if not isinstance(value, list) or len(value) <= 6 else "%s ... (%d values)" % (value[:3], len(value))

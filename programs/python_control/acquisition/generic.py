@@ -18,7 +18,8 @@ A Plan is:
                 "mcp" (the MCP of the CX0 camera, sum of its image or of a ROI) or "attributes" (Tango attributes
                 read after a dwell time, e.g. the photodiodes of the beamline alignment).
     before      moves made once before everything (SPEM rough image: the piezo stage to its centre).
-    recording   "standard" (RecordingManager: expName / acqName / rootNode, StartRecording ... EndRecording),
+    recording   kept for the callers; unused since 2026-12-01 (no SOLEIL RecordingManager: the NeXus file is
+                written by this program, acquisition/nexus_file.py),
                 "commands" (StartRecording, NewFile ... RecordDefaultList, RecordPostAcqList, EndRecording, as the
                 beamline alignment) or None.
     post        optional function of the points: the one-line result (beamline alignment: the peak).
@@ -242,7 +243,6 @@ class _Runner(object):
     # the analyser settings of a region
     def start_region(self, number, region, always=True):
         ctx = self.ctx
-        ctx.new_entry()
         if always or self.configured != number:
             ctx.configure(region, self.plan.detector)
             self.configured = number
@@ -271,11 +271,6 @@ class _Runner(object):
             ctx.say(text)
         for axis, value in plan.before.items():
             ctx.move(axis, value)
-        if plan.recording == "standard":
-            ctx.start_recording(plan.scan_id)
-        elif plan.recording == "commands":
-            ctx.record("StartRecording")
-            ctx.record("NewFile")
         if plan.sensor == "mcp":
             self.start_camera()
         if plan.sensor == "mbs" and plan.region_loop == "inside" and plan.deflx is not None:
@@ -288,11 +283,6 @@ class _Runner(object):
         finally:
             if plan.sensor == "mcp":
                 self.stop_camera()
-        if plan.recording == "standard":
-            ctx.end_recording()
-        elif plan.recording == "commands":
-            for command in ("RecordDefaultList", "RecordPostAcqList", "EndRecording"):
-                ctx.record(command)
         return plan.post(self.points, ctx) if plan.post is not None else None
 
     def start_camera(self):
