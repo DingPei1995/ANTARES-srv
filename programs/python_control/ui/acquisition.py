@@ -570,7 +570,8 @@ class AcquisitionWindow(BaseWindow):
         line.addWidget(self.state, 1)
         self.stop = QPushButton("STOP SCAN")
         self.stop.setObjectName("stop")
-        self.stop.setToolTip("Stops the running scan or scan list, whichever window started it")
+        self.stop.setToolTip("Stops the running scan or scan list, whichever window started it, also when another "
+                             "Data acquisition program (srv11, srv12, the Assistant) runs it")
         self.stop.clicked.connect(ctx.scans.stop)
         line.addWidget(self.stop)
         body.addWidget(card)
@@ -580,12 +581,17 @@ class AcquisitionWindow(BaseWindow):
         # a scan on the beamline that this program did not start (COOX, through the ScanServer): its state is read
         # while this window is open (real system only; the ScanServer is not simulated)
         self.beamline_scan = None
+        self.other_scan = None                          # the scan of another Data acquisition program (scan_lock)
         self.launcher_scope = None
         if ctx.gateway.backend.name != "simulation":
             self.launcher_scope = Scope(ctx.gateway, ctx.poller, self, self)
             device = (ctx.scans.config.get("scanserver") or {}).get("device", "i12-m-c00/ex/scan.1")
             self.launcher_scope.watch_state(device, self._beamline_state)
         ctx.bridge.event.connect(self._on_event)
+        from PyQt5.QtCore import QTimer
+        self.other_timer = QTimer(self)                 # srv11 / srv12 / the Assistant: who scans (shared home)
+        self.other_timer.timeout.connect(self._other_state)
+        self.other_timer.start(2000)
         self._show(ctx.scans.status())
         self._staff_mode(getattr(ctx, "staff_mode", False))
         if hasattr(ctx, "on_staff_mode"):
@@ -652,11 +658,22 @@ class AcquisitionWindow(BaseWindow):
             self.beamline_scan = new
             self._show(self.ctx.scans.status())
 
+    def _other_state(self):
+        try:
+            owner = self.ctx.scans.other_scan()
+        except Exception:                               # noqa: BLE001 (home folder not readable a moment)
+            owner = None
+        from acquisition import scan_lock
+        new = scan_lock.describe(owner) if owner else None
+        if new != self.other_scan:
+            self.other_scan = new
+            self._show(self.ctx.scans.status())
+
     def running_keys(self, status):
         """The cards that stay open while a scan runs: the running scan's window (for a test run: the analyser
         window that is open), and the pages that are not measurements. None = no scan runs (all open)."""
         busy = status["state"] in ("running", "paused", "stopping")
-        if not busy and not self.beamline_scan:
+        if not busy and not self.beamline_scan and not getattr(self, "other_scan", None):
             return None
         keep = {"@analyser", "@recording", "@viewer"}
         if busy:
@@ -676,6 +693,8 @@ class AcquisitionWindow(BaseWindow):
             what = self.schemas.get(status.get("scan"), {}).get("title") or (
                 "the scan sequence" if status.get("scan") == "custom" else "an analyser test run")
             why = "%s is running in this program" % what
+        elif getattr(self, "other_scan", None):
+            why = "another Data acquisition program is scanning (%s)" % self.other_scan
         else:
             why = "a scan runs on the beamline (%s, not started by this program, e.g. from COOX)" % self.beamline_scan
         for key, card in getattr(self, "cards", {}).items():
@@ -812,8 +831,13 @@ class AcquisitionWindow(BaseWindow):
 
     def _show(self, status):
         busy = status["state"] in ("running", "paused", "stopping")
-        self.stop.setEnabled(busy)
+        other = getattr(self, "other_scan", None)
+        self.stop.setEnabled(busy or bool(other))
         self._lock_cards(status)
+        if other and not busy:
+            self.state.setText("Another Data acquisition program is scanning: %s. The measurement windows are locked "
+                               "until it ends; STOP SCAN here stops it." % other)
+            return
         if self.beamline_scan and not busy:
             self.state.setText("A scan runs on the beamline (%s, not started by this program, e.g. from COOX). The "
                                "measurement windows are locked until it ends." % self.beamline_scan)

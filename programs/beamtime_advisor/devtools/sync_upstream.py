@@ -62,7 +62,7 @@ FILES = [
     *[("control", f"tango_access/{n}.py", f"src/beamtime_assistant/_vendor/antares_control/tango_access/{n}.py")
       for n in ("errors", "gateway", "backend_sim", "backend_tango", "interlock", "units")],
     *[("control", f"acquisition/{n}.py", f"src/beamtime_assistant/_vendor/antares_control/acquisition/{n}.py")
-      for n in ("analyser", "data_sync", "engine", "generic", "livedata", "modes", "nexus_file", "preflight", "ruche_link", "scans", "scanserver", "storage")],
+      for n in ("analyser", "data_sync", "engine", "generic", "livedata", "modes", "nexus_file", "preflight", "ruche_link", "scan_lock", "scans", "scanserver", "storage")],
     ("control", "config/acquisition.json", "configs/acquisition.json"),
 ]
 

@@ -27,7 +27,7 @@ import time
 
 from beamtime_assistant._vendor.antares_control.tango_access.gateway import ReadOnlyError
 
-from . import data_sync, livedata, modes, nexus_file, preflight, ruche_link, scanserver, storage
+from . import data_sync, livedata, modes, nexus_file, preflight, ruche_link, scan_lock, scanserver, storage
 from .analyser import AnalyserError, make_analyser, region_mode
 
 log = logging.getLogger("antares.scan")
@@ -788,6 +788,15 @@ class ScanManager(object):
         with self._lock:
             if self.is_busy():
                 raise ScanError("A scan is already running")
+            token = None
+            if not dry_run and self.uses_lock():        # one scan at a time on the beamline (srv11, srv12, ...)
+                try:
+                    token = scan_lock.acquire(plan[0][0].title if single else "Scan sequence")
+                except scan_lock.LockHeld as exc:
+                    raise ScanError("Another Data acquisition program is scanning: %s. The scan was NOT started: "
+                                    "wait for its end, or press STOP SCAN (any Data acquisition program stops it)."
+                                    % exc)
+            self._lock_token = token
             self._stop.clear()
             self._resume.set()
             self.points = []
@@ -795,9 +804,14 @@ class ScanManager(object):
                                 done=0, total=total, message="", result_file=None,
                                 started=time.strftime("%Y-%m-%d %H:%M:%S"), log=[],
                                 queue=None if single else {"index": 0, "count": len(plan), "title": ""})
-            self._thread = threading.Thread(target=self._run, args=(plan, bool(dry_run), single),
+            self._thread = threading.Thread(target=self._run, args=(plan, bool(dry_run), single, token),
                                             name="scan", daemon=True)
-            self._thread.start()
+            try:
+                self._thread.start()
+            except Exception:
+                if token:
+                    scan_lock.release(token)
+                raise
         return self.status()
 
     def pause(self):
@@ -815,15 +829,58 @@ class ScanManager(object):
         return self.status()
 
     def stop(self):
+        """STOP SCAN: this program's scan; else the scan of another Data acquisition program (the lock)."""
         if self.is_busy():
             self._stop.set()
             self._resume.set()
             self._set(state="stopping")
             self.live.write("status", {"state": "stopping"})
+        elif self.uses_lock():
+            owner = scan_lock.request_stop()
+            if owner is not None:
+                self._log("STOP sent to the scan of another program: %s (it stops within %.0f s)"
+                          % (scan_lock.describe(owner), scan_lock.BEAT_S + 1))
         return self.status()
 
+    def uses_lock(self):
+        """The cross-program scan lock (scan_lock.py): on the beamline, not in simulation."""
+        return bool((self.config.get("scan_lock") or {}).get("enabled", True)) \
+            and self.gateway.backend.name != "simulation"
+
+    def other_scan(self):
+        """The scan of ANOTHER Data acquisition program (srv11 / srv12 / the Assistant), or None."""
+        if not self.uses_lock():
+            return None
+        owner = scan_lock.holder()
+        if owner is None or owner.get("token") == getattr(self, "_lock_token", None):
+            return None
+        return owner
+
+    def _keep_lock(self, token, done):
+        """While the scan runs: the lock refreshed; a STOP from another program stops this scan."""
+        while not done.wait(scan_lock.BEAT_S):
+            if not scan_lock.beat(token):
+                self._log("WARNING: the scan lock was taken by another program (%s)"
+                          % scan_lock.describe(scan_lock.holder()))
+            by = scan_lock.stop_requested(token)
+            if by:
+                self._log("STOP from another Data acquisition program (%s)" % by)
+                self.stop()
+
     # ---- scan thread -----------------------------------------------------
-    def _run(self, plan, dry, single):
+    def _run(self, plan, dry, single, token=None):
+        done = threading.Event()
+        if token:
+            threading.Thread(target=self._keep_lock, args=(token, done), name="scan-lock", daemon=True).start()
+        try:
+            self._run_scan(plan, dry, single)
+        finally:
+            done.set()
+            if token:
+                scan_lock.release(token)
+                self._lock_token = None
+
+    def _run_scan(self, plan, dry, single):
         ctx = ScanContext(self, self.gateway, self.config, None, dry)
         self._dry = dry
         if dry:                                         # the full list of actions, as a text file

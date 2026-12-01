@@ -754,3 +754,12 @@ def test_python_control_data_connection():
     out = subprocess.run([sys.executable, os.path.join("tests", "test_ruche_link.py")], cwd=folder,
                          capture_output=True, text=True, timeout=300, env=dict(os.environ, QT_QPA_PLATFORM="offscreen"))
     assert out.returncode == 0 and "0 failed" in out.stdout, out.stdout[-3000:] + out.stderr[-2000:]
+
+
+def test_python_control_scan_lock():
+    """programs/python_control/tests/test_scan_lock.py: one scan at a time across Data acquisition programs (srv11,
+    srv12, the Assistant), the STOP SCAN of any of them stops it, a crashed program's lock is taken over."""
+    folder = os.path.join(REPO, "programs", "python_control")
+    out = subprocess.run([sys.executable, os.path.join("tests", "test_scan_lock.py")], cwd=folder,
+                         capture_output=True, text=True, timeout=300, env=dict(os.environ, QT_QPA_PLATFORM="offscreen"))
+    assert out.returncode == 0 and "0 failed" in out.stdout, out.stdout[-3000:] + out.stderr[-2000:]

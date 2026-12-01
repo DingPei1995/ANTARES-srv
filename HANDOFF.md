@@ -268,6 +268,15 @@ Data acquisition (Python Control, `acquisition/`):
   copied from ANTARES-stage-alignment) is unchanged: the anti-collision check of every scan (acquisition/preflight.py)
   uses it, and QuickAlignment in the Beamtime Assistant has its own copy (_vendor). Assistant re-synced
   (devtools/sync_upstream.py --only control; ruche_link added to its copied acquisition modules).
+- **One scan at a time across programs (owner, 2026-12-01: srv11 and srv12 may both have Data acquisition open;
+  STOP must be shared):** acquisition/scan_lock.py: ~/.antares_scan_lock.json in the home shared by srv11 / srv12
+  (made with O_EXCL; host, pid, program, scan, beat refreshed every 2 s). A real scan takes it; another program
+  (either server, or the Assistant's Data acquisition) refuses to start ("Another Data acquisition program is
+  scanning: ...") and its launcher locks the measurement cards and shows who scans; its STOP SCAN writes
+  ~/.antares_scan_stop.json and the scanning program stops at its next beat. A lock whose beat is older than 30 s
+  (crash, server off) or whose process is gone on the same host is taken over. Dry runs and the simulation take no
+  lock. config scan_lock.enabled. tests/test_scan_lock.py (13 checks). Not covered: motors moved by hand from a
+  panel during a scan (only scans are locked).
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 
