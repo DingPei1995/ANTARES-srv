@@ -17,11 +17,67 @@ class PlotWidget(QWidget):
     def __init__(self):
         super(PlotWidget, self).__init__()
         self.setMinimumHeight(240)
+        self.setMouseTracking(True)                     # cursor read-out (beamline alignment: the peak position)
+        self.cursor_x, self.pinned_x = None, None
         self.clear()
 
     def clear(self):
         self.curves, self.image, self.shape, self.labels = {}, {}, None, ("", "")
+        self.cursor_x = self.pinned_x = None
         self.update()
+
+    # ---- cursor: the measured point nearest to the mouse, its value in every series --------------------------
+    def _area(self):
+        return QRectF(self.rect()).adjusted(46, 44, -14, -30)
+
+    def _x_range(self):
+        xs = [c[0] for curve in self.curves.values() for c in curve]
+        return (min(xs), max(xs)) if xs else (None, None)
+
+    def nearest_x(self, px):
+        """The scanned value of the measured point nearest to the pixel column px, or None."""
+        x0, x1 = self._x_range()
+        if x0 is None or self.shape:
+            return None
+        area = self._area()
+        x = x0 + (px - area.left()) / (area.width() or 1.0) * ((x1 - x0) or 1.0)
+        xs = sorted({c[0] for curve in self.curves.values() for c in curve})
+        return min(xs, key=lambda v: abs(v - x)) if xs else None
+
+    def readout(self, x):
+        """'M1A -900   Diode CX0 -2.161e-08   Diode C05 ...' at the scanned value x."""
+        if x is None:
+            return ""
+        parts = ["%s %.6g" % (self.labels[0] or "x", x)]
+        for name, curve in self.curves.items():
+            values = [c[1] for c in curve if c[0] == x]
+            if values:
+                parts.append("%s %.4g" % (name, values[-1]))
+        return "   ".join(parts)
+
+    def peaks(self):
+        """{series: (x of the maximum, maximum, x of the minimum, minimum)}."""
+        out = {}
+        for name, curve in self.curves.items():
+            if curve:
+                top, bottom = max(curve, key=lambda c: c[1]), min(curve, key=lambda c: c[1])
+                out[name] = (top[0], top[1], bottom[0], bottom[1])
+        return out
+
+    def mouseMoveEvent(self, event):
+        x = self.nearest_x(event.pos().x())
+        if x != self.cursor_x:
+            self.cursor_x = x
+            self.update()
+
+    def leaveEvent(self, event):
+        self.cursor_x = None
+        self.update()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:            # a click keeps the cursor there (click again: another one)
+            self.pinned_x = self.nearest_x(event.pos().x())
+            self.update()
 
     def add(self, point):
         if point.get("show_spectrum") and point.get("spectrum"):       # test run: the spectrum itself
@@ -47,7 +103,7 @@ class PlotWidget(QWidget):
         p.fillRect(self.rect(), QColor("#ffffff"))
         p.setPen(QPen(QColor(style.BORDER)))
         p.drawRect(self.rect().adjusted(0, 0, -1, -1))
-        area = QRectF(self.rect()).adjusted(46, 26, -14, -30)
+        area = self._area()
         p.setPen(QColor(style.MUTED))
         if self.shape and self.image:
             nx, ny = self.shape
@@ -89,6 +145,26 @@ class PlotWidget(QWidget):
                 p.setPen(QColor(style.TEXT))
                 p.drawText(QRectF(legend_x + 20, 4, 300, 18), Qt.AlignLeft | Qt.AlignVCenter, text)
                 legend_x += 40 + p.fontMetrics().horizontalAdvance(text)
+            # the peak of each series, and the cursor (mouse, or the point clicked)
+            p.setPen(QColor(style.TEXT))
+            peak_text = "     ".join("%s: max %.4g at %.6g, min %.4g at %.6g" % (n, top, xt, low, xl)
+                                       for n, (xt, top, xl, low) in self.peaks().items())
+            p.drawText(QRectF(area.left(), 22, area.width(), 18), Qt.AlignLeft | Qt.AlignVCenter, peak_text)
+            for x, colour, style_ in ((self.pinned_x, "#7c3aed", Qt.SolidLine), (self.cursor_x, "#0891b2",
+                                                                                 Qt.DashLine)):
+                if x is None:
+                    continue
+                px = area.left() + area.width() * (x - x0) / sx
+                p.setPen(QPen(QColor(colour), 1.5, style_))
+                p.drawLine(int(px), int(area.top()), int(px), int(area.bottom()))
+            shown = self.cursor_x if self.cursor_x is not None else self.pinned_x
+            if shown is not None:
+                text = self.readout(shown)
+                box = QRectF(area.left() + 4, area.top() + 4, p.fontMetrics().horizontalAdvance(text) + 10,
+                             p.fontMetrics().height() + 4)
+                p.fillRect(box, QColor(255, 255, 255, 220))
+                p.setPen(QColor(style.TEXT))
+                p.drawText(box, Qt.AlignCenter, text)
         else:
             p.drawText(self.rect(), Qt.AlignCenter, "No data yet")
         p.end()

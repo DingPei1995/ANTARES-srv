@@ -54,7 +54,7 @@ def summary_of(scan_id, params):
         return params.get(key) if params.get(key) not in (None, "") else "?"
     if scan_id == "map_cut":
         regions = [r for r in params.get("regions", []) if r.get("enabled")]
-        positions = [p for p in params.get("positions", []) if p.get("enabled")]
+        positions = params.get("positions", [])
         return "%d position(s) x %d region(s); DeflX %s" % (len(positions), len(regions), ", ".join(
             "%s..%s step %s" % (r.get("deflx_from"), r.get("deflx_to"), r.get("deflx_step")) for r in regions))
     if scan_id == "photon_energy":

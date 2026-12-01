@@ -117,7 +117,8 @@ class ViewerWindow(QMainWindow):
         split = QSplitter(Qt.Horizontal)
         self.left_widget = self._left_panel()
         split.addWidget(self.left_widget)
-        split.addWidget(self._right_panel())
+        self.right_widget = self._right_panel()
+        split.addWidget(self.right_widget)
         split.setSizes([660, 660])
         body.addWidget(split, 4)
 
@@ -304,10 +305,13 @@ class ViewerWindow(QMainWindow):
     def _set_view(self, view):
         self.view = view if view in VIEWS else "curve"
         self.left_widget.setVisible(self.view != "single_cut")    # one cut per region: only the cut, on the right
+        self.right_widget.setVisible(self.view != "curve")         # curves (beamline alignment): no cut, full width
         self.stack.setCurrentIndex({"curve": 0, "cut": 0, "map": 1, "raster": 2, "single_cut": 0}[self.view])
         self.left_caption.setText({
             "single_cut": "",
-            "curve": "Scan: the measured values against the scanned value.",
+            "curve": "Scan: the measured values against the scanned value. Move the mouse over the curves to read "
+                     "every series at a measured point; click to keep the cursor there. Max / min of each series "
+                     "above the curves.",
             "cut": "Test run: the spectrum (sum of the cut over the angles).",
             "map": "Constant-energy map: angle x scanned value at the chosen energy (integrated over the width).",
             "raster": "Image: total intensity of every point (X slow, horizontal / Y fast, vertical), one pixel per "

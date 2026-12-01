@@ -442,6 +442,8 @@ def settings_text(schema, values, limit=1600, names=None):
                     continue
                 if column.get("modes") and mode and mode not in column["modes"]:
                     continue                            # a cell the mode does not use
+                if column["type"] == "bool":
+                    value = "yes" if value is True or str(value).lower() in ("1", "true", "yes") else "no"
                 parts.append("%s %s" % (column["label"], value))
             lines.append("   %d:  %s" % (number, ",  ".join(parts) or "(empty: nothing moves)"))
             shown += 1
@@ -484,6 +486,9 @@ class ScanForm(QWidget):
         self.schema, self.options = schema, options or {}
         self.inputs, self.tables = {}, {}
         self.axis_rows = {}                             # "x" / "y" -> the line of that scanned motor
+        self.axis_changed = None                        # axis_changed(axis, motor): the motor of a line changed
+        self.centre_requested = None                    # centre_requested(axis): button "Around now"
+        self._shown_names = {}
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         boxes, forms = {}, {}
@@ -519,7 +524,7 @@ class ScanForm(QWidget):
             buttons = QHBoxLayout()
             add, remove = QPushButton("Add row"), QPushButton("Remove last row")
             add.clicked.connect(lambda _=False, k=table["key"]: self.add_row(k, {}))
-            remove.clicked.connect(lambda _=False, w=widget: w.rowCount() and w.removeRow(w.rowCount() - 1))
+            remove.clicked.connect(lambda _=False, k=table["key"]: self.remove_last_row(k))
             buttons.addWidget(add)
             buttons.addWidget(remove)
             buttons.addStretch(1)
@@ -581,8 +586,10 @@ class ScanForm(QWidget):
                 cell += 1
             grid._cells = cell
             grid.setColumnStretch(5, 1)
+        self.refresh_row_choices()
         for row in self.axis_rows.values():             # the unit and the limits after the three numbers
             row["line"].insertWidget(row["line"].count() - 1, row["unit"])
+            row["line"].insertWidget(row["line"].count() - 1, row["centre"])
         for spec in (schema.get("axis_names") or {}).values():   # the lines are named after the chosen motors
             if spec.get("field") in self.inputs and isinstance(self.inputs[spec["field"]][1], QComboBox):
                 self.inputs[spec["field"]][1].currentTextChanged.connect(lambda _t: self.refresh_axis_names())
@@ -609,9 +616,14 @@ class ScanForm(QWidget):
         title.setObjectName("rowName")
         title.setMinimumWidth(230)
         line.addWidget(title)
+        centre = QPushButton("Around now")
+        centre.setToolTip("From / to around the position of this motor read now (the same width; the window does "
+                          "this itself when it opens and when the motor of this line changes)")
+        centre.clicked.connect(lambda _=False, a=axis: self.centre_requested and self.centre_requested(a))
+        centre.setVisible(False)                        # shown when the page can read the positions
         line.addStretch(1)
         box.layout().addLayout(line)
-        return {"line": line, "title": title, "edits": [], "unit": label("", "muted")}
+        return {"line": line, "title": title, "edits": [], "unit": label("", "muted"), "centre": centre}
 
     def axis_names(self):
         """{"x": motor, "y": motor or None}: the motors the form scans now (schema "axis_names")."""
@@ -638,6 +650,10 @@ class ScanForm(QWidget):
                 widget.setEnabled(not (axis in names and names[axis] is None))
             unit = units.get(name, "") if name else ""
             row["unit"].setText(unit)
+            motor = names.get(axis)
+            if axis in self._shown_names and self._shown_names[axis] != motor and self.axis_changed is not None:
+                self.axis_changed(axis, motor)
+            self._shown_names[axis] = motor
 
     def _apply_sets(self, field, text):
         for key, value in (field["sets"].get(text) or {}).items():
@@ -702,6 +718,36 @@ class ScanForm(QWidget):
             item.setBackground(QColor(WHITE if usable else GREY))
             item.setToolTip("" if usable else "Not used in %s mode" % (combo.currentText() if combo else "this"))
 
+    # ---- a column whose choices are the rows of another table (Map/Cut: the sample position of a region) ------
+    def remove_last_row(self, key):
+        widget = self.tables[key][1]
+        if widget.rowCount():
+            widget.removeRow(widget.rowCount() - 1)
+        self.refresh_row_choices()
+
+    def refresh_row_choices(self):
+        """Columns with "choices_from_rows": <table>: All + the row numbers that exist in that table now. A value
+        that no longer exists (a row removed) is kept and shown, so that Start names it instead of hiding it."""
+        for key, (table, widget) in self.tables.items():
+            for col, column in enumerate(table["columns"]):
+                source = column.get("choices_from_rows")
+                if not source:
+                    continue
+                count = self.tables[source][1].rowCount() if source in self.tables else 0
+                choices = ["All"] + [str(i) for i in range(1, count + 1)]
+                for row in range(widget.rowCount()):
+                    combo = widget.cellWidget(row, col)
+                    if combo is None:
+                        continue
+                    current = combo.currentText()
+                    if [combo.itemText(i) for i in range(combo.count())] == choices:
+                        continue
+                    combo.blockSignals(True)
+                    combo.clear()
+                    combo.addItems(choices)
+                    combo.blockSignals(False)
+                    self._select(combo, current or "All")
+
     def current_row(self, key):
         """(row number from 1, values of that row) of the selected row of a table; the first row if none
         is selected; (0, None) for an empty table."""
@@ -736,6 +782,7 @@ class ScanForm(QWidget):
                 item.setText("" if value is None else str(value))
             widget.setItem(row, col, item)
         self._shade_row(key, row)
+        self.refresh_row_choices()
         return True
 
     def values(self):
@@ -776,11 +823,14 @@ class ScanForm(QWidget):
                 self._select(widget, values[key])
             else:
                 widget.setText("" if values[key] is None else str(values[key]))
-        for key, (table, widget) in self.tables.items():
+        sources = {c.get("choices_from_rows") for t, _w in self.tables.values() for c in t["columns"]}
+        for key in sorted(self.tables, key=lambda k: k not in sources):   # the referenced tables first
+            table, widget = self.tables[key]
             if key in values:
                 widget.setRowCount(0)
                 for row in values[key]:
                     self.add_row(key, row)
+        self.refresh_row_choices()
         self.refresh_axis_names()
 
     def set_cell(self, key, row, column_key, value):
@@ -1003,6 +1053,85 @@ class ScanPage(QWidget):
         self._from_analyser = set()
         if analyser:
             self._watch_analyser()
+        # the scan ranges start around the positions of the motors NOW (srv12 2026-12-01: defaults far from the
+        # real position of ZP S / CAP S are dangerous); after the launcher has put the remembered values in
+        self._now, self._watched, self._centre_pending = {}, set(), {}
+        if self.form.axis_rows:
+            self.form.axis_changed = lambda axis, motor: self.request_centre(axis, keep_width=False)
+            self.form.centre_requested = lambda axis: self.request_centre(axis, keep_width=True)
+            for row in self.form.axis_rows.values():
+                row["centre"].setVisible(True)
+            from PyQt5.QtCore import QTimer
+            QTimer.singleShot(0, lambda: [self.request_centre(a, keep_width=not self.fill_tables)
+                                          for a in list(self.form.axis_rows)])
+
+    # ---- scan ranges around the position now ------------------------------------------------------------
+    def half_range(self, motor):
+        spans = self.manager.config.get("scan_half_range") or {}
+        return float(spans.get(motor, spans.get("default", 0.2)))
+
+    def request_centre(self, axis, keep_width=True):
+        """From / to of the line `axis` around the position of its motor (read now): +- the half width of the form
+        (keep_width) or config scan_half_range.<motor>."""
+        if self.scope.released:                         # the window was closed meanwhile: read nothing more
+            return
+        try:
+            motor = self.form.axis_names().get(axis)
+        except RuntimeError:                            # window closed
+            return
+        axes = self.manager.config["motors"]["axes"]
+        if not motor or motor not in axes:              # DeflX, hv, none
+            return
+        half = self.half_range(motor)
+        if keep_width:
+            values = self.form.values()
+            try:
+                width = abs(float(values["%s_to" % axis]) - float(values["%s_from" % axis])) / 2.0
+                if width > 0:
+                    half = width
+            except (KeyError, TypeError, ValueError):
+                pass
+        self._centre_pending[axis] = (motor, half)
+        if motor not in self._watched:
+            self._watched.add(motor)
+            self.scope.watch_attribute(axes[motor]["device"], axes[motor]["attribute"],
+                                       lambda payload, m=motor: self._position(m, payload))
+        if motor in self._now and axis in self._centre_pending:
+            self._centre(axis)
+
+    def _position(self, motor, payload):
+        value = payload.get("value") if payload.get("ok") else None
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return
+        self._now[motor] = float(value)
+        for axis, (name, _half) in list(self._centre_pending.items()):
+            if name == motor:
+                self._centre(axis)
+
+    def _centre(self, axis):
+        if axis not in self._centre_pending:
+            return
+        motor, half = self._centre_pending.pop(axis)
+        now = self._now[motor]
+        low, high = now - half, now + half
+        limits = self.manager.config["motors"]["axes"][motor].get("limits")
+        if limits:                                      # never a default outside the limits of the motor
+            low, high = max(low, float(min(limits))), min(high, float(max(limits)))
+            if low >= high:                             # the motor is outside its limits now: the form stays
+                return
+        values = self.form.values()
+        try:
+            step = abs(float(values.get("%s_step" % axis)))
+        except (TypeError, ValueError):
+            step = 0.0
+        if not step or step > (high - low) / 4.0:       # at least 5 points in the new range
+            step = (high - low) / 10.0 if high > low else 0.0
+        try:
+            for part, value in (("from", low), ("to", high), ("step", step)):
+                if "%s_%s" % (axis, part) in self.form.inputs:
+                    self.form.set_field("%s_%s" % (axis, part), "%.6g" % value)
+        except RuntimeError:
+            pass
 
     def _start(self, dry):
         values = self.form.values()
@@ -1108,9 +1237,8 @@ class ScanPage(QWidget):
         # test run without saving (Start / Stop of the COOX screen View_MBS)
         row = QHBoxLayout()
         row.addWidget(label("Test run without saving", "cardTitle"))
-        start, stop = QPushButton("Start test"), QPushButton("Stop test")
-        start.setObjectName("go")
-        stop.setObjectName("stop")
+        start, stop = QPushButton("Test scan"), QPushButton("Stop test")   # plain buttons: not to be taken for
+        start.setToolTip("")                                               # the Start / STOP of the scan above
         start.setToolTip("Sends the analyser settings and makes ONE acquisition. No axis moves, nothing is "
                          "recorded, no result file. The spectrum is shown by the Data viewer.")
         stop.setToolTip("Stops the test run: the analyser is asked to stop.")
@@ -1235,7 +1363,7 @@ class ScanPage(QWidget):
         return out
 
     def _add_position(self, monitor):
-        values = {"enabled": True}
+        values = {"rough": True}
         for key in ("S-N", "S-Z", "S-T", "PI X", "PI Y"):
             if key in monitor.fields and monitor.value(key) is not None:
                 values[key] = "%.6g" % monitor.value(key)

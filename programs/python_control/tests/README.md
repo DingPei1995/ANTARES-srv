@@ -8,7 +8,7 @@
 | `test_tango_backend.py` | 49: real PyTango with local test devices |
 | `test_catalog.py` | 10: MCP protocol and generated reference |
 | `test_acquisition_modes.py` | 109: tango / direct modes (fake GenAcqTE TCP server), ScanServer, dry runs, Analyser page, API / MCP |
-| `test_scan_window_fixes.py` | 26: motor DISABLE waited for, read-back positions, time left, Map/Cut rough motors, forms named after the motors, remembered parameters, viewer map size / exact pixels |
+| `test_scan_window_fixes.py` | 32: motor DISABLE waited for, read-back positions, time left, Map/Cut rough motors, forms named after the motors, remembered parameters, viewer map size / exact pixels |
 
 On Windows without a screen: set `QT_QPA_PLATFORM=offscreen` and `QT_QPA_FONTDIR=C:\Windows\Fonts`.
 

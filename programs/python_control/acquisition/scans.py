@@ -58,7 +58,7 @@ REGION_COLUMNS = [
 ]
 POSITION_CHOICES = ["All"] + [str(i) for i in range(1, 21)]
 POSITION_COLUMN = {"key": "position", "label": "Sample position", "type": "option", "choices": POSITION_CHOICES,
-                   "default": "All"}
+                   "default": "All", "choices_from_rows": "positions"}     # the window offers only existing rows
 DEFLX_FIXED = {"key": "deflx", "label": "DeflX (fixed during the scan; empty = leave as it is)", "type": "number",
                "default": None, "group": ANALYSER}
 FIXED_MODE_FIELDS = [
@@ -73,7 +73,7 @@ FIXED_MODE_FIELDS = [
 ]
 # The analyser settings of the forms that the window fills from the analyser as it is now (block "analyser",
 # "attributes" of config/acquisition.json) when it opens: form key -> key of "attributes".
-FROM_ANALYSER = {"mode": "acquisition", "lens_mode": "lens_mode", "pass_energy": "pass_energy",
+FROM_ANALYSER = {"deflx": "defl_x", "mode": "acquisition", "lens_mode": "lens_mode", "pass_energy": "pass_energy",
                  "fix_energy": "center_ke", "low_energy": "start_ke", "high_energy": "end_ke",
                  "energy_step": "step_size", "step_time_ms": "step_time", "n_scans": "n_scans"}
 
@@ -274,16 +274,14 @@ class Scan(object):
 class MapCutScan(Scan):
     id, title, source, in_queue = "map_cut", "Map/Cut Scan", "view_Multi_Arpes_DeflX", True
     view = "map"
-    description = ("For every enabled sample position and every enabled energy region: step the analyser "
+    description = ("For every enabled energy region, at its sample position(s): step the analyser "
                    "deflector DeflX and record one spectrum per DeflX value. DeflX from = to gives a single cut; "
                    "a range gives a map.")
     ROUGH = ("S-N", "S-Z", "S-T")
-    fields = [{"key": "move_rough", "label": "Move the rough sample motors S-N, S-Z, S-T to the positions of the "
-                                            "table (off: they stay where they are; only PI X / PI Y move)",
-               "type": "bool", "default": True, "group": "Sample positions"}]
+    fields = []
     tables = [
         {"key": "regions", "label": "Energy regions. 'Sample position' = the row number of the table 'Sample "
-                                     "positions' where this region is measured (All = at every enabled position). "
+                                     "positions' where this region is measured (All = at every position of the table). "
                                      "DeflX from = to: one cut; a range: a map.", "max_rows": 4, "group": ANALYSER,
          "columns": REGION_COLUMNS[:1] + [POSITION_COLUMN] + REGION_COLUMNS[1:] + [
              {"key": "deflx_from", "label": "DeflX from", "type": "number", "default": -1.0},
@@ -291,16 +289,17 @@ class MapCutScan(Scan):
              {"key": "deflx_step", "label": "DeflX step", "type": "number", "default": 0.5}],
          "default_rows": [{"enabled": True, "fix_energy": 95.0}]},
         {"key": "positions", "label": "Sample positions (empty cell = do not move that axis). The row number on "
-                                       "the left is the one used in the column 'Sample position' of the energy "
-                                       "regions.", "max_rows": 20,
-         "group": "Sample positions", "monitor": True,
-         "columns": [{"key": "enabled", "label": "On", "type": "bool", "default": True},
+                                       "the left is the one chosen in the column 'Sample position' of the energy "
+                                       "regions (only the positions chosen there are measured). 'Rough': move "
+                                       "S-N, S-Z, S-T to this row (off: they stay, only PI X / PI Y move).",
+         "max_rows": 20, "group": "Sample positions", "monitor": True,
+         "columns": [{"key": "rough", "label": "Rough", "type": "bool", "default": True},
                      {"key": "S-N", "label": "S-N", "type": "number", "default": None},
                      {"key": "S-Z", "label": "S-Z", "type": "number", "default": None},
                      {"key": "S-T", "label": "S-T", "type": "number", "default": None},
                      {"key": "PI X", "label": "PI X", "type": "number", "default": None},
                      {"key": "PI Y", "label": "PI Y", "type": "number", "default": None}],
-         "default_rows": [{"enabled": True}]},
+         "default_rows": [{"rough": True}]},
     ]
     AXES = ("S-N", "S-Z", "S-T", "PI X", "PI Y")
 
@@ -308,9 +307,8 @@ class MapCutScan(Scan):
         self.check_regions(params["regions"])
         positions = params["positions"]
         for i, position in enumerate(positions, 1):
-            for axis in self.moved_axes(params):
-                if position["enabled"]:
-                    check_axis_value(config, axis, position.get(axis), "Sample position %d" % i)
+            for axis in self.moved_axes(position):
+                check_axis_value(config, axis, position.get(axis), "Sample position %d" % i)
         for i, r in enumerate(params["regions"], 1):
             where = str(r.get("position") or "All").strip()
             if not r["enabled"] or where.lower() == "all":
@@ -318,12 +316,11 @@ class MapCutScan(Scan):
             if not where.isdigit() or not 1 <= int(where) <= len(positions):
                 raise ScanError("Region %d: sample position '%s' is not a row of the table 'Sample positions' "
                                 "(%d row(s))" % (i, where, len(positions)))
-            if not positions[int(where) - 1]["enabled"]:
-                raise ScanError("Region %d is measured at sample position %s, but that position is switched off"
-                                % (i, where))
 
-    def moved_axes(self, params):
-        return [a for a in self.AXES if params.get("move_rough", True) or a not in self.ROUGH]
+    def moved_axes(self, position):
+        """The axes of a row of 'Sample positions' that are moved: PI X / PI Y, and S-N / S-Z / S-T when its
+        switch 'Rough' is on."""
+        return [a for a in self.AXES if position.get("rough", True) or a not in self.ROUGH]
 
     def view_for(self, params):
         """One cut per region and position (DeflX from = to everywhere): no map on the left of the viewer."""
@@ -336,8 +333,6 @@ class MapCutScan(Scan):
         """[(row number of the position, position, [(row number of the region, region), ...]), ...]"""
         plan = []
         for p_index, position in enumerate(params["positions"], 1):
-            if not position["enabled"]:
-                continue
             regions = [(r_index, r) for r_index, r in enumerate(params["regions"], 1) if r["enabled"]
                        and str(r.get("position") or "All").strip().lower() in ("all", str(p_index))]
             if regions:                                  # a position without any region is not visited
@@ -351,16 +346,17 @@ class MapCutScan(Scan):
     def plan(self, params, config, now):
         """Outer loop: the sample positions (with their regions); regions OUTSIDE the DeflX points (order of
         Multi_ARPES_DeflX.moml); on the beamline the ScanServer may step DeflX (scanserver.py)."""
-        outer = [{"say": "sample position %d: region(s) %s" % (p_index, ", ".join(str(i) for i, _ in regions)),
-                  "moves": [(axis, position.get(axis)) for axis in self.moved_axes(params)],
+        outer = [{"say": "sample position %d: region(s) %s%s" % (
+                      p_index, ", ".join(str(i) for i, _ in regions),
+                      "" if position.get("rough", True) else "; rough motors S-N, S-Z, S-T NOT moved (switch 'Rough' "
+                                                             "off): only PI X / PI Y"),
+                  "moves": [(axis, position.get(axis)) for axis in self.moved_axes(position)],
                   "record": {"position": p_index}, "regions": regions, "skip_if_there": True}
                  for p_index, position, regions in self._positions(params)]
         deflx = generic.Axis("DeflX", lambda region: frange(region["deflx_from"], region["deflx_to"],
                                                             region["deflx_step"]))
-        says = [] if params.get("move_rough", True) else ["rough motors S-N, S-Z, S-T NOT moved (option of the "
-                                                            "window): only PI X / PI Y of the table"]
         return generic.Plan(self.id, [deflx], regions=[], detector=self.detector(params), region_loop="outside",
-                            outer=outer, says=says)
+                            outer=outer)
 
 
 # --------------------------------------------------------------------------

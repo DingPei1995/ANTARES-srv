@@ -392,6 +392,27 @@ Data acquisition (Python Control, `acquisition/`):
   each move). NOT verified on the beamline: how long the axes stay DISABLE (the scan log now says), the read-back
   positions of PI X / PI Y.
 
+- **Second scan tests of srv12 (2026-12-01 18:18-19:02) and fixes:** the DISABLE wait WORKS: Focus 21 x 11 (ZP S x
+  PI Y) finished, ZP S DISABLE 1-5 s after each move; Map/Cut 21 points with the rough motors not moved; Scan
+  sequence SPEM 21 x 21 (PI X / PI Y) + Map/Cut finished; Beamline Alignment 21 and 51 points finished; analyser
+  test runs OK. SPEM rough (S-T x S-Z 16 x 16) works but S-T stays DISABLE 43-67 s after every move of the slow
+  axis (8 waits in 10 min; the window was closed at point 208 of 256): S-T cooling is slow, a rough SPEM with
+  many lines takes long (use few lines, or PI X / PI Y). Owner's requests and changes:
+  1. Defaults far from the real positions are dangerous (Focus: ZP S / CAP S): the from / to of every scanned
+     motor now start around its position read NOW, +- config scan_half_range (ZP S / CAP S / S-T / S-Z / S-N 0.2
+     mm, PI 20 um; remembered parameters keep their width), at least 5 points; again when the motor of a line
+     changes (optic, image, axis); button "Around now" on each line; never outside the motor's limits (a motor
+     outside its limits leaves the form as it is).
+  2. DeflX fields were empty: filled with the analyser's DeflX now (with the other analyser settings).
+  3. Map/Cut: the "On" column of 'Sample positions' is now the switch "Rough" of each row (move S-N / S-Z / S-T to
+     it or not; the window-wide option is removed); which positions are measured is chosen by the regions'
+     'Sample position', whose drop-down offers All + the rows that exist (was 1..20).
+  4. "Start test" renamed "Test scan", plain button (was blue like Start).
+  5. Data viewer, curves (M1A scan): the mouse reads every series at the nearest measured point, a click keeps the
+     cursor, max / min of each series and their positions above the curves; no empty cut panel on the right.
+  Also seen: a write of M1 mirror Rz.2 = -131000 from the M1 motors line of the window was refused by Tango (below
+  the attribute's minimum): a typing mistake, refused safely. test_scan_window_fixes.py: 32 checks.
+
 NOT verified yet (the real tests should check them, with short scans first):
 1. NeXus recording through the RecordingManager (`recording.enabled` false): file and entries as COOX? the names
    of motor_scan / rotation axes (expName / rootNode) are not from COOX.
@@ -515,6 +536,11 @@ NOT verified yet (the real tests should check them, with short scans first):
   (5) 扫描时读数每 0.5 秒刷新且每个点后立即刷新，Start 下方显示当前点的位置（读回值）；(6) 参数面板：同一马达的
   from / to / step 放在一行并以马达名命名，删除 Integration time，确认窗口写明马达名，参数自动记住（重启后也保留）；
   (7) Map/Cut 可选择不移动 S-N / S-Z / S-T，已在位置的轴不再写入；Map 图一开始就是完整尺寸；单个 cut 时左图隐藏。
+- **2026-12-01 第二轮测试：** DISABLE 等待有效（Focus、Map/Cut、Scan sequence、M1A 都完成；S-T 每次冷却 43–67 秒，
+  rough SPEM 很慢）。修改：(1) 扫描范围默认以马达当前位置为中心 ±0.2 mm（PI ±20 µm），换马达时重新居中，每行有
+  "Around now" 按钮，不超出限位；(2) DeflX 默认取分析器当前值；(3) Map/Cut 位置表的 On 改为每行的 Rough 开关，
+  region 的 Sample position 只列出已有的行；(4) "Start test" 改名 "Test scan"，去掉蓝色；(5) M1A 曲线可以用鼠标读数，
+  显示每条曲线的最大 / 最小值及位置。
 
 - **需要考虑（用户提醒）：数据处理占用 srv11 的内存和 CPU。** 现在每张 cut 在 srv11 上的 Data acquisition 进程里排队、压缩
   （gzip，占 CPU），再经 NFS 写到 srv5；srv11 本地还有缩小的副本和 Data viewer 的实时文件。原来的数据记录器（TangoRecorder）

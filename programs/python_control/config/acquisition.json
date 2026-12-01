@@ -377,6 +377,8 @@
     "PI Y",
     "PI Z"
   ],
+  "scan_half_range": {"ZP S": 0.2, "CAP S": 0.2, "S-T": 0.2, "S-Z": 0.2, "S-N": 0.2, "PI X": 20, "PI Y": 20, "PI Z": 20, "default": 0.2},
+  "_scan_half_range": "Scan windows (SPEM, Focus, Motor scan, SigRay): from / to of a scanned motor start around its position read NOW, +- this half range (the motor's unit; with remembered parameters their width is kept), when the window opens and when the motor of a line changes; button 'Around now' on each line. Never outside the motor's limits (owner, srv12 2026-12-01: defaults far from ZP S / CAP S now are dangerous).",
   "max_points": 20000,
   "_nexus_file": "One NeXus file (.nxs, HDF5, the ANTARES layout ARPES viewer reads) per scan step, written by this program point by point from a background thread (at most queue_points points wait in memory; end of scan: flush_timeout_s at most). WITHOUT the SOLEIL data recorder: into the folder of the data connection (ruche_link), <project folder on Ruche>/<folder>/<prefix>_<YYYY-MM-DD_HH-MM-SS>.nxs (the time of this computer at the start of the scan). Without the data connection (development, simulation): fallback_folder ($ANTARES_NEXUS_FALLBACK: test_data/ on the servers; else scan_results/nexus). required: the scan is refused when no file can be created. acquisition/nexus_file.py.",
   "nexus_file": {

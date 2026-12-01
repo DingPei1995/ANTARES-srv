@@ -132,12 +132,12 @@ def engine_checks():
     manager, gw = manager_on(SimBackend(None, snapshot=False))
     axes = manager.config["motors"]["axes"]
     gw.write_attribute(axes["PI X"]["device"], axes["PI X"]["attribute"], 120.0)
-    params = {"move_rough": False, "regions": REGION,
-              "positions": [{"enabled": True, "S-N": 1.0, "S-Z": 40.0, "S-T": 2.0, "PI X": 120.0, "PI Y": 130.0}]}
+    params = {"regions": REGION,
+              "positions": [{"rough": False, "S-N": 1.0, "S-Z": 40.0, "S-T": 2.0, "PI X": 120.0, "PI Y": 130.0}]}
     manager.start("map_cut", params, dry_run=False)
     status = wait(manager)
     log = "\n".join(status["log"])
-    check("Map/Cut with 'move the rough motors' off: S-N, S-Z, S-T are not moved, PI X already there is not "
+    check("Map/Cut, a position with its switch 'Rough' off: S-N, S-Z, S-T are not moved, PI X already there is not "
           "written, PI Y moves", status["state"] == "finished" and "move S-N" not in log and "NOT moved" in log
           and "PI X is already at 120" in log, (status["message"], log[-800:]))
     scan = manager.scans["map_cut"]
@@ -195,8 +195,63 @@ def ui_checks():
     check("the line of the point being measured shows the positions read back",
           scan_page.RunPanel.point_text({"x": 150.0, "x_label": "PI X", "x_read": 150.012, "y": 140.0,
                                          "y_label": "PI Y"}) == "PI X 150 (read 150.012),  PI Y 140")
+    # ---- Map/Cut: the sample position of a region offers only the rows that exist
+    form = scan_page.ScanForm(scans.MapCutScan().schema(cfg))
+    regions = form.tables["regions"][1]
+    col = [c["key"] for c in form.tables["regions"][0]["columns"]].index("position")
+    items = lambda: [regions.cellWidget(0, col).itemText(i) for i in range(regions.cellWidget(0, col).count())]
+    first = items()
+    form.add_row("positions", {"rough": False})
+    second = items()
+    form.remove_last_row("positions")
+    check("Map/Cut: 'Sample position' of a region offers All + the rows of 'Sample positions' (1, then 1, 2, then 1)",
+          first == ["All", "1"] and second == ["All", "1", "2"] and items() == ["All", "1"], (first, second, items()))
+    columns = [c["key"] for c in form.tables["positions"][0]["columns"]]
+    check("Map/Cut: the first column of 'Sample positions' is the switch 'Rough' (S-N, S-Z, S-T), not 'On'",
+          columns[0] == "rough" and "enabled" not in columns, columns)
+    # ---- the scan range around the position now
+    centred = centre_check(cfg)
+    check("Focus: ZP S read 54.3 -> from 54.1 to 54.5 (+- scan_half_range 0.2), step 0.04",
+          centred == ("54.1", "54.5", "0.04"), centred)
+    check("the analyser's DeflX now fills the DeflX field (it was empty)", scans.FROM_ANALYSER.get("deflx") == "defl_x")
+    # ---- the curve of the beamline alignment: cursor read-out, peaks
+    from ui.plot import PlotWidget
+    plot = PlotWidget()
+    for x, a, b in ((-1000, -2.0e-8, 1.0), (-900, -2.161e-8, 3.0), (-800, -1.0e-8, 2.0)):
+        plot.add({"x": x, "x_label": "M1A", "series": {"Diode CX0": a, "Diode C05": b}})
+    plot.resize(600, 300)
+    text = plot.readout(plot.nearest_x(plot._area().left() + plot._area().width() * 0.52))
+    check("M1A plot: the cursor reads every series at the nearest measured point",
+          text == "M1A -900   Diode CX0 -2.161e-08   Diode C05 3", text)
+    check("M1A plot: max / min of each series and where", plot.peaks()["Diode C05"][:2] == (-900, 3.0)
+          and plot.peaks()["Diode CX0"][2:] == (-900, -2.161e-08), plot.peaks())
     viewer_checks()
     del app
+
+
+def centre_check(cfg):
+    """ScanPage.request_centre / _centre on a stand-in page (no beamline): the Focus form, ZP S read 54.3."""
+    from ui import scan_page
+
+    class Scope(object):
+        released = False
+
+        def watch_attribute(self, device, attribute, callback):
+            callback({"ok": True, "value": 54.3})
+
+    class Manager(object):
+        config = cfg
+
+    page = type("Page", (), {})()
+    page.form = scan_page.ScanForm(scans.FocusScan().schema(cfg))
+    page.manager, page.scope = Manager(), Scope()
+    page._now, page._watched, page._centre_pending = {}, set(), {}
+    for name in ("half_range", "request_centre", "_position", "_centre"):
+        setattr(page, name, getattr(scan_page.ScanPage, name).__get__(page))
+    page.form.set_field("x_step", "0.2")
+    page.request_centre("x", keep_width=False)
+    v = page.form.values()
+    return v["x_from"], v["x_to"], v["x_step"]
 
 
 def viewer_checks():
