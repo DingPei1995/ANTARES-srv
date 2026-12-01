@@ -16,6 +16,10 @@ or changed there; no password is asked).
        --user, TANGO_HOST, the same home as srv11?
     5. the load of srv5 (ssh): load average over 30 s, CPU use and I/O wait (vmstat), swapping, the processes using
        most CPU and memory, the sum over the Java / Tango processes, the disk activity (iostat), the NFS server
+    2b. without ssh (Tango, read only): the State / Status of the storage devices, and every attribute (not images)
+       of the devices on that host that watch the host itself (ControlSystemMonitor, CompactPCICrate, FSMonitor)
+    3b. without ssh (NFS, read only): srv5's spool as this server sees it (/nfs/srv5/spool1: size, free space,
+       mount options)
 ANTARES_TEST_SIMULATE=1: nothing is read (tests of this repository); ANTARES_SRV5_HOST: the host to try first.
 """
 import os
@@ -108,6 +112,89 @@ def ssh_advice(stderr):
     return ""
 
 
+WATCHERS = ("ControlSystemMonitor/", "ds_CompactPCICrate/", "ds_FSMonitor/")   # servers that watch their host
+NFS_SPOOL = "/nfs/srv5/spool1"
+
+
+def show_value(value, width=160):
+    if hasattr(value, "__iter__") and not isinstance(value, str):
+        value = list(value)
+    return " ".join(str(value).split())[:width]
+
+
+def read_device(tango, name, everything):
+    """State / Status (and, if everything, every scalar or spectrum attribute) of a device. Read only."""
+    try:
+        proxy = tango.DeviceProxy(name)
+        proxy.set_timeout_millis(3000)
+        print("  %s  [%s]  state %s" % (name, proxy.info().dev_class, proxy.state()))
+        print("    status: %s" % show_value(proxy.status(), 300))
+        if not everything:
+            return
+        shown = 0
+        for conf in proxy.attribute_list_query():
+            if conf.name.lower() in ("state", "status") or conf.data_format == tango.AttrDataFormat.IMAGE:
+                continue
+            if shown >= 80:
+                print("    ... (more attributes not shown)")
+                break
+            shown += 1
+            try:
+                value = proxy.read_attribute(conf.name).value
+                unit = (" " + conf.unit) if conf.unit and conf.unit.lower() not in ("no unit", "") else ""
+                print("    %-32s %s%s" % (conf.name, show_value(value), unit))
+            except Exception as exc:                    # noqa: BLE001
+                print("    %-32s NOT READ (%s)" % (conf.name, why(exc, 90)))
+    except Exception as exc:                            # noqa: BLE001
+        print("  %s  NOT READ (%s)" % (name, why(exc)))
+
+
+def without_ssh_tango(tango, db, hosts):
+    section("2b. Without ssh: the storage devices and the devices watching %s (Tango, read only)" % ", ".join(hosts))
+    for device in STORAGE:
+        read_device(tango, device, everything=False)
+    for host in hosts:
+        try:
+            servers = list(db.get_host_server_list(host)) or list(db.get_host_server_list(host + "*"))
+        except Exception as exc:                        # noqa: BLE001
+            print("  servers of %s not listed (%s)" % (host, why(exc)))
+            continue
+        for server in sorted(servers):
+            if not server.startswith(WATCHERS):
+                continue
+            try:
+                devices = [d for d in db.get_device_class_list(server)[::2] if not d.startswith("dserver/")]
+            except Exception as exc:                    # noqa: BLE001
+                print("  %s: devices not listed (%s)" % (server, why(exc)))
+                continue
+            print("\n  -- %s" % server)
+            for device in devices:
+                read_device(tango, device, everything=True)
+
+
+def without_ssh_nfs(path=NFS_SPOOL):
+    section("3b. Without ssh: srv5's spool seen over NFS from this server (read only)")
+    if not os.path.isdir(path):
+        print("  %s: not mounted here" % path)
+        return
+    try:
+        st = os.statvfs(path)
+        size, free = st.f_blocks * st.f_frsize, st.f_bavail * st.f_frsize
+        print("  %s: %.1f GB, %.1f GB free (%.1f %% used); files: %d free of %d" % (
+            path, size / 1e9, free / 1e9, 100.0 * (size - free) / size if size else float("nan"),
+            st.f_favail, st.f_files))
+    except Exception as exc:                            # noqa: BLE001
+        print("  %s: %s" % (path, exc))
+    try:
+        with open("/proc/mounts") as handle:
+            for line in handle:
+                fields = line.split()
+                if len(fields) > 3 and (path.startswith(fields[1]) or fields[1].startswith("/nfs/srv5")):
+                    print("  mount: %s on %s type %s (%s)" % (fields[0], fields[1], fields[2], fields[3][:300]))
+    except Exception as exc:                            # noqa: BLE001
+        print("  /proc/mounts not read (%s)" % exc)
+
+
 def main():
     if SIMULATE:
         print("(simulation: nothing read)")
@@ -186,6 +273,7 @@ def main():
                           len(servers), devices_total, len(times), times[len(times) // 2] if times else float("nan"),
                           times[-1] if times else float("nan"), len(idle), (" (" + ", ".join(idle) + ")") if idle
                           else "", len(silent), (": " + ", ".join(silent)) if silent else ""))
+        without_ssh_tango(tango, db, hosts)
     except Exception as exc:                            # noqa: BLE001
         print("Tango database not read: %s" % why(exc))
 
@@ -203,6 +291,7 @@ def main():
             reachable.append(host)
         except Exception as exc:                        # noqa: BLE001
             print("  %-20s %s" % (host, exc))
+    without_ssh_nfs()
 
     section("4 and 5. srv5 seen through ssh with a key: its environment, then its load (read only; nothing installed "
             "or started)")

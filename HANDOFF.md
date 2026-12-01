@@ -129,6 +129,10 @@ Data acquisition (Python Control, `acquisition/`):
   Same test from srv12 (2026-12-01 09:46, the fixed script): parts 1-2 once, 49 running servers all at 0.0-0.1 ms,
   the 7 stopped ones marked expected, 0 running but silent; ssh refused the same way with the same fingerprint (the
   home and its known_hosts are shared by srv11 and srv12, so one fix after IT's answer serves both).
+  Until then the test also reads what needs no ssh: part 2b (Tango, read only) the State / Status of the storage
+  devices and every attribute of the devices that watch srv5 itself (ControlSystemMonitor/1, ds_CompactPCICrate/srv5,
+  ds_FSMonitor/1), part 3b (NFS) the size, free space and mount options of /nfs/srv5/spool1. Not reachable this way:
+  srv5's Python / PyTango / h5py, its CPU and memory use (unless those devices publish them), the account's rights.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 

@@ -558,3 +558,18 @@ def test_srv5_environment_test_advice_and_reasons():
         pass
     assert module.why(DevFailed(Err())) == "API_CantConnectToDevice: Failed to connect to device dserver/TangoTest/1"
     assert module.why(ValueError("first line\nsecond")) == "first line"
+
+
+def test_srv5_environment_test_nfs_part_reads_a_folder(tmp_path):
+    """srv5_env_test.py part 3b: size / free space of the spool folder; a missing folder is said, not a crash."""
+    import contextlib
+    import importlib.util
+    import io
+    spec = importlib.util.spec_from_file_location("srv5_env_test", os.path.join(REPO, "tools", "srv5_env_test.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        module.without_ssh_nfs(str(tmp_path))
+        module.without_ssh_nfs(str(tmp_path / "missing"))
+    assert "GB free" in buf.getvalue() and "not mounted here" in buf.getvalue()
