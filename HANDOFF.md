@@ -183,6 +183,18 @@ Data acquisition (Python Control, `acquisition/`):
   now: the argument types of SetProject / UpdateProjectsList, the spool project folders. The test no longer prints
   the ProjectManager's mu* attributes (main proposer's name, address, mail, telephone; also in data_sync_test):
   the srv12 report of 10:49 contains them and must not be uploaded to GitHub as is.
+  **Result with a proposal login (srv12, 2026-12-01 11:04, login 20260700):** su WORKS: a process as 20260700
+  (uid 445451, group g20260700) wrote a 4 MB probe in antares-users/20260700 and removed it. So "connect with the
+  user's credentials" is feasible: the program starts, with the typed password (pty, never stored), a helper process
+  as the proposal account that puts the files into antares-users/<proposal>. LDAP: the entry is found anonymously
+  (dn uid=<login>,ou=Projets,ou=Users,dc=EXP); StartTLS fails (the certificate does not name 195.221.10.1), ldaps
+  636 closed, so no LDAP bind (the password would go in clear; su checks it anyway). No smbclient. ProjectManager:
+  SetProject takes a DevString "uid/psw, project" (COOX sends the password to the device); owner (2026-12-01):
+  its project list is buggy (the project number must be entered twice to appear, maybe because a new project folder
+  is made) - so this program does not call SetProject. The ProjectManager's log lists the project members' logins:
+  no longer printed by the test. The spool of srv5 holds only com-antares now (owned by com-antares, rwxr-xr-x).
+  Open before building: com-antares cannot READ antares-users/<proposal> (rwxrwx---), so the ARPES viewer (run as
+  com-antares) cannot open the Ruche copy: it would show the staging copy (srv5 spool) or run as the user.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 

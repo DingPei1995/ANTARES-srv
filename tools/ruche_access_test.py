@@ -204,6 +204,26 @@ def port(host, number):
         return "closed (%s)" % (exc.strerror or exc)
 
 
+def without_members(log):
+    """The ProjectManager's log without the logins listed after "Project members:" (one line each): a count."""
+    out, members = [], None
+    for line in log:
+        text = " ".join(str(line).split())
+        message = re.sub(r"^\S+\s+\[\w+\]\s*", "", text)
+        if members is not None and re.match(r"^[A-Za-z0-9._-]+$", message):
+            members += 1
+            continue
+        if members is not None:
+            out.append("      (%d member login(s) not printed)" % members)
+            members = None
+        out.append(text)
+        if message.startswith("Project members"):
+            members = 0
+    if members is not None:
+        out.append("      (%d member login(s) not printed)" % members)
+    return out
+
+
 def tango_part():
     """The project of the data storage, read only. Returns the Ruche project folder (storageProjectPath) or ""."""
     try:
@@ -231,8 +251,9 @@ def tango_part():
                     if found and not ldap:
                         ldap = found.group(0)
                     if name.lower() == "log" and isinstance(value, (list, tuple)):
-                        print("    attr log (last 10 of %d):" % len(value))
-                        for line in list(value)[-10:]:
+                        lines = without_members(value)
+                        print("    attr log (last 10 of %d, project members' logins not printed):" % len(lines))
+                        for line in lines[-10:]:
                             print("      " + " ".join(str(line).split())[:200])
                         continue
                     print("    attr %-26s %s" % (name, " ".join(str(value).split())[:300]))

@@ -654,3 +654,13 @@ def test_ruche_access_test_su_through_a_pty(tmp_path):
         assert code == 1 and "Authentication failure" in text
     finally:
         os.environ["PATH"] = path
+
+
+def test_ruche_access_test_hides_the_project_members():
+    module = _ruche_module()
+    log = ["2026-11-26T20:19:53.47 [INFO] Authentication success for project: x.", "2026-11-26T20:19:53.47 [INFO] "
+           "Project members:", "2026-11-26T20:19:53.47 [INFO] alice", "2026-11-26T20:19:53.47 [INFO] bob",
+           "2026-11-26T20:20:00.00 [INFO] Updating projects list"]
+    out = module.without_members(log)
+    assert not any("alice" in l or "bob" in l for l in out) and "(2 member login(s) not printed)" in out[2]
+    assert out[-1].endswith("Updating projects list")
