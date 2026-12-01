@@ -716,3 +716,32 @@ def test_ruche_access_test_viewer_as_the_user(tmp_path, capsys):
     (home / "miniforge3" / "lib.py").chmod(0o644)
     readable, sensitive = module.home_exposure(str(home))
     assert readable == [os.path.join(".ssh", "known_hosts")] and sensitive == readable
+
+
+def test_ruche_access_test_transfer_helper(tmp_path, capsys, monkeypatch):
+    """Part 7f with a fake su (same account): the helper saves into a sample subfolder of the project folder,
+    lists, fetches into a private folder, the checksums match, and nothing is left on either side; a path outside
+    the project folder is refused."""
+    module = _ruche_module()
+    fake = tmp_path / "bin" / "su"
+    fake.parent.mkdir()
+    fake.write_text('#!/bin/sh\nprintf "Password: "\nread -r pw\nexec sh -c "$3"\n')
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", "%s:%s" % (fake.parent, os.environ["PATH"]))
+    monkeypatch.setenv("ANTARES_TRANSFER_MB", "3")
+    monkeypatch.setattr(module, "HELPER_PYTHONS", (sys.executable,))
+    project, spool = tmp_path / "users" / "20260700", tmp_path / "spool"
+    project.mkdir(parents=True)
+    spool.mkdir()
+    result = module.transfer_part("20260700", "pw", str(project), fetch_root=str(spool))
+    out = capsys.readouterr().out
+    assert result.startswith("YES") and "checksum SAME" in out and "probe on Ruche removed: yes" in out
+    assert os.listdir(project) == [] and os.listdir(spool) == []
+    helper = module.Helper("20260700", "pw", str(project))
+    try:
+        answer = helper.ask({"op": "mkdir", "path": "../elsewhere"})
+        assert not answer["ok"] and "outside the project folder" in answer["error"]
+        assert not (tmp_path / "users" / "elsewhere").exists()
+    finally:
+        helper.ask({"op": "quit"})
+        helper.finish()

@@ -38,12 +38,18 @@ can already do.
           small window; the Python environments that user can reach (numpy, scipy, matplotlib, h5py, PIL, PyQt5,
           pyqtgraph: what the ARPES viewer needs); and, read only, what opening com-antares' home would expose
           (its files readable by others) and where else a shared copy could go
+       f. the transfer helper of the planned design ("data only on Ruche, a file list and fetched copies on
+          srv5"): a helper started with su as that user (the system Python 3, standard library only) that stays
+          running and talks to this program over two pipes; a probe file (ANTARES_TRANSFER_MB, default 100 MB) is
+          SAVED into his project folder (in a sample subfolder), LISTED, FETCHED back into a private folder on the
+          srv5 spool (0700), checksums compared, speeds measured; everything removed after
     8. what this means for "connect to the project folder with the user's credentials" (conclusions)
 Personal data of the ProjectManager (main proposer: name, address, mail, telephone: attributes mu*) is NOT printed:
 the reports go to GitHub.
 ANTARES_TEST_SIMULATE=1: nothing is read (tests of this repository).
 """
 import grp
+import json
 import hashlib
 import os
 import pty
@@ -665,6 +671,280 @@ def viewer_as_user_part(login, password):
     return result
 
 
+
+TRANSFER_HELPER = r"""
+import hashlib, json, os, shutil, sys, time
+root = os.path.realpath(sys.argv[1])
+inp = os.fdopen(8, "rb")
+out = os.fdopen(9, "wb")
+
+
+def send(obj):
+    out.write((json.dumps(obj) + "\n").encode())
+    out.flush()
+
+
+def inside(path):
+    full = os.path.realpath(path if os.path.isabs(path) else os.path.join(root, path))
+    if full != root and not full.startswith(root + os.sep):
+        raise ValueError("outside the project folder: %s" % path)
+    return full
+
+
+os.umask(0o007)
+send({"ready": True, "uid": os.getuid(), "python": sys.version.split()[0], "root": root})
+while True:
+    line = inp.readline()
+    if not line:
+        break
+    req = json.loads(line.decode())
+    op = req.get("op")
+    left = int(req.get("size", 0)) if op == "put" else 0
+    try:
+        if op == "quit":
+            send({"ok": True})
+            break
+        path = inside(req.get("path", "."))
+        if op == "mkdir":
+            os.makedirs(path, exist_ok=True)
+            send({"ok": True})
+        elif op == "put":
+            digest, part, start = hashlib.sha256(), path + ".part", time.time()
+            with open(part, "wb") as fh:
+                while left:
+                    block = inp.read(min(left, 1 << 20))
+                    if not block:
+                        raise IOError("the pipe closed")
+                    left -= len(block)
+                    fh.write(block)
+                    digest.update(block)
+                fh.flush()
+                os.fsync(fh.fileno())
+            if digest.hexdigest() != req.get("sha256"):
+                os.remove(part)
+                send({"ok": False, "error": "checksum differs"})
+                continue
+            os.rename(part, path)
+            send({"ok": True, "seconds": time.time() - start})
+        elif op == "get":
+            size = os.path.getsize(path)
+            send({"ok": True, "size": size})
+            with open(path, "rb") as fh:
+                shutil.copyfileobj(fh, out, 1 << 20)
+            out.flush()
+        elif op == "list":
+            entries = []
+            for folder, dirs, files in os.walk(path):
+                for name in files:
+                    full = os.path.join(folder, name)
+                    st = os.stat(full)
+                    entries.append([os.path.relpath(full, root), st.st_size, st.st_mtime])
+                if len(entries) > 20000:
+                    break
+            send({"ok": True, "entries": entries})
+        elif op == "remove":
+            if path == root:
+                raise ValueError("not the project folder itself")
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+            else:
+                os.remove(path)
+            send({"ok": True})
+        else:
+            send({"ok": False, "error": "unknown op %s" % op})
+    except Exception as exc:
+        while left:                                     # keep the pipe in step: drop the rest of the payload
+            block = inp.read(min(left, 1 << 20))
+            if not block:
+                break
+            left -= len(block)
+        send({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
+"""
+HELPER_PYTHONS = ("/usr/bin/python3", "/usr/Local/miniforge3/bin/python")
+
+
+class Helper(object):
+    """The transfer helper as the proposal account: su (password into the pty), then two pipes (fd 8: to it,
+    fd 9: from it), JSON lines + exact-size payloads."""
+
+    def __init__(self, login, password, root, timeout=30):
+        to_child, self._to = os.pipe()
+        self._from, from_child = os.pipe()
+        command = "for p in %s; do [ -x \"$p\" ] && exec \"$p\" -c %s %s; done; echo NO_PYTHON" % (
+            " ".join(HELPER_PYTHONS), shlex.quote(TRANSFER_HELPER), shlex.quote(root))
+        self.pid, self.pty = pty.fork()
+        if self.pid == 0:
+            try:
+                os.dup2(to_child, 8, inheritable=True)
+                os.dup2(from_child, 9, inheritable=True)
+                os.execvpe("su", ["su", login, "-c", command], dict(os.environ, LC_ALL="C", LANG="C"))
+            finally:
+                os._exit(127)
+        os.close(to_child)
+        os.close(from_child)
+        self.write = os.fdopen(self._to, "wb")
+        self.read = os.fdopen(self._from, "rb")
+        self.output = self._password(password, timeout)
+        line = self.read.readline()
+        if not line:
+            raise OSError("the helper did not start: %s" % (self.finish() or self.output or "no answer"))
+        self.ready = json.loads(line.decode())
+
+    def _password(self, password, timeout):
+        output, deadline = b"", time.time() + timeout
+        while time.time() < deadline:
+            ready, _, _ = select.select([self.pty], [], [], 0.5)
+            if self.pty not in ready:
+                continue
+            try:
+                data = os.read(self.pty, 4096)
+            except OSError:
+                break
+            if not data:
+                break
+            output += data
+            if b"assword" in output:
+                try:
+                    attrs = termios.tcgetattr(self.pty)
+                    attrs[3] &= ~termios.ECHO
+                    termios.tcsetattr(self.pty, termios.TCSANOW, attrs)
+                except termios.error:
+                    pass
+                os.write(self.pty, (password + "\n").encode())
+                return ""
+        return output.decode("utf-8", "replace").strip()
+
+    def ask(self, request, payload=None):
+        self.write.write((json.dumps(request) + "\n").encode())
+        if payload is not None:
+            for block in payload:
+                self.write.write(block)
+        self.write.flush()
+        line = self.read.readline()
+        if not line:
+            raise OSError("the helper stopped")
+        return json.loads(line.decode())
+
+    def finish(self):
+        """Stop the helper; its terminal output (no password in it)."""
+        for handle in ("write", "read"):
+            try:
+                getattr(self, handle).close()
+            except Exception:                           # noqa: BLE001
+                pass
+        output = b""
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            ready, _, _ = select.select([self.pty], [], [], 0.5)
+            if self.pty in ready:
+                try:
+                    data = os.read(self.pty, 4096)
+                except OSError:
+                    break
+                if not data:
+                    break
+                output += data
+            elif os.waitpid(self.pid, os.WNOHANG)[0]:
+                self.pid = 0
+                break
+        if self.pid:
+            try:
+                os.kill(self.pid, 9)
+                os.waitpid(self.pid, 0)
+            except OSError:
+                pass
+        os.close(self.pty)
+        return output.decode("utf-8", "replace").replace("\r", "").strip()
+
+
+def _blocks(megabytes, digest):
+    for _ in range(megabytes):
+        block = os.urandom(1 << 20)
+        digest.update(block)
+        yield block
+
+
+def transfer_part(login, password, root, fetch_root=SPOOL):
+    """f. Save / list / fetch through the helper as `login`; probe removed on both sides."""
+    megabytes = min(1000, max(1, int(os.environ.get("ANTARES_TRANSFER_MB", "100"))))
+    print("  f. the transfer helper as %s (project folder %s; probe %d MB)" % (login, root, megabytes))
+    if not os.path.isdir(os.path.dirname(root)):
+        print("     skipped: %s not reachable here" % os.path.dirname(root))
+        return "skipped"
+    try:
+        helper = Helper(login, password, root)
+    except Exception as exc:                            # noqa: BLE001
+        print("     helper NOT started: %s" % exc)
+        return "NO: the helper did not start (%s)" % str(exc)[:100]
+    probe = "._antares_transfer_probe_%d" % os.getpid()
+    name = "%s/sample_A/probe.bin" % probe
+    fetched_dir = None
+    result = "NO"
+    try:
+        r = helper.ready
+        print("     helper running: uid %s, Python %s, root %s" % (r.get("uid"), r.get("python"), r.get("root")))
+        answer = helper.ask({"op": "mkdir", "path": probe + "/sample_A"})
+        print("     sample subfolder %s/sample_A: %s" % (probe, "made" if answer.get("ok") else answer.get("error")))
+        digest = hashlib.sha256()
+        start = time.time()
+        # the checksum must be known before the payload: computed while sending, so sent in a second request
+        blocks = list(_blocks(megabytes, digest))
+        answer = helper.ask({"op": "put", "path": name, "size": megabytes << 20, "sha256": digest.hexdigest()},
+                            blocks)
+        save = time.time() - start
+        del blocks
+        print("     SAVE to Ruche through the helper: %s, %.1f s = %.1f MB/s" % (
+            "OK (checksum checked by the helper)" if answer.get("ok") else "FAILED: %s" % answer.get("error"),
+            save, megabytes / max(save, 1e-6)))
+        listing = helper.ask({"op": "list", "path": probe})
+        print("     LIST: %s" % (", ".join("%s %.1f MB" % (e[0], e[1] / 1048576.0) for e in listing.get("entries", []))
+                                 if listing.get("ok") else listing.get("error")))
+        fetched_dir = tempfile.mkdtemp(prefix="._antares_fetch_probe_", dir=fetch_root if os.access(
+            fetch_root, os.W_OK) else None)
+        os.chmod(fetched_dir, 0o700)
+        start = time.time()
+        answer = helper.ask({"op": "get", "path": name})
+        copy, back = os.path.join(fetched_dir, "probe.bin"), hashlib.sha256()
+        if answer.get("ok"):
+            left = int(answer["size"])
+            with open(copy, "wb") as fh:
+                while left:
+                    block = helper.read.read(min(left, 1 << 20))
+                    if not block:
+                        break
+                    left -= len(block)
+                    fh.write(block)
+                    back.update(block)
+                fh.flush()
+                os.fsync(fh.fileno())
+        fetch = time.time() - start
+        same = answer.get("ok") and back.hexdigest() == digest.hexdigest()
+        print("     FETCH into %s (%s): %s, %.1f s = %.1f MB/s" % (
+            fetched_dir, stat.filemode(os.stat(fetched_dir).st_mode), "checksum SAME" if same else
+            "FAILED (%s)" % (answer.get("error") or "checksum differs"), fetch, megabytes / max(fetch, 1e-6)))
+        if same and listing.get("ok"):
+            result = "YES: save %.0f MB/s, fetch %.0f MB/s (%d MB, checksums same)" % (
+                megabytes / max(save, 1e-6), megabytes / max(fetch, 1e-6), megabytes)
+    except Exception as exc:                            # noqa: BLE001
+        print("     transfer FAILED: %s: %s" % (type(exc).__name__, exc))
+        result = "NO (%s)" % str(exc)[:100]
+    finally:
+        if fetched_dir:
+            shutil.rmtree(fetched_dir, ignore_errors=True)
+            print("     fetched copy removed: %s" % (not os.path.exists(fetched_dir)))
+        try:
+            answer = helper.ask({"op": "remove", "path": probe})
+            print("     probe on Ruche removed: %s" % ("yes" if answer.get("ok") else answer.get("error")))
+            helper.ask({"op": "quit"})
+        except Exception as exc:                        # noqa: BLE001
+            print("     probe on Ruche NOT removed (%s): please delete %s/%s" % (exc, root, probe))
+        tail = helper.finish()
+        if tail:
+            print("     helper terminal: %s" % " ".join(tail.split())[:200])
+    print("     -> " + result)
+    return result
+
+
 def login_part(login, project_folder, realm, ldap_url=""):
     """The optional user check. Returns {"a": ldap, "b": su, "c": smb} results (the password is never kept)."""
     code, text = run(["id", login])
@@ -687,6 +967,7 @@ def login_part(login, project_folder, realm, ldap_url=""):
         results["SMB"] = smb_part(login, password, login)
         results["programs as the user"] = user_env_part(login, password)
         results["ARPES viewer as the user"] = viewer_as_user_part(login, password)
+        results["transfer helper"] = transfer_part(login, password, os.path.join(USERS, login))
         if shutil.which("kinit"):
             cache = tempfile.NamedTemporaryFile(prefix="antares_krb5cc_", delete=False)
             cache.close()

@@ -238,6 +238,18 @@ Data acquisition (Python Control, `acquisition/`):
   the programs; the rest (su with the typed password, X cookie over the pipe, temporary HOME) is proven. The test
   no longer prints the names in com-antares' home (people's folders); the srv12 report of 11:36 lists them: do not
   upload it to GitHub as is.
+  **Owner's design (2026-12-01, replaces the earlier choices; users do not process data on srv11 / srv12):** the
+  data are kept ONLY on Ruche (antares-users/<proposal>/<sample subfolder>); srv5's spool keeps a FILE LIST of the
+  project folder; the ARPES viewer reads the list, and a file chosen there is fetched from the project folder into
+  the spool, the fetched copies are deleted when the ARPES viewer closes. Needed for it: during a scan the .nxs is
+  written by Data acquisition (as com-antares, h5py) in a private staging folder on the spool
+  (<spool>/<proposal>/.writing, 0700), and copied to Ruche at the end of the scan, checksum, then deleted; a helper
+  started with su as the proposal account (password typed in Data storage) does every access to Ruche (save, list,
+  fetch, sample subfolders) with the system Python 3 (standard library only), over two pipes (no file readable by
+  other accounts anywhere); fetched copies in <spool>/<proposal>/.viewer_cache (0700), stale ones removed at the
+  next start; the fetch needs Data acquisition open and connected. Test part 7f (Test_Ruche_access.sh) checks this
+  helper: a 100 MB probe saved into a sample subfolder, listed, fetched back into a 0700 folder on the spool,
+  checksums, speeds; removed after.
 - NEXT: the owner runs the scan tests (first without beam and optic), then Test_Data_sync.sh, Test_Resources.sh and
   Test_srv5_environment.sh; uploads the reports; then decide the memory question above (where the data writing runs).
 

@@ -17,7 +17,8 @@ if [ -z "$login" ] && [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; th
         --text="Optional: a SOLEIL proposal login (e.g. 20260700), to check whether its password could open its
 project folder antares-users/<login>: LDAP (as the ProjectManager), su (a process as that user, a probe file
 made and removed), SMB on ruche-antares, whether that user can run our programs and the ARPES viewer (small test
-windows appear for a moment; nothing of com-antares is changed). The password is asked next, never written.
+windows appear for a moment; nothing of com-antares is changed), and a transfer helper as that
+user (a 100 MB probe saved into a sample subfolder, fetched back to srv5, removed). The password is asked next, never written.
 Empty = skip this part." 2>/dev/null)"
 fi
 {
