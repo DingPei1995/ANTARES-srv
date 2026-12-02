@@ -1,4 +1,4 @@
-"""Go to position from Targets & positions (owner, 2026-12-02).
+"""Go to position from Targets & positions.
 
 The positions found in Targets & positions - an answer of ARPES viewer (Go to the cursor, Line -> SRn, Cursor -> lens
 axis), Bring target onto the beam in Stage && Optics, a new position of Rotate sample - are sent to the motors with

@@ -1,6 +1,6 @@
 """The Beamtime Assistant's Samples & devices window and its helpers; the main panel (main_panel.py) opens it.
 
-Since 2026-12-02 (owner) the samples and devices are NOT marked here any more: they are prepared beforehand in
+The samples and devices are not marked here: they are prepared beforehand in
 QuickAlignment (ANTARES-stage-alignment) and saved as a sample configuration (a QuickAlignment session, .json) in the
 project folder. Samples & devices:
 

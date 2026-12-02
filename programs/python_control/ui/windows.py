@@ -291,8 +291,8 @@ class MainPanel(BaseWindow):
             flow.addWidget(card)
             if panel["kind"] == "homing" or panel.get("staff"):
                 self.staff_cards.append(card)
-        # No Data acquisition card (owner, 2026-12-02): Data acquisition is opened from the Beamtime Assistant only,
-        # where the data connection (Data storage) is set. start_acquisition stays for the API and the tests.
+        # No Data acquisition card: Data acquisition is opened from the Beamtime Assistant, where the data connection
+        # (Data storage) is set. start_acquisition stays for the API and the tests.
         from runtime import tango_tools
         for tool, text in (("jive", "Jive: the Tango database (devices, servers, properties, attributes). Opened "
                                     "with write access (read-only only while this program is read-only)."),

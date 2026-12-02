@@ -11,7 +11,7 @@ DEFAULTS = {
     "backend": "simulation",        # "simulation" or "tango"
     "tango_host": "",               # empty = use the TANGO_HOST variable of this PC ; or "host:port"
     "read_only": False,             # True: no command, no attribute write, ever (also --read-only)
-    "allow_unlock_in_ui": True,     # the gateway may be unlocked (the window has no read-only switch any more)
+    "allow_unlock_in_ui": True,     # the gateway may be unlocked (the access switch decides; no read-only switch in the window)
     "agent_control_enabled": False, # False: the API and the MCP server can read but never act
     "api_enabled": True,            # local HTTP API, started with the window
     "api_host": "127.0.0.1",        # keep 127.0.0.1: reachable from this computer only

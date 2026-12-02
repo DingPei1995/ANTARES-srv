@@ -9,9 +9,8 @@ Its launcher window has push buttons; each opens its own window:
     8 Data viewer (starts the viewer program, ui/viewer.py)
     staff mode only (the header's "Staff mode"): 10 Motor scan (any 1-2 axes, S-Rn / S-Rz keeping the sample point)
     11 SigRay vs MCP
-The data connection (Data storage: the project folder on Ruche) is NOT a card of this launcher any more (owner,
-2026-12-02): it is set at the top of the Beamtime Assistant's main panel, which runs this program in its own process
-(ctx.data_storage_host). The launcher shows its state in one line; started alone (the scan tests, another PC) the
+The data connection (Data storage: the project folder on Ruche) is not a card of this launcher: it is set at the top
+of the Beamtime Assistant's main panel, which runs this program in its own process (ctx.data_storage_host). The launcher shows its state in one line; started alone (the scan tests, another PC) the
 line has a "Connect the data..." button that opens the same page (RecordingPage).
 All the scans are the same generic scan (acquisition/generic.py); each window is a quick form for it.
 A scan window does not open the Data viewer by itself: the viewer opens when its scan has the first data.

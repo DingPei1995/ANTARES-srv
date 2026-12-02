@@ -5,7 +5,7 @@ Right: the agent's steps as they run, each with the motors it moved (Pause / Res
 Top: one line per card of the main panel (Samples & devices, ARPES viewer, Motor positions, Targets & positions,
 the data folder, what waits for approval), refreshed every 1.5 s.
 
-It asks the Beamtime Assistant's own window (`PositionsWindow.handle`, the same requests ARPES viewer's buttons and
+It asks `PositionsWindow.handle` (ui/chamber.py; the same requests ARPES viewer's buttons and
 the MCP server send) in this process, so it does not depend on ARPES viewer being open.
 """
 from __future__ import annotations

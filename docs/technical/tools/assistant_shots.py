@@ -22,6 +22,10 @@ for name, value in (("ANTARES_OPTICS_FILE", "optics.json"), ("ANTARES_RUCHE_LINK
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.join(REPO, "programs", "beamtime_assistant", "src"))
 
+import matplotlib  # noqa: E402
+
+matplotlib.rcdefaults()             # matplotlib's own defaults (100 dpi): a site matplotlibrc must not scale the plots
+
 
 def pump(app, seconds=0.4):
     end = time.time() + seconds

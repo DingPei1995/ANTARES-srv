@@ -13,11 +13,11 @@ is forced read only. The values come from one of two sources (configs/assistant.
 Two buttons beside the title open Python Control's Undulator and
 Beamline optics panels (read from the same source).
 
-Beside it, apart from the hardware panel, the Beamtime Assistant's own window (`PositionsWindow`): the target and
-its first position, and the answers to the Beamtime Assistant's buttons of ARPES viewer's windows (viewer_side.py,
-through workbench_link.py): the cursor of a SPEM window, a line drawn with Plot tools on a map, or a map's
-cursor -> the next positions (stage/navigate.py). They are also written into the panel's set-point fields ("new
-value"), ready for Set once writing is allowed; now Set is refused (read only).
+`PositionsWindow` answers the Beamtime Assistant's buttons of ARPES viewer's windows (viewer_side.py, through
+workbench_link.py): the cursor of a SPEM window, a line drawn with Plot tools on a map, or a map's cursor -> the next
+positions (stage/navigate.py). In the main panel its answers are shown in Targets & positions (ui/targets.py), not
+in a window of its own. They are also written into the panel's set-point fields ("new value"); Set stays refused
+here (read only).
 """
 from __future__ import annotations
 
@@ -222,7 +222,7 @@ class Chamber:
         self.ctx.poller.stop()
 
     def set_optic(self, axis: str):
-        """The optic of the plate dialog: its axis (CAP S or ZP S) is the one shown as the optic."""
+        """The optic in use (Current optics): its axis (CAP S or ZP S) is the one shown as the optic."""
         self.optic_key = "cps" if axis == "CAP S" else "zps"
         if self.source == "file":
             self.backend.optic_key = self.optic_key
@@ -276,8 +276,9 @@ class _Bus(QtCore.QObject):
 
 
 class PositionsWindow(QtWidgets.QWidget):
-    """The Beamtime Assistant's own window, apart from the hardware panels: the target, its first position, the
-    answers to ARPES viewer's buttons, and what to do next."""
+    """The answers to ARPES viewer's buttons (and the agent's requests): the target, its first position, the next
+    positions. A window of its own only without the main panel; there `on_reveal` shows them in Targets &
+    positions."""
 
     def __init__(self, assistant, chamber: Chamber, link):
         super().__init__()

@@ -11,7 +11,7 @@ used is chosen in config/acquisition.json ("analyser": {"type": ...}):
                 seen through the Gateway as the pseudo device of modes.direct.analyser_device, with
                 the same attribute names: the same code as tango_mbs drives it.
     simulated   fake spectra, used automatically with the simulation backend
-The type follows "acquisition_mode" (acquisition/modes.py); it is not set by hand any more.
+The type follows "acquisition_mode" (acquisition/modes.py).
 
 To connect another analyser program: write a class with these five methods
 and add it to `make_analyser`.

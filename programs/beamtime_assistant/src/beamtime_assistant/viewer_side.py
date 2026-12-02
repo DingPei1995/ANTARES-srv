@@ -207,7 +207,7 @@ def adapt_launcher(ui, window):
         for i, name in enumerate(("rename", "save", "remove")):
             button = ui.DatasetButtons[name]
             row.insertWidget(at + i, button)
-    # Quick add opens the files of the connected project (2026-12-02: no "Beamline files" button any more)
+    # Quick add opens the files of the connected project
     ui.PickFilesButton.setToolTip(
         "Add data files to the list. Connected to com-antares (or not connected): the file window, as always, in "
         "the folder of the data. Connected to a proposal: the file list of the connected folder on Ruche is read "
@@ -233,7 +233,7 @@ def ruche_link():
 
 
 class ProjectFiles(QtWidgets.QDialog):
-    """Quick add with a proposal connected (2026-12-02): the files of a folder of the project on Ruche, as a file
+    """Quick add with a proposal connected: the files of a folder of the project on Ruche, as a file
     window. This account cannot read the proposal's folder, so the list is asked from the data connection (the
     Beamtime Assistant; Python Control's ruche_link, "refresh" of that folder) each time a folder is shown, and the
     chosen files are fetched to srv5 (deleted when ARPES viewer closes) and listed. Starts in the connected folder;
