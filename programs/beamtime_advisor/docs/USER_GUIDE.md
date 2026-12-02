@@ -86,7 +86,7 @@ Every window is a child of the main panel:
 acquisition: type the project — the proposal number and its password (used once, never stored), or `com-antares`
 for commissioning — press **Connect**, then choose or make the folder of the new files inside the project folder on
 Ruche. Its light says what the data work is doing (error, a scan running, files moving to Ruche, idle). This is the
-connection Data acquisition's scans write to, and ARPES viewer's *Beamline files* list. *Disconnect*, *Choose the
+connection Data acquisition's scans write to, and where ARPES viewer's *Quick add* looks. *Disconnect*, *Choose the
 folder of the new files …* and *Refresh the file list* are there too. On a computer without Ruche (development, the
 twin, manual mode) no connection is needed: a local **data folder** (*Browse…*) is used instead.
 
@@ -145,12 +145,19 @@ Three windows are used for the rest of the beamtime, each opened from its card o
 
 ![ARPES viewer, experimental version](images/03_arpes_viewer.png)
 
-- Files come in with **Quick add…** (the data folder is listed when it starts); **Rename**, **Save** and
-  **Remove** sit beside it. Double-click a file to open it.
-- **Beamline files** (beside *Pick files*): the files of the project folder on Ruche, once it is connected (Data
-  storage, at the top of the main panel). Choose one (filter by name or sample folder): it is
-  fetched from Ruche to srv5 and listed; the fetched copies are deleted when ARPES viewer closes. com-antares files
-  are opened where they are. One ARPES viewer per server: starting it again brings the open one to the front.
+- Files come in with **Quick add…**; **Rename**, **Save** and **Remove** sit beside it. Double-click a file to open
+  it. Quick add follows the connection of Data storage (the top of the main panel):
+  - **com-antares** (or not connected): its file window as always, starting in the connected folder on Ruche
+    (the files are opened where they are);
+  - **a proposal**: this account cannot read the proposal's folder, so Quick add first reads the file list of the
+    connected folder again on Ruche (through the data connection) and shows it as a file window: double-click a
+    folder to go in, *Up* to go out, *Refresh* to read it again, a filter by name; choose one or more files and
+    *Open*: they are fetched from Ruche to srv5 and listed. A file written there after the last list is found this
+    way too. **The fetched copies are deleted** when ARPES viewer closes, when the Beamtime Assistant closes (or
+    the proposal is disconnected), and - after the Assistant stopped without closing (a crash, the server switched
+    off) - when it next connects another project. Files of com-antares are never deleted: they are opened where
+    they are, not copied.
+  One ARPES viewer per server: starting it again brings the open one to the front.
 - **One *Tools* column**: E_F (Fermi edge fit, Fermi surface correction), the detector grid, the k conversions,
   the core-level check, EDC / MDC fits, kz, the Brillouin zone overlay. Not here: smoothing, second derivative,
   curvature, stack plots, detector corrections, background subtraction, the 3-D views, the figure composer, the
@@ -192,14 +199,24 @@ devices done*.
 
 ![Targets & positions](images/04_first_position.png)
 
-The Beamtime Assistant's buttons in ARPES viewer's windows (sections 6 and 7) are answered here: the next
-positions go into the motor fields of *Stage && Optics* (schematic and anti-collision updated), and the strip
-**From ARPES viewer** at the bottom shows the answer (the positions in the file → new → change, what to watch).
-They are also written into the set-point fields of Motor positions.
+The Beamtime Assistant's buttons in ARPES viewer's windows (sections 6 and 7) are answered here; the strip at the
+bottom shows the answer, and the positions are also written into the set-point fields of Motor positions:
 
-**Go to position…** (the button of the bottom strip) sends the positions to the motors: those of *Stage &&
-Optics* (where ARPES viewer's answers, *Bring target onto the beam* and Rotate sample's *Send to Stage && Optics tab*
-put theirs), or the new position of *Rotate sample* when that tab is shown. The move is planned by the Beamtime
+- **Go to the cursor** (SPEM): the positions go into the motor fields of *Stage && Optics*;
+- **Line → SRn** and **Cursor → lens axis** (map): an angle, computed in **Rotate sample** — its *1. Current
+  position* is the positions of the file (where the map was measured), its *2. Wanted angles* the answer's SRn /
+  SRz (Cursor → lens axis: the usual way, SRn kept, SRz only), then *Compute new position*. Check or change it
+  there (Correct SN, steps 4 and 5) as for any rotation.
+
+**Read the motors now** (in both tabs): the positions read from the motors into that tab's current position
+(Stage && Optics: its motor, optic and photon-energy fields; Rotate sample: *1. Current position*).
+
+**Go to** (the bottom strip) shows **where** the motors would go: a table *now* (read from the motors), *go to* and
+*change* for ST, SZ, SN, SRn, SRz, PIX, PIY and the optic, and above it which result that is — the **last
+operation of the tabs above**: the motor fields of *Stage && Optics* as last changed (Bring target onto the beam,
+Centre the piezo, Correct SN, Fine tunings, typed, *Send to Stage && Optics tab*, a SPEM answer, Read the motors
+now), or the new position *Rotate sample* computed last (a map answer, Compute new position, steps 4 and 5).
+**Go to position…** sends these positions to the motors. The move is planned by the Beamtime
 Assistant's safety checks — a safe order of the axes (away from the analyser and the optic first), the limits, the
 anti-collision model after every step — and waits in the **agent window**, which comes up by itself: nothing moves
 until you approve it there. A plan with a problem is refused before anything is sent; nothing is sent while read only

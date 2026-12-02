@@ -126,6 +126,13 @@ def main():
     check("fetched copies older than a day are removed", not os.path.exists(old) and os.path.exists(got))
     ruche_link.ask_fetch(state, "", timeout=20, op="refresh")
     check("the ARPES viewer can ask for a fresh list", True)
+    ruche_link.ask_fetch(state, "", timeout=20, op="refresh", folder="sampleA")
+    one = json.load(open(os.path.join(work, "file_list.json")))
+    check("... of one folder (Quick add): only the files of sampleA, the folder named in the list",
+          one.get("folder") == "sampleA" and one["files"] and all(f["path"].startswith("sampleA/") for f in one["files"]),
+          one)
+    ok, why = raises(lambda: ruche_link.ask_fetch(state, "", timeout=5, op="refresh", folder="../x"), "not a folder")
+    check("a folder outside the project is refused", ok, why)
 
     staged = os.path.join(link.staging_dir(), "S3.nxs")
     with open(staged, "wb") as fh:
@@ -155,6 +162,7 @@ def main():
     time.sleep(0.2)
     check("disconnect: helper stopped, state removed, listeners told", not link.connected and not helper.alive()
           and not os.path.exists(link.state_file) and seen[-1] is False)
+    copies_checks(link, ruche_link, users, soleil, spool, base)
 
     old_run = os.path.join(soleil, "com-antares", "2014", "Run1", "Pinhole")
     os.makedirs(old_run)
@@ -220,6 +228,61 @@ def main():
     engine_checks(base, soleil, spool)
     print("\n%d checks, %d failed" % (len(CHECKS), CHECKS.count(False)))
     return 0 if all(CHECKS) else 1
+
+
+def copies_checks(link, ruche_link, users, soleil, spool, base):
+    """The copies fetched for the ARPES viewer: deleted when the connection ends; after a crash, when another
+    project is connected next; never a file of com-antares."""
+    cache = os.path.join(spool, "20260700", ".antares", "viewer_cache")
+    ours = os.path.join(soleil, "com-antares", "keep_me.nxs")
+    with open(ours, "wb") as fh:
+        fh.write(b"commissioning data")
+
+    def fetch_one():
+        link.connect("20260700", "pw", sample="sampleA")
+        return ruche_link.ask_fetch(ruche_link.viewer_state(link.state_file), "old.nxs", timeout=20)
+
+    got = fetch_one()
+    link.disconnect()
+    check("closing the connection (the Beamtime Assistant closes): the fetched copies of the proposal deleted, the "
+          "file on Ruche kept", got.startswith(cache) and not os.listdir(cache)
+          and os.path.exists(os.path.join(users, "20260700", "old.nxs")), (got, os.listdir(cache)))
+
+    def crash():                                        # the program stopped without closing: state file left
+        state = ruche_link.viewer_state(link.state_file)
+        access, link.access = link.access, None
+        link._stop.set()
+        access.close()
+        return state
+
+    def left(state, **changes):
+        with open(link.state_file, "w") as fh:
+            json.dump(dict(state, **changes), fh)
+
+    got = fetch_one()
+    state = crash()
+    left(state, pid=999999)                             # its process is gone
+    link.connect("20260700", "pw", sample="sampleA")
+    check("after a crash, the same project again: its copies kept", os.path.exists(got), os.listdir(cache))
+    link.disconnect()
+    got = fetch_one()
+    state = crash()
+    left(state, host="another-server")
+    link.connect("com-antares")
+    check("after a crash on another server: its copies kept (it may still run there)", os.path.exists(got))
+    link.disconnect()
+    left(state, pid=999999)
+    link.connect("com-antares")
+    check("after a crash here, another project connected (com-antares): the former proposal's copies deleted, "
+          "nothing of com-antares touched", not os.path.exists(got) and os.path.exists(ours), os.listdir(cache))
+    link.disconnect()
+    check("disconnecting com-antares deletes nothing", os.path.exists(ours))
+    os.makedirs(os.path.join(spool, "com-antares", ".antares", "viewer_cache"), exist_ok=True)
+    check("never a folder of com-antares or outside the spool",
+          link.clear_copies(os.path.join(soleil, "com-antares"), "com-antares") == 0
+          and link.clear_copies(os.path.join(soleil, "com-antares"), "20260700") == 0
+          and link.clear_copies(os.path.join(spool, "com-antares", ".antares", "viewer_cache"), "com-antares") == 0
+          and os.path.exists(ours))
 
 
 def engine_checks(base, soleil, spool):

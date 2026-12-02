@@ -37,6 +37,18 @@ Owner's requests of 2026-12-02, done (to test on srv11 / srv12):
   `on_wait_s`, `on_retries`; logged). Not verified on the beamline: the command name `On` and that it brings a
   PowerPMAC axis back to STANDBY are as the owner does it in ATK. The Assistant's Go to position moves do not do this
   (only the scans).
+- Targets & positions (later the same day): the bottom strip shows WHERE Go to position goes (now / go to /
+  change, and which result: the last operation of Stage & Optics or Rotate sample); a map's answer (Line -> SRn,
+  Cursor -> lens axis) is computed in Rotate sample (the file's positions as current position); "Read the motors
+  now" in both tabs.
+- ARPES viewer (Assistant): **Quick add does it all**, the "Beamline files" button is gone. com-antares / not
+  connected: its own file window in the connected folder. A proposal: the list of the connected folder is read
+  again on Ruche (ruche_link `refresh` with `folder`), shown as a file window (folders, Up, Refresh, filter), the
+  chosen files fetched and listed.
+- Fetched copies (ruche_link): deleted when the connection ends (Beamtime Assistant closed, proposal disconnected),
+  and after a crash when the next connection is another project (the old state file left; only when its program
+  ran on this server and is gone; another server's are kept). Only `<spool>/<proposal>/.antares/viewer_cache` is
+  ever emptied; never anything of com-antares.
 - **The digital twin is frozen** (owner): everything of it is in `programs/beamtime_advisor/src/beamtime_assistant/twin/`
   (world.py, app.py, screenshots.py, README.md with what is behind); the guide's images of sections 1-5 are the old
   ones until the twin is updated as a whole.

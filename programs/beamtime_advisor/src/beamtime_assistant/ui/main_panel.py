@@ -551,7 +551,8 @@ class MainPanel(QtWidgets.QMainWindow):
         result = p.last if p.fresh else None
         p.fresh = False
         html = p.result.toHtml() if result is not None else ""
-        return show_answer(self.targets_window(), result, html, p.status.text())
+        base = getattr(p, "last_file_motors", None) if result is not None else None
+        return show_answer(self.targets_window(), result, html, p.status.text(), base)
 
     def open_positions(self):
         return self.raise_window(self.targets_window())

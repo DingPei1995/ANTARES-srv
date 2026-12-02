@@ -180,6 +180,14 @@ def sha256_of(path):
     return digest.hexdigest()
 
 
+def folder_rel(folder):
+    """A folder inside the project ("" = the project folder itself); ".." and absolute paths are refused."""
+    rel = str(folder or "").strip().strip("/")
+    if rel and (any(p in ("", ".", "..") for p in rel.split("/")) or "\\" in rel):
+        raise LinkError("not a folder of the project: %r" % folder)
+    return rel
+
+
 def check_rel(rel):
     """A path inside the project folder, as the file list gives it ("" or ".." are refused)."""
     rel = str(rel or "").strip().strip("/")
@@ -496,6 +504,7 @@ class RucheLink(object):
         if not os.path.isdir(self.spool_root) or not os.access(self.spool_root, os.W_OK):
             raise LinkError("the srv5 spool %s cannot be written by this account" % self.spool_root)
         self.disconnect()
+        self.clear_left_copies(project)                 # a former connection left by a crash (another project)
         if commissioning:
             if not os.access(root, os.W_OK):
                 raise LinkError("%s is not writable by this account" % root)
@@ -532,6 +541,8 @@ class RucheLink(object):
         if access is None:
             return
         access.close()
+        if not isinstance(access, Direct):             # the copies fetched from the proposal (never com-antares)
+            self.clear_copies(self.work_dir("viewer_cache"), self.project)
         try:
             os.remove(self.state_file)
         except OSError:
@@ -632,12 +643,15 @@ class RucheLink(object):
         project folder; the folder window opens a level only when it is expanded."""
         return self._access().folders(rel or ".", 1)
 
-    def refresh(self):
+    def refresh(self, folder=None):
         """The file list of the Ruche project folder, also written for the ARPES viewer. com-antares (years of
-        commissioning data): only the files of the chosen folder; a proposal: the whole project."""
-        self.busy("listing", "reading the file list of %s" % os.path.join(self.root, self.sample).rstrip("/"))
+        commissioning data): only the files of the chosen folder; a proposal: the whole project. `folder` (a path
+        inside the project, "" = the project folder): the files of that folder and its subfolders only (the ARPES
+        viewer's Quick add, 2026-12-02)."""
+        where = self.sample if folder is None else folder_rel(folder)
+        self.busy("listing", "reading the file list of %s" % os.path.join(self.root, where).rstrip("/"))
         try:
-            files = self._refresh()
+            files = self._refresh(folder)
         except Exception as exc:                        # noqa: BLE001
             self.failed("listing", "the file list was not read: %s" % exc)
             raise
@@ -646,9 +660,12 @@ class RucheLink(object):
         self.succeeded("listing")
         return files
 
-    def _refresh(self):
+    def _refresh(self, folder=None):
         access = self._access()
-        if self.direct and not self.sample:             # com-antares: nothing listed before a folder is chosen
+        if folder is not None:                          # one folder (and its subfolders), asked for
+            folder = folder_rel(folder)
+            files = access.listing(folder or ".")
+        elif self.direct and not self.sample:           # com-antares: nothing listed before a folder is chosen
             files = []
         else:
             files = access.listing(self.sample if self.direct else ".")
@@ -656,7 +673,7 @@ class RucheLink(object):
         files.sort(key=lambda f: f[2], reverse=True)
         with self.lock:
             self.files, self.dirs, self.listed = files, sorted(dirs), time.strftime("%Y-%m-%d %H:%M:%S")
-        data = {"project": self.project, "root": self.root, "time": self.listed,
+        data = {"project": self.project, "root": self.root, "time": self.listed, "folder": folder,
                 "dirs": self.dirs, "files": [{"path": p, "size": s, "mtime": m} for p, s, m in files]}
         path = self.work_dir("file_list.json")
         with open(path + ".tmp", "w", encoding="utf-8") as fh:
@@ -772,6 +789,62 @@ class RucheLink(object):
         os.replace(part, dest)
         return dest
 
+    # -- the copies fetched for the ARPES viewer: deleted when the connection ends (the Beamtime Assistant closes,
+    #    another project is connected), and, after a crash, when another project is connected next (owner,
+    #    2026-12-02). Only the private copy folder of a PROPOSAL on the srv5 spool is ever emptied: never anything of
+    #    com-antares (its files are opened where they are), never anything outside the spool. --
+    def _copies_folder(self, cache, project):
+        """`cache` when it is the copy folder of a proposal on the spool (<spool>/<proposal>/.antares/viewer_cache),
+        else None."""
+        project = str(project or "")
+        if not cache or project == COMMISSIONING or not re.match(r"^\d{5,10}$", project):
+            return None
+        want = os.path.realpath(os.path.join(self.spool_root, project, ".antares", "viewer_cache"))
+        real = os.path.realpath(cache)
+        if real != want or not os.path.isdir(real):
+            return None
+        soleil = os.path.realpath(self.soleil_root)
+        if real == soleil or real.startswith(soleil + os.sep):
+            return None
+        return real
+
+    def clear_copies(self, cache, project):
+        """Every fetched copy of the proposal `project` deleted (the folder itself kept). Returns how many."""
+        folder = self._copies_folder(cache, project)
+        if folder is None:
+            return 0
+        removed = 0
+        for name in os.listdir(folder):
+            path = os.path.join(folder, name)
+            try:
+                if os.path.isdir(path) and not os.path.islink(path):
+                    shutil.rmtree(path)
+                else:
+                    os.remove(path)
+                removed += 1
+            except OSError:
+                pass
+        if removed:
+            self.say("fetched copies of %s deleted (%d item(s) in %s)" % (project, removed, folder))
+        return removed
+
+    def clear_left_copies(self, project):
+        """Before connecting `project`: a connection that was not closed (the program stopped without closing: a
+        crash, the server switched off) left its state file; if it was another proposal, and its program is surely
+        not running any more (the same server, its process gone), its fetched copies are deleted."""
+        old = viewer_state(self.state_file)
+        if not old or str(old.get("project")) == str(project) or old.get("direct"):
+            return 0
+        here = os.uname()[1] if hasattr(os, "uname") else ""
+        if old.get("host") != here:
+            self.say("an earlier connection of %s from %s was not closed: its copies are kept (it may still run "
+                     "there)" % (old.get("project"), old.get("host")))
+            return 0
+        pid = int(old.get("pid") or 0)
+        if pid and pid != os.getpid() and _alive(pid):
+            return 0
+        return self.clear_copies(old.get("cache"), old.get("project"))
+
     def clean_cache(self, hours=CACHE_HOURS):
         """Fetched copies older than `hours` (an ARPES viewer that crashed) are removed."""
         cache = self.work_dir("viewer_cache")
@@ -797,7 +870,7 @@ class RucheLink(object):
                     request = json.load(fh)
                 os.remove(path)
                 if request.get("op") == "refresh":
-                    self.refresh()
+                    self.refresh(request.get("folder"))
                     answer = {"ok": True}
                 else:
                     answer = {"ok": True, "path": self.fetch(request.get("file"))}
@@ -821,6 +894,17 @@ class RucheLink(object):
                 self.serve_requests()
             except Exception:                           # noqa: BLE001 (the next turn)
                 pass
+
+
+def _alive(pid):
+    """Whether process `pid` of this server runs (another user's process counts as running)."""
+    try:
+        os.kill(int(pid), 0)
+    except PermissionError:
+        return True
+    except (OSError, ValueError):
+        return False
+    return True
 
 
 # ---- the link of this process ------------------------------------------------------------------------------------
@@ -854,13 +938,15 @@ def viewer_state(state_file=None):
         return {}
 
 
-def ask_fetch(state, rel, timeout=600.0, tick=None, op="fetch"):
-    """Ask the Data acquisition program for a file (its request folder on the srv5 spool); its local path."""
+def ask_fetch(state, rel, timeout=600.0, tick=None, op="fetch", folder=None):
+    """Ask the Data acquisition program for a file (its request folder on the srv5 spool); its local path.
+    op "refresh": a new file list (`folder`: of that folder of the project only)."""
     rel = check_rel(rel) if op == "fetch" else ""
     stem = os.path.join(state["requests"], "%s_%d_%d" % (os.uname()[1].split(".")[0], os.getpid(),
                                                           int(time.time() * 1000)))
     with open(stem + ".tmp", "w", encoding="utf-8") as fh:
-        json.dump({"op": op, "file": rel}, fh)
+        json.dump(dict({"op": op, "file": rel}, **({"folder": folder_rel(folder)} if folder is not None else {})),
+                  fh)
     os.replace(stem + ".tmp", stem + ".request.json")
     answer_path = stem + ".answer.json"
     deadline = time.time() + timeout

@@ -442,6 +442,7 @@ class PositionsWindow(QtWidgets.QWidget):
         if not path or not os.path.exists(path):
             raise ValueError("This window's data have no file (a computed dataset?): open the measured file.")
         d = dataset_module.read(path)
+        self.last_file_motors = dict(d.motors or {})        # where it was measured (Rotate sample's start)
         self.chamber.show_file(d.motors, path)
         stage = self.a.stage
         if what == "goto":
