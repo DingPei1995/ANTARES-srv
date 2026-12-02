@@ -4,6 +4,7 @@
 The changes after the scan tests of srv12 (2026-12-01, reports scan_test_spem / focus / map_cut):
 
 - a motor in DISABLE (PowerPMAC cooling after a move) is waited for until it is ready again, the scan goes on;
+  one that went OFF (white in ATK) is switched ON (its On command) and the scan goes on (2026-12-02);
 - the points carry the positions read back after the moves (x_read / y_read) and, for 1D scans, the whole grid
   of the scanned value (x_grid: the Data viewer's map has its final size from the first cut);
 - the time left of a running scan (status eta_s / ends_at) and the measuring time before the start;
@@ -25,6 +26,7 @@ import time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["ANTARES_SIM_SNAPSHOT"] = "off"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.environ["ANTARES_OPTICS_FILE"] = os.path.join(__import__("tempfile").gettempdir(), "antares_optics_unset_%d.json" % os.getpid())  # the global optic (config/current_optics.py) not set in tests
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 TMP = tempfile.mkdtemp(prefix="antares_scan_fixes_")
@@ -69,6 +71,36 @@ class CoolingBackend(SimBackend):
         if device == self.cool_device:
             self.until = time.time() + self.cool_s
         return result
+
+
+class OffBackend(CoolingBackend):
+    """The motor `device` is DISABLE after each move, then goes OFF (it stayed disabled too long) until its On
+    command (as in its ATK panel): back to STANDBY."""
+
+    def __init__(self, device, cool_s=0.3, stay_off=False):
+        super(OffBackend, self).__init__(device, cool_s)
+        self.off, self.on_commands, self.stay_off = False, [], stay_off
+
+    def read_state(self, device):
+        if device == self.cool_device:
+            if self.off:
+                return "OFF", "off"
+            if self.until and time.time() >= self.until and self.until > 0:
+                self.off, self.until = True, 0.0                # cooled down: OFF (white in ATK)
+                return "OFF", "off"
+        return super(OffBackend, self).read_state(device)
+
+    def write_attribute(self, device, attribute, value):
+        if device == self.cool_device and self.off:
+            raise RuntimeError("DevFailed[ DevError[ desc = Axis position is not writable in OFF state! ] ]")
+        return super(OffBackend, self).write_attribute(device, attribute, value)
+
+    def command(self, device, name, argument=None):
+        if device == self.cool_device and name == "On":
+            self.on_commands.append(device)
+            self.off = self.stay_off
+            return None
+        return super(OffBackend, self).command(device, name, argument)
 
 
 def config():
@@ -128,6 +160,31 @@ def engine_checks():
     status = wait(manager)
     check("a motor that stays DISABLE longer than motors.disable_wait_s: the scan fails, the message says why",
           status["state"] == "failed" and "stayed DISABLE" in status["message"], status["message"])
+    # ---- 1c. a motor that went OFF after cooling (white in ATK): switched ON (its On command) and the scan goes on
+    backend = OffBackend(st, 0.3)
+    manager, gw = manager_on(backend)
+    manager.start("motor_scan", {"x_axis": "S-T", "x_from": 0.0, "x_to": 0.4, "x_step": 0.2, "regions": REGION})
+    status = wait(manager)
+    log = "\n".join(status["log"])
+    check("a motor OFF before a move: the scan sends it On (as in ATK), waits for STANDBY and finishes",
+          status["state"] == "finished" and len(manager.points) == 3 and len(backend.on_commands) >= 1
+          and "is OFF" in log and "the scan goes on" in log, (status["state"], status["message"],
+                                                               backend.on_commands, log[-500:]))
+    backend = OffBackend(st, 0.3, stay_off=True)
+    manager, gw = manager_on(backend)
+    manager.config["motors"]["on_wait_s"] = 0.3
+    manager.start("motor_scan", {"x_axis": "S-T", "x_from": 0.0, "x_to": 0.4, "x_step": 0.2, "regions": REGION})
+    status = wait(manager)
+    check("a motor that stays OFF after On: the scan stops, the message says to check it in ATK",
+          status["state"] == "failed" and "stayed OFF" in status["message"], status["message"])
+    backend = OffBackend(st, 0.3)
+    manager, gw = manager_on(backend)
+    manager.config["motors"]["switch_on_when_off"] = False
+    manager.start("motor_scan", {"x_axis": "S-T", "x_from": 0.0, "x_to": 0.4, "x_step": 0.2, "regions": REGION})
+    status = wait(manager)
+    check("switch_on_when_off false: nothing sent, the scan stops and says to switch it ON",
+          status["state"] == "failed" and "is OFF" in status["message"] and not backend.on_commands,
+          status["message"])
     # ---- 2. Map/Cut: the rough motors not moved; an axis already in place not written
     manager, gw = manager_on(SimBackend(None, snapshot=False))
     axes = manager.config["motors"]["axes"]
@@ -214,6 +271,9 @@ def ui_checks():
     check("Focus: ZP S read 54.3 -> from 54.1 to 54.5 (+- scan_half_range 0.2), step 0.04",
           centred == ("54.1", "54.5", "0.04"), centred)
     check("the analyser's DeflX now fills the DeflX field (it was empty)", scans.FROM_ANALYSER.get("deflx") == "defl_x")
+    image = analyser_mode_check(cfg)
+    check("SPEM: the analyser's acquisition mode (Fixed) does not go into the image field (rough / fine)",
+          image in ("rough", "fine"), image)
     # ---- the curve of the beamline alignment: cursor read-out, peaks
     from ui.plot import PlotWidget
     plot = PlotWidget()
@@ -252,6 +312,22 @@ def centre_check(cfg):
     page.request_centre("x", keep_width=False)
     v = page.form.values()
     return v["x_from"], v["x_to"], v["x_step"]
+
+
+def analyser_mode_check(cfg):
+    """ScanPage._analyser_value with the analyser's mode 'Fixed' on the SPEM form (stand-in page, no beamline)."""
+    from ui import scan_page
+
+    class Manager(object):
+        config = cfg
+
+    page = type("Page", (), {})()
+    page.form = scan_page.ScanForm(scans.SpemScan().schema(cfg))
+    page.manager, page.fill_tables, page._from_analyser = Manager(), False, set()
+    for name in ("_analyser_value", "_analyser_text"):
+        setattr(page, name, getattr(scan_page.ScanPage, name).__get__(page))
+    page._analyser_value("mode", {"ok": True, "value": "Fixed"})
+    return page.form.values()["mode"]
 
 
 def viewer_checks():

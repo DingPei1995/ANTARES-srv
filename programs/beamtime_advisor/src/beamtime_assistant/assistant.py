@@ -59,7 +59,7 @@ class Assistant:
         self.world = None
         if st["backend"] == "twin":
             import os
-            from .sim.twin import TwinWorld
+            from .twin.world import TwinWorld
             self.world = TwinWorld(st, configs, os.path.join(st["data_folder"], "twin"))
         self.beamline = Beamline(st, self.stage.optic, self.world, data=self.data)
         if st["backend"] == "manual":                       # moving by hand takes longer than approving

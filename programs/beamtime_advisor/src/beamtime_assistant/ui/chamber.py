@@ -285,6 +285,8 @@ class PositionsWindow(QtWidgets.QWidget):
         self.a, self.chamber, self.link = assistant, chamber, link
         self.last = None
         self.on_viewer_closed = None                        # called when ARPES viewer was closed (main panel)
+        self.on_reveal = None       # shows the answer (main panel: in Targets & positions, QuickAlignment's window)
+        self.fresh = False          # positions computed since the answer was last shown
         self._closed = False
         from .agent_service import AgentService
         self.agent = AgentService(assistant)                # the AI app's tools, through the MCP server
@@ -331,6 +333,17 @@ class PositionsWindow(QtWidgets.QWidget):
         box.addWidget(self.status)
         self.resize(560, 820)
         self.show_target()
+
+    def reveal(self):
+        """The answer to the front: in Targets & positions (QuickAlignment's window: the positions into Stage &
+        Optics, the answer in its strip "From ARPES viewer") when the main panel shows it there, else in this
+        window of its own. Returns the window shown."""
+        if self.on_reveal is not None:
+            return self.on_reveal()
+        self.showNormal() if self.isMinimized() else self.show()
+        self.raise_()
+        self.activateWindow()
+        return self
 
     def show_target(self):
         name = self.target.currentText()
@@ -405,10 +418,7 @@ class PositionsWindow(QtWidgets.QWidget):
             if which == "chamber":
                 w = self.chamber.show()
             else:
-                w = self
-                w.showNormal() if w.isMinimized() else w.show()
-                w.raise_()
-                w.activateWindow()
+                w = self.reveal()
             return {"summary": f"{w.windowTitle()} shown."}
         if action in ("goto", "direction", "axis"):
             return self.compute(action, request)
@@ -449,8 +459,8 @@ class PositionsWindow(QtWidgets.QWidget):
                    "(highlighted); Set is refused while read only." if filled else f"From {os.path.basename(path)}.")
         self.result.setHtml(f"<i>{summary}</i><br>" + html)
         self.status.setText(f"ARPES viewer asked: {r.get('from', what)} ({os.path.basename(path)})")
-        self.show()
-        self.raise_()
+        self.fresh = True                                   # new positions: into Stage & Optics when shown
+        self.reveal()
         self.a.journal.add("navigation", **{k: v for k, v in r.items() if k in ("from", "file", "target_positions")})
         return {"html": html, "summary": summary}
 
@@ -519,8 +529,8 @@ class PositionsWindow(QtWidgets.QWidget):
                             "the agent window.<table cellpadding=3><tr><th>axis</th><th>now</th><th>set to</th>"
                             f"<th>change</th></tr>{rows}</table>")
         self.status.setText(f"{p.id}: positions to set by hand (also in Motor positions, highlighted)")
-        self.show()
-        self.raise_()
+        self.last, self.fresh = {"target_positions": tp, "from": p.id}, True
+        self.reveal()
 
     def show_approvals(self):
         """The agent's window (no model of its own): where its moves and questions wait for the person. It comes up

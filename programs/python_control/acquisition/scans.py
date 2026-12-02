@@ -144,6 +144,15 @@ def _image_point(image, energies, angles):
 KEEP_CHOICES = generic.KEEP_CHOICES
 
 
+
+def _optic_default(config, fallback=None, choices=("ZP", "Capillary", "None")):
+    """The default optic of a scan form: the global optic in use (config/current_optics.py, the Beamtime Assistant's
+    Current optics) when it is set and offered, else collision_check.optic of the config, else `fallback`."""
+    from config import current_optics
+    given = (config.get("collision_check") or {}).get("optic", fallback or "ZP") if fallback is None else fallback
+    optic = current_optics.collision_optic(None)
+    return optic if optic in choices else given
+
 class Scan(object):
     id, title, description, source = "", "", "", ""
     fields, tables = [], []
@@ -524,7 +533,8 @@ class FocusScan(RasterScan):
             ranges = [dict(f, default={"y_from": middle - 0.5, "y_to": middle + 0.5}[f["key"]])
                       if f["key"] in ("y_from", "y_to") else f for f in ranges]
         return [
-            {"key": "optic", "label": "Focusing optic", "type": "choice", "choices": list(optics), "default": "ZP",
+            {"key": "optic", "label": "Focusing optic", "type": "choice", "choices": list(optics),
+             "default": _optic_default(config, "ZP", list(optics)),
              "group": "Scan limits",
              "help": "   |   ".join("%s: slow axis %s" % (k, v) for k, v in optics.items())},
             {"key": "y_axis", "label": "Fast axis (across the beam)", "type": "choice", "choices": y_axes,
@@ -688,7 +698,7 @@ class MotorScan(Scan):
                   "group": "Axes"},
                  {"key": "optic", "label": "Focusing optic in use (anti-collision model, sample point)",
                   "type": "choice", "choices": ["ZP", "Capillary", "None"],
-                  "default": (config.get("collision_check") or {}).get("optic", "ZP"), "group": "Axes"},
+                  "default": _optic_default(config), "group": "Axes"},
                  DEFLX_FIXED])
 
     def axis_names(self, config):
@@ -806,7 +816,8 @@ class SigRayMcpScan(Scan):
             {"key": "roi", "label": "ROI of the camera image: x, y, width, height (empty = whole image)",
              "type": "text", "default": "", "group": "Photon energy and exposure"},
             {"key": "optic", "label": "Focusing optic in use (anti-collision model)", "type": "choice",
-             "choices": ["Capillary", "ZP", "None"], "default": "Capillary", "group": "Scan"},
+             "choices": ["Capillary", "ZP", "None"], "default": _optic_default(config, "Capillary"),
+             "group": "Scan"},
         ]
 
     def check(self, params, config):

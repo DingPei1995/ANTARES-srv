@@ -5,10 +5,14 @@ own Gateway, poller and scan engine. Nothing is shared with the main panel.
 
 Its launcher window has push buttons; each opens its own window:
     1 Analyser (GenAcqTE.vi, ui/analyser_page.py)   2 SPEM   3 Focus Scan   4 Map/Cut Scan   5 Photon Energy Scan
-    6 Scan sequence (combine the scans above, run one after the other)   7 Beamline Alignment   8 Data storage
-    9 Data viewer (starts the viewer program, ui/viewer.py)
+    6 Scan sequence (combine the scans above, run one after the other)   7 Beamline Alignment
+    8 Data viewer (starts the viewer program, ui/viewer.py)
     staff mode only (the header's "Staff mode"): 10 Motor scan (any 1-2 axes, S-Rn / S-Rz keeping the sample point)
     11 SigRay vs MCP
+The data connection (Data storage: the project folder on Ruche) is NOT a card of this launcher any more (owner,
+2026-12-02): it is set at the top of the Beamtime Assistant's main panel, which runs this program in its own process
+(ctx.data_storage_host). The launcher shows its state in one line; started alone (the scan tests, another PC) the
+line has a "Connect the data..." button that opens the same page (RecordingPage).
 All the scans are the same generic scan (acquisition/generic.py); each window is a quick form for it.
 A scan window does not open the Data viewer by itself: the viewer opens when its scan has the first data.
 The "Setup" line chooses the end station: normal; beam without optic (ZP and capillary parked); or a test without
@@ -807,14 +811,14 @@ class AcquisitionWindow(BaseWindow):
         self.entries += [("@custom", SEQUENCE_TITLE, "Combine the scans above (SPEM, Focus, Map/Cut, Photon energy; "
                           "photon energy / polarisation steps) into one sequence, run one after the other."),
                          scan("beamline_alignment"),
-                         ("@recording", "Data storage", "The data connection: the project (proposal number and "
-                          "password, or com-antares) and the folder on Ruche where the NeXus files go. Scans are "
-                          "locked until connected."),
                          ("@viewer", "Data viewer", "Curves, images and spectra of the running scan and of saved "
                           "results. A separate program with its own memory: large data cannot slow the control "
                           "windows down. It also opens by itself when a scan has its first data.")]
         self.entries += [scan(sid) for sid in STAFF_ONLY]   # last, and only in staff mode
-        self.keys = [e[0] for e in self.entries if e[0] != "@viewer"]   # the windows of this program
+        # the windows of this program; Data storage (the data connection) has no card: the Beamtime Assistant
+        # shows it, or, started alone, the button of the data line
+        self.keys = [e[0] for e in self.entries if e[0] != "@viewer"] + ["@recording"]
+        self.titles_by_key = {"@recording": "Data storage"}
         from .scan_page import remembered
         self.saved = remembered()                       # scan id -> parameters last used (kept between sessions)
         self.queue_items = []                           # the scan sequence (shown by 'Scan sequence')
@@ -831,6 +835,7 @@ class AcquisitionWindow(BaseWindow):
         body.addWidget(sub)
         body.addWidget(self._mode_banner())
         body.addWidget(self._setup_row())
+        body.addWidget(self._data_row())
         from widgets.flow_layout import FlowLayout
         from .windows import panel_card
         holder = QWidget()
@@ -847,7 +852,6 @@ class AcquisitionWindow(BaseWindow):
             self.buttons[key] = button
             self.cards = getattr(self, "cards", {})
             self.cards[key] = card
-            self.titles_by_key = getattr(self, "titles_by_key", {})
             self.titles_by_key[key] = title
             flow.addWidget(card)
         body.addWidget(holder)
@@ -941,6 +945,58 @@ class AcquisitionWindow(BaseWindow):
         self.setup_note.style().unpolish(self.setup_note)
         self.setup_note.style().polish(self.setup_note)
 
+    # ---- the data connection: its state; set in the Beamtime Assistant (or, started alone, by the button) ----
+    def _data_row(self):
+        frame = QFrame()
+        frame.setObjectName("card")
+        row = QHBoxLayout(frame)
+        row.setContentsMargins(14, 6, 14, 6)
+        row.addWidget(label("Data storage", "sectionTitle"))
+        self.data_text = label("", "muted")
+        self.data_text.setWordWrap(True)
+        row.addWidget(self.data_text, 1)
+        host = getattr(self.ctx, "data_storage_host", None)
+        self.data_button = QPushButton("Show in the Beamtime Assistant" if host else "Connect the data ...")
+        self.data_button.setToolTip("The data connection (the project folder on Ruche) is set at the top of the "
+                                    "Beamtime Assistant's main panel" if host else
+                                    "This program was started alone: the data connection (Data storage page)")
+        self.data_button.clicked.connect(lambda: host() if host else self.open_key("@recording"))
+        row.addWidget(self.data_button)
+        self._data_shown = None
+        self._show_data()
+        return frame
+
+    def connect_hint(self):
+        """Where the person connects the data."""
+        if getattr(self.ctx, "data_storage_host", None):
+            return "connect the project in Data storage at the top of the Beamtime Assistant's main panel"
+        return "press 'Connect the data ...' (Data storage line) and connect the project"
+
+    def _show_data(self):
+        try:
+            from acquisition import ruche_link
+            link = ruche_link.current()
+            required = ruche_link.required(self.ctx.scans.config, self.ctx.gateway.backend.name)
+            key = (link.connected, link.root, link.sample, link.prefix, required)
+        except Exception as exc:                        # noqa: BLE001
+            key, link, required = ("error", str(exc)), None, False
+        if key == getattr(self, "_data_shown", None):
+            return
+        self._data_shown = key
+        if link is None:
+            text = "Data connection not readable: %s" % key[1]
+        elif link.connected:
+            text = "CONNECTED: new files in %s/%s_<time>.nxs" % (os.path.join(link.root, link.sample).rstrip("/"),
+                                                                 link.prefix or link.default_prefix())
+        elif required:
+            text = "NOT connected: the measurements are locked; %s." % self.connect_hint()
+        else:
+            text = "Not connected (not required here: the files go where they always went)."
+        self.data_text.setText(text)
+        self.data_text.setObjectName("warn" if (link is not None and not link.connected and required) else "muted")
+        self.data_text.style().unpolish(self.data_text)
+        self.data_text.style().polish(self.data_text)
+
     # ---- one scan at a time: the other measurement cards are locked while a scan runs ----------
     def _beamline_state(self, payload):
         busy = bool(payload.get("ok")) and payload.get("state") in ("MOVING", "RUNNING")
@@ -957,6 +1013,7 @@ class AcquisitionWindow(BaseWindow):
         from acquisition import scan_lock
         new = scan_lock.describe(owner) if owner else None
         locked = self._data_locked()
+        self._show_data()
         if new != self.other_scan or locked != self.data_locked:
             self.other_scan, self.data_locked = new, locked
             self._show(self.ctx.scans.status())
@@ -1002,13 +1059,13 @@ class AcquisitionWindow(BaseWindow):
         elif getattr(self, "other_scan", None):
             why = "another Data acquisition program is scanning (%s)" % self.other_scan
         elif getattr(self, "data_locked", False) and not self.beamline_scan:
-            why = "the data are not connected: open Data storage, type the proposal number and its password"
+            why = "the data are not connected: %s" % self.connect_hint()
         else:
             why = "a scan runs on the beamline (%s, not started by this program, e.g. from COOX)" % self.beamline_scan
         for key, card in getattr(self, "cards", {}).items():
             locked = keep is not None and key not in keep
             card.setEnabled(not locked)
-            card.setToolTip("Locked: %s. Only %s the settings (Analyser, Data storage, Data viewer) can be opened "
+            card.setToolTip("Locked: %s. Only %s the settings (Analyser, Data viewer) can be opened "
                             "until then." % (why, "its window and" if busy else "") if locked else "")
         self.locked_reason = why if keep is not None else ""
 
@@ -1079,7 +1136,7 @@ class AcquisitionWindow(BaseWindow):
     def open_key(self, key):
         from .pages import make_window
         if self.is_locked(key):                         # a scan runs: only its window and the settings
-            title = next((e[1] for e in self.entries if e[0] == key), key)
+            title = self.titles_by_key.get(key, key)
             self.statusBar().showMessage("%s cannot be opened now: %s." % (title, self.locked_reason), 10000)
             return self.ctx.windows.get("acq:" + key)   # an already open window is still shown
         if key == "@viewer":                            # not a window of this program: its own process
@@ -1103,7 +1160,7 @@ class AcquisitionWindow(BaseWindow):
                 self.statusBar().showMessage("%s was closed (its settings are kept): only one analyser measurement "
                                              "can be open at a time" % ", ".join(
                                                  self.schemas[o]["title"] for o in others), 10000)
-        title = next(e[1] for e in self.entries if e[0] == key)
+        title = self.titles_by_key.get(key, key)
         # one window per key: a second open (card, or the button of a scan window for the Analyser page)
         # raises the window already open (AppContext.open_window, unique)
         return self.ctx.open_window("acq:" + key, lambda parent: make_window(
@@ -1120,9 +1177,10 @@ class AcquisitionWindow(BaseWindow):
             return None
         if getattr(self, "data_locked", False) and self.is_locked(key):     # connect first, then that window
             self._pending_open = key
-            self.statusBar().showMessage("Connect the data first (Data storage); %s opens then by itself"
-                                         % self.titles_by_key.get(key, key), 30000)
-            return self.open_key("@recording")
+            self.statusBar().showMessage("Connect the data first (%s); %s opens then by itself"
+                                         % (self.connect_hint(), self.titles_by_key.get(key, key)), 30000)
+            host = getattr(self.ctx, "data_storage_host", None)
+            return host() if host else self.open_key("@recording")
         return self.open_key(key)
 
     def ensure_page(self, key):
@@ -1155,8 +1213,8 @@ class AcquisitionWindow(BaseWindow):
                                "until it ends; STOP SCAN here stops it." % other)
             return
         if getattr(self, "data_locked", False) and not busy and not self.beamline_scan:
-            self.state.setText("The data are NOT connected: the measurement windows are locked. Open Data storage "
-                               "and connect the project (proposal number and its password).")
+            self.state.setText("The data are NOT connected: the measurement windows are locked. To measure, %s "
+                               "(proposal number and its password)." % self.connect_hint())
             return
         if self.beamline_scan and not busy:
             self.state.setText("A scan runs on the beamline (%s, not started by this program, e.g. from COOX). The "

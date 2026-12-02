@@ -9,7 +9,7 @@ logs/actions.log (REFUSED / SENT / OK / FAILED), the backend's second lock. On t
 * `start_scan()` / `wait_scan()` the scans of Python Control's Data acquisition (spem, focus, map_cut ...);
 * `stop()`       stop the scan and every axis now.
 
-Backends: "twin" (sim/twin.py: nothing real, always allowed to act), "tango" (the beamline, PyTango needed) and
+Backends: "twin" (twin/world.py: nothing real, always allowed to act), "tango" (the beamline, PyTango needed) and
 "manual" (control/manual.py: no Tango, no data acquisition; the person moves and measures on the beamline PC, the
 positions come from the files, a scan is the person's new file in the data folder).
 Result files of the scans go to <data_folder>/assistant_scans (Python Control format, plus the stage positions
@@ -67,7 +67,7 @@ class Beamline:
         gateway_module.ROOT = str(ROOT)
         self.world = world
         if settings["backend"] == "twin":
-            from ..sim.twin import TwinAnalyser, TwinBackend
+            from ..twin.world import TwinAnalyser, TwinBackend
             backend = TwinBackend(world, self.config)
             self.analyser = TwinAnalyser(world, float(settings["twin"].get("point_time_s", 0.0)))
             read_only, allow_unlock = False, True

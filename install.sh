@@ -10,8 +10,9 @@
 #    conda-forge), in ~/miniforge3/envs/antares (ANTARES_ENV=<folder> for another place). srv11 and srv12 share
 #    the home folder, so one installation serves both. IT's "taurus" environment is not touched.
 # 2. Desktop icons directly on the desktop (ANTARES_DESKTOP=<folder>, else the XDG desktop folder, else ~/Desktop;
-#    on srv11 / srv12: /home/experiences/antares/com-antares/Desktop) and in the applications menu, one per
-#    launcher of launchers/, named antares-*.desktop; the icons of the former versions (~/Desktop/ANTARES/) are
+#    on srv11 / srv12: /home/experiences/antares/com-antares/Desktop) and in the applications menu: TWO icons, the
+#    ANTARES main panel and the Beamtime Assistant (the other launchers of launchers/ are started from there),
+#    named antares-*.desktop (the older ones are removed); the icons of the former versions (~/Desktop/ANTARES/) are
 #    removed. No other file of the desktop is touched.
 # Then: ./check.sh (read only) and send its report.
 #
@@ -107,30 +108,12 @@ EOF
         cp "$file" "$MENU/"
         echo "  $2  ->  $3"
     }
-    if [ "$(head -c 20 "$HOME/.antares_access" 2>/dev/null | tr -d '[:space:]')" = read ]; then
-        mode="READ ONLY"
-    else
-        mode="WRITE (control enabled)"
-    fi
-    icon Access_switch "ANTARES access: $mode - double-click to change" launchers/Access_switch.sh \
-         "Switches the ANTARES programs between read only and write (motors, scans, set-points)"
+    # Two icons only (owner, 2026-12-02): the ANTARES main panel and the Beamtime Assistant (Data acquisition, with
+    # its Data storage, is opened from the Assistant). The other launchers stay in launchers/ (the access switch, the
+    # server tests, the single panels, ARPES viewer, the Data viewer): started from the file manager or a terminal.
     icon ANTARES "ANTARES main panel" launchers/ANTARES.sh "Python Control on Tango (read or write: the access switch)"
-    icon Data_Acquisition "Data acquisition" launchers/Data_Acquisition.sh \
-         "Scans and data recording (read or write: the access switch)"
-    icon Data_Viewer "Data viewer" launchers/Data_Viewer.sh "Result files of Python Control's scans"
-    icon Vacuum "Vacuum" launchers/apps/Vacuum.sh "Vacuum synoptic"
-    icon Prep_chamber_sample_stage "Prep chamber sample stage" launchers/apps/Prep_chamber_sample_stage.sh \
-         "PREVAC manipulator"
-    icon Undulator "Undulator" launchers/apps/Undulator.sh "Machine, undulator, beamline energy"
-    icon Beamline_optics "Beamline optics" launchers/apps/Beamline_optics.sh "M1, slits, Wolter mirrors, monochromator"
-    icon Main_chamber_positions "Main Chamber Positions" launchers/apps/Main_chamber_positions.sh \
-         "Optics and sample stage of the main chamber"
-    icon Homing "Homing (staff only)" launchers/apps/Homing.sh "Homing procedures"
-    icon Trend "Trend" launchers/apps/Trend.sh "Trend of Tango attributes (the ATK Trend of TangoRoot)"
-    icon ARPES_viewer "ARPES viewer" launchers/ARPES_viewer.sh "ANTARES data"
-    icon BeamtimeAssistant "Beamtime Assistant" launchers/BeamtimeAssistant.sh "ANTARES beamtime assistant (read only)"
-    icon Server_test "ANTARES server test" launchers/Server_test.sh \
-         "The test of the current development step (read only); report in reports/"
+    icon BeamtimeAssistant "Beamtime Assistant" launchers/BeamtimeAssistant.sh \
+         "ANTARES beamtime assistant: Data storage, Current optics, Samples & devices, Targets & positions, ARPES viewer, Data acquisition"
     echo "If the desktop asks whether to trust a launcher, answer 'Trust and launch' once."
 fi
 

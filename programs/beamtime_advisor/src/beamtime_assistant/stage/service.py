@@ -337,8 +337,22 @@ class StageService:
     def centre_piezo(self, positions: dict, optic_position: float | None) -> dict:
         return self.session.centre_piezo(motors_dict(self.motors(positions)), optic_position)
 
+    #: True with the macro mirror (Current optics): ZP, OSA and capillary parked, no optic body near the sample
+    no_optic = False
+
     def collision_check(self, positions: dict, optic_position: float | None) -> dict:
-        return self.session.collision_check(motors_dict(self.motors(positions)), optic_position)
+        if not self.no_optic:
+            return self.session.collision_check(motors_dict(self.motors(positions)), optic_position)
+        # no optic (macro mirror): the plate against the analyser only, as Data acquisition's check
+        # (Python Control's acquisition/preflight.py, optic "None"); QuickAlignment's own code, without optic bodies
+        import dataclasses
+        from .._vendor.quickalignment.core.collision import collisions
+        s = self.session
+        m = self.motors(positions)
+        geo = dataclasses.replace(s.record.collision_geometry(), optics=())
+        y = s.optics.reference_y(s.model)
+        return {"stage": motors_dict(m), "optic_position": None, "no_optic": True,
+                "collision": collisions(s.model, m, s.layout, geo, [y], y)}
 
     def summary(self) -> dict:
         s = self.session

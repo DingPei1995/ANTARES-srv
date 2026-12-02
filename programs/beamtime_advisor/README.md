@@ -47,7 +47,7 @@ frees their memory. Only one main panel is open: starting the program again brin
    Photon Energy, SPEM, Focus, Beamline Alignment, Custom scan, Data storage, and its Data viewer). Opening a card
    runs nothing. Read only on Tango (dry runs and readings only); Python Control's simulated devices on the twin.
 
-The digital twin (training the agent) has its own program: `python -m beamtime_assistant.twin_app`
+The digital twin (training the agent) has its own program: `python -m beamtime_assistant.twin.app`
 (`BeamtimeTwin.pyw`).
 
 ```bash
@@ -114,10 +114,11 @@ src/beamtime_assistant/
   data/       the data folder; result files and NeXus -> one dataset; scans as ARPES viewer files
   loop/       the agent's state machine, approvals, journal
   agent/      tools, workflow, llama.cpp runner, MCP server
-  sim/        the digital twin; twin_app.py its own program (agent training)
+  twin/       the digital twin (world.py), its own program (app.py) and the guide's screenshots (screenshots.py);
+              frozen since 2026-12-02, updated later as a whole (twin/README.md)
   _vendor/, _apps/   the copies (never edited here)
 configs/      assistant.json, state.json, stage_alignment/
-docs/         USER_GUIDE.md, images/ (devtools/screenshots.py)
+docs/         USER_GUIDE.md, images/ (twin/screenshots.py, frozen with the twin)
 tests/        python -m pytest
 ```
 

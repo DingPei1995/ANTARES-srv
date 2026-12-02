@@ -1183,7 +1183,10 @@ class ScanPage(QWidget):
         try:
             if key in self.form.inputs:
                 field, widget = self.form.inputs[key]
-                if field["type"] in ("option", "choice"):
+                choices = [str(c).lower() for c in field.get("choices", [])]
+                if field["type"] == "choice" and value.lower() not in choices:
+                    pass                                # not the analyser's field (SPEM / Focus: "mode" = the image)
+                elif field["type"] in ("option", "choice"):
                     self.form._select(widget, value)
                 else:
                     widget.setText(value)

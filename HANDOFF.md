@@ -1,10 +1,47 @@
-# Handoff: srv11 / srv12 (2026-11-30, end of session)
+# Handoff: srv11 / srv12 (2026-11-30, end of session; Beamtime Assistant rework of 2026-12-02 in part 0)
 
 State for the next session: **real tests of Data acquisition on the beamline**. 中文摘要在最后。
 
 **Rules from the owner: after every update, merge into `main` (and push). Every test on the servers is ONE
 double-click (desktop icon "ANTARES server test" = `launchers/Server_test.sh` -> `tools/server_test.sh`); it asks
 what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads the reports; then fix and merge.**
+
+## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
+
+Owner's requests of 2026-12-02, done (to test on srv11 / srv12):
+- ARPES viewer: today's two UI changes of ARPES viewer 1.3.6 in the Assistant's simplified copy (`_apps/`): viewer
+  windows open where they were last put (`ui/common/placement.py`); Plot tools' *Line at an angle* measured from the
+  vertical (the slit on an ANTARES map). The left-out tools stay left out.
+- **Data storage** (the data connection to the Ruche project folder) is at the top of the Assistant's main panel
+  (Python Control's `DataConnectionCard`); Data acquisition runs **inside the Assistant** (`ui/acquisition_host.py`)
+  so its scans use that connection. Data acquisition has no Data storage card any more (a *Data storage* line shows
+  the state); Python Control's main panel has no Data acquisition card. `install.sh` makes two icons only: ANTARES
+  main panel and Beamtime Assistant (the other launchers stay in `launchers/`; the scan tests still start Data
+  acquisition alone, with *Connect the data …* on its data line).
+- Until the project folder is connected, Samples & devices, ARPES viewer and Data acquisition are greyed (where the
+  connection is required: the servers).
+- **Current optics** card: Zone plate + OSA / Capillary / Macro mirror, one global setting
+  (`programs/python_control/config/current_optics.py`, `~/.antares_current_optics.json`) read by Data acquisition
+  (anti-collision, default optic of the forms) and the Assistant (QuickAlignment model, Motor positions). Macro
+  mirror: no optic body in the anti-collision model; QuickAlignment has no model of it (ZP stage constants used).
+- **Samples & devices**: a sample configuration (QuickAlignment session .json, prepared in QuickAlignment) chosen
+  from the connected folder, shown display only (Set SN by eye kept); *Samples and devices done* -> Targets &
+  positions.
+- **Targets & positions**: QuickAlignment's own window (Stage & Optics, Rotate sample); ARPES viewer's buttons put
+  the next positions there; **Go to position…** sends them to the motors (safety plan, approved in the agent window).
+  Measurements are started in Data acquisition itself (the owner dropped scan buttons there).
+- Python Control fix found on the way: the analyser's acquisition mode ("Fixed") was written into the SPEM / Focus
+  image field (rough / fine) when the window opened.
+- Scans: an axis that went **OFF** (it stayed DISABLE too long; white in ATK) is switched ON by the scan itself with
+  its `On` command, as in its ATK panel, then the scan goes on (config `motors.switch_on_when_off`, `on_command`,
+  `on_wait_s`, `on_retries`; logged). Not verified on the beamline: the command name `On` and that it brings a
+  PowerPMAC axis back to STANDBY are as the owner does it in ATK. The Assistant's Go to position moves do not do this
+  (only the scans).
+- **The digital twin is frozen** (owner): everything of it is in `programs/beamtime_advisor/src/beamtime_assistant/twin/`
+  (world.py, app.py, screenshots.py, README.md with what is behind); the guide's images of sections 1-5 are the old
+  ones until the twin is updated as a whole.
+To test on the servers: connect a proposal in the Assistant, open Data acquisition from it, a scan writes to Ruche;
+Current optics read by a Motor scan's anti-collision; Go to position… on WRITE (approval window).
 
 ## 0. Now (2026-11-30; scan-test fixes of 2026-12-01 at the end of this part)
 
@@ -529,6 +566,16 @@ NOT verified yet (the real tests should check them, with short scans first):
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- **2026-12-02 Beamtime Assistant 改版：** ARPES viewer 今天的两个界面修改（窗口记住位置；斜线角度从竖直方向算）已加入
+  Assistant 的简化版。主面板最上方是 Data storage（连接 Ruche 项目文件夹），Data acquisition 在 Assistant 进程内运行、
+  使用这个连接；Data acquisition 不再有 Data storage 标签，ANTARES 主面板不再有 Data acquisition 标签；install.sh 只生成
+  主面板和 Beamtime Assistant 两个图标。未连接前 Samples & devices、ARPES viewer、Data acquisition 为灰色。新增
+  Current optics（Zone plate + OSA / Capillary / Macro mirror，全局设置，Data acquisition 的防碰撞也读它）。Samples &
+  devices 从连接的文件夹选一个做好的 sample config，只显示（保留 Set SN by eye）；Done 后跳到 Targets & positions
+  （QuickAlignment 的 Stage & Optics 和 Rotate sample），在那里用 Go to position 移动马达（安全检查 + 审批窗口）。
+  扫描时马达因 DISABLE 太久变成 OFF（ATK 白色）时，扫描自动发送 On 命令（与 ATK 面板相同），回到 STANDBY 后继续。
+  Digital twin 暂停更新，相关文件移到 beamtime_assistant/twin/ 文件夹，以后整体更新。
 
 - **2026-12-01 srv12 扫描测试后的修改：** (1) 马达 DISABLE（冷却）时扫描等待它回到 STANDBY 再移动，最多 600 秒，不再直接
   失败；(2) Data viewer 左图每个点一个像素、坐标准确，鼠标显示该点的扫描值和移动后读回的位置；(3) 扫描时显示剩余时间和

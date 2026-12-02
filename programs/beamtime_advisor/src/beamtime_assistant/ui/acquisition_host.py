@@ -1,0 +1,217 @@
+"""Data acquisition inside the Beamtime Assistant (owner, 2026-12-02): Python Control's own program, opened in this
+process, so that the data connection set at the top of the main panel (Data storage) is the one its scans use.
+
+Python Control is not copied: its Data acquisition launcher (`ui/acquisition.py` AcquisitionWindow) and its Data
+storage card (`DataConnectionCard`, the connection to the project folder on Ruche, `acquisition/ruche_link.py`) are
+used as they are, on one context of their own (`AppContext` with its gateway, poller and scan engine), apart from the
+read-only context of Motor positions (ui/chamber.py):
+
+* the gateway is made as Python Control's program makes it (`config.settings.load` with the options its launcher
+  gets: `--tango`, read only unless the Assistant may write, i.e. the access switch on the servers; `--simulate`
+  with the digital twin), so the scans can move motors exactly as in Python Control's own program;
+* the connection (`ruche_link.current()`, one per process) is made in the main panel's Data storage card; the Data
+  acquisition launcher shows its state and sends the person back here (`ctx.data_storage_host`);
+* one Data acquisition per server: the single-instance key "acquisition" is claimed while its window is open (a
+  Data acquisition started alone elsewhere, e.g. by a scan test, is brought to the front instead).
+
+The scans keep Python Control's own checks (limits, anti-collision with the global optic in use, the scan lock
+between servers). The AI agent has no path to them: they are started by the person in these windows only.
+"""
+from __future__ import annotations
+
+
+def launch_args(settings: dict) -> list:
+    """The options Python Control's program would get from the Assistant (python_control.launch)."""
+    if settings.get("backend") == "tango":
+        args = ["--tango"]
+        if (settings.get("tango") or {}).get("read_only", True):
+            args.append("--read-only")
+        return args
+    return ["--simulate"]
+
+
+class AcquisitionHost:
+    """Python Control's Data acquisition context in this process (made when first needed) and its window."""
+
+    def __init__(self, assistant, show_data_storage=None):
+        self.a = assistant
+        self.show_data_storage = show_data_storage      # brings the main panel's Data storage to the front
+        self.ctx = None
+        self.window = None
+        self.guard = None
+        self.note = ""
+
+    # ------------------------------------------------------------------ the context
+    def context(self):
+        if self.ctx is not None:
+            return self.ctx
+        from .. import python_control
+        python_control.ensure(self.a.settings)
+        from config import settings as pc_settings
+        from tango_access.gateway import make_gateway
+        from tango_access.poller import Poller
+        from ui.app import AppContext, _load_data
+        from acquisition.engine import ScanManager
+        from .chamber import styled
+        settings = pc_settings.load(launch_args(self.a.settings))
+        settings["api_enabled"] = False                 # the Assistant has its own agent interface
+        data = _load_data()
+        gateway = make_gateway(settings, data)
+        poller = Poller(gateway, settings["poll_period_s"], settings["max_workers"], settings["retry_failed_after_s"],
+                        settings.get("release_connections_after_s", 60))
+        scans = ScanManager(gateway)
+        if settings.get("setup"):
+            scans.set_setup(settings["setup"])
+        ctx = styled(AppContext(settings, data, gateway, poller, scans))
+        ctx.data_storage_host = self.show_data_storage
+        self.ctx = ctx
+        self.follow_optic()
+        from runtime import atk
+        atk.SETTINGS = settings
+        return ctx
+
+    def follow_optic(self):
+        """Data acquisition's setup follows the global optic: macro mirror (no optic: ZP, OSA, capillary parked) ->
+        "Beam, no optic"; zone plate or capillary -> "Normal". The test setup without beam is left as chosen, and
+        nothing changes while a scan runs."""
+        ctx = self.ctx
+        if ctx is None or ctx.scans.is_busy() or ctx.scans.setup == "no_beam_no_optic":
+            return
+        from config import current_optics
+        optic = current_optics.read()
+        if optic is None:
+            return
+        want = "beam_no_optic" if optic == current_optics.MACRO_MIRROR else "normal"
+        if ctx.scans.setup != want:
+            ctx.scans.set_setup(want)
+            window = self.window if self.is_open() else None
+            if window is not None:                      # its Setup line shows it
+                window.setup.setCurrentIndex(max(0, window.setup.findData(want)))
+                window._setup_shown()
+
+    def link(self):
+        """The data connection of this process (Python Control's ruche_link)."""
+        self.context()
+        from acquisition import ruche_link
+        return ruche_link.current()
+
+    def required(self) -> bool:
+        """True when the data must be connected before measuring (on the beamline servers)."""
+        ctx = self.context()
+        from acquisition import ruche_link
+        try:
+            return bool(ruche_link.required(ctx.scans.config, ctx.gateway.backend.name))
+        except Exception:                               # noqa: BLE001
+            return False
+
+    def connected(self) -> bool:
+        try:
+            return bool(self.link().connected)
+        except Exception:                               # noqa: BLE001
+            return False
+
+    def connection_card(self):
+        """Python Control's Data storage card (the data connection), for the top of the main panel."""
+        ctx = self.context()
+        from ui.acquisition import DataConnectionCard
+        return DataConnectionCard(ctx, None)
+
+    # ------------------------------------------------------------------ the window
+    def is_open(self) -> bool:
+        try:
+            return self.window is not None and self.window.isVisible()
+        except RuntimeError:                            # deleted
+            return False
+
+    def open(self, open_key=None):
+        """Data acquisition's launcher window (raised when open). None when another Data acquisition program of this
+        server is running (it was brought to the front)."""
+        if self.is_open():
+            w = self.window
+            w.showNormal() if w.isMinimized() else w.show()
+            w.raise_()
+            w.activateWindow()
+            return w
+        ctx = self.context()
+        from runtime import single_instance
+        if self.guard is None:
+            guard = single_instance.claim("acquisition")
+            if guard is None:
+                self.note = ("Another Data acquisition program is running on this server (started alone, e.g. by a "
+                             "scan test): it was brought to the front. Close it to use Data acquisition here.")
+                return None
+            self.guard = guard
+        from ui.acquisition import AcquisitionWindow
+        window = AcquisitionWindow(ctx)
+        ctx.main = window
+        self.guard.on_message = lambda _text, w=window: self._raise(w)
+        window.destroyed.connect(lambda *_: self._closed(window))
+        self.window = window
+        window.show()
+        if open_key:
+            window.open_start(open_key)
+        self.note = ""
+        return window
+
+    @staticmethod
+    def _raise(window):
+        try:
+            from runtime import single_instance
+            single_instance.bring_to_front(window)
+        except RuntimeError:
+            pass
+
+    def _closed(self, window):
+        """The launcher was closed (it asked first): its windows are closed, the scan loop stopped."""
+        if self.window is window:
+            self.window = None
+        if self.ctx is not None:
+            if self.ctx.main is window:
+                self.ctx.main = None
+            if self.ctx.scans.is_busy():
+                self.ctx.scans.stop()
+        if self.guard is not None:
+            self.guard.close()
+            self.guard = None
+
+    def facts(self) -> str:
+        if self.ctx is None:
+            return "in this program"
+        status = self.ctx.scans.status()
+        if status["state"] in ("running", "paused", "stopping"):
+            return "scan %s" % status["state"]
+        return "open" if self.is_open() else "in this program"
+
+    def shutdown(self):
+        """The main panel closes: Data acquisition's windows, the scan loop, the readings, the data connection."""
+        if self.window is not None:
+            try:
+                self.window.force_close = True
+                self.window.close()
+            except RuntimeError:
+                pass
+        self.window = None
+        if self.ctx is None:
+            return
+        for w in list(self.ctx.windows.values()):
+            try:
+                w.force_close = True
+                w.close()
+            except RuntimeError:
+                pass
+        self.ctx.scans.stop()
+        self.ctx.presets.abort()
+        self.ctx.poller.stop()
+        if self.guard is not None:
+            self.guard.close()
+            self.guard = None
+        try:
+            from acquisition import ruche_link
+            ruche_link.current().disconnect()          # the helper (the proposal account) ends with the program
+        except Exception:                               # noqa: BLE001
+            pass
+
+
+def scan_busy(host: AcquisitionHost) -> bool:
+    return host.ctx is not None and host.ctx.scans.is_busy()
+

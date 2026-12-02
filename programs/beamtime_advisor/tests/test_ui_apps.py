@@ -1,7 +1,5 @@
 """The windows of the beamtime: QuickAlignment's Samples tab, Python Control's Main Chamber Positions on the
 file backend, ARPES viewer's experiment tool panel."""
-import os
-
 import pytest
 
 qt = pytest.importorskip("beamtime_assistant.ui._qt")
@@ -66,6 +64,21 @@ def test_samples_tab_only_and_done(make_assistant, tmp_path):
     assert qa.done_button.parent() is workbench.sn_box(qa)        # in the Set SN by eye box
     assert not qa.statusBar().findChildren(qt.QtWidgets.QPushButton)
     qa.set_session(Session.load(info["session"]))
+    # a display of the sample configuration: nothing that adds, deletes, moves or changes heights; Set SN by eye stays
+    shown = {b.text() for b in qa.editor.findChildren(qt.QtWidgets.QPushButton) if not b.isHidden()}
+    assert not shown & set(workbench.EDITING_BUTTONS) and not qa.editor.height_box.isVisibleTo(qa)
+    assert any(b.text().startswith("Set SN") for b in workbench.sn_box(qa).findChildren(qt.QtWidgets.QPushButton))
+    assert not any(not b.isHidden() for bar in qa.findChildren(qt.QtWidgets.QToolBar)
+                   for b in bar.findChildren(qt.QtWidgets.QToolButton))          # no Save, Change plate ...
+    assert qa.editor.table.editTriggers() == qt.QtWidgets.QAbstractItemView.NoEditTriggers
+    n = len(qa.editor.layout_model.samples)
+    from PyQt5.QtTest import QTest
+    viewport = qa.editor.view.viewport()
+    QTest.mousePress(viewport, qt.QtCore.Qt.LeftButton, pos=qt.QtCore.QPoint(20, 20))
+    QTest.mouseMove(viewport, qt.QtCore.QPoint(120, 120))
+    QTest.mouseRelease(viewport, qt.QtCore.Qt.LeftButton, pos=qt.QtCore.QPoint(120, 120))
+    QTest.keyClick(qa.editor.view, qt.QtCore.Qt.Key_Delete)
+    assert len(qa.editor.layout_model.samples) == n                               # nothing drawn, nothing deleted
     qa.done_button.click()
     assert asked and done_called and a.heights_exact is False
     assert a.stage.target_names()[:2] == ["FlakeA", "FlakeB"]
@@ -84,7 +97,8 @@ def test_drawn_line_of_a_map_window():
         sys.path.remove(APPS)
     window = types.SimpleNamespace(view=types.SimpleNamespace(_plot_guides=[]))
     assert viewer_side.drawn_line(window) is None
-    window.view._plot_guides = [Guide(kind="text"), Guide(kind="angled", x=1.0, y=2.0, angle=30.0)]
+    # ARPES viewer 1.3.6: the angle of a guide is from the vertical (the slit): 60° from it = 30° from the x axis
+    window.view._plot_guides = [Guide(kind="text"), Guide(kind="angled", x=1.0, y=2.0, angle=60.0)]
     p1, p2 = viewer_side.drawn_line(window)
     assert p1 == (1.0, 2.0) and abs(p2[0] - 1.0 - 3 ** 0.5 / 2) < 1e-12 and abs(p2[1] - 2.5) < 1e-12
     window.view._plot_guides.append(Guide(kind="vertical", x=-3.0))
@@ -157,9 +171,10 @@ def test_main_chamber_on_the_file_backend(make_assistant):
     bare = dock.handle({"action": "prompt", "options": []})["prompt"]
     assert "Experiment log" not in bare and "Experiment update" in dock.handle(
         {"action": "prompt", "options": ["update"]})["prompt"]
-    assert dock.isWindow() and dock.parent() is None     # its own window, not docked into the hardware panel
-    dock.handle({"action": "show", "window": "positions"})
-    assert dock.isVisible()
+    # "positions": Targets & positions, QuickAlignment's own window (Stage & Optics, Rotate sample)
+    r = dock.handle({"action": "show", "window": "positions"})
+    assert panel.targets is not None and panel.targets.isVisible() and not dock.isVisible()
+    assert panel.targets.tabs.currentWidget() is panel.targets.stage and "targets" in r["summary"]
     dock.handle({"action": "show", "window": "chamber"})
     assert window.isVisible()
     window.force_close = True
@@ -186,13 +201,20 @@ def test_dock_answers_arpes_viewer_buttons(twin_l2):
     r = dock.handle({"action": "goto", "path": spem.path, "x": 210.0, "y": 60.0})
     assert r["html"] and "set-point" in r["summary"] and dock.last["from"] == "SPEM"
     assert dock.last["target_positions"]["pix"] == 150.0
+    # the answer goes into Targets & positions: QuickAlignment's Stage & Optics motor fields, the strip below
+    t = panel.targets
+    assert t is not None and t.isVisible() and t.tabs.currentWidget() is t.stage
+    tp = dock.last["target_positions"]
+    m = t.stage.motors.value()
+    assert all(abs(getattr(m, k) - float(v)) < 1e-3 for k, v in tp.items() if hasattr(m, k))
+    assert "SPEM" in t.viewer_status.text() and t.viewer_answer.toPlainText()
     r = dock.handle({"action": "direction", "path": cube.path, "p1": [0.0, 0.0], "p2": [5.0, 0.0], "across": False})
     assert abs(abs(dock.last["delta_srn"]) - 90.0) < 1e-3
     r = dock.handle({"action": "axis", "path": cube.path, "cursor": [3.0, -2.0]})
     assert dock.last["from"] == "map point"
     with pytest.raises(ValueError):
         dock.handle({"action": "goto", "path": "", "x": 0, "y": 0})
-    from beamtime_assistant.twin_app import TwinWindow
+    from beamtime_assistant.twin.app import TwinWindow
     twin = TwinWindow(a, dock)
     assert all(b.isEnabled() for b in twin.buttons) and twin.values["srn"].text() != "–"
     twin.press(None)
@@ -232,15 +254,18 @@ def _pump(q, seconds=0.3):
 
 
 def test_main_panel_cards_open_their_windows_and_closing_it_closes_them_all(make_assistant, tmp_path):
-    from beamtime_assistant._vendor.quickalignment.core.geometry import STANDARD_PLATE
     from beamtime_assistant.ui.main_panel import MainPanel
     q = app()
     a = make_assistant()
+    info = a.world.write_inputs()
     panel = MainPanel(a, confirm=False, guard=None)
-    panel.ask_setup = lambda *args, **kw: (STANDARD_PLATE, "capillary")
+    panel.ask_config = lambda parent: info["session"]
     panel.show()
-    assert list(panel.cards) == ["samples", "viewer", "assistant", "motors", "positions", "acquisition"]
-    assert [panel.cards[k].button.text() for k in panel.cards] == ["Open"] * 6
+    assert list(panel.cards) == ["optics", "samples", "positions", "viewer", "acquisition", "motors", "assistant"]
+    assert [panel.cards[k].button.text() for k in panel.cards] == ["Open"] * 7
+    assert panel.cards["optics"].optic_box if hasattr(panel.cards["optics"], "optic_box") else panel.optic_box.count() == 3
+    # no connection needed in the twin: a local data folder instead, the cards open
+    assert not panel.connection_required() and panel.data_ready() and panel.folder_row.isVisibleTo(panel)
     # the data folder is set in the panel (not in the plate dialog): made if missing, journal entry, no ARPES viewer yet
     folder = tmp_path / "beamtime" / "day1"
     assert panel.set_data_folder(str(folder)) and a.data.path == str(folder) and folder.is_dir()
@@ -251,7 +276,7 @@ def test_main_panel_cards_open_their_windows_and_closing_it_closes_them_all(make
     qa = panel.open_samples()
     assert qa.isVisible() and panel.samples is qa and panel.open_samples() is qa     # one window, raised again
     motors, positions = panel.open_motors(), panel.open_positions()
-    assert motors.isVisible() and positions.isVisible()
+    assert motors.isVisible() and positions.isVisible() and positions is panel.targets
     assert panel.chamber.ctx.windows and panel.open_count() >= 4
     qa.close()                                           # a child closed alone: the card opens it again
     _pump(q)
@@ -263,31 +288,109 @@ def test_main_panel_cards_open_their_windows_and_closing_it_closes_them_all(make
     from PyQt5 import sip
     assert sip.isdeleted(motors) or not motors.isVisible()          # Motor positions deletes itself when closed
     assert sip.isdeleted(positions) or not positions.isVisible()
+    assert panel.targets is None
     assert not panel.chamber.ctx.windows and not (panel.samples is not None and panel.samples.isVisible())
     assert a.journal.recent(1)[0]["type"] == "end"
 
 
-def test_data_acquisition_card_starts_python_controls_own_program(make_assistant, monkeypatch):
-    """No copy of Data acquisition in this program (2026-12-01): its card starts Python Control's own program from
-    programs/python_control (simulated devices with the twin; one per server: an open one comes to the front)."""
-    import subprocess
-    from beamtime_assistant import python_control
+def test_data_acquisition_opens_in_this_program_with_the_data_storage_of_the_main_panel(make_assistant):
+    """Data acquisition (owner, 2026-12-02): Python Control's own launcher, in this process, on its own context; its
+    data line sends the person to the main panel's Data storage (the same connection, ruche_link.current())."""
     from beamtime_assistant.ui.main_panel import MainPanel
-    started = []
-
-    class FakePopen:
-        def __init__(self, command, **kwargs):
-            started.append(command)
-    monkeypatch.setattr(subprocess, "Popen", FakePopen)
-    app()
+    q = app()
     panel = MainPanel(make_assistant(), confirm=False, guard=None)
+    assert panel.storage is not None and panel.storage.connect_button.isEnabled()     # Data storage at the top
+    w = panel.open_acquisition()
+    _pump(q, 0.3)
+    assert w is not None and w.isVisible() and panel.open_acquisition() is w          # one window, raised again
+    assert "@recording" not in w.cards and w.data_button.text() == "Show in the Beamtime Assistant"
+    assert panel.acq.ctx.data_storage_host == panel.show_data_storage
+    assert panel.acq.ctx.gateway.backend.name == "simulation"                         # the twin: simulated devices
+    from acquisition import ruche_link
+    assert panel.acq.link() is ruche_link.current() is panel.storage.link
+    w.data_button.click()
     panel.refresh()
-    panel.open_acquisition()
-    assert started and started[0][1] == os.path.join(python_control.path(), "main.py")
-    assert started[0][2:] == ["--module", "acquisition", "--simulate"]
-    assert panel.cards["acquisition"].facts.text() == "Python Control's program"
-    assert not hasattr(panel, "acquisition")
+    assert panel.cards["acquisition"].facts.text() == "open"
     panel.shutdown()
+    _pump(q, 0.2)
+    assert not panel.acq.is_open() and panel.acq.guard is None and not panel.acq.ctx.windows
+
+
+def test_cards_locked_until_the_project_folder_is_connected(make_assistant, monkeypatch):
+    """On the beamline servers (connection required): Samples & devices, ARPES viewer and Data acquisition greyed
+    until Data storage is connected; then they open."""
+    from beamtime_assistant.ui.main_panel import MainPanel
+    app()
+    a = make_assistant()
+    panel = MainPanel(a, confirm=False, guard=None)
+    state = {"connected": False}
+    monkeypatch.setattr(panel.acq, "required", lambda: True)
+    monkeypatch.setattr(panel.acq, "connected", lambda: state["connected"])
+    asked = []
+    panel.ask_config = lambda parent: asked.append(1)
+    panel.refresh()
+    locked = {k for k, c in panel.cards.items() if not c.button.isEnabled()}
+    assert locked == {"samples", "viewer", "acquisition"}
+    assert panel.open_samples() is None and panel.open_acquisition() is None and not asked
+    assert "Data storage" in panel.info.text()
+    state["connected"] = True
+    panel.refresh()
+    assert all(c.button.isEnabled() for k, c in panel.cards.items() if k != "optics")
+    assert any(e["type"] == "data_connection" for e in a.journal.entries)
+    panel.shutdown()
+
+
+def test_current_optics_is_one_global_setting(make_assistant, tmp_path):
+    """Current optics: Zone plate + OSA, Capillary, Macro mirror; written for every program (Python Control's
+    config/current_optics.py: Data acquisition's anti-collision reads it); QuickAlignment's model follows."""
+    from beamtime_assistant.ui.main_panel import MainPanel
+    app()
+    a = make_assistant()
+    panel = MainPanel(a, confirm=False, guard=None)
+    assert [panel.optic_box.itemText(i) for i in range(panel.optic_box.count())] == [
+        "Zone plate + OSA", "Capillary", "Macro mirror"]
+    from config import current_optics
+    from acquisition import preflight
+    assert panel.set_optic("Zone plate") == current_optics.ZONE_PLATE
+    assert current_optics.read() == current_optics.ZONE_PLATE and a.beamline.optic_axis == "ZP S"
+    assert a.stage.optic == "zone plate + OSA" and preflight.settings({})["optic"] == "ZP"
+    panel.set_optic("capillary")
+    assert a.beamline.optic_axis == "CAP S" and a.stage.optic == "capillary"
+    assert panel.cards["optics"].facts.text() == "global · Capillary"
+    panel.acq.context()                                  # Data acquisition's scan manager (setup follows the optic)
+    assert panel.acq.ctx.scans.setup == "normal"
+    panel.set_optic("macro mirror")                      # = no optic: ZP, OSA and capillary parked
+    assert preflight.settings({})["optic"] == "None" and "no optic" in panel.info.text().lower()
+    assert panel.acq.ctx.scans.setup == "beam_no_optic" and a.stage.no_optic
+    check = a.stage.collision_check(a.exp.positions(), None)
+    assert check.get("no_optic") and check["collision"] == []           # the plate against the analyser only
+    panel.set_optic("capillary")
+    assert panel.acq.ctx.scans.setup == "normal" and not a.stage.no_optic
+    panel.set_optic("macro mirror")
+    assert any(e["type"] == "optic" for e in a.journal.entries)
+    again = MainPanel(a, confirm=False, guard=None)                   # read back at the next start
+    assert again.optic == current_optics.MACRO_MIRROR
+    again.shutdown()
+    panel.shutdown()
+
+
+def test_sample_configurations_of_the_connected_folder(tmp_path):
+    """Samples & devices offers the .json of the connected project folder (Ruche: the file list of the connection,
+    fetched when chosen), else those of the local data folder."""
+    import types
+    from beamtime_assistant.ui import workbench
+    link = types.SimpleNamespace(connected=True, root="/ruche/2026", sample="Run5",
+                                 files=[["Run5/plate_A.json", 900, 20.0], ["Run5/scan_1.nxs", 5e6, 30.0],
+                                        ["Run5/plate_B.json", 800, 40.0], ["Run5/.hidden.json", 10, 50.0]],
+                                 fetch=lambda rel: "/spool/cache/" + rel)
+    configs = workbench.sample_configs(link)
+    assert [c["name"] for c in configs] == ["plate_B.json", "plate_A.json"]
+    assert workbench.local_copy(configs[0], link) == "/spool/cache/Run5/plate_B.json"
+    (tmp_path / "day1").mkdir()
+    (tmp_path / "day1" / "s.json").write_text("{}")
+    (tmp_path / "x.nxs").write_text("")
+    local = workbench.sample_configs(None, str(tmp_path))
+    assert [c["name"] for c in local] == ["s.json"] and local[0]["path"].endswith("s.json")
 
 
 def test_main_panel_asks_before_closing_what_is_open(make_assistant, monkeypatch):
@@ -306,23 +409,28 @@ def test_main_panel_asks_before_closing_what_is_open(make_assistant, monkeypatch
 
 
 def test_samples_done_fills_the_targets_of_the_positions_window(make_assistant):
-    from beamtime_assistant._vendor.quickalignment.core.geometry import STANDARD_PLATE
     from beamtime_assistant._vendor.quickalignment.core.session import Session
     from beamtime_assistant.ui.main_panel import MainPanel
     app()
     a = make_assistant()
     info = a.world.write_inputs()
     panel = MainPanel(a, heights=True, confirm=False, guard=None)
-    panel.ask_setup = lambda *args, **kw: (STANDARD_PLATE, "capillary")
+    panel.ask_config = lambda parent: info["session"]          # chosen from the connected folder
     assert panel.positions.target.count() == 0
     qa = panel.open_samples()
-    qa.set_session(Session.load(info["session"]))
+    assert len(qa.editor.layout_model.samples) == len(Session.load(info["session"]).layout.samples)
     qa.done_button.click()
     assert a.heights_exact is True and panel.placed
     assert panel.positions.target.count() >= 2 and panel.positions.target.itemText(0) == "FlakeA"
     panel.refresh()
     assert "samples" in panel.cards["samples"].facts.text()
     assert not qa.isVisible()                            # done closes the window; the card opens it again
+    # ... and opens Targets & positions: QuickAlignment's Stage & Optics and Rotate sample, the targets page
+    t = panel.targets
+    assert t is not None and t.isVisible()
+    assert [t.tabs.tabText(i) for i in range(t.tabs.count())] == ["Stage && Optics", "Rotate sample"]
+    assert t.editor.layout_model is a.stage.session.layout          # the plate of Samples & devices
+    assert not t.stage.optic_type.isEnabled()            # the optic is Current optics'
     panel.close()
 
 
@@ -440,9 +548,9 @@ def test_motor_positions_read_tango_when_asked_and_never_write(make_assistant, m
 
 
 def test_python_control_launch_and_hidden_ai_assistant(make_assistant, monkeypatch):
-    """Beamline servers: "python_control": {"launch": [...]} makes Motor positions and Data acquisition start Python
-    Control's own program (one window for both programs, no read-only copy); "ui": {"ai_assistant": false} hides the
-    AI assistant card."""
+    """Beamline servers: "python_control": {"launch": [...]} makes Motor positions start Python Control's own program
+    (one window for both programs, no read-only copy); Data acquisition always opens in this program (2026-12-02: its
+    scans use the main panel's Data storage); "ui": {"ai_assistant": false} hides the AI assistant card."""
     import subprocess
     from beamtime_assistant.ui.main_panel import MainPanel
     started = []
@@ -457,12 +565,12 @@ def test_python_control_launch_and_hidden_ai_assistant(make_assistant, monkeypat
     panel = MainPanel(a, confirm=False, guard=None)
     panel.refresh()
     assert "assistant" not in panel.cards
-    assert list(panel.cards) == ["samples", "viewer", "motors", "positions", "acquisition"]
+    assert list(panel.cards) == ["optics", "samples", "positions", "viewer", "acquisition", "motors"]
     panel.open_motors()
-    panel.open_acquisition()
-    assert started == [["run.sh", "control", "--tango", "--module", "chamber"],
-                       ["run.sh", "control", "--tango", "--module", "acquisition"]]
-    assert not panel.chamber.ctx.windows                                         # nothing opened in this program
+    w = panel.open_acquisition()
+    # Motor positions: Python Control's own program; Data acquisition: in this program (the Data storage above)
+    assert started == [["run.sh", "control", "--tango", "--module", "chamber"]]
+    assert not panel.chamber.ctx.windows and w is not None and w.isVisible()
     assert panel.cards["motors"].facts.text() == "Python Control's program"
     panel.shutdown()
 
@@ -534,3 +642,50 @@ def test_arpes_viewer_starts_in_the_beamline_data_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "viewer_state", lambda state_file=None: {
         "root": "/nfs/ruche-antares/antares-users/20260700", "sample": "A", "direct": False, "cache": str(cache)})
     assert start("/home/x") == str(cache)
+
+
+def test_targets_and_positions_go_to_position(make_assistant, monkeypatch):
+    """Targets & positions -> the motors (2026-12-02): Go to position… is planned by the safety checks and waits in
+    the approval queue (runs only once approved); a plan with a problem is refused before anything is proposed.
+    Nothing of Data acquisition is started from there."""
+    import dataclasses
+    from beamtime_assistant.ui.main_panel import MainPanel
+    from beamtime_assistant.ui import move_measure
+    q = app()
+    a = make_assistant(autonomy="L1")
+    info = a.world.write_inputs()
+    panel = MainPanel(a, heights=True, confirm=False, guard=None)
+    panel.ask_config = lambda parent: info["session"]
+    panel.open_samples().done_button.click()
+    t = panel.targets
+    assert t.move_button.text() == "Go to position…" and t.move_button.isEnabled()
+    assert not hasattr(t, "spem_button") and not hasattr(t, "map_button")
+    now = a.exp.positions()
+    m = t.stage.motors.value()
+    goal = {k: float(now[k]) for k in ("st", "sz", "sn", "srn", "srz", "pix", "piy")}
+    goal["pix"], goal["st"] = 120.0, goal["st"] + 0.2
+    t.stage.motors.set_value(dataclasses.replace(m, **goal))
+    t.stage.optic_pos.setValue(float(now["optic"]))
+    assert abs(move_measure.positions_of(t)["pix"] - 120.0) < 1e-9 and "optic" in move_measure.positions_of(t)
+    t.no_optic = True                                    # macro mirror: no optic axis is moved
+    assert "optic" not in move_measure.positions_of(t)
+    t.no_optic = False
+    p = panel.move_measure.move(t)
+    assert p is not None and p.status == "pending" and p in a.proposals.pending()      # nothing moved yet
+    _pump(q, 0.2)
+    assert abs(a.exp.positions()["pix"] - now["pix"]) < 1e-6
+    a.proposals.decide(p.id, True, "person")
+    end = __import__("time").time() + 20
+    while p.status != "done" and __import__("time").time() < end:
+        _pump(q, 0.05)
+    assert p.status == "done" and abs(a.exp.positions()["pix"] - 120.0) < 1e-3
+    _pump(q, 0.3)
+    assert p.id in t.move_status.text() and "moved" in t.move_status.text()
+    # a refused plan (here: outside the beamline's limits of PI X): nothing proposed, nothing sent
+    limits = a.beamline.limits
+    monkeypatch.setattr(a.beamline, "limits", lambda axis: (0.0, 100.0) if axis == "PI X" else limits(axis))
+    t.stage.motors.set_value(dataclasses.replace(t.stage.motors.value(), pix=110.0))
+    n = len(a.proposals.items)
+    assert panel.move_measure.move(t) is None and len(a.proposals.items) == n and "Refused" in t.move_status.text()
+    monkeypatch.setattr(a.beamline, "limits", limits)
+    panel.shutdown()

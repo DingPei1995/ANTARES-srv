@@ -34,3 +34,6 @@ def twin_l2(make_assistant):
 def _own_link_file(tmp_path, monkeypatch):
     """The workbench's link file of a test stays in its own folder (agent/link.py)."""
     monkeypatch.setenv("BTA_LINK_FILE", str(tmp_path / "workbench.json"))
+    # Python Control's global optic in use (Current optics) and data connection state: the test's own files
+    monkeypatch.setenv("ANTARES_OPTICS_FILE", str(tmp_path / "current_optics.json"))
+    monkeypatch.setenv("ANTARES_RUCHE_LINK_FILE", str(tmp_path / "ruche_link.json"))
