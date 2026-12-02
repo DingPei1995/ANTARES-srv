@@ -310,6 +310,8 @@ def test_data_acquisition_opens_in_this_program_with_the_data_storage_of_the_mai
     q = app()
     panel = MainPanel(make_assistant(), confirm=False, guard=None)
     assert panel.storage is not None and panel.storage.connect_button.isEnabled()     # Data storage at the top
+    assert panel.storage.folder_button.isHidden() and panel.storage.refresh_button.isHidden()    # the main panel's
+    assert not panel.folder_quick.isHidden()                                                     # button instead
     w = panel.open_acquisition()
     _pump(q, 0.3)
     assert w is not None and w.isVisible() and panel.open_acquisition() is w          # one window, raised again
