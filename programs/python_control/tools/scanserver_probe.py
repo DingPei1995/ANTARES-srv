@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 READ-ONLY probe for the tango acquisition mode (step 1): the ScanServer and the RecordingManager.
-Answers test items T3-T6 of ANTARES-srv docs/python_control/ACQUISITION_MODES_CN.md. Reads configuration only: nothing is
+Answered test items T1-T4 of ANTARES-srv docs/python_control/ACQUISITION_MODES.md (section 3; only for the ScanServer way, not in use). Reads configuration only: nothing is
 written, no command is sent (the Gateway is forced read-only, as in tools/readonly_test.py).
 
     python tools/scanserver_probe.py

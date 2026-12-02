@@ -300,7 +300,7 @@ class DirectMbsAnalyser(TangoMbsAnalyser):
     attribute names of the Tango device; so the settings, Start / Stop, the state and the image go
     exactly as in TangoMbsAnalyser. Difference: GenAcqTE.vi itself refuses a SET while it acquires
     (error 5010), which this class refuses earlier anyway.
-    NOT VERIFIED on the beamline (test list, ANTARES-srv docs/python_control/ACQUISITION_MODES_CN.md)."""
+    NOT VERIFIED on the beamline (test list, ANTARES-srv docs/python_control/ACQUISITION_MODES.md)."""
     name = "direct_mbs"
     NOT_RUNNING = ("The TCP server of GenAcqTE.vi does not answer (%s). GenAcqTE.vi must run with its TCP "
                    "interface (*TangoInstance EPICS in HardwareDefinitions.txt, then restart the VI); "

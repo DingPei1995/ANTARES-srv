@@ -100,6 +100,16 @@ Current optics read by a Motor scan's anti-collision; Go to position… on WRITE
   configurations at different photon energies in ANTARES-stage-alignment (its `configs/optics_vs_hv.json`, no
   measured point yet), then copied here (UPSTREAM.md); `tools/sync_stage_model.py` of Python Control copies only
   `calibration_*.json` today, so it must also copy `optics_vs_hv.json` then. Set beam / SigRay energies stay usable.
+- **Review of the files unchanged for more than two days (owner, 2026-12-02):** every file whose content was last
+  changed before 2026-11-30 (211, without `_vendor/` / `_apps/`) checked for use and outdated content. Removed:
+  `docs/python_control/ACQUISITION_MODES_CN.md` (replaced by `ACQUISITION_MODES.md`, English, brought up to date:
+  points stepped by this program, NeXus written into the data connection, the tests still to do R2 / R3 / D2-D8),
+  Python Control's old Chinese handover `_internal/会话交接文档.md` (its interface rules moved to part 4 here, the
+  hidden items to `PythonVersion-File-Guide-EN.md`), the Windows `Shortcuts/*.lnk` and `python_path.txt` (made per PC
+  by `Setup_Python.bat`, they pointed to C:\Code\PythonVersion; now in .gitignore: run `Setup_Python.bat` once again
+  on the analyser PC). Updated: old names (PythonVersion, Beamtime Advisor, `_apps/antares_control`), the matplotlib
+  notes (optional now), the comments of `config/acquisition.json`, Python Control's README (one-key positions).
+  Everything else is in use and still right (launchers, Windows `.pyw` / `Tests_done`, the agent, images).
 - Test-data: 8 sequences moved to `implemented/`, 5 kept in `not_implemented/` (HomingWolter, Pinhole,
   Pinhole_vs_WRz, SaveLeedToNexus, scanHU256), the rest removed (`MOML_FILES.md`).
 
@@ -621,6 +631,17 @@ NOT verified yet (the real tests should check them, with short scans first):
   2026-12-01). Upstream (2026-12-02): only ARPES-viewer and ANTARES-stage-alignment, copied here; no downstream. Server specifics stay in this repository's own files
   (`site/sitecustomize.py`, `run.sh`, `launchers/`).
 - Numbers in the standard format (`1234.5`), never the system locale. Documentation in English.
+- Owner's standing requirements for the windows of Python Control (from its old Chinese handoff, 2026-11-24):
+  windows open from the buttons of cards (card style, no large plain buttons, no side list, no tabs); closing a
+  window closes its child windows; values are read only while a window is open. Every Set and one-key action asks
+  first, with the current and the new value; a settable value has two columns (reading, then input + Set). An ATK
+  button beside every device that can be driven (no Details window); reading boxes aligned, same width, right
+  aligned; Init only on the Homing page. STOP buttons red, large, one per group; two emergency buttons in the title
+  bar (Close front end > Stop all motors > everything else), none in Vacuum, Undulator, the chamber windows and
+  windows without motors. No state composer or attributelistwriter shown; names as on the COOX screens; Qt layouts,
+  no fixed coordinates. Opening a card of Data acquisition never runs a dry run or a scan. HU60 / HU256 exclusive;
+  the Homing texts stay word for word. After every step: update the documentation, remove what is done and the
+  files and logs of no use; answers to the owner in Chinese; a conclusion not verified is said to be a guess.
 - Safety: Tango read only by default; writing only with the access switch on WRITE (`launchers/Access_switch.sh`,
   `~/.antares_access`), and then through Python Control's own confirmations, or for the Beamtime Assistant through
   its safety checks and approval queue (its own Motor positions / Data acquisition windows stay read only).
@@ -628,6 +649,11 @@ NOT verified yet (the real tests should check them, with short scans first):
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- **2026-12-02 旧文件检查：** 检查了内容两天以上没改的 211 个文件。删除：ACQUISITION_MODES_CN.md（改为英文
+  ACQUISITION_MODES.md 并更新到现状）、Python Control 的旧中文交接文档（界面规则移到 HANDOFF 第 4 部分）、Windows 的
+  Shortcuts/*.lnk 和 python_path.txt（每台电脑由 Setup_Python.bat 生成；分析器电脑上需要重新运行一次）。其余旧名称、
+  旧说明已更新；其他文件都在使用且内容正确。
 
 - **2026-12-02 上下游：** 只剩两个上游仓库：ARPES-viewer（修正 ARPES viewer 的小问题）和 ANTARES-stage-alignment（更新算法和
   config）。它们的内容拷贝到这里，不在这里修改。ANTARES-beamtime-advisor / ANTARES-beamtime-assistant 已过时，不再有下游。

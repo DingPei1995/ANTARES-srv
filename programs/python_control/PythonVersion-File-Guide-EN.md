@@ -60,7 +60,7 @@ About 15,000 lines of Python in 73 files (launchers and empty `__init__.py` incl
 | `tools/find_python.bat` | Sets `ANTARES_PY` / `ANTARES_PYW`; used by the `Run_*.bat` of `Tests_done\` | Supporting | Operation PC |
 | `README.md`, `PythonVersion-File-Guide-EN.md`, `FOLDERS_AND_UPLOAD.md` | User documentation, this file, folder map and what to upload | Supporting | – |
 | (`docs/`) | Moved to the top of ANTARES-srv (2026-12-02): `docs/technical/` (technical document), `docs/python_control/` | Supporting | – |
-| `_internal/` | Developer notes (handover in Chinese) and the tools that build the technical document. **Not delivered** | – | – |
+| `_internal/` | Developer notes (a README only; the handover is ANTARES-srv `HANDOFF.md`, the tools of the technical document `docs/technical/tools/`). **Not delivered** | – | – |
 | `requirements.txt` | `PyQt5`, `numpy` (Data viewer), and `pytango` for the real connection | Supporting | – |
 
 ---
@@ -215,7 +215,7 @@ scan, emptied at each start), `trend_data/` (CSV saved from a trend).
 | Change colours, button looks | `widgets/style.py` |
 | Add or change a scan, its axes, the analyser names | `acquisition/scans.py`; `config/acquisition.json` |
 | Change what the Data viewer shows, the colour tables, the size of the kept cuts | `ui/viewer.py`, `ui/imageview.py`; `live_data` in `config/acquisition.json` |
-| Connect the analyser's LabVIEW program | Two modes, `acquisition_mode` in `config/acquisition.json`: `tango` (Tango device `i12-m-cx1/ex/mbs`, NeXus on the server) or `direct` (TCP server of `GenAcqTE.vi`, files on this PC); `docs/python_control/ACQUISITION_MODES_CN.md` |
+| Connect the analyser's LabVIEW program | Two modes, `acquisition_mode` in `config/acquisition.json`: `tango` (Tango device `i12-m-cx1/ex/mbs`, NeXus on the server) or `direct` (TCP server of `GenAcqTE.vi`, files on this PC); `docs/python_control/ACQUISITION_MODES.md` |
 | Fix how Tango is called | `tango_access/backend_tango.py`, then `tests/test_tango_backend.py` |
 | Fix a name reported by the read-only test | `extract/` rules then rebuild, or `config/*.json` |
 | Add something agents can do | `api/service.py`, then `api/http_server.py` **and** `mcp_server/server.py` (a tool that acts: add it to `ACTING`), then `python -m mcp_server.catalog --write` |
@@ -225,11 +225,11 @@ scan, emptied at each start), `trend_data/` (CSV saved from a trend).
 
 ## 5. COOX functions not ported
 
-The full list is in the developer notes (`_internal/`, not delivered) and in section 12 of the technical document. In short:
+The full list is in the technical document (`docs/technical/`). In short:
 
 | Not ported | Size | Likely needed later |
 |---|---|---|
-| Passerelle sequence screens other than the five scans | 35 screens | **Automatic homing** (text and motors are in the Homing module; the sequences are not), LineScan. Pre-defined positions are now one-key positions |
+| Passerelle sequence screens other than the five scans | 35 screens | LineScan and the sequences kept in Test-data `not_implemented/` (Pinhole, Pinhole_vs_WRz, SaveLeedToNexus, scanHU256). Homing is one-key, following the written texts (`acquisition/homing.py`); pre-defined positions are one-key positions |
 | Relative moves and other script-driven input fields | 332 widgets | Yes (motor step buttons) |
 | Scan viewers and charts | 186 widgets | Maybe |
 | Camera images and spectrum tables | 20 widgets | Yes (camera screens show values only) |
@@ -249,5 +249,5 @@ The full list is in the developer notes (`_internal/`, not delivered) and in sec
 2. **ScanServer**: COOX makes the points of Map and SPEM with the ScanServer and records them through it; this program steps the axes itself. Decide before switching the recording on (technical document, section 8).
 3. **Windows were only rendered off-screen** in this folder's tests; on the operation PC the old version was opened. Look at the new Data viewer during a COOX measurement (`Tests_done\Run_Acquisition_Monitor.bat`).
 4. **Emergency list and group STOP commands**: the commands exist (read-only test); never sent.
-5. **Pressure limits** are starting values. What was removed from the interface on request, and how to bring it back, is listed in the developer notes (`_internal/会话交接文档.md`, section 5).
+5. **Pressure limits** are starting values. Removed from the interface on request (the devices are only hidden: rules of `exclude` in `config/layout.json`, the data stay in `data/interface.json`; to bring one back, remove its rule and add the device to the `devices` of a panel): Diagnostics, DEB, state composers (their STOP still used), attributelistwriter, Keithley, XIA / DTC, cameras, interferometer, MAO, Scienta, Details windows, COOX screen pages, inline Stop, `Init` (outside Homing), PREVAC "Go to LEED 2".
 6. **MCP** was not tried with a real MCP client.

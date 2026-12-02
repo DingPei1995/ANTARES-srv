@@ -25,7 +25,7 @@ Every folder has its own `README.md`; every file is described in `PythonVersion-
 | `tests/` | Automatic tests (simulation, no beamline needed) | yes |
 | `Tests_done/` | `.bat` launchers of the read-only tests run on the operation PC | yes |
 | (`docs/`) | Moved on 2026-12-02 to the top of ANTARES-srv: `docs/python_control/` (window tree, screenshots, acquisition modes), `docs/technical/` (the technical document and its tools) | - |
-| `_internal/` | Developer notes (handover, Chinese); the tools of the technical document are in ANTARES-srv `docs/technical/tools/` | **no** |
+| `_internal/` | Developer notes (the handover is ANTARES-srv `HANDOFF.md`); the tools of the technical document are in ANTARES-srv `docs/technical/tools/` | **no** |
 | `logs/` | Logs written at run time (also the reports of the read-only tests) | **no** |
 | `scan_results/` | Scan results written at run time | **no** |
 | `Shortcuts/` | Windows shortcuts made by `Setup_Python.bat` for this PC | **no** |
@@ -37,7 +37,7 @@ Every folder has its own `README.md`; every file is described in `PythonVersion-
 |---|---|---|
 | `ANTARES.pyw`, `ANTARES_Tango_ReadOnly.pyw`, `Data_Acquisition.pyw`, `Data_Viewer.pyw` | Double-click launchers | yes |
 | `main.py` | Command-line start (`--simulate`, `--tango`, `--read-only`, `--module`) | yes |
-| `requirements.txt` | PyQt5, numpy, pytango (matplotlib for the stage drawing) | yes |
+| `requirements.txt` | PyQt5, numpy, pytango (h5py for the NeXus files; matplotlib optional) | yes |
 | `Setup_Python.bat` | One-time set-up on a PC where `python` is not on the PATH | yes |
 | `README.md`, `PythonVersion-File-Guide-EN.md`, `FOLDERS_AND_UPLOAD.md` | Documentation | yes |
 | `.gitignore` | The byte-code caches and scan results | yes |

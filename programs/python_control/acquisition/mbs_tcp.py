@@ -3,7 +3,7 @@
 Direct link to the MBS analyser program C:\\A1Soft\\GenAcqTE.vi, WITHOUT Tango (step 2 of the
 acquisition, config/acquisition.json "acquisition_mode": "direct").
 
-What GenAcqTE.vi offers (read from the VI file itself, 2026-11-24; see ANTARES-srv docs/python_control/ACQUISITION_MODES_CN.md):
+What GenAcqTE.vi offers (read from the VI file itself, 2026-11-24; see ANTARES-srv docs/python_control/ACQUISITION_MODES.md):
 besides its Tango device server (i12-m-cx1/ex/mbs, used by COOX) it contains a TCP server with three
 sockets, the same protocol as the MBS "EPICS server" (A1Soft\\EpicsServer\\mbsServer\\testClient.py):
 

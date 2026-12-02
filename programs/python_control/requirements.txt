@@ -10,5 +10,6 @@ h5py
 # Real Tango connection (not needed for --simulate)
 pytango>=9.3
 
-# Live stage schematic of Main Chamber Positions (stage_model/, from ANTARES-stage-alignment)
+# Optional: only stage_model/schematic.py (kept as in ANTARES-stage-alignment, not drawn by this program since the
+# Stage schematic was removed on 2026-12-01)
 matplotlib

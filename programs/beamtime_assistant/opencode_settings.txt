@@ -1,4 +1,4 @@
-Beamtime Advisor -- MCP settings for the opencode CLI (with Qwen served by llama.cpp). Set once per PC.
+Beamtime Assistant -- MCP settings for the opencode CLI (with Qwen served by llama.cpp). Set once per PC.
 =======================================================================================================
 
 THE SIMPLE WAY (recommended)

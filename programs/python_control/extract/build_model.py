@@ -5,11 +5,11 @@ Read a COOX project folder and write the data the Python interface needs:
     data/project.json     views, equipment instances, device panels, navigation
     assets/images/        the pictures the views use
 
-Usage (from the PythonVersion folder):
+Usage (from the python_control folder):
     python -m extract.build_model  D:\\AntaresSupervision
 
 This step needs the COOX project. The interface itself (main.py) only needs
-data/project.json and assets/images, so the PythonVersion folder can be copied
+data/project.json and assets/images, so the python_control folder can be copied
 alone to another computer.
 
 How a widget gets its Tango device (the chain decoded from the project):

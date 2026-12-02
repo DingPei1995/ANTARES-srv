@@ -4,7 +4,7 @@
 Whatever config/settings.json says (on the operation PC it may say "simulation"), this launcher forces
     backend = tango      read_only = true      the switch cannot be unticked
 so nothing can be sent. Use it to compare the Analyser page with the front panel of GenAcqTE.vi
-(reading test R1 of ANTARES-srv docs/python_control/ACQUISITION_MODES_CN.md). Messages: logs/app_acquisition.log."""
+(reading test R1 of ANTARES-srv docs/python_control/ACQUISITION_MODES.md). Messages: logs/app_acquisition.log."""
 import os
 import sys
 

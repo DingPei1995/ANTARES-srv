@@ -6,3 +6,7 @@ config/trends/
 
 # the day files of the hardware operations (tango_access/gateway.py, OperationsLog), written at run time
 logs/operations/
+
+# made on the Windows PC by Setup_Python.bat for that PC (FOLDERS_AND_UPLOAD.md)
+Shortcuts/
+python_path.txt

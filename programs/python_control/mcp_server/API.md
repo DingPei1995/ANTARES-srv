@@ -1,4 +1,4 @@
-# ANTARES interface (PythonVersion) -- the agent's reference
+# ANTARES interface (Python Control) -- the agent's reference
 
 *Generated from the program by `python -m mcp_server.catalog --write`; do not edit by hand. A test
 fails when it is out of date.*

@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "API.md")
 
-HEADER = """# ANTARES interface (PythonVersion) -- the agent's reference
+HEADER = """# ANTARES interface (Python Control) -- the agent's reference
 
 *Generated from the program by `python -m mcp_server.catalog --write`; do not edit by hand. A test
 fails when it is out of date.*

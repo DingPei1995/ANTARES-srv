@@ -122,14 +122,18 @@ than `min_alarm`** (C02 PI.2: 2e-9 < 5e-9). Found on srv11, 2026-11-30 (ANTARES-
 ## One-key positions
 
 `config/presets.json`. A preset moves **one axis at a time**, in the order of the file,
-and waits for the end of each move; an axis already in place is skipped. Go → a box lists
-every move (current → target) → Yes starts.
+and waits for the end of each move; an axis already in place is skipped; an axis in DISABLE (cooling) is waited for,
+an OFF axis switched on (`acquisition/motion.py`). Go → a box lists every move (current → target) → Yes starts.
+**Edit** beside it (staff question) changes the targets in the file (then "not verified"); nothing moves.
 
 - PREVAC: SAS Transfer, Carroussel, Load 1 / 2 / 3, LEED. Order X, Y, R1, Z (fixed by the
   beamline scientist). **Go to Carroussel first asks to confirm that the manual valve is
   open.** Targets are the texts of the COOX screen, not yet checked (`"verified": false`).
-- Only the PREVAC positions exist. The sample and ZP/OSA one-key positions were removed
-  (their values are kept in the developer notes `_internal/会话交接文档.md`, section 5, not part of the delivery).
+- Main Chamber Positions, sample stage: **Go To Remove Sample** (SN 62, SRz 0, SRn 120, SZ 39, ST -1; SN first, as
+  the COOX sequence GoToRemoveSample), not yet verified. The other sample positions and the zone-plate positions
+  were removed (outdated, owner 2026-12-02).
+- One-key homing (Homing page, staff): the steps of the written COOX procedures (`config/homing.json`,
+  `acquisition/homing.py`), the same DISABLE / OFF handling.
 
 ## Trend
 
@@ -365,7 +369,7 @@ The Scienta analyser, cameras and fluorescence detector were removed.
 
 `config/acquisition.json` → `"acquisition_mode"` (restart `Data_Acquisition.pyw` after a change).
 Full explanation, the structure of `GenAcqTE.vi` and the list of things to test on the beamline:
-**`docs/python_control/ACQUISITION_MODES_CN.md`**.
+**`docs/python_control/ACQUISITION_MODES.md`**.
 
 | Mode | Analyser | Data |
 |---|---|---|

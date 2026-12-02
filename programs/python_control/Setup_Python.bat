@@ -25,7 +25,7 @@ echo.
 "%ANTARES_PY%" -c "import PyQt5.QtCore as q; print('PyQt5   OK', q.PYQT_VERSION_STR, '/ Qt', q.QT_VERSION_STR)" || echo PyQt5   MISSING: the interface cannot start
 "%ANTARES_PY%" -c "import tango; print('PyTango OK', tango.__version__)" || echo PyTango MISSING: the real Tango connection cannot work
 "%ANTARES_PY%" -c "import numpy; print('numpy   OK', numpy.__version__)" || echo numpy   missing (the Data viewer, the Trend and the scans use it)
-"%ANTARES_PY%" -c "import matplotlib; print('matplotlib OK', matplotlib.__version__)" || echo matplotlib missing (only the live stage schematic of Main Chamber Positions uses it)
+"%ANTARES_PY%" -c "import matplotlib; print('matplotlib OK', matplotlib.__version__)" || echo matplotlib missing (optional: not used by the windows)
 echo.
 if not exist Shortcuts mkdir Shortcuts
 for %%F in (ANTARES ANTARES_Tango_ReadOnly Data_Acquisition Data_Acquisition_Tango_ReadOnly) do call :shortcut "%~dp0%%F.pyw" "%~dp0Shortcuts\%%F.lnk"

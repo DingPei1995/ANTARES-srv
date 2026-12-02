@@ -7,9 +7,9 @@
   "acquisition_mode": "tango",
   "_acquisition_mode": [
     "HOW THE ANALYSER IS DRIVEN AND WHERE THE DATA GO. Change it here, then restart Data_Acquisition.pyw (and GenAcqTE.vi, see a1soft below).",
-    "tango  = step 1, as COOX: GenAcqTE.vi through its Tango device i12-m-cx1/ex/mbs; data recorded on the server (RecordingManager -> NeXus, spool -> ruche) when recording is switched on.",
+    "tango  = step 1, as COOX: GenAcqTE.vi through its Tango device i12-m-cx1/ex/mbs; the points stepped by this program and one NeXus file per scan written by it into the folder of the data connection (ruche_link; the RecordingManager is not used since 2026-12-01).",
     "direct = step 2: Python talks to the TCP server inside GenAcqTE.vi (block 'direct'), no Tango for the analyser; data saved on this PC (block 'local_storage'). Motors and photon energy stay Tango devices.",
-    "Explained, with the list of things to test: ANTARES-srv docs/python_control/ACQUISITION_MODES_CN.md"
+    "Explained, with the list of things to test: ANTARES-srv docs/python_control/ACQUISITION_MODES.md"
   ],
   "modes": {
     "tango": {
@@ -178,7 +178,7 @@
     "_actions": "Tango command -> TCP action, defaults Start->START, Stop->STOP, StartLD->STARTLD, DetectorOff->DET_OFF."
   },
   "local_storage": {
-    "_comment": "Direct mode: where the data are written on this PC (acquisition/storage.py). A relative folder is inside PythonVersion. format: npy (one .npy per cut + scan.json + points.jsonl, needs only numpy) or hdf5 (one scan.h5, needs h5py; falls back to npy).",
+    "_comment": "Direct mode: where the data are written on this PC (acquisition/storage.py). A relative folder is inside programs/python_control. format: npy (one .npy per cut + scan.json + points.jsonl, needs only numpy) or hdf5 (one scan.h5, needs h5py; falls back to npy).",
     "folder": "local_data",
     "format": "npy"
   },
