@@ -333,6 +333,13 @@ spool keeps the file list of the project; the ARPES viewer's *Beamline files* li
 (`ruche_link.required`). Below it, the RecordingManager `storage/management/recordingmanager.1`, as the Data Storage
 window of the COOX main screen.
 
+**Motors that are not ready** (`config/acquisition.json`, `motors`): before every move the scan reads the axis
+state. DISABLE (a PowerPMAC axis cooling after a move): it waits until STANDBY (at most `disable_wait_s`). OFF (an
+axis that stayed disabled too long switches itself off, white in ATK): it sends the axis its `On` command, as in its
+ATK panel, waits until it is STANDBY again (at most `on_wait_s`) and goes on; every step is in the scan log and the
+command in `logs/actions.log`; if the axis stays OFF the scan stops with a message (`switch_on_when_off` false: it
+stops at once, nothing sent).
+
 **One scan at a time across programs** (`acquisition/scan_lock.py`): srv11, srv12 and the Beamtime Assistant may
 all have Data acquisition open; a lock in the shared home lets one scan at a time, the others show who scans, and
 STOP SCAN of any of them stops it.

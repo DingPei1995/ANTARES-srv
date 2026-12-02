@@ -234,8 +234,8 @@ class MainPanel(QtWidgets.QMainWindow):
         self.optic_box.activated.connect(lambda _i: self.set_optic(self.optic_box.currentData()))
         specs = [
             ("optics", "Current optics",
-             "The focusing optic in use: Zone plate + OSA, Capillary or Macro mirror. One setting for every program "
-             "that needs it (QuickAlignment's model, Motor positions, Data acquisition's anti-collision).", None),
+             "The focusing optic in use: Zone plate + OSA, Capillary or Macro mirror (no optic: ZP, OSA and capillary "
+             "parked). One setting for every program (QuickAlignment, Motor positions, Data acquisition).", None),
             ("samples", "Samples & devices",
              "A sample configuration prepared in QuickAlignment, chosen from the connected folder and shown (display "
              "only); Set SN by eye, then Samples and devices done.", self.open_samples),
@@ -422,10 +422,19 @@ class MainPanel(QtWidgets.QMainWindow):
 
     # ------------------------------------------------------------------ Current optics
     def _set_optic(self, name: str) -> None:
+        """The optic in use for the Assistant's parts. Macro mirror = no optic: ZP, OSA and capillary parked (their
+        bodies out of the anti-collision model, no optic axis moved by Go to position, Data acquisition's setup
+        "Beam, no optic")."""
         co = optics_module()
         axis = co.AXIS.get(name) or "ZP S"                  # the macro mirror: ZP S shown (parked)
         self.a.beamline.optic_axis = axis
         self.chamber.set_optic(axis)
+        no_optic = name == co.MACRO_MIRROR
+        self.a.stage.no_optic = no_optic
+        if getattr(self, "targets", None) is not None:
+            self.targets.no_optic = no_optic
+        if getattr(self, "acq", None) is not None and self.acq.ctx is not None:
+            self.acq.follow_optic()
 
     def set_optic(self, name: str) -> str:
         """The global optic in use (for every program); QuickAlignment's model follows."""
@@ -455,8 +464,8 @@ class MainPanel(QtWidgets.QMainWindow):
         else:
             self.a.stage.start(self.plate_key, model)
         self.a.journal.add("optic", optic=name, before=old, by="person")
-        note = " (QuickAlignment: no macro-mirror model, the zone plate's stage constants)" \
-            if name == co.MACRO_MIRROR else ""
+        note = (" = no optic: ZP, OSA and capillary parked (out of the anti-collision; QuickAlignment uses the zone "
+                "plate's stage constants; Data acquisition: setup Beam, no optic)") if name == co.MACRO_MIRROR else ""
         self.say(f"Current optics: {co.TITLES[name]}, for every program{note}.")
         self.refresh()
         return name
@@ -532,6 +541,7 @@ class MainPanel(QtWidgets.QMainWindow):
         except Exception:                                   # noqa: BLE001 (no positions known)
             motors = None
         self.targets = targets_window(self.a, qa_optic(self.optic), motors, self.move_measure)
+        self.targets.no_optic = self.optic == optics_module().MACRO_MIRROR
         return self.targets
 
     def _reveal_positions(self):

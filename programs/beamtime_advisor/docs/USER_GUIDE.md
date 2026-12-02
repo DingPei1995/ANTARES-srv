@@ -1,6 +1,6 @@
 # ANTARES Beamtime Assistant — user guide
 
-*Version 0.5, 24 November 2026; main panel, Samples & devices and Targets & positions as of 2 December 2026. The screenshots were taken on the digital twin (`devtools/screenshots.py`).*
+*Version 0.5, 24 November 2026; main panel, Samples & devices and Targets & positions as of 2 December 2026. The screenshots were taken on the digital twin (`twin/screenshots.py`) before the 2 December changes: the main panel, Samples & devices and Targets & positions look different now (sections 1–5); they are taken again when the twin is updated.*
 
 The Beamtime Assistant puts together, for a nano-ARPES beamtime at ANTARES, the parts of three programs you
 already know:
@@ -93,9 +93,11 @@ twin, manual mode) no connection is needed: a local **data folder** (*Browse…*
 **Current optics**: *Zone plate + OSA*, *Capillary* or *Macro mirror*. It is **one setting for every program**
 (kept in `~/.antares_current_optics.json`, Python Control's `config/current_optics.py`): QuickAlignment's model in
 Samples & devices and Targets & positions (its optic choice there is locked), the optic shown in Motor positions,
-and Data acquisition's anti-collision check and the default optic of its scan forms. With the macro mirror the ZP
-and the capillary are parked: no optic body is put in the anti-collision model, and QuickAlignment, which has no
-macro-mirror model, uses the zone plate's stage constants. It cannot be changed while a scan runs.
+and Data acquisition's anti-collision check and the default optic of its scan forms. **Macro mirror means no
+optic at the sample**: the ZP, the OSA and the capillary are all in their parking positions. Then no optic body is
+in the anti-collision models (Data acquisition's and the Assistant's), *Go to position* moves no optic axis, Data
+acquisition's *Setup* becomes *Beam, no optic* (unless the test setup without beam is chosen), and QuickAlignment,
+which has no model without optic, uses the zone plate's stage constants. It cannot be changed while a scan runs.
 
 The plate can sit **tilted in its holder** (*Plate tilt along u / v*, in degrees: the plate surface rises towards
 the analyzer along +u / +v; it turns with SRn and the piezo). The tilt is a property of the sample stage, not of the
@@ -474,7 +476,7 @@ The digital twin is for training and testing the agent, not part of the beamtime
 program:
 
 ```bash
-python -m beamtime_assistant.twin_app
+python -m beamtime_assistant.twin.app
 ```
 
 (or double-click `BeamtimeTwin.pyw`). It opens the same main panel as at the beamtime, always on the twin — a fake

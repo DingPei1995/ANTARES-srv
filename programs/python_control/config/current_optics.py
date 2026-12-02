@@ -8,7 +8,9 @@ Assistant (Samples & devices, Targets & positions, Motor positions). Three choic
 
     "zone plate + OSA"   ZP S is the optic axis; anti-collision with the zone plate and OSA bodies
     "capillary"          CAP S is the optic axis; anti-collision with the capillary body
-    "macro mirror"       focusing far upstream: ZP and capillary parked, no optic body near the sample
+    "macro mirror"       NO optic at the sample: ZP, OSA and capillary all in their parking positions: no optic
+                         body in the anti-collision model, Data acquisition's setup "Beam, no optic" (owner,
+                         2026-12-02)
 
 Kept in ~/.antares_current_optics.json (the home folder is shared by srv11 and srv12), or the file named by
 ANTARES_OPTICS_FILE. No file: not set (each program keeps its own default).

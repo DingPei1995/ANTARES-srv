@@ -28,7 +28,9 @@ redrawn.
 
 ## Documentation
 
-English only. After a change visible in a window, run `QT_QPA_PLATFORM=offscreen python devtools/screenshots.py`
+English only. The screenshots are taken on the digital twin (`src/beamtime_assistant/twin/screenshots.py`); the twin is
+frozen since 2026-12-02 (owner: updated later as a whole, `twin/README.md`): do not update it or its screenshots
+unless asked. Otherwise, after a change visible in a window, run `QT_QPA_PLATFORM=offscreen python src/beamtime_assistant/twin/screenshots.py`
 and update docs/USER_GUIDE.md.
 
 ## Agent interface: ARPES viewer is the reference

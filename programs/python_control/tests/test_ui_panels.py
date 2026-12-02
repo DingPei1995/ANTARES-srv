@@ -543,10 +543,12 @@ def main():
           table.cellWidget(0, columns.index("lens_mode")).currentText() == "L4Ang0d8"
           and table.cellWidget(0, columns.index("lens_mode")).count() == 5)
     from widgets.controls import SetEntry as _SetEntry
-    strips = [acq.ensure_page(k).analyser_panel for k in ("map_cut", "photon_energy", "spem", "focus")]
+    strips = []                                         # each checked while its window is open (one at a time)
+    for key in ("map_cut", "photon_energy", "spem", "focus"):
+        strip = acq.ensure_page(key).analyser_panel
+        strips.append(strip is not None and not strip.findChildren(_SetEntry))
     check("every analyser scan window starts with the same read-only analyser line (no Set: on the Analyser page)",
-          all(s is not None and not s.findChildren(_SetEntry) for s in strips)
-          and acq.ensure_page("beamline_alignment").analyser_panel is None)
+          all(strips) and acq.ensure_page("beamline_alignment").analyser_panel is None, strips)
     acq.ensure_page("map_cut").analyser_panel.open_button.click()
     end = time.time() + 5
     while time.time() < end and not ("acq:@analyser" in ctx.windows

@@ -306,6 +306,10 @@ def run(kind="main", argv=None):
         scans = ScanManager(gateway)
         if settings.get("setup"):
             scans.set_setup(settings["setup"])
+        else:                                   # the global optic: macro mirror = no optic (ZP, OSA, capillary parked)
+            from config import current_optics
+            if current_optics.read() == current_optics.MACRO_MIRROR and scans.setup == "normal":
+                scans.set_setup("beam_no_optic")
     ctx = AppContext(settings, data, gateway, poller, scans)
     from runtime import atk
     atk.SETTINGS = settings

@@ -1,7 +1,9 @@
 """The screenshots of the user guide (docs/images), taken on the digital twin, offscreen, with ARPES viewer (the
 bundled experimental version) started through its agent bridge as the program does:
 
-    QT_QPA_PLATFORM=offscreen python devtools/screenshots.py
+    QT_QPA_PLATFORM=offscreen python src/beamtime_assistant/twin/screenshots.py
+
+Frozen with the twin (2026-12-02): see this folder's README.md.
 
 Each step is driven as a person would: the main panel, the plate and optic dialog and the Samples tab, the
 first position, the twin's scans opened in ARPES viewer, the cursor set there and its "Go to the cursor"
@@ -13,7 +15,7 @@ import sys
 import tempfile
 import time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 OUT = os.path.join(ROOT, "docs", "images")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -79,7 +81,7 @@ def main():
     from beamtime_assistant.assistant import Assistant
     from beamtime_assistant.ui import workbench
     from beamtime_assistant.ui.main_panel import MainPanel
-    from beamtime_assistant.twin_app import TWIN_CARD
+    from beamtime_assistant.twin.app import TWIN_CARD
     a = Assistant(overrides={"data_folder": data, "autonomy": "L1", "backend": "twin"})
     info = a.world.write_inputs()
     # 0. the main panel: Data storage at the top (no connection needed with the twin: a local data folder), Current

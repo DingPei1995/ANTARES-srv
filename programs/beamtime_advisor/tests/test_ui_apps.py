@@ -214,7 +214,7 @@ def test_dock_answers_arpes_viewer_buttons(twin_l2):
     assert dock.last["from"] == "map point"
     with pytest.raises(ValueError):
         dock.handle({"action": "goto", "path": "", "x": 0, "y": 0})
-    from beamtime_assistant.twin_app import TwinWindow
+    from beamtime_assistant.twin.app import TwinWindow
     twin = TwinWindow(a, dock)
     assert all(b.isEnabled() for b in twin.buttons) and twin.values["srn"].text() != "–"
     twin.press(None)
@@ -357,8 +357,16 @@ def test_current_optics_is_one_global_setting(make_assistant, tmp_path):
     panel.set_optic("capillary")
     assert a.beamline.optic_axis == "CAP S" and a.stage.optic == "capillary"
     assert panel.cards["optics"].facts.text() == "global · Capillary"
+    panel.acq.context()                                  # Data acquisition's scan manager (setup follows the optic)
+    assert panel.acq.ctx.scans.setup == "normal"
+    panel.set_optic("macro mirror")                      # = no optic: ZP, OSA and capillary parked
+    assert preflight.settings({})["optic"] == "None" and "no optic" in panel.info.text().lower()
+    assert panel.acq.ctx.scans.setup == "beam_no_optic" and a.stage.no_optic
+    check = a.stage.collision_check(a.exp.positions(), None)
+    assert check.get("no_optic") and check["collision"] == []           # the plate against the analyser only
+    panel.set_optic("capillary")
+    assert panel.acq.ctx.scans.setup == "normal" and not a.stage.no_optic
     panel.set_optic("macro mirror")
-    assert preflight.settings({})["optic"] == "None" and "macro" in panel.info.text().lower()
     assert any(e["type"] == "optic" for e in a.journal.entries)
     again = MainPanel(a, confirm=False, guard=None)                   # read back at the next start
     assert again.optic == current_optics.MACRO_MIRROR
@@ -658,7 +666,10 @@ def test_targets_and_positions_go_to_position(make_assistant, monkeypatch):
     goal["pix"], goal["st"] = 120.0, goal["st"] + 0.2
     t.stage.motors.set_value(dataclasses.replace(m, **goal))
     t.stage.optic_pos.setValue(float(now["optic"]))
-    assert abs(move_measure.positions_of(t)["pix"] - 120.0) < 1e-9
+    assert abs(move_measure.positions_of(t)["pix"] - 120.0) < 1e-9 and "optic" in move_measure.positions_of(t)
+    t.no_optic = True                                    # macro mirror: no optic axis is moved
+    assert "optic" not in move_measure.positions_of(t)
+    t.no_optic = False
     p = panel.move_measure.move(t)
     assert p is not None and p.status == "pending" and p in a.proposals.pending()      # nothing moved yet
     _pump(q, 0.2)

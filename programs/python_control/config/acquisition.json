@@ -230,6 +230,12 @@
     "wait_states": ["DISABLE"],
     "disable_wait_s": 600,
     "disable_retries": 5,
+    "off_states": ["OFF"],
+    "switch_on_when_off": true,
+    "on_command": "On",
+    "on_wait_s": 30,
+    "on_retries": 2,
+    "_off_states": "An axis that stayed DISABLE too long can switch itself OFF (white in ATK). Before a move (and while waiting for a DISABLE axis) the scan sends it on_command (as 'On' in its ATK panel: back to STANDBY), waits until it leaves off_states (at most on_wait_s), says so in the scan log and goes on; at most on_retries times per move, then the scan stops. switch_on_when_off false: the scan stops with a message instead (owner, 2026-12-02).",
     "tolerance": 0.0005,
     "_wait_states": "A PowerPMAC axis is DISABLE for a while after a move (its motor cools down) and refuses a new position then ('Axis position is not writable in DISABLE state!', srv12 2026-12-01). Before every move the scan reads the state: in wait_states it waits (state read every disable_poll_s, default 0.5 s) until the axis is ready (STANDBY) again, at most disable_wait_s, and says so in the scan log; a write refused for that reason is tried again after the wait (disable_retries). tolerance: Map/Cut does not write an axis already at its position (read value within this, or motors.axes.<axis>.tolerance).",
     "axes": {

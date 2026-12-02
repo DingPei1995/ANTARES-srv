@@ -64,10 +64,30 @@ class AcquisitionHost:
             scans.set_setup(settings["setup"])
         ctx = styled(AppContext(settings, data, gateway, poller, scans))
         ctx.data_storage_host = self.show_data_storage
+        self.ctx = ctx
+        self.follow_optic()
         from runtime import atk
         atk.SETTINGS = settings
-        self.ctx = ctx
         return ctx
+
+    def follow_optic(self):
+        """Data acquisition's setup follows the global optic: macro mirror (no optic: ZP, OSA, capillary parked) ->
+        "Beam, no optic"; zone plate or capillary -> "Normal". The test setup without beam is left as chosen, and
+        nothing changes while a scan runs."""
+        ctx = self.ctx
+        if ctx is None or ctx.scans.is_busy() or ctx.scans.setup == "no_beam_no_optic":
+            return
+        from config import current_optics
+        optic = current_optics.read()
+        if optic is None:
+            return
+        want = "beam_no_optic" if optic == current_optics.MACRO_MIRROR else "normal"
+        if ctx.scans.setup != want:
+            ctx.scans.set_setup(want)
+            window = self.window if self.is_open() else None
+            if window is not None:                      # its Setup line shows it
+                window.setup.setCurrentIndex(max(0, window.setup.findData(want)))
+                window._setup_shown()
 
     def link(self):
         """The data connection of this process (Python Control's ruche_link)."""

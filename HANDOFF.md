@@ -32,6 +32,14 @@ Owner's requests of 2026-12-02, done (to test on srv11 / srv12):
   Measurements are started in Data acquisition itself (the owner dropped scan buttons there).
 - Python Control fix found on the way: the analyser's acquisition mode ("Fixed") was written into the SPEM / Focus
   image field (rough / fine) when the window opened.
+- Scans: an axis that went **OFF** (it stayed DISABLE too long; white in ATK) is switched ON by the scan itself with
+  its `On` command, as in its ATK panel, then the scan goes on (config `motors.switch_on_when_off`, `on_command`,
+  `on_wait_s`, `on_retries`; logged). Not verified on the beamline: the command name `On` and that it brings a
+  PowerPMAC axis back to STANDBY are as the owner does it in ATK. The Assistant's Go to position moves do not do this
+  (only the scans).
+- **The digital twin is frozen** (owner): everything of it is in `programs/beamtime_advisor/src/beamtime_assistant/twin/`
+  (world.py, app.py, screenshots.py, README.md with what is behind); the guide's images of sections 1-5 are the old
+  ones until the twin is updated as a whole.
 To test on the servers: connect a proposal in the Assistant, open Data acquisition from it, a scan writes to Ruche;
 Current optics read by a Motor scan's anti-collision; Go to position… on WRITE (approval window).
 
@@ -566,6 +574,8 @@ NOT verified yet (the real tests should check them, with short scans first):
   Current optics（Zone plate + OSA / Capillary / Macro mirror，全局设置，Data acquisition 的防碰撞也读它）。Samples &
   devices 从连接的文件夹选一个做好的 sample config，只显示（保留 Set SN by eye）；Done 后跳到 Targets & positions
   （QuickAlignment 的 Stage & Optics 和 Rotate sample），在那里用 Go to position 移动马达（安全检查 + 审批窗口）。
+  扫描时马达因 DISABLE 太久变成 OFF（ATK 白色）时，扫描自动发送 On 命令（与 ATK 面板相同），回到 STANDBY 后继续。
+  Digital twin 暂停更新，相关文件移到 beamtime_assistant/twin/ 文件夹，以后整体更新。
 
 - **2026-12-01 srv12 扫描测试后的修改：** (1) 马达 DISABLE（冷却）时扫描等待它回到 STANDBY 再移动，最多 600 秒，不再直接
   失败；(2) Data viewer 左图每个点一个像素、坐标准确，鼠标显示该点的扫描值和移动后读回的位置；(3) 扫描时显示剩余时间和

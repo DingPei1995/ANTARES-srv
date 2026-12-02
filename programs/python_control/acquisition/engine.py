@@ -380,6 +380,53 @@ class ScanContext(object):
     def _disabled_states(self):
         return {s.upper() for s in self.config["motors"].get("wait_states", ["DISABLE"])}
 
+    # An axis that stayed DISABLE too long may switch itself OFF (white in ATK); on the beamline it is switched ON
+    # again in its ATK panel (command On: back to STANDBY) and the scan goes on (owner, 2026-12-02). The scan does
+    # the same (motors.switch_on_when_off, default on): it sends motors.on_command to the axis, waits for it to
+    # leave OFF (motors.on_wait_s), and carries on; at most motors.on_retries times per move, then it stops.
+    def _off_states(self):
+        return {s.upper() for s in self.config["motors"].get("off_states", ["OFF"])}
+
+    def _switch_on(self, axis, device):
+        """Axis `device` is OFF: its On command, then wait until it is no longer OFF. ScanError if it stays OFF."""
+        motors = self.config["motors"]
+        if not motors.get("switch_on_when_off", True):
+            raise ScanError("%s is OFF: switch it ON (its ATK panel, command On) and start the scan again "
+                            "(config motors.switch_on_when_off is off)" % axis)
+        command = motors.get("on_command", "On")
+        limit = float(motors.get("on_wait_s", 30))
+        self.say("%s is OFF (it stayed disabled too long): sending %s/%s, as in its ATK panel" % (
+            axis, device, command))
+        self.manager._set(waiting="%s OFF: switching it ON" % axis)
+        try:
+            self.gateway.command(device, command)
+            start = time.time()
+            while True:
+                self.checkpoint()
+                state = self._state_of(device)
+                if state is not None and state not in self._off_states():
+                    self.say("%s is %s after %s (%.1f s): the scan goes on" % (axis, state, command,
+                                                                            time.time() - start))
+                    return state
+                if time.time() - start > limit:
+                    raise ScanError("%s stayed OFF %.0f s after the %s command: the scan stopped here. Check the "
+                                    "motor in its ATK panel." % (axis, limit, command))
+                time.sleep(float(motors.get("disable_poll_s", 0.5)))
+        finally:
+            self.manager._set(waiting=None)
+
+    def _ready(self, axis, device, why):
+        """Before a write: OFF -> switched ON; DISABLE -> waited for (and switched ON if it goes OFF meanwhile)."""
+        for _ in range(int(self.config["motors"].get("on_retries", 2)) + 1):
+            state = self._state_of(device)
+            if state in self._off_states():
+                state = self._switch_on(axis, device)
+            if state in self._disabled_states():
+                state = self._wait_enabled(axis, device, why)
+            if state not in self._off_states():
+                return
+        raise ScanError("%s keeps going OFF: the scan stopped here. Check the motor in its ATK panel." % axis)
+
     def _state_of(self, device):
         try:
             state = self.gateway.read_state(device)
@@ -400,9 +447,12 @@ class ScanContext(object):
             while True:
                 self.checkpoint()
                 state = self._state_of(device)
+                if state in self._off_states():
+                    self.say("%s went OFF while disabled (after %.1f s)" % (axis, time.time() - start))
+                    return state
                 if state is not None and state not in self._disabled_states():
                     self.say("%s is %s again after %.1f s: the scan goes on" % (axis, state, time.time() - start))
-                    return
+                    return state
                 if time.time() - start > limit:
                     raise ScanError("%s stayed DISABLE for more than %.0f s (config motors.disable_wait_s): the scan "
                                     "stopped here. Check the motor (cooling, amplifier) in its panel." % (axis, limit))
@@ -412,8 +462,7 @@ class ScanContext(object):
 
     def _write_when_enabled(self, axis, spec, value):
         device = spec["device"]
-        if self._state_of(device) in self._disabled_states():
-            self._wait_enabled(axis, device, "motor cooling after the last move")
+        self._ready(axis, device, "motor cooling after the last move")
         tries = int(self.config["motors"].get("disable_retries", 5))
         for attempt in range(tries + 1):
             try:
@@ -423,10 +472,11 @@ class ScanContext(object):
                 raise
             except Exception as exc:                    # noqa: BLE001 (Tango error)
                 text = str(exc)
-                if "DISABLE" not in text.upper() or attempt >= tries:
+                off = self._state_of(device) in self._off_states()
+                if ("DISABLE" not in text.upper() and not off) or attempt >= tries:
                     raise
-                self._wait_enabled(axis, device, "refused the position: %s" % (
-                    "not writable in DISABLE state" if "not writable" in text else "DISABLE"))
+                self._ready(axis, device, "refused the position: %s" % (
+                    "OFF" if off else "not writable in DISABLE state" if "not writable" in text else "DISABLE"))
 
     def _read_back(self, axis, spec):
         """The position the axis really reached (its read value), for the points and the windows."""

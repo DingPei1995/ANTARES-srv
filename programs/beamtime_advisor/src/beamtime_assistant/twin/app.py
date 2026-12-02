@@ -1,6 +1,6 @@
 """The digital twin's own program, for training and testing the agent (not part of the experiment's windows).
 
-    python -m beamtime_assistant.twin_app        (or double-click BeamtimeTwin.pyw)
+    python -m beamtime_assistant.twin.app        (or double-click BeamtimeTwin.pyw)
 
 The main panel as at the beamtime (Samples & devices, ARPES viewer, AI assistant, Motor positions, Targets &
 positions), always on the digital twin, plus a Digital twin card; its window moves the twin to the last next positions (a
@@ -13,7 +13,7 @@ import os
 import sys
 import threading
 
-from .ui._qt import QtCore, QtWidgets, Signal, application
+from ..ui._qt import QtCore, QtWidgets, Signal, application
 
 MEASURE = (("Coarse SPEM", "rough", "S-T × S-Z around the position, piezo centred"),
            ("Piezo SPEM", "fine", "PI X × PI Y, 0 … 300 µm"),
@@ -151,7 +151,7 @@ class TwinWindow(QtWidgets.QWidget):
             raise ValueError("No digital twin: the backend is " + self.a.settings["backend"] + ".")
         if not self.positions.last:
             raise ValueError("No next positions yet: press a button of a SPEM or map window, or First position….")
-        from .control import safety
+        from ..control import safety
         target = {k: v for k, v in self.positions.last["target_positions"].items() if v is not None}
         a = self.a
         plan = safety.plan_move(a.beamline.positions(), target, a.stage, a.beamline, a.settings)
@@ -224,18 +224,18 @@ TWIN_CARD = {"key": "twin", "title": "Digital twin",
 
 
 def main(argv=None) -> int:
-    from . import settings as settings_module
+    from .. import settings as settings_module
     import argparse
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--settings")
     parser.add_argument("--data-folder")
     args = parser.parse_args(argv)
     app = application(sys.argv)
-    from .ui import single_instance
+    from ..ui import single_instance
     if single_instance.show_running("twin"):             # its main panel is open already: it comes to the front
         return 0
-    from .assistant import Assistant
-    from .ui.workbench import main_window_app
+    from ..assistant import Assistant
+    from ..ui.workbench import main_window_app
     overrides = {"backend": "twin"}
     if args.data_folder:
         overrides["data_folder"] = args.data_folder

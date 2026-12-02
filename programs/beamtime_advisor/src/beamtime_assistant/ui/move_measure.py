@@ -37,7 +37,7 @@ def positions_of(qa) -> dict:
     if motors is None:
         motors, optic = qa.stage.motors.value(), qa.stage.optic_pos.value()
     out = {k: float(v) for k, v in dataclasses.asdict(motors).items() if k in MOTORS}
-    if optic is not None:
+    if optic is not None and not getattr(qa, "no_optic", False):     # macro mirror: no optic axis is moved
         out["optic"] = float(optic)
     return out
 
