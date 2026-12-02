@@ -194,6 +194,7 @@ class MainPanel(QtWidgets.QMainWindow):
         self.storage_box = QtWidgets.QGroupBox("Data storage: the project folder (connect first: Samples & devices, "
                                                "ARPES viewer and Data acquisition open then)")
         column = QtWidgets.QVBoxLayout(self.storage_box)
+        self.folder_quick = None
         if self.acq is not None:
             try:
                 self.storage = self.acq.connection_card()
@@ -201,6 +202,19 @@ class MainPanel(QtWidgets.QMainWindow):
             except Exception as exc:                        # noqa: BLE001 (Python Control not usable here)
                 self.acq = None
                 column.addWidget(label(f"Data storage not available: {exc}", "warn"))
+        if self.storage is not None:                        # the folder of the new files and their prefix, changed
+            quick = QtWidgets.QHBoxLayout()                 # at any time (no reconnection; not during a scan)
+            self.folder_quick = QtWidgets.QPushButton("Change folder / prefix…")
+            self.folder_quick.setObjectName("command")
+            self.folder_quick.setToolTip("The subfolder of the project where the new files go, and the start of their "
+                                         "names: chosen or made in the project, without connecting again")
+            self.folder_quick.clicked.connect(self.change_folder)
+            self.folder_line = label("", "cardTitle")
+            self.folder_line.setWordWrap(True)
+            self.folder_line.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+            quick.addWidget(self.folder_line, 1)
+            quick.addWidget(self.folder_quick)
+            column.addLayout(quick)
         # where no connection is needed (development PC, the twin, manual mode): a local data folder
         self.folder_row = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(self.folder_row)
@@ -299,6 +313,38 @@ class MainPanel(QtWidgets.QMainWindow):
             return True
         return self.acq.connected()
 
+    def change_folder(self) -> bool:
+        """The folder of the new files and the prefix of their names (Python Control's folder window), without
+        connecting again; refused while a scan runs."""
+        if self.storage is None or not self.acq.connected():
+            self.say("Connect the project first (Data storage).")
+            return False
+        done = bool(self.storage._choose_folder())
+        if done:
+            link = self.acq.link()
+            where = os.path.join(link.root, link.sample).rstrip("/")
+            self.a.journal.add("data_folder_changed", folder=where, prefix=link.prefix, by="person")
+            self.say(f"New files: {where}/{link.prefix or link.default_prefix()}_<time>.nxs")
+        self.refresh()
+        return done
+
+    def _show_folder_line(self):
+        if self.folder_quick is None:
+            return
+        link = self.acq.link() if self.acq is not None else None
+        if link is not None and link.connected:
+            where = os.path.join(link.root, link.sample).rstrip("/")
+            text = f"New files: {where}/{link.prefix or link.default_prefix()}_<YYYY-MM-DD_HH-MM-SS>.nxs"
+        else:
+            text = "New files: connect the project first"
+        if self.folder_line.text() != text:
+            self.folder_line.setText(text)
+        busy = self.scan_running()
+        self.folder_quick.setEnabled(bool(link is not None and link.connected) and not busy)
+        self.folder_quick.setToolTip("A scan is running: change the folder after its end." if busy else
+                                     "The subfolder of the project where the new files go, and the start of their "
+                                     "names: chosen or made in the project, without connecting again")
+
     def show_data_storage(self):
         """Data acquisition's "Show in the Beamtime Assistant": this panel with its Data storage to the front."""
         self.bring_to_front()
@@ -328,6 +374,7 @@ class MainPanel(QtWidgets.QMainWindow):
             if connected != self._was_connected:
                 self._was_connected = connected
                 self._connection_changed(connected)
+        self._show_folder_line()
         for key in GATED:
             card = c[key]
             enabled = ready

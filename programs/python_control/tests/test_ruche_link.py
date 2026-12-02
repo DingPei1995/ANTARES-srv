@@ -79,8 +79,8 @@ def main():
         oct(os.stat(os.path.join(work, n)).st_mode & 0o777) == "0o700" for n in ("", "writing", "requests",
                                                                                  "viewer_cache")))
     listing = json.load(open(os.path.join(work, "file_list.json")))
-    check("file list written: the old file and the sample folder", [f["path"] for f in listing["files"]] ==
-          ["old.nxs"] and "sampleA" in listing["dirs"], listing)
+    check("file list written: the chosen folder only (sampleA, empty), not the whole project (old.nxs at its top); "
+          "the first level of folders", listing["files"] == [] and "sampleA" in listing["dirs"], listing)
     check("state for the ARPES viewer (0600)", state.get("project") == "20260700" and oct(
         os.stat(link.state_file).st_mode & 0o777) == "0o600", state)
 
@@ -93,6 +93,13 @@ def main():
           where.endswith("20260700/sampleA/S1_2026-12-01_12-00-00.nxs") and ruche_link.sha256_of(where) == digest
           and not os.path.exists(staged), where)
     check("the list knows the new file", any(p == "sampleA/S1_2026-12-01_12-00-00.nxs" for p, _s, _m in link.files))
+    os.makedirs(os.path.join(users, "20260700", "Configs", "2026"))
+    for rel in ("Configs/2026/plate_A.json", "sampleA/plate_B.JSON", "Configs/notes.txt"):
+        with open(os.path.join(users, "20260700", rel), "w") as fh:
+            fh.write("{}")
+    found = [p for p, _s, _m in link.find_files((".json",))]
+    check("find_files: the .json of the WHOLE project (any subfolder), as the proposal account; nothing else",
+          sorted(found) == ["Configs/2026/plate_A.json", "sampleA/plate_B.JSON"], found)
     with open(staged, "wb") as fh:
         fh.write(b"again")
     ok, why = raises(lambda: link.save(staged), "already there")
@@ -237,6 +244,14 @@ def copies_checks(link, ruche_link, users, soleil, spool, base):
     ours = os.path.join(soleil, "com-antares", "keep_me.nxs")
     with open(ours, "wb") as fh:
         fh.write(b"commissioning data")
+
+    link.connect("20260700", "pw")
+    check("connect without a folder: nothing listed yet (fast), the folder window gets the first level",
+          link.files == [] and "sampleA" in link.dirs and not link.folder_chosen, (link.files[:3], link.dirs))
+    link.set_sample("sampleA")
+    check("... the folder chosen (no reconnection): its files listed", link.folder_chosen
+          and all(p.startswith("sampleA/") for p, _s, _m in link.files) and link.files, link.files[:3])
+    link.disconnect()
 
     def fetch_one():
         link.connect("20260700", "pw", sample="sampleA")

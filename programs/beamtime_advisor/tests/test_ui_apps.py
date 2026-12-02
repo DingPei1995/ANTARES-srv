@@ -383,22 +383,58 @@ def test_current_optics_is_one_global_setting(make_assistant, tmp_path):
 
 
 def test_sample_configurations_of_the_connected_folder(tmp_path):
-    """Samples & devices offers the .json of the connected project folder (Ruche: the file list of the connection,
-    fetched when chosen), else those of the local data folder."""
+    """Samples & devices offers the sample configurations: a proposal, every .json of the WHOLE project with its
+    subfolder (looked for on Ruche now, fetched when chosen); com-antares, those of the folder of the new files;
+    not connected, those of the local data folder."""
     import types
     from beamtime_assistant.ui import workbench
-    link = types.SimpleNamespace(connected=True, root="/ruche/2026", sample="Run5",
-                                 files=[["Run5/plate_A.json", 900, 20.0], ["Run5/scan_1.nxs", 5e6, 30.0],
-                                        ["Run5/plate_B.json", 800, 40.0], ["Run5/.hidden.json", 10, 50.0]],
-                                 fetch=lambda rel: "/spool/cache/" + rel)
-    configs = workbench.sample_configs(link)
-    assert [c["name"] for c in configs] == ["plate_B.json", "plate_A.json"]
-    assert workbench.local_copy(configs[0], link) == "/spool/cache/Run5/plate_B.json"
+    asked = []
+    proposal = types.SimpleNamespace(connected=True, direct=False, root="/ruche/2026", sample="Run5/data",
+                                     files=[["Run5/data/scan_1.nxs", 5e6, 30.0]],
+                                     find_files=lambda ends: asked.append(ends) or [
+                                         ["Configs/plate_B.json", 800, 40.0], ["Run5/plate_A.json", 900, 20.0]],
+                                     fetch=lambda rel: "/spool/cache/" + rel)
+    configs = workbench.sample_configs(proposal)
+    assert asked == [(".json",)] and [(c["name"], c["where"]) for c in configs] == [("plate_B.json", "Configs"),
+                                                                                  ("plate_A.json", "Run5")]
+    assert workbench.local_copy(configs[0], proposal) == "/spool/cache/Configs/plate_B.json"
+    commissioning = types.SimpleNamespace(connected=True, direct=True, root="/soleil/com-antares", sample="S1",
+                                          files=[["S1/a.json", 900, 20.0], ["S1/scan.nxs", 5e6, 30.0],
+                                                 ["S1/.hidden.json", 10, 50.0]],
+                                          find_files=lambda ends: asked.append("never") or [])
+    assert [c["name"] for c in workbench.sample_configs(commissioning)] == ["a.json"] and "never" not in asked
     (tmp_path / "day1").mkdir()
     (tmp_path / "day1" / "s.json").write_text("{}")
     (tmp_path / "x.nxs").write_text("")
     local = workbench.sample_configs(None, str(tmp_path))
     assert [c["name"] for c in local] == ["s.json"] and local[0]["path"].endswith("s.json")
+
+
+def test_main_panel_changes_the_folder_of_the_new_files_without_reconnecting(make_assistant, monkeypatch):
+    """Change folder / prefix… (main panel, under Data storage): Python Control's folder window, no reconnection;
+    greyed while not connected or while a scan runs."""
+    from beamtime_assistant.ui.main_panel import MainPanel
+    app()
+    panel = MainPanel(make_assistant(), confirm=False, guard=None)
+    panel.refresh()
+    assert not panel.folder_quick.isEnabled() and "connect the project" in panel.folder_line.text()
+    assert panel.change_folder() is False
+    link = panel.acq.link()
+    monkeypatch.setattr(panel.acq, "connected", lambda: True)
+    monkeypatch.setattr(type(link), "connected", property(lambda self: True))
+    link.root, link.sample, link.prefix, link.project = "/ruche/20260700", "Run5/S1", "S1", "20260700"
+    chosen = []
+    monkeypatch.setattr(panel.storage, "_choose_folder", lambda: chosen.append(1) or True)
+    panel.refresh()
+    assert panel.folder_quick.isEnabled() and "/ruche/20260700/Run5/S1/S1_" in panel.folder_line.text()
+    assert panel.change_folder() is True and chosen == [1]
+    assert any(e["type"] == "data_folder_changed" for e in panel.a.journal.entries)
+    monkeypatch.setattr(panel, "scan_running", lambda: True)
+    panel.refresh()
+    assert not panel.folder_quick.isEnabled()
+    monkeypatch.setattr(type(link), "connected", property(lambda self: self.access is not None))
+    panel.shutdown()
+    link.root = link.sample = link.prefix = link.project = ""      # the link of this process, as it was
 
 
 def test_main_panel_asks_before_closing_what_is_open(make_assistant, monkeypatch):
