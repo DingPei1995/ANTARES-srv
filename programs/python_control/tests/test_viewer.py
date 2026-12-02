@@ -59,6 +59,7 @@ def main():
     app.setStyleSheet(style.SHEET)
     gw = gateway_module.make_gateway(settings, app_module._load_data())
     scans = engine.ScanManager(gw)
+    scans.config["energy_dependent_scans"] = {"available": True}   # the engine as once calibrated (greyed until then)
     os.makedirs(live_dir)                               # an old dry run left in the live file (older versions
     with open(engine.LIVE_FILE, "w", encoding="utf-8") as fh:  # wrote them there): opening a card starts the
         for record in ({"type": "start", "scan": "map_cut", "title": "Map/Cut Scan", "dry_run": True,  # viewer

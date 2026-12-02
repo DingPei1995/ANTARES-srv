@@ -282,6 +282,7 @@ def base_config(mode, fake=None, tmp=None):
     with open(os.path.join(ROOT, "config", "acquisition.json"), encoding="utf-8") as fh:
         config = json.load(fh)
     config["acquisition_mode"] = mode
+    config["energy_dependent_scans"] = {"available": True}     # the engine as once calibrated (greyed until then)
     if fake is not None:
         config["direct"]["ports"] = {"command": fake.ports[0], "data": fake.ports[1], "live": fake.ports[2]}
     if tmp is not None:

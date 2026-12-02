@@ -1,4 +1,4 @@
-# Handoff: srv11 / srv12 (2026-11-30, end of session; Beamtime Assistant rework of 2026-12-02 in part 0)
+# Handoff: srv11 / srv12 (2026-11-30, end of session; Beamtime Assistant rework and one-key homing of 2026-12-02 in part 0)
 
 State for the next session: **real tests of Data acquisition on the beamline**. 中文摘要在最后。
 
@@ -69,6 +69,36 @@ Owner's requests of 2026-12-02, done (to test on srv11 / srv12):
   the fonts of QuickAlignment's plots) and its "Open points" section removed.
 To test on the servers: connect a proposal in the Assistant, open Data acquisition from it, a scan writes to Ruche;
 Current optics read by a Motor scan's anti-collision; Go to position… on WRITE (approval window).
+
+**One-key positions and one-key homing (owner, 2026-12-02, after the review of Test-data `not_implemented/`):**
+- **DISABLE is waited for, not a stop:** one-key positions and homing use `acquisition/motion.py` (a DISABLE axis is
+  waited for up to `motion.disable_wait_s` = 600 s, a refused write is tried again, an OFF axis gets its On command),
+  the same handling as the scans. The status line shows WAITING while an axis cools down.
+- **Edit beside every one-key button (staff question):** a window of the numbers (targets of a position; targets,
+  DefinePosition values and expected values of a homing). Saved at once in `config/presets.json` /
+  `config/homing.json`, the line becomes "not verified"; nothing moves.
+- **Main Chamber Positions > sample stage: Go To Remove Sample** (group `chamber` of presets.json): SN 62, SRz 0,
+  SRn 120, SZ 39, ST -1, SN first (as GoToRemoveSample.moml). Not verified: try it once with the stage clear.
+  The other sample-stage positions, zone-plate positions, UHR initialisation and testhoy were dropped (outdated).
+- **One-key homing (Homing page, staff):** for every procedure with a COOX written text (M1 x4 variants, Mono and
+  slits, Pinhole, ZP + OSA, Sample stage, PREVAC, Capillary). The steps FOLLOW THE TEXT, not the Homing*.moml
+  sequences; every difference is listed on the page (`sequence_differences`), e.g. M1: every DefinePosition and
+  target differs and the text has 2.5 deg / 5 deg and coders variants (its Salsa scan of RZ2 is listed as a step by
+  hand); ZP + OSA follows the February 2023 text (SN to +65 first), not the 2010 sequence; sample stage: other order,
+  and the text's "Check velocity = 5mm/s" of SN is checked (the homing stops if it differs); Capillary had no sequence. Wolter mirrors: no text, so no
+  one-key homing. Values read after a reference that differ from the text are WARNINGS in the log. Not run on the
+  real motors yet: every procedure's first real run with an expert watching.
+- **Server test:** `tools/server_test.sh` now also runs `tools/test_one_key.sh` (read-only: every axis and command of
+  presets.json / homing.json exists, current states; report `reports/one_key_<server>_<time>.txt`).
+- **OPEN POINT, photon-energy-dependent scans: greyed "Waiting for calibration".** The Photon Energy Scan (and hv as
+  the axis of a Motor scan) only wrote `i12-m-c00/ex/beamlineenergy/energy` and waited: nothing follows (1) the
+  zone-plate focus (the focal length grows with hv: ZP S must follow, the OSA too), (2) the capillary focus,
+  (3) HU60 vs HU256 (COOX's scanHU256 moved only the mono for HU256; which undulator / harmonic / gap table is used),
+  (4) the optics set-up (M1 2.5 deg / 5 deg, grating, exit slit) over the energy range. To do: measure ZP S (and
+  capillary) vs hv, the undulator tables, decide the optics per range; write the follow-up into the scan; then set
+  `energy_dependent_scans.available` to true in `config/acquisition.json`. Set beam / SigRay energies stay usable.
+- Test-data: 8 sequences moved to `implemented/`, 5 kept in `not_implemented/` (HomingWolter, Pinhole,
+  Pinhole_vs_WRz, SaveLeedToNexus, scanHU256), the rest removed (`MOML_FILES.md`).
 
 ## 0. Now (2026-11-30; scan-test fixes of 2026-12-01 at the end of this part)
 
@@ -593,6 +623,14 @@ NOT verified yet (the real tests should check them, with short scans first):
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- **2026-12-02 一键位置和一键 homing：** 一键到达时马达 DISABLE（冷却）会等待（最多 600 秒），OFF 时自动发送 On，不再直接终止。
+  每个一键按钮旁有 Edit（需 staff 确认），修改的数值直接写入 presets.json / homing.json，并标为未验证。主腔样品台只保留
+  Go To Remove Sample（SN=62, SRz=0, SRn=120, SZ=39, ST=-1，先动 SN）。Homing 页面：有 COOX 文字说明的设备增加一键 homing，
+  步骤以文字说明为准（与旧 .moml 序列的差别逐条列出）；Wolter 没有文字说明，不加。新增服务器测试 test_one_key.sh（只读）。
+  **待办：** 光子能量相关扫描（Photon Energy Scan、Motor scan 的 hv 轴）暂时灰色，显示 Waiting for calibration：目前只写
+  beamlineenergy/energy，没有考虑 ZP / capillary 聚焦随能量变化、HU60 / HU256 及对应光学（M1 角度、光栅）。标定后在
+  acquisition.json 把 energy_dependent_scans.available 改为 true。
 
 - **2026-12-02 Beamtime Assistant 改版：** ARPES viewer 今天的两个界面修改（窗口记住位置；斜线角度从竖直方向算）已加入
   Assistant 的简化版。主面板最上方是 Data storage（连接 Ruche 项目文件夹），Data acquisition 在 Assistant 进程内运行、

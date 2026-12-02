@@ -94,7 +94,8 @@ class QueuePage(QWidget):
         self.ctx, self.window_, self.manager = ctx, window, ctx.scans
         self.scope = Scope(ctx.gateway, ctx.poller, window, self)
         self.items = window.queue_items                 # the list lives in the launcher: [{"scan", "parameters"}]
-        self.titles = {s["id"]: s["title"] for s in self.manager.describe()}
+        schemas = {s["id"]: s for s in self.manager.describe()}
+        self.titles = {sid: s["title"] for sid, s in schemas.items()}
         body = QVBoxLayout(self)
         body.setContentsMargins(14, 10, 14, 12)
         sub = label("Combine the scans of the other windows into one sequence, run one after the other in the order "
@@ -118,6 +119,10 @@ class QueuePage(QWidget):
             button.setToolTip("Opens the %s window to set it up; its button 'Add these settings to the scan "
                               "sequence' records it here" % self.titles[scan_id])
             button.clicked.connect(lambda _=False, sid=scan_id: self.window_.open_key(sid))
+            waiting = schemas[scan_id].get("waiting")
+            if waiting:
+                button.setEnabled(False)
+                button.setToolTip(waiting)
             adds.addWidget(button)
             if scan_id in STAFF_ONLY:
                 self.staff_buttons.append(button)
@@ -851,8 +856,16 @@ class AcquisitionWindow(BaseWindow):
                     "compare with LabVIEW" if key == "@analyser" else "")))
             if key in STAFF_ONLY:
                 facts = "staff only" + (" · " + facts if facts else "")
+            waiting = (self.schemas.get(key) or {}).get("waiting")
+            if waiting:                                 # e.g. Photon Energy Scan: "Waiting for calibration: ..."
+                facts = waiting.split(":")[0]
             card, button = panel_card(title, text, facts, "Open", 330, 170)
             button.clicked.connect(lambda _=False, k=key: self.open_key(k))
+            if waiting:
+                button.setEnabled(False)                # stays disabled when the card is enabled again
+                button.setText(waiting.split(":")[0])
+                card.setStyleSheet("QLabel { color: #9ca3af; }")
+                card.setToolTip(waiting)
             self.buttons[key] = button
             self.cards = getattr(self, "cards", {})
             self.cards[key] = card
@@ -1143,6 +1156,10 @@ class AcquisitionWindow(BaseWindow):
             title = self.titles_by_key.get(key, key)
             self.statusBar().showMessage("%s cannot be opened now: %s." % (title, self.locked_reason), 10000)
             return self.ctx.windows.get("acq:" + key)   # an already open window is still shown
+        waiting = (self.schemas.get(key) or {}).get("waiting")
+        if waiting:
+            self.statusBar().showMessage("%s: %s" % (self.titles_by_key.get(key, key), waiting), 15000)
+            return None
         if key == "@viewer":                            # not a window of this program: its own process
             open_viewer(self, self.ctx)
             self.statusBar().showMessage("Data viewer: a separate program (brought to the front if already open)",

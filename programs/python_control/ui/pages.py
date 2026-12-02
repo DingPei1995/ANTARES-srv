@@ -7,7 +7,7 @@ GroupsPage        a panel made of groups of config/layout.json, all on ONE page
                   lines, its large red STOP, its one-key positions, drawings.
                   Groups marked "popup" are push buttons that open a window.
 HomingPage        staff only: one push button per equipment; each opens its
-                  procedure (instructions + motors) in its own window.
+                  procedure (instructions, one-key homing, motors) in its own window.
 UnclassifiedPage  devices that are in no group yet.
 
 Every page has release(): it ends all its readings (called when the window closes).
@@ -22,7 +22,7 @@ from widgets.device_card import DeviceCard, label
 from widgets.device_table import DeviceTable, is_simple
 from widgets.flow_layout import FlowLayout
 
-from .panels import ExclusiveBar, InstructionPanel, PresetPanel
+from .panels import ExclusiveBar, HomingPanel, InstructionPanel, PresetPanel
 from .synoptic import picture_label
 
 
@@ -134,7 +134,7 @@ class GroupBox(QFrame):
                 button.clicked.connect(lambda _=False, c=child: self._popup(c))
                 head.addWidget(button)
         if group["stop"]:
-            head.addWidget(StopButton(group["stop"], [], self.scope, before=self.ctx.presets.abort))
+            head.addWidget(StopButton(group["stop"], [], self.scope, before=self.ctx.abort_one_key))
         outer.addLayout(head)
         if group["note"]:
             outer.addWidget(note_label(group["note"]))
@@ -264,12 +264,21 @@ class HomingProcedurePage(Page):
         super(HomingProcedurePage, self).__init__(ctx, navigator)
         row = QHBoxLayout()
         row.setSpacing(12)
-        procedure = ctx.homing.get(group.get("instructions") or "")
+        procedure_id = group.get("instructions") or ""
+        procedure = ctx.homing_runner.procedures().get(procedure_id)
         if procedure:
+            left = QVBoxLayout()
             panel = InstructionPanel(procedure)
             panel.setMinimumWidth(430)
             panel.setMaximumWidth(600)
-            row.addWidget(panel, 0, Qt.AlignTop)
+            left.addWidget(panel)
+            if procedure.get("auto"):
+                homing = HomingPanel(procedure_id, ctx, self.scope)
+                homing.setMinimumWidth(430)
+                homing.setMaximumWidth(600)
+                left.addWidget(homing)
+            left.addStretch(1)
+            row.addLayout(left, 0)
         row.addWidget(GroupBox(group, self), 1, Qt.AlignTop)
         self.body.addLayout(row)
         self.body.addStretch(1)
@@ -281,9 +290,10 @@ class HomingPage(Page):
     def __init__(self, panel, ctx, navigator):
         super(HomingPage, self).__init__(ctx, navigator, panel["description"])
         self.body.addWidget(note_label(
-            "STAFF ONLY. The one-button automatic homing of COOX is not available here (its Passerelle sequence "
-            "files are not in the project). The expert commands of the manual procedures "
-            "(InitializeReferencePosition, DefinePosition, Forward, Backward...) are in the ATK panel of each motor."))
+            "STAFF ONLY. Each window shows the written procedure of COOX and, where there is one, a one-key homing "
+            "that follows it (not the older COOX sequence). The Wolter mirrors have no written procedure, hence no "
+            "one-key homing. The expert commands (InitializeReferencePosition, DefinePosition, Forward, "
+            "Backward...) are also in the ATK panel of each motor."))
         holder = QWidget()
         flow = FlowLayout(holder, 0, 10)
         for group in panel["groups"]:

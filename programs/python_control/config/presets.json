@@ -1,11 +1,13 @@
 {
   "_comment": [
-    "One-key 'Go to' positions. In COOX each of these buttons started a Passerelle sequence",
-    "(the name is kept in coox_sequence). The sequence files (.moml) are not available, so:",
-    "  - the TARGET values below were read from the text written beside each button in the COOX screen;",
-    "  - the ORDER in which the axes move is NOT known. 'order' below is an assumption.",
+    "One-key 'Go to' positions. In COOX each of these buttons started a Passerelle sequence (its name is kept in",
+    "coox_sequence; the sequence files are in the repository Test-data, MOML_FILES.md).",
     "A preset moves ONE axis at a time, in 'order', and waits for the end of each move.",
+    "An axis that is DISABLE (motor cooling after a move) is WAITED for, at most motion.disable_wait_s; an axis that",
+    "is OFF is switched on (motion.on_command) first. Neither stops the list (acquisition/motion.py).",
     "An axis already within 'tolerance' of its target is skipped.",
+    "The 'Edit' button beside each 'Go' (staff) changes the target values here (values_source says so, verified",
+    "goes back to false).",
     "verified=false: the confirmation box says so. Set verified=true once checked on the beamline.",
     "reference_only=true: shown as a table, no Go button (COOX had no sequence for it).",
     "A preset without targets is shown but cannot be started.",
@@ -17,7 +19,20 @@
       "RUNNING"
     ],
     "move_timeout_s": 300,
-    "tolerance": 0.001
+    "tolerance": 0.001,
+    "wait_states": [
+      "DISABLE"
+    ],
+    "disable_wait_s": 600,
+    "disable_retries": 5,
+    "off_states": [
+      "OFF"
+    ],
+    "switch_on_when_off": true,
+    "on_command": "On",
+    "on_wait_s": 30,
+    "on_retries": 2,
+    "_wait_states": "A PowerPMAC / Galil axis is DISABLE for a while after a move and refuses a new position then. The list waits for it (state read every poll_s) at most disable_wait_s and says so; a write refused for that reason is tried again (disable_retries). OFF (disabled too long): on_command is sent, at most on_retries times per move. Same settings as motors of config/acquisition.json."
   },
   "prevac": {
     "title": "PREVAC manipulator: pre-defined positions",
@@ -139,6 +154,66 @@
         "verified": false
       }
     ],
-    "_order_note": "Order of the moves fixed by the beamline scientist (2026-11-12): X, Y, R1, Z. The target values are still the texts of the COOX screen (verified=false per preset)."
+    "_order_note": "Order of the moves fixed by the beamline scientist (2026-11-12): X, Y, R1, Z. The target values are still the texts of the COOX screen (verified=false per preset).",
+    "order_source": "beamline scientist 2026-11-12; the same order in the COOX sequences GoToSASTransfer / GoToCaroussel / LoadPosition1-3 / GoToLeed1"
+  },
+  "chamber": {
+    "title": "Main chamber sample stage: pre-defined positions",
+    "source": "COOX sequence GoToRemoveSample (Test-data); values given by the owner 2026-12-02",
+    "axes": {
+      "SN": {
+        "device": "i12-m-cx1/ex/sample-mt_sn",
+        "attribute": "position",
+        "unit": "mm"
+      },
+      "SRz": {
+        "device": "i12-m-cx1/ex/sample-mt_srz",
+        "attribute": "position"
+      },
+      "SRn": {
+        "device": "i12-m-cx1/ex/sample-mt_srn",
+        "attribute": "position"
+      },
+      "SZ": {
+        "device": "i12-m-cx1/ex/sample-mt_sz",
+        "attribute": "position",
+        "unit": "mm"
+      },
+      "ST": {
+        "device": "i12-m-cx1/ex/sample-mt_st",
+        "attribute": "position",
+        "unit": "mm"
+      }
+    },
+    "order": [
+      "SN",
+      "SRz",
+      "SRn",
+      "SZ",
+      "ST"
+    ],
+    "order_verified": true,
+    "order_source": "COOX sequence GoToRemoveSample.moml: SN first (the sample moves back from the optic), then SRz, SRn, SZ, ST",
+    "stop": {
+      "device": "i12-m-cx1/ex/sample-statecomposer",
+      "command": "StopAll"
+    },
+    "presets": [
+      {
+        "id": "remove_sample",
+        "label": "Go To Remove Sample",
+        "section": "Main chamber",
+        "coox_sequence": "GoToRemoveSample",
+        "targets": {
+          "SN": 62,
+          "SRz": 0,
+          "SRn": 120,
+          "SZ": 39,
+          "ST": -1
+        },
+        "values_source": "owner, 2026-12-02 (the COOX sequence had SN 65, SZ 40.45, ST 5)",
+        "verified": false
+      }
+    ]
   }
 }

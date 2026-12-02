@@ -402,6 +402,7 @@ from tango_access import gateway as gwm
 from tango_access.backend_sim import SimBackend
 gw = gwm.Gateway(SimBackend(None, snapshot=False), read_only=False, allow_unlock=True, log_read_errors=False)
 m = engine.ScanManager(gw)
+m.config["energy_dependent_scans"] = {"available": True}   # the files as once calibrated (greyed until then)
 m.set_setup("no_beam_no_optic")
 REG = {"enabled": True, "mode": "Fixed", "lens_mode": "L4Ang0d8", "pass_energy": "PE050", "fix_energy": 95.0,
        "step_time_ms": 10, "n_scans": 1}

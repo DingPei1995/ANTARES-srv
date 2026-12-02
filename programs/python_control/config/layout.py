@@ -226,14 +226,18 @@ def tree_text(data, resolved=None, presets=None, scans=None, homing=None):
         proc = homing.get(group.get("instructions") or "")
         if proc:
             for seq in proc.get("sequences", []):
-                lines.append("%s    * COOX sequence (not available): %s" % (pad, seq["name"]))
+                lines.append("%s    * COOX sequence (%s): %s" % (pad, "older than the text, not used" if proc.get(
+                    "auto") else "not used: no written procedure, no one-key homing", seq["name"]))
+            for variant in (proc.get("auto") or {}).get("variants", []):
+                lines.append("%s    * one-key homing [Start homing | Edit]: %s  (%d steps, follows the text)" % (
+                    pad, variant["label"], len(variant["steps"])))
             for block in proc.get("instructions", []):
                 lines.append("%s    * instructions: %s  (%d lines, from %s)" % (
                     pad, block["title"], len(block["text"].splitlines()), block["source"]))
         if group["presets"] and group["presets"] in presets:
             for p in presets[group["presets"]].get("presets", []):
                 kind = "reference" if p.get("reference_only") else ("GO" if p.get("targets") else "no target")
-                lines.append("%s    * preset [%s]: %s%s" % (pad, kind, p["label"],
+                lines.append("%s    * preset [%s | Edit]: %s%s" % (pad, kind, p["label"],
                                                          "  (asks: %s)" % p["ask"]["title"] if p.get("ask") else ""))
         for entry in group["devices"]:
             what = []

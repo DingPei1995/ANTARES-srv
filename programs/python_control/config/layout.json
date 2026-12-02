@@ -493,6 +493,7 @@
           "id": "stage",
           "column": 1,
           "title": "Sample stage",
+          "presets": "chamber",
           "stop": {
             "device": "i12-m-cx1/ex/sample-statecomposer",
             "command": "StopAll",

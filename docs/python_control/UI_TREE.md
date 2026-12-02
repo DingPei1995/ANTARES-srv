@@ -26,12 +26,12 @@ VACUUM
 
 PREP CHAMBER SAMPLE STAGE
     - PREVAC manipulator  (4)  [one STOP = prevac-statecomposer/StopAll; drawing]
-        * preset [GO]: Go to SAS Transfer
-        * preset [GO]: Go to Carroussel  (asks: Go to carroussel: manual valve)
-        * preset [GO]: Load position 1 (Ceramic 1)
-        * preset [GO]: Load position 2 (Current heater)
-        * preset [GO]: Load position 3 (Ceramic 2)
-        * preset [GO]: Go to LEED
+        * preset [GO | Edit]: Go to SAS Transfer
+        * preset [GO | Edit]: Go to Carroussel  (asks: Go to carroussel: manual valve)
+        * preset [GO | Edit]: Load position 1 (Ceramic 1)
+        * preset [GO | Edit]: Load position 2 (Current heater)
+        * preset [GO | Edit]: Load position 3 (Ceramic 2)
+        * preset [GO | Edit]: Go to LEED
         . X                        i12-m-cx1/prep/prevac_mt_x               set: position
         . Y                        i12-m-cx1/prep/prevac_mt_y               set: position
         . R1                       i12-m-cx1/prep/prevac_mt_r1              set: position
@@ -101,6 +101,7 @@ MAIN CHAMBER POSITIONS
         . Pinhole X                i12-m-cx1/op/pin-mt_px                   set: position
         . Pinhole Z                i12-m-cx1/op/pin-mt_pz                   set: position
     - Sample stage  (5)  [one STOP = sample-statecomposer/StopAll]
+        * preset [GO | Edit]: Go To Remove Sample
         . S-N                      i12-m-cx1/ex/sample-mt_sn                set: position
         . S-T                      i12-m-cx1/ex/sample-mt_st                set: position
         . S-Z                      i12-m-cx1/ex/sample-mt_sz                set: position
@@ -117,16 +118,22 @@ TREND
 
 HOMING (STAFF ONLY)  (staff only)
     - Mirror M1  (2)  [one STOP = mir1-statecomposer/StopAll]
-        * COOX sequence (not available): HomingM1
+        * COOX sequence (older than the text, not used): HomingM1
+        * one-key homing [Start homing | Edit]: Steps motors, M1 at 2.5° (low energy)  (7 steps, follows the text)
+        * one-key homing [Start homing | Edit]: Steps motors, M1 at 5° (high energy)  (7 steps, follows the text)
+        * one-key homing [Start homing | Edit]: Coders, M1 at 2.5° (low energy)  (5 steps, follows the text)
+        * one-key homing [Start homing | Edit]: Coders, M1 at 5° (high energy)  (5 steps, follows the text)
         * instructions: Configurations  (3 lines, from view_homing_M1_manual)
         * instructions: Manual homing - steps motor configuration  (7 lines, from view_homing_M1_manual)
         * instructions: Manual homing - coders motor configuration  (5 lines, from view_homing_M1_manual)
         . M1A                      i12-m-c02/op/mir1-mt_rz.2                set: position | cmd: Init
         . M1 (A+B+C)               i12-m-c02/op/mir1-mt_rz.1                set: position | cmd: Init
     - Monochromator and slits  (7)  [one STOP = fent_v.1-statecomposer/StopAll, mono1-mt_rx.1/Stop, mono1-mt_tx.1/Stop, mono1-mt_rx.2/Stop, mono1/Stop]
-        * COOX sequence (not available): HomingMono
-        * COOX sequence (not available): HomingVSlits
-        * COOX sequence (not available): HorizontalSlits_TEST
+        * COOX sequence (older than the text, not used): HomingMono
+        * COOX sequence (older than the text, not used): HomingVSlits
+        * COOX sequence (older than the text, not used): HorizontalSlits_TEST
+        * one-key homing [Start homing | Edit]: Gratings and mirror: RX1, TX1, RX2 (in this order)  (5 steps, follows the text)
+        * one-key homing [Start homing | Edit]: Slits: FENT_V.1 EC, FENT_V.1 Tx.1, FENT_H.1 EC  (5 steps, follows the text)
         * instructions: New procedure (button "Homing Monoch - New procedure")  (35 lines, from NiewWay_homing_monoch)
         * instructions: Older procedure (user units)  (38 lines, from view_homing_mono_auto_manuel)
         * instructions: Horizontal slits, manual  (2 lines, from view_homing_H_slits_manual)
@@ -138,18 +145,20 @@ HOMING (STAFF ONLY)  (staff only)
         . H slit gap               i12-m-c05/op/fent_h.1-mt_ec              set: position | cmd: Init
         . Monochromator            i12-m-c04/op/mono1                       set: energy | read: gratingPosition | cmd: ChooseBehaviour, ChooseSlot, GotoZeroOrder
     - Wolter M3 M4  (3)  [one STOP = wolt-statecomposer/StopAll]
-        * COOX sequence (not available): HomingWolter
+        * COOX sequence (not used: no written procedure, no one-key homing): HomingWolter
         . M3 / M3Z                 i12-m-c08/op/wolt-mt_tz.1                set: position | cmd: Init
         . M4 / M4Z                 i12-m-c08/op/wolt-mt_tz.2                set: position | cmd: Init
         . Wolter Rz                i12-m-c08/op/wolt-mt_rz.1                set: position | cmd: Init
     - Pinhole  (3)  [one STOP = pinhole-statecomposer/StopAll]
-        * COOX sequence (not available): HomingPinhole
+        * COOX sequence (older than the text, not used): HomingPinhole
+        * one-key homing [Start homing | Edit]: Pinhole H, V, S  (3 steps, follows the text)
         * instructions: Manual homing  (6 lines, from view_homing_pinhole_manual)
         . Pinhole S                i12-m-cx1/op/pin-mt_ps                   set: position | cmd: Init
         . Pinhole X                i12-m-cx1/op/pin-mt_px                   set: position | cmd: Init
         . Pinhole Z                i12-m-cx1/op/pin-mt_pz                   set: position | cmd: Init
     - Zone plate and OSA  (7)  [one STOP = osazp-statecomposer/StopAll]
-        * COOX sequence (not available): HomingZPOSA
+        * COOX sequence (older than the text, not used): HomingZPOSA
+        * one-key homing [Start homing | Edit]: Zone plate and OSA (17 steps)  (17 steps, follows the text)
         * instructions: Manual homing (expert view)  (20 lines, from view_homing_OSAZP_manual)
         . S-N                      i12-m-cx1/ex/sample-mt_sn                set: position | cmd: Init
         . ZP S                     i12-m-cx1/op/zp-mt_zs                    set: position | cmd: Init
@@ -159,6 +168,7 @@ HOMING (STAFF ONLY)  (staff only)
         . OSA X                    i12-m-cx1/op/osa-mt_ox                   set: position | cmd: Init
         . OSA Z                    i12-m-cx1/op/osa-mt_oz                   set: position | cmd: Init
     - Capillary  (9)  [one STOP = osazp-statecomposer/StopAll]
+        * one-key homing [Start homing | Edit]: Capillary Tx, Ts (11 steps)  (11 steps, follows the text)
         * instructions: Manual homing (expert view)  (12 lines, from Manual_Homing_Capillary_Sigray)
         . S-N                      i12-m-cx1/ex/sample-mt_sn                set: position | cmd: Init
         . ZP X                     i12-m-cx1/op/zp-mt_zx                    set: position | cmd: Init
@@ -170,7 +180,8 @@ HOMING (STAFF ONLY)  (staff only)
         . Cap X (Tx)               i12-m-cx1/op/cap-mt-tx                   set: position | cmd: Init
         . Cap S (Ts)               i12-m-cx1/op/cap-mt-ts                   set: position | cmd: Init
     - Sample motors (HEASON)  (5)  [one STOP = sample-statecomposer/StopAll]
-        * COOX sequence (not available): HomingHeason
+        * COOX sequence (older than the text, not used): HomingHeason
+        * one-key homing [Start homing | Edit]: Sample motors SN, SZ, ST, SRz, SRn (12 steps)  (13 steps, follows the text)
         * instructions: Manual homing (expert view)  (13 lines, from view_homing_heason_manual)
         . S-N                      i12-m-cx1/ex/sample-mt_sn                set: position | cmd: Init
         . S-Z                      i12-m-cx1/ex/sample-mt_sz                set: position | cmd: Init
@@ -178,7 +189,8 @@ HOMING (STAFF ONLY)  (staff only)
         . Theta S-Rz               i12-m-cx1/ex/sample-mt_srz               set: position | cmd: Init
         . Phi S-Rn                 i12-m-cx1/ex/sample-mt_srn               set: position | cmd: Init
     - PREVAC manipulator  (4)  [one STOP = prevac-statecomposer/StopAll]
-        * COOX sequence (not available): Homing_PREVAC_manipulator
+        * COOX sequence (older than the text, not used): Homing_PREVAC_manipulator
+        * one-key homing [Start homing | Edit]: PREVAC Z, X, Y, R1 (8 steps)  (8 steps, follows the text)
         * instructions: Manual homing (expert view)  (14 lines, from ManualHomingPrevacManipulator)
         . Z                        i12-m-cx1/prep/prevac_mt_z               set: position
         . X                        i12-m-cx1/prep/prevac_mt_x               set: position

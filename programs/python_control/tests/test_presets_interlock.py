@@ -157,6 +157,21 @@ def main():
           "no known energy range" in (warn(acq, "HU256", "AV", [100]) or "")
           and "no known energy range" in (warn(acq, "HU60", "TILT0", [300]) or "")
           and warn(acq, "HU60", "12.5", [300]) is None)
+    blocked = engine.ScanManager(gw, acq)            # as delivered: energy scans wait for the calibrations
+    pe0 = {"scan": "photon_energy", "parameters": {"hv_start": 10, "hv_end": 30, "hv_step": 5,
+                                                   "regions": [{"enabled": True, "fix_energy": 95.0}]}}
+    schema = {s["id"]: s for s in blocked.describe()}
+    check("energy scans: Photon Energy Scan greyed 'Waiting for calibration'",
+          (schema["photon_energy"]["waiting"] or "").startswith("Waiting for calibration")
+          and schema["map_cut"]["waiting"] is None, schema["photon_energy"]["waiting"])
+    axes = next(f for f in schema["motor_scan"]["fields"] if f["key"] == "x_axis")["choices"]
+    check("energy scans: Motor scan offers no hv axis, DeflX still", "hv" not in axes and "DeflX" in axes, axes)
+    exc = raises(engine.ScanError, lambda: blocked.start_queue([pe0], dry_run=True))
+    check("energy scans: Photon Energy Scan refused (dry run too)", exc and "Waiting for calibration" in str(exc), exc)
+    exc = raises(engine.ScanError, lambda: blocked.start_queue([{"scan": "motor_scan", "parameters": {
+        "x_axis": "hv", "x_from": 100, "x_to": 110, "x_step": 5}}], dry_run=True))
+    check("energy scans: Motor scan on hv refused", exc and "hv" in str(exc) and "calibration" in str(exc), exc)
+    acq = dict(acq, energy_dependent_scans={"available": True})     # the warnings below: once calibrated
     scans = engine.ScanManager(gw, acq)
     gw.interlock.select("undulator", "HU256")
     gw.backend.write_attribute("ans-c12/ei/m-hu256.1_energy", "currentPolarisation", "LV")
@@ -200,7 +215,10 @@ def main():
     check("LEED 2 was removed", raises(PresetError, lambda: pm.plan("prevac", "leed_2")))
     check("carroussel asks for the manual valve first", next(
         p for p in pm.describe()[0]["presets"] if p["id"] == "caroussel")["ask"]["title"])
-    check("the ZP / OSA one-key positions were removed: only PREVAC is left", list(pm.groups()) == ["prevac"])
+    check("one-key groups: PREVAC and the main chamber (no ZP / OSA)", sorted(pm.groups()) == ["chamber", "prevac"])
+    plan = pm.plan("chamber", "remove_sample")
+    check("Go To Remove Sample: SN first, values of the owner", [(s["axis"], s["target"]) for s in plan["steps"]] ==
+          [("SN", 62.0), ("SRz", 0.0), ("SRn", 120.0), ("SZ", 39.0), ("ST", -1.0)], plan["steps"])
     gw.set_read_only(True)
     check("read-only: preset refused", raises(ReadOnlyError, lambda: pm.start("prevac", "sas_transfer")))
     gw.set_read_only(False)
@@ -212,6 +230,86 @@ def main():
     check("preset reached its targets", pm.status()["state"] == "done" and
           (read("x"), read("y"), read("r1"), read("z")) == (0.0, 0.0, 88.0, 263.0), pm.status())
     check("second run: axes already there are skipped", all(s["skip"] for s in pm.plan("prevac", "leed_1")["steps"]))
+
+    # a motor DISABLE (cooling) before its move: the preset waits, then moves (not interrupted)
+    gw.backend._state["i12-m-cx1/ex/sample-mt_srz"] = "DISABLE"
+    for axis in ("sn", "srn", "sz", "st"):
+        gw.backend.write_attribute("i12-m-cx1/ex/sample-mt_%s" % axis, "position", 7.0)
+    time.sleep(0.5)
+    import threading
+    threading.Timer(1.5, lambda: gw.backend._state.update({"i12-m-cx1/ex/sample-mt_srz": "STANDBY"})).start()
+    gw.backend.write_attribute("i12-m-cx1/ex/sample-mt_srz", "position", 5.0)
+    gw.backend._moving.pop("i12-m-cx1/ex/sample-mt_srz", None)
+    pm.start("chamber", "remove_sample")
+    while pm.is_busy():
+        time.sleep(0.1)
+    st = pm.status()
+    rd = lambda a: gw.read_attribute("i12-m-cx1/ex/sample-mt_%s" % a, "position")["value"]  # noqa: E731
+    check("one-key position: a DISABLE axis is waited for, the list finishes",
+          st["state"] == "done" and any("DISABLE" in line for line in st["log"]) and
+          (rd("sn"), rd("srz"), rd("srn"), rd("sz"), rd("st")) == (62.0, 0.0, 120.0, 39.0, -1.0), st["log"])
+    # the Edit button: new values saved in a copy of config/presets.json
+    import shutil
+    from acquisition import presets as presets_module
+    copy = os.path.join(tmp, "presets.json")
+    shutil.copy(presets_module.CONFIG_FILE, copy)
+    pm2 = PresetManager(gw, path=copy)
+    pm2.save_targets("chamber", "remove_sample", {"SZ": 39.5})
+    saved = json.load(open(copy, encoding="utf-8"))["chamber"]["presets"][0]
+    check("Edit: target saved in the file, other values kept, marked not verified",
+          saved["targets"] == {"SN": 62, "SRz": 0, "SRn": 120, "SZ": 39.5, "ST": -1} and not saved["verified"]
+          and PresetManager(gw, path=copy).plan("chamber", "remove_sample")["steps"][3]["target"] == 39.5, saved)
+    check("Edit: a value that is not a number is refused",
+          raises(PresetError, lambda: pm2.save_targets("chamber", "remove_sample", {"SZ": "abc"})))
+
+    # ---- one-key homing (follows the written procedures) -----------------
+    from acquisition.homing import HomingError, HomingManager
+    hm = HomingManager(gw)
+    with_auto = sorted(k for k in hm.procedures() if hm.has_auto(k))
+    check("one-key homing where a written procedure exists; none for Wolter", with_auto == [
+        "capillary", "m1", "mono", "pinhole", "prevac", "sample", "zp_osa"], with_auto)
+    check("homing: Wolter refused", raises(HomingError, lambda: hm.plan("wolter", "x")))
+    steps = hm.plan("m1", "steps_5")["steps"]
+    check("homing M1 follows the text (DefinePosition -20786, +40555 at 5°), not the sequence (-30700)",
+          [(s["do"], s.get("value", s.get("target"))) for s in steps[:3]] ==
+          [("backward", None), ("define", -20786), ("move", 40555)] and steps[-1]["do"] == "manual", steps[:3])
+    steps = hm.plan("sample", "sample")["steps"]
+    check("homing sample: Forward SN before SZ, SZ to 40 (sequence 38.5), velocity checked",
+          [s["axis"] for s in steps[:2]] == ["SN", "SZ"] and any(s["do"] == "move" and s["axis"] == "SZ" and
+                                                                s["target"] == 40 for s in steps)
+          and any(s["do"] == "check" for s in steps))
+    gw.backend.write_attribute("i12-m-c02/op/mir1-mt_rz.2", "position", 3.0)
+    gw.backend._state["i12-m-c02/op/mir1-mt_rz.1"] = "DISABLE"
+    threading.Timer(1.0, lambda: gw.backend._state.update({"i12-m-c02/op/mir1-mt_rz.1": "STANDBY"})).start()
+    hm.start("m1", "steps_2_5")
+    while hm.is_busy():
+        time.sleep(0.1)
+    st = hm.status()
+    r1 = gw.read_attribute("i12-m-c02/op/mir1-mt_rz.1", "position")["value"]
+    r2 = gw.read_attribute("i12-m-c02/op/mir1-mt_rz.2", "position")["value"]
+    check("homing M1 run (simulation): DISABLE waited for, Backward to the limit (ALARM accepted), targets reached,"
+          " the SALSA scan left to do by hand", st["state"] == "done" and (r1, r2) == (-17558, 921) and
+          "STILL TO DO BY HAND: 7 - Make a Salsa Scan" in st["message"] and
+          any("DISABLE" in line for line in st["log"]), (st["message"], r1, r2, st["log"][-6:]))
+    gw.backend.write_attribute("i12-m-cx1/ex/sample-mt_sn", "velocity", 2.0)
+    hm.start("sample", "sample")
+    while hm.is_busy():
+        time.sleep(0.1)
+    st = hm.status()
+    check("homing sample: wrong SN velocity -> stopped before SN goes to 65", st["state"] == "error" and
+          "velocity" in st["message"], st["message"])
+    copy = os.path.join(tmp, "homing.json")
+    from acquisition import homing as homing_module
+    shutil.copy(homing_module.CONFIG_FILE, copy)
+    hm2 = HomingManager(gw, path=copy)
+    index = next(i for i, k, v, w in hm2.editable("m1", "steps_2_5") if k == "target")
+    hm2.save_values("m1", "steps_2_5", {index: -17560})
+    check("homing Edit: value saved, the change kept in 'edits'", HomingManager(gw, path=copy).plan(
+        "m1", "steps_2_5")["steps"][index]["target"] == -17560 and
+        json.load(open(copy, encoding="utf-8"))["procedures"]["m1"]["auto"]["edits"])
+    gw.set_read_only(True)
+    check("homing refused in read-only mode", raises(ReadOnlyError, lambda: hm.start("prevac", "prevac")))
+    gw.set_read_only(False)
 
     # ---- what agents may do ----------------------------------------------
     service = Service(gw, data, settings, presets=pm)

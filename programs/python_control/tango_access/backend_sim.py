@@ -15,6 +15,7 @@ import json
 import math
 import os
 import random
+import re
 import threading
 import time
 
@@ -172,8 +173,12 @@ class SimBackend(object):
         self._check(device)
         if self._is_valve(device):
             return [("State", "DevVoid"), ("Status", "DevVoid"), ("Open", "DevVoid"), ("Close", "DevVoid")]
-        return [("State", "DevVoid"), ("Status", "DevVoid"), ("On", "DevVoid"), ("Off", "DevVoid"),
-                ("Init", "DevVoid")]
+        out = [("State", "DevVoid"), ("Status", "DevVoid"), ("On", "DevVoid"), ("Off", "DevVoid"),
+               ("Init", "DevVoid")]
+        if re.search(r"mt[-_]", device.lower()):       # a motor axis: the commands of the homing
+            out += [("InitializeReferencePosition", "DevVoid"), ("Forward", "DevVoid"), ("Backward", "DevVoid"),
+                    ("DefinePosition", "DevDouble"), ("Stop", "DevVoid")]
+        return out
 
     def read_property(self, device, name):
         return "[sim] %s" % name
@@ -184,6 +189,14 @@ class SimBackend(object):
         target = {"open": "OPEN", "close": "CLOSE", "on": "ON", "off": "OFF", "start": "RUNNING",
                   "stop": "STANDBY", "standby": "STANDBY", "init": "ON", "insert": "INSERT",
                   "extract": "EXTRACT", "stopall": "STANDBY", "endrecording": "STANDBY"}.get(name.lower())
+        lower = name.lower()
+        if lower in ("initializereferenceposition", "forward", "backward"):     # homing of a motor axis
+            with self._lock:                    # a reference ends at home, Forward / Backward on a limit (ALARM)
+                self._moving[device.lower()] = (time.time() + 0.3, "STANDBY" if lower.startswith("init") else "ALARM")
+            return None
+        if lower == "defineposition":
+            self._written[(device.lower(), "position")] = float(argument)
+            return None
         if name.lower() in ("stop", "stopall"):
             with self._lock:
                 self._moving.pop(device.lower(), None)

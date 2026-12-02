@@ -146,6 +146,9 @@ def confirm_close(window, ctx, what):
     if not ctx.settings.get("confirm_on_close", True):
         return True
     text = "Close %s?\n\n%s" % (what, CLOSE_TEXT)
+    if ctx.homing_runner.is_busy():
+        text += ("\n\nA one-key homing is running. Closing stops the list of steps; the axis that is "
+                 "moving finishes its move.")
     if ctx.presets.is_busy():
         text += ("\n\nA one-key position is running. Closing stops the list of moves; the axis that is "
                  "moving finishes its move.")

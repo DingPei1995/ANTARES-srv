@@ -142,7 +142,24 @@ def main():
     check("homing: a push button opens the procedure in its own window", len(homing.child_windows) == 1
           and poller.counts()[0] > base[0])
     shot(homing.child_windows[0], "09b_homing_prevac")
+    texts = [b.text() for b in homing.child_windows[0].page.findChildren(QPushButton)]
+    check("homing PREVAC: one-key 'Start homing' and its 'Edit' (follows the written procedure)",
+          texts.count("Start homing") == 1 and "Edit" in texts, texts)
+    next(b for b in homing.page.findChildren(QPushButton) if b.text() == "Wolter M3 M4").click()
+    pump(0.5)
+    texts = [b.text() for w in homing.child_windows for b in w.page.findChildren(QPushButton)]
+    check("homing: Wolter (no written procedure) has no one-key homing (PREVAC's window still has its one)",
+          texts.count("Start homing") == 1, texts)
     homing.close()
+    pump(0.15)
+    chamber = ctx.open_panel("chamber", main_panel)
+    pump(0.3)
+    from ui.panels import PresetPanel
+    presets = chamber.page.findChildren(PresetPanel)
+    texts = [b.text() for p in presets for b in p.findChildren(QPushButton)]
+    check("Main Chamber Positions: one preset panel, 'Go To Remove Sample' with Go and Edit",
+          len(presets) == 1 and texts.count("Go") == 1 and texts.count("Edit") == 1, texts)
+    chamber.close()
     pump(0.15)
 
     # ---- 2026-11-12 requests -----------------------------------------------------------
@@ -419,6 +436,16 @@ def main():
 
     # ---- Data acquisition (normally its own process) ---------------------------------------
     from ui.acquisition import AcquisitionWindow
+    grey = AcquisitionWindow(ctx)                       # as delivered: energy scans wait for the calibrations
+    button = grey.buttons["photon_energy"]
+    grey.open_key("photon_energy")
+    check("Photon Energy Scan card greyed 'Waiting for calibration', does not open",
+          not button.isEnabled() and button.text() == "Waiting for calibration"
+          and "acq:photon_energy" not in ctx.windows and "calibration" in grey.statusBar().currentMessage(),
+          (button.isEnabled(), button.text()))
+    grey.close()
+    pump(0.2)
+    scans.config["energy_dependent_scans"] = {"available": True}    # the rest: the windows as once calibrated
     acq = AcquisitionWindow(ctx)
     acq.show()
     pump(0.5)

@@ -33,6 +33,7 @@ class Bridge(QObject):
 
 class AppContext(object):
     def __init__(self, settings, data, gateway, poller, scans=None):
+        from acquisition.homing import HomingManager
         from acquisition.presets import PresetManager
         from config import layout as layout_config
         from runtime.emergency import EmergencyManager
@@ -43,11 +44,11 @@ class AppContext(object):
         self.layout_file = layout_config.load_layout_file()
         self.layout = layout_config.resolve(data, self.layout_file)
         self.presets = PresetManager(gateway)
-        self.emergency = EmergencyManager(gateway, self.presets, scans)
+        self.homing_runner = HomingManager(gateway)     # one-key homing (config/homing.json "auto")
+        self.emergency = EmergencyManager(gateway, self.presets, scans, homing=self.homing_runner)
         self.emergency.listen(self.bridge.emergency.emit)
         self.bridge.emergency.connect(self._emergency_done)
-        with open(os.path.join(ROOT, "config", "homing.json"), "r", encoding="utf-8") as fh:
-            self.homing = json.load(fh)["procedures"]
+        self.homing = self.homing_runner.procedures()   # the texts (read by the API)
         self.windows = {}                       # key -> window (child windows of any level)
         self.main = None
         self._serial = 0
@@ -128,6 +129,11 @@ class AppContext(object):
             return "ATK Trend not available: this program's trend window instead"
         _status(self, text)
         return True
+
+    def abort_one_key(self):
+        """Ends the one-key lists (positions, homing) WITHOUT sending anything (the STOP of a group sends its stop)."""
+        self.presets.abort()
+        self.homing_runner.abort()
 
     # ---- staff mode: Homing, Jive, Astor (beamline staff only) ----------------------------------------------
     def on_staff_mode(self, callback):
@@ -362,7 +368,7 @@ def run(kind="main", argv=None):
     code = app.exec_()
     if scans is not None:
         scans.stop()
-    ctx.presets.abort()                 # stops the list of moves only: sends nothing
+    ctx.abort_one_key()                 # stops the lists of moves (one-key positions, homing) only: sends nothing
     poller.stop()
     if api is not None:
         api.shutdown()

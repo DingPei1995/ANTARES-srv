@@ -2,7 +2,7 @@
 """
 The scans of the Data acquisition program:
 
-    motor_scan          Motor scan          one or two axes (any motor, DeflX, hv) x the analyser, as the ScanServer
+    motor_scan          Motor scan          one or two axes (any motor, DeflX, hv*) x the analyser, as the ScanServer
                                             (sequences LineScan, Multi_LineScan, AzimuthalMBS); E vs K, EDC or total per
                                             point; an S-Rn / S-Rz axis keeps the sample point on the beam (QuickAlignment)
     sigray_mcp          SigRay vs MCP       capillary (SigRay) alignment: 2D scan (PI X x PI Z) x the MCP intensity of the
@@ -13,6 +13,10 @@ The scans of the Data acquisition program:
     focus               Focus Scan          (COOX screen view_Align_ZP_OSA)
     beamline_alignment  Beamline Alignment  (COOX screen view_Beamline_Homing_Alig2: M1A scan on two diodes)
     set_beam            photon energy / polarisation step, only for the scan sequence (queue)
+
+    * The scans that change the photon energy while measuring (photon_energy, the axis hv of motor_scan) are greyed
+      "Waiting for calibration" and refused while config/acquisition.json energy_dependent_scans.available is false:
+      nothing follows the ZP / capillary focus, HU60 / HU256 or the optics set-up yet (owner, 2026-12-02).
 
 ALL OF THEM ARE THE SAME SCAN (acquisition/generic.py, as the ScanServer: 0-2 axes x a sensor, an optional outer
 loop of positions or photon energies): each window here only turns its form into a generic Plan (plan()), and
@@ -153,6 +157,17 @@ def _optic_default(config, fallback=None, choices=("ZP", "Capillary", "None")):
     optic = current_optics.collision_optic(None)
     return optic if optic in choices else given
 
+def energy_scans_waiting(config):
+    """None when the scans that change the photon energy while measuring may run; otherwise the text the windows
+    show ("Waiting for calibration: ..."), config/acquisition.json "energy_dependent_scans" (owner, 2026-12-02:
+    no focus / undulator / optics follow-up exists yet)."""
+    spec = config.get("energy_dependent_scans") or {}
+    if spec.get("available", False):
+        return None
+    return "%s: %s" % (spec.get("message", "Waiting for calibration"), spec.get(
+        "reason", "the photon energy dependence of the optics is not calibrated yet."))
+
+
 class Scan(object):
     id, title, description, source = "", "", "", ""
     fields, tables = [], []
@@ -172,7 +187,16 @@ class Scan(object):
         return {"id": self.id, "title": self.title, "description": self.description, "coox_screen": self.source,
                 "fields": self._fields(config), "tables": self.tables, "uses_analyser": self.uses_analyser,
                 "queue_only": self.queue_only, "in_queue": self.in_queue, "axis_names": self.axis_names(config),
-                "units": {k: v.get("unit", "") for k, v in config.get("motors", {}).get("axes", {}).items()}}
+                "units": {k: v.get("unit", "") for k, v in config.get("motors", {}).get("axes", {}).items()},
+                "waiting": self.waiting(config)}
+
+    def waiting(self, config):
+        """Text when this scan is greyed out (e.g. 'Waiting for calibration: ...'), else None."""
+        return None
+
+    def refuse(self, params, config):
+        """Raises ScanError when these parameters may not run now (checked first by clean())."""
+        return None
 
     def axis_names(self, config):
         """How the form names its scanned axes after the motors: {"x": {"field": key, "map": {value: motor}},
@@ -184,6 +208,7 @@ class Scan(object):
 
     def clean(self, params, config):
         """Fill defaults, convert types, check. Returns a new dict."""
+        self.refuse(params, config)
         out = {}
         for field in self._fields(config):
             value = _convert(field, params.get(field["key"], field.get("default")))
@@ -384,6 +409,14 @@ class PhotonEnergyScan(Scan):
     ]
     tables = [{"key": "regions", "label": "Energy regions", "max_rows": 4, "columns": REGION_COLUMNS,
                "group": ANALYSER, "default_rows": [{"enabled": True, "fix_energy": 95.0}]}]
+
+    def waiting(self, config):
+        return energy_scans_waiting(config)
+
+    def refuse(self, params, config):
+        text = energy_scans_waiting(config)
+        if text:
+            raise ScanError("Photon Energy Scan: %s" % text)
 
     def check(self, params, config):
         self.check_regions(params["regions"])
@@ -675,7 +708,8 @@ class MotorScan(Scan):
     the photon energy hv) x the analyser. X is the slow axis, Y the fast one."""
     id, title, source, in_queue = "motor_scan", "Motor scan", "LineScan / Multi_LineScan (ScanServer)", True
     description = ("One or two axes x the analyser, as the ScanServer: any motor of the beamline, the deflector "
-                   "DeflX or the photon energy hv. At every point each enabled region is acquired (2D: one region). "
+                   "DeflX or the photon energy hv (hv: only once the photon energy calibrations exist). At every "
+                   "point each enabled region is acquired (2D: one region). "
                    "Kept per point: the E vs K cut, the EDC, or only the total intensity. An S-Rn or S-Rz axis "
                    "(azimuth / rotation scan, AzimuthalMBS) keeps the sample point on the beam and in focus: S-T, S-N, "
                    "S-Z follow the angle (QuickAlignment, newest calibration of the optic in use). Before the start: "
@@ -685,7 +719,8 @@ class MotorScan(Scan):
                "columns": REGION_COLUMNS, "group": ANALYSER, "default_rows": [{"enabled": True, "fix_energy": 95.0}]}]
 
     def _fields(self, config):
-        axes = list(config["motors"]["axes"]) + list(SPECIAL_AXES)
+        axes = list(config["motors"]["axes"]) + [a for a in SPECIAL_AXES
+                                                 if a != "hv" or not energy_scans_waiting(config)]
         rng = axis_row("x", "X (slow)", group="Axes") + axis_row("y", "Y (fast)", group="Axes")
         return ([{"key": "x_axis", "label": "X axis (slow)", "type": "choice", "choices": axes, "default": "S-T",
                   "group": "Axes"},
@@ -742,6 +777,11 @@ class MotorScan(Scan):
     def count(self, params):
         n = len(self._values(params, "x")) * (len(self._values(params, "y")) if self.two_d(params) else 1)
         return n * (1 if self.two_d(params) else len([r for r in params["regions"] if r["enabled"]]))
+
+    def refuse(self, params, config):
+        text = energy_scans_waiting(config)
+        if text and "hv" in (params.get("x_axis"), params.get("y_axis")):
+            raise ScanError("Motor scan on hv (photon energy): %s" % text)
 
     def photon_energies(self, params, current):
         if "hv" in (params["x_axis"], params["y_axis"]):

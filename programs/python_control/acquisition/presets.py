@@ -1,24 +1,24 @@
 # -*- coding: utf-8 -*-
 """
-One-key "Go to" positions (config/presets.json): PREVAC manipulator.
+One-key "Go to" positions (config/presets.json): PREVAC manipulator, main chamber sample stage.
 
-In COOX each button started a Passerelle sequence. Those sequence files are
-not available, so a preset here is a plain list of moves: one axis at a time,
-in the order given in the configuration, waiting for the end of each move
-(the device state leaves MOVING). The target values come from the texts of
-the COOX screens; the ORDER is an assumption until checked (order_verified).
+A preset is a list of moves: one axis at a time, in the order of the group ("order", taken from the COOX
+sequence of that button where it is known: order_verified), waiting for the end of each move. An axis that is
+DISABLE (cooling after the last move) or OFF is waited for / switched on, not a reason to stop
+(acquisition/motion.py). The "Edit" button beside each preset changes its target values in
+config/presets.json (save_targets).
 
-Nothing moves without Gateway: read-only mode refuses a preset before the
-first write. `plan()` only reads and can always be used (it is what the
-confirmation box shows).
+Nothing moves without Gateway: read-only mode refuses a preset before the first write. `plan()` only reads and
+can always be used (it is what the confirmation box shows).
 """
 import json
 import os
-import threading
 import time
 
 from tango_access import errors
 from tango_access.gateway import ReadOnlyError
+
+from .motion import Runner, short
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -27,22 +27,29 @@ class PresetError(Exception):
     pass
 
 
-def load_config():
-    with open(os.path.join(ROOT, "config", "presets.json"), "r", encoding="utf-8") as fh:
+CONFIG_FILE = os.path.join(ROOT, "config", "presets.json")
+
+
+def load_config(path=None):
+    with open(path or CONFIG_FILE, "r", encoding="utf-8") as fh:
         return json.load(fh)
 
 
-class PresetManager(object):
-    def __init__(self, gateway, config=None):
-        self.gateway = gateway
-        self.config = config or load_config()
+def write_json(path, data, indent):
+    """Writes a configuration file the way it is kept in the repository (UTF-8, same indent), through a
+    temporary file so that a failure never leaves half a file."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(data, indent=indent, ensure_ascii=False))
+    os.replace(tmp, path)
+
+
+class PresetManager(Runner):
+    def __init__(self, gateway, config=None, path=None):
+        super(PresetManager, self).__init__(gateway)
+        self.path = path or CONFIG_FILE
+        self.config = config or load_config(self.path)
         self.motion = self.config.get("motion", {})
-        self._lock = threading.Lock()
-        self._stop = threading.Event()
-        self._thread = None
-        self._listeners = []
-        self._status = {"state": "idle", "group": None, "preset": None, "label": "", "step": 0, "steps": 0,
-                        "message": "", "log": []}
 
     # ---- description -----------------------------------------------------
     def groups(self):
@@ -67,9 +74,11 @@ class PresetManager(object):
             out.append({"id": gid, "title": g.get("title", gid), "source": g.get("source", ""),
                         "warning": g.get("warning", ""), "axes": g["axes"], "order": g.get("order", list(g["axes"])),
                         "order_verified": bool(g.get("order_verified")),
+                        "order_source": g.get("order_source", ""),
                         "presets": [{"id": p["id"], "label": p["label"], "section": p.get("section", ""),
                                      "coox_sequence": p.get("coox_sequence", ""), "targets": p.get("targets", {}),
                                      "verified": bool(p.get("verified")), "note": p.get("note", ""),
+                                     "values_source": p.get("values_source", ""),
                                      "warning": p.get("warning", ""), "ask": p.get("ask"),
                                      "can_go": bool(p.get("targets")) and not p.get("reference_only"),
                                      "reference_only": bool(p.get("reference_only"))} for p in g["presets"]]})
@@ -110,39 +119,42 @@ class PresetManager(object):
         return {"group": group_id, "preset": preset["id"], "label": preset["label"], "steps": steps,
                 "warning": preset.get("warning") or group.get("warning", ""),
                 "verified": bool(preset.get("verified")), "order_verified": bool(group.get("order_verified")),
+                "values_source": preset.get("values_source", ""), "order_source": group.get("order_source", ""),
                 "coox_sequence": preset.get("coox_sequence", ""), "blocked": self.gateway.blocked_reason(
                     steps[0]["device"]) if steps else None}
 
-    # ---- run -------------------------------------------------------------
-    def listen(self, callback):
-        self._listeners.append(callback)
-
-    def unlisten(self, callback):
-        if callback in self._listeners:
-            self._listeners.remove(callback)
-
-    def _emit(self):
-        snapshot = self.status()
-        for callback in list(self._listeners):
+    # ---- edit (the "Edit" button beside each preset) --------------------
+    def save_targets(self, group_id, preset_id, targets, who="operator"):
+        """New target values of one preset, written to config/presets.json at once (and used from now on).
+        targets: {axis: number}; an axis left out keeps its value. Refused while a preset runs."""
+        if self.is_busy():
+            raise PresetError("A preset is running: change the values when it has finished.")
+        group, preset = self.preset(group_id, preset_id)
+        clean = {}
+        for axis, value in targets.items():
+            if axis not in group["axes"]:
+                raise PresetError("Axis '%s' is not in the group %s" % (axis, group_id))
             try:
-                callback(snapshot)
-            except Exception:
-                pass
+                clean[axis] = float(value)
+            except (TypeError, ValueError):
+                raise PresetError("%s: '%s' is not a number" % (axis, value))
+        data = load_config(self.path)
+        stored = next(p for p in data[group_id]["presets"] if p["id"] == preset_id)
+        old = dict(stored.get("targets") or {})
+        new = dict(old)
+        new.update({a: (int(v) if v == int(v) else v) for a, v in clean.items()})
+        stored["targets"] = {a: new[a] for a in [x for x in data[group_id].get("order", group["axes"]) if x in new]
+                             + [x for x in new if x not in data[group_id].get("order", group["axes"])]}
+        stored["verified"] = False                  # new values: to be checked on the beamline again
+        stored["values_source"] = "changed with the Edit button (%s, %s)" % (who, time.strftime("%Y-%m-%d %H:%M"))
+        write_json(self.path, data, 2)
+        self.config = data
+        self.motion = data.get("motion", {})
+        self.gateway.log_action("PRESET values changed %s/%s: %s -> %s" % (group_id, preset_id, old,
+                                                                          stored["targets"]))
+        return stored["targets"]
 
-    def _say(self, text, **changes):
-        with self._lock:
-            self._status.update(changes)
-            self._status["message"] = text
-            self._status["log"] = (self._status["log"] + ["%s  %s" % (time.strftime("%H:%M:%S"), text)])[-200:]
-        self._emit()
-
-    def status(self):
-        with self._lock:
-            return dict(self._status, log=list(self._status["log"]))
-
-    def is_busy(self):
-        return self._thread is not None and self._thread.is_alive()
-
+    # ---- run -------------------------------------------------------------
     def start(self, group_id, preset_id):
         if self.is_busy():
             raise PresetError("A preset is already running (%s). Stop it first." % self._status["label"])
@@ -155,14 +167,10 @@ class PresetManager(object):
         if bad:
             raise PresetError("Cannot read %s (%s). The preset was not started." % (
                 ", ".join(s["axis"] for s in bad), bad[0]["problem"]))
-        self._stop.clear()
-        with self._lock:
-            self._status = {"state": "running", "group": group_id, "preset": preset_id, "label": plan["label"],
-                            "step": 0, "steps": len(plan["steps"]), "message": "", "log": []}
         self.gateway.log_action("PRESET start %s/%s (%s): %s" % (group_id, preset_id, plan["label"], ", ".join(
             "%s->%g" % (s["axis"], s["target"]) for s in plan["steps"])))
-        self._thread = threading.Thread(target=self._run, args=(plan,), name="preset", daemon=True)
-        self._thread.start()
+        self._launch(self._run, (plan,), {"state": "running", "group": group_id, "preset": preset_id,
+                                          "label": plan["label"], "steps": len(plan["steps"])})
         return plan
 
     def stop(self, force=False):
@@ -180,40 +188,24 @@ class PresetManager(object):
                     self._say("STOP COMMAND FAILED: %s" % errors.short(exc))
         return self.status()
 
-    def abort(self):
-        """Used when the program closes: ends the list of moves WITHOUT sending anything."""
-        self._stop.set()
-
     def _run(self, plan):
-        moving = set(self.motion.get("moving_states", ["MOVING", "RUNNING"]))
-        timeout = float(self.motion.get("move_timeout_s", 300))
+        motion = self.new_motion(self.motion)
         try:
             for index, step in enumerate(plan["steps"], 1):
-                if self._stop.is_set():
-                    raise PresetError("stopped by the operator before %s" % step["axis"])
+                motion.checkpoint("before %s" % step["axis"])
                 if step["skip"]:
                     self._say("%s already at %g: skipped" % (step["axis"], step["target"]), step=index)
                     continue
                 self._say("moving %s to %g %s  (%s/%s)" % (step["axis"], step["target"], step["unit"],
                                                            step["device"], step["attribute"]), step=index)
-                self.gateway.write_attribute(step["device"], step["attribute"], step["target"])
-                deadline = time.time() + timeout
-                time.sleep(0.3)
-                while True:
-                    if self._stop.is_set():
-                        raise PresetError("stopped by the operator while %s was moving" % step["axis"])
-                    state = self.gateway.read_state(step["device"])[0]
-                    if state in ("FAULT", "ALARM"):
-                        raise PresetError("%s is in %s" % (step["device"], state))
-                    if state not in moving:
-                        break
-                    if time.time() > deadline:
-                        raise PresetError("%s did not finish moving within %g s" % (step["axis"], timeout))
-                    time.sleep(0.2)
-                self._say("%s done" % step["axis"])
+                motion.write(step["axis"], step["device"], step["attribute"], step["target"])
+                end = motion.wait_end(step["axis"], step["device"])
+                self._say("%s done%s" % (step["axis"], " (now %s: the next move waits for it)" % end
+                                         if end in motion._set("wait_states") else ""))
             self._say("Finished: %s" % plan["label"], state="done")
             self.gateway.log_action("PRESET done %s/%s" % (plan["group"], plan["preset"]))
-        except Exception as exc:
-            text = str(exc) if isinstance(exc, (PresetError, ReadOnlyError)) else errors.short(exc)
+        except Exception as exc:                        # noqa: BLE001
+            text = short(exc)
             self._say("INTERRUPTED: %s. The remaining axes were NOT moved." % text, state="error")
             self.gateway.log_action("PRESET interrupted %s/%s | %s" % (plan["group"], plan["preset"], text))
+

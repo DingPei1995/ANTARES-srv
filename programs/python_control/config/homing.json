@@ -2,8 +2,12 @@
  "_comment": [
   "Homing procedures. The instruction texts are copied word for word from the COOX screens named in \"source\"",
   "(spelling included). Do not correct them here without checking on the beamline.",
-  "sequences: the Passerelle sequences COOX started with one button. They are NOT available in this program:",
-  "the sequence files (.moml) are not in the project, so their steps are unknown.",
+  "sequences: the Passerelle sequences COOX started with one button (files in the repository Test-data,",
+  "implemented/Homing*.moml). They are older than the texts and differ from them: sequence_differences.",
+  "auto: the ONE-KEY HOMING of this program (acquisition/homing.py). Its steps FOLLOW THE TEXT, not the sequence",
+  "(owner, 2026-12-02). Only a procedure WITH a written text has one; the Wolter mirrors have none.",
+  "Each step keeps the line(s) of the text it follows (\"text\"). The 'Edit' button (staff) changes the numbers",
+  "(targets, DefinePosition values, expected values) here; 'edits' keeps what was changed, verified goes to false.",
   "Where the devices of each procedure are shown is set in config/layout.json, module \"homing\"."
  ],
  "procedures": {
@@ -36,6 +40,184 @@
      "source": "view_homing_M1_manual",
      "text": "1 - Rz1 M1 (A+B+C) : InitializeReferencePosition => home=0\n2 - RZ1 go to -46820 @2,5°  or   +15207@5°\n3 - Rz2 M1A :   InitializeReferencePosition => home=0\n4 - RZ2 go to +2303@2,5°  or  +4000@5°\n5 - Make a Salsa Scan of RZ2 to optimize alignment"
     }
+   ],
+   "auto": {
+    "source": "COOX screen view_homing_M1_manual (texts 'Manual homing - steps motor configuration' and 'Manual homing - coders motor configuration')",
+    "axes": {
+     "Rz1": {
+      "device": "i12-m-c02/op/mir1-mt_rz.1",
+      "attribute": "position"
+     },
+     "Rz2": {
+      "device": "i12-m-c02/op/mir1-mt_rz.2",
+      "attribute": "position"
+     }
+    },
+    "warning": "Choose the line of the motor configuration in use (steps motors or coders) and of the angle (2.5° low energy, 5° high energy).",
+    "verified": false,
+    "variants": [
+     {
+      "id": "steps_2_5",
+      "label": "Steps motors, M1 at 2.5° (low energy)",
+      "steps": [
+       {
+        "do": "backward",
+        "axis": "Rz1",
+        "text": "1 - Rz1 M1 (A+B+C) : go Backward to BWDLS"
+       },
+       {
+        "do": "define",
+        "axis": "Rz1",
+        "value": -20786,
+        "text": "2 - Define position as -20786"
+       },
+       {
+        "do": "move",
+        "axis": "Rz1",
+        "target": -17558,
+        "text": "3 - Go to -17558 @2,5°  or   +40555@5°"
+       },
+       {
+        "do": "backward",
+        "axis": "Rz2",
+        "text": "4 - Rz2 M1A :  go Backward to BWDLS"
+       },
+       {
+        "do": "define",
+        "axis": "Rz2",
+        "value": -22476,
+        "text": "5 - Define position as -22476"
+       },
+       {
+        "do": "move",
+        "axis": "Rz2",
+        "target": 921,
+        "text": "6 - Go to +921@2,5°  or  +1600@5°"
+       },
+       {
+        "do": "manual",
+        "text": "7 - Make a Salsa Scan of RZ2 to optimize alignment"
+       }
+      ]
+     },
+     {
+      "id": "steps_5",
+      "label": "Steps motors, M1 at 5° (high energy)",
+      "steps": [
+       {
+        "do": "backward",
+        "axis": "Rz1",
+        "text": "1 - Rz1 M1 (A+B+C) : go Backward to BWDLS"
+       },
+       {
+        "do": "define",
+        "axis": "Rz1",
+        "value": -20786,
+        "text": "2 - Define position as -20786"
+       },
+       {
+        "do": "move",
+        "axis": "Rz1",
+        "target": 40555,
+        "text": "3 - Go to -17558 @2,5°  or   +40555@5°"
+       },
+       {
+        "do": "backward",
+        "axis": "Rz2",
+        "text": "4 - Rz2 M1A :  go Backward to BWDLS"
+       },
+       {
+        "do": "define",
+        "axis": "Rz2",
+        "value": -22476,
+        "text": "5 - Define position as -22476"
+       },
+       {
+        "do": "move",
+        "axis": "Rz2",
+        "target": 1600,
+        "text": "6 - Go to +921@2,5°  or  +1600@5°"
+       },
+       {
+        "do": "manual",
+        "text": "7 - Make a Salsa Scan of RZ2 to optimize alignment"
+       }
+      ]
+     },
+     {
+      "id": "coders_2_5",
+      "label": "Coders, M1 at 2.5° (low energy)",
+      "steps": [
+       {
+        "do": "reference",
+        "axis": "Rz1",
+        "expect": 0,
+        "text": "1 - Rz1 M1 (A+B+C) : InitializeReferencePosition => home=0"
+       },
+       {
+        "do": "move",
+        "axis": "Rz1",
+        "target": -46820,
+        "text": "2 - RZ1 go to -46820 @2,5°  or   +15207@5°"
+       },
+       {
+        "do": "reference",
+        "axis": "Rz2",
+        "expect": 0,
+        "text": "3 - Rz2 M1A :   InitializeReferencePosition => home=0"
+       },
+       {
+        "do": "move",
+        "axis": "Rz2",
+        "target": 2303,
+        "text": "4 - RZ2 go to +2303@2,5°  or  +4000@5°"
+       },
+       {
+        "do": "manual",
+        "text": "5 - Make a Salsa Scan of RZ2 to optimize alignment"
+       }
+      ]
+     },
+     {
+      "id": "coders_5",
+      "label": "Coders, M1 at 5° (high energy)",
+      "steps": [
+       {
+        "do": "reference",
+        "axis": "Rz1",
+        "expect": 0,
+        "text": "1 - Rz1 M1 (A+B+C) : InitializeReferencePosition => home=0"
+       },
+       {
+        "do": "move",
+        "axis": "Rz1",
+        "target": 15207,
+        "text": "2 - RZ1 go to -46820 @2,5°  or   +15207@5°"
+       },
+       {
+        "do": "reference",
+        "axis": "Rz2",
+        "expect": 0,
+        "text": "3 - Rz2 M1A :   InitializeReferencePosition => home=0"
+       },
+       {
+        "do": "move",
+        "axis": "Rz2",
+        "target": 4000,
+        "text": "4 - RZ2 go to +2303@2,5°  or  +4000@5°"
+       },
+       {
+        "do": "manual",
+        "text": "5 - Make a Salsa Scan of RZ2 to optimize alignment"
+       }
+      ]
+     }
+    ]
+   },
+   "sequence_differences": [
+    "COOX sequence HomingM1 (parameter 'HU60 YES/NO', steps motors): Rz1 Backward, DefinePosition -30700, go to -27282; Rz2 Backward, DefinePosition 0, go to 17200.",
+    "Text (used here): steps motors: Rz1 DefinePosition -20786, go to -17558 (2.5°) or +40555 (5°); Rz2 DefinePosition -22476, go to +921 (2.5°) or +1600 (5°). Coders: InitializeReferencePosition (home 0), Rz1 to -46820 / +15207, Rz2 to +2303 / +4000.",
+    "So every DefinePosition and target value differs, the sequence has no 2.5° / 5° choice and no coders configuration; the text ends with a SALSA scan of RZ2 (done by hand)."
    ]
   },
   "mono": {
@@ -74,6 +256,117 @@
      "source": "view_homing_H_slits_manual",
      "text": "1 - Pinhole H :\n   Initialize Reference position (expert mode)"
     }
+   ],
+   "auto": {
+    "source": "COOX screen NiewWay_homing_monoch (text 'New procedure')",
+    "axes": {
+     "RX1": {
+      "device": "i12-m-c04/op/mono1-mt_rx.1",
+      "attribute": "position"
+     },
+     "TX1": {
+      "device": "i12-m-c04/op/mono1-mt_tx.1",
+      "attribute": "position"
+     },
+     "RX2": {
+      "device": "i12-m-c04/op/mono1-mt_rx.2",
+      "attribute": "position"
+     },
+     "V EC": {
+      "device": "i12-m-c04/op/fent_v.1-mt_ec",
+      "attribute": "position"
+     },
+     "V Tx": {
+      "device": "i12-m-c04/op/fent_v.1-mt_tx.1",
+      "attribute": "position"
+     },
+     "H EC": {
+      "device": "i12-m-c05/op/fent_h.1-mt_ec",
+      "attribute": "position"
+     }
+    },
+    "warning": "The axis settings the text lists (AxisPositionRatio, AxisInitType, acceleration, velocity, accuracy) are NOT changed by this program: check them in the expert panel before.",
+    "verified": false,
+    "variants": [
+     {
+      "id": "mono",
+      "label": "Gratings and mirror: RX1, TX1, RX2 (in this order)",
+      "steps": [
+       {
+        "do": "reference",
+        "axis": "RX1",
+        "expect": 0.81675552,
+        "text": "1) Grating Rotation : MT RX1 ... After InitializeReferencePosition, \"home\" sets to 0.81675552"
+       },
+       {
+        "do": "move",
+        "axis": "RX1",
+        "target": 0,
+        "text": "Return to horizontal position:  go to 0°"
+       },
+       {
+        "do": "reference",
+        "axis": "TX1",
+        "expect": 0,
+        "text": "2) Grating Translation : MT TX1 ... After InitializeReferencePosition, \"home\" sets to 0"
+       },
+       {
+        "do": "reference",
+        "axis": "RX2",
+        "expect": -0.45540504,
+        "text": "3) Mirror Rotation : MT RX2 ... After InitializeReferencePosition, \"home\" sets to -0.45540504"
+       },
+       {
+        "do": "move",
+        "axis": "RX2",
+        "target": 0,
+        "text": "Return to horizoltale position: go to 0°"
+       }
+      ]
+     },
+     {
+      "id": "slits",
+      "label": "Slits: FENT_V.1 EC, FENT_V.1 Tx.1, FENT_H.1 EC",
+      "steps": [
+       {
+        "do": "reference",
+        "axis": "V EC",
+        "expect": 0,
+        "text": "Horizontals Slits: FENT_V.1-MT_EC  Initialize Reference position (expert mode)  After InitialReferencePosition, \"home sets to 0"
+       },
+       {
+        "do": "move",
+        "axis": "V EC",
+        "target": 80000,
+        "text": "Go to EC=80000  (=340µm)"
+       },
+       {
+        "do": "reference",
+        "axis": "V Tx",
+        "expect": 0,
+        "text": "Horizontals Slits: FENT_V.1-MT_Tx.1  Initialize Reference position (expert mode)  After InitialReferencePosition, \"home sets to 0"
+       },
+       {
+        "do": "move",
+        "axis": "V Tx",
+        "target": 62000,
+        "text": "Go to Tx=62000  (Theoretical value)"
+       },
+       {
+        "do": "reference",
+        "axis": "H EC",
+        "expect": 0,
+        "text": "Horizontals Slits: FENT_H.1-MT_EC  Initialize Reference position (expert mode)  After InitialReferencePosition, \"home sets to 0"
+       }
+      ]
+     }
+    ]
+   },
+   "sequence_differences": [
+    "COOX sequence HomingMono: RX1 reference, go to -0.79453088, DefinePosition 0; TX1 reference, go to 36.62 (the 1300 l/mm grating); RX2 reference, go to 0.4720662, DefinePosition 0; then the monochromator to 500 eV.",
+    "Text 'New procedure' (used here): RX1 reference (home 0.81675552), go to 0; TX1 reference (home 0), no move; RX2 reference (home -0.45540504), go to 0. No DefinePosition, no grating translation, no photon energy.",
+    "COOX sequence HomingVSlits: FENT_V Tx reference, go to 24000; FENT_V EC reference, go to 78000 (a parameter 130000 not used). Text (used here): EC reference, go to 80000 (340 µm); Tx reference, go to 62000; FENT_H EC reference. HorizontalSlits_TEST: no sequence file.",
+    "The text 'Horizontal slits, manual' ('1 - Pinhole H : Initialize Reference position') names the pinhole, not a slit: not made one-key here."
    ]
   },
   "wolter": {
@@ -86,7 +379,10 @@
     }
    ],
    "note": "The COOX project has no written manual procedure for the Wolter mirrors.",
-   "instructions": []
+   "instructions": [],
+   "sequence_differences": [
+    "COOX sequence HomingWolter: references of M3 Tz, M4 Tz, Rz. There is no written procedure, so (owner, 2026-12-02) no one-key homing here."
+   ]
   },
   "pinhole": {
    "title": "Pinhole",
@@ -104,6 +400,53 @@
      "source": "view_homing_pinhole_manual",
      "text": "1 - Pinhole H :\n   Initialize Reference position (expert mode)\n2 - Pinhole V :\nInitialize Reference position x2 (expert mode)\n          (to go out of the limit switch)\n3 - S moving : InitializeReferencePosition"
     }
+   ],
+   "auto": {
+    "source": "COOX screen view_homing_pinhole_manual",
+    "axes": {
+     "H": {
+      "device": "i12-m-cx1/op/pin-mt_px",
+      "attribute": "position"
+     },
+     "V": {
+      "device": "i12-m-cx1/op/pin-mt_pz",
+      "attribute": "position"
+     },
+     "S": {
+      "device": "i12-m-cx1/op/pin-mt_ps",
+      "attribute": "position"
+     }
+    },
+    "warning": "H = PIN-MT_PX, V = PIN-MT_PZ (the COOX sequence names them X and Z): check on the beamline.",
+    "verified": false,
+    "variants": [
+     {
+      "id": "pinhole",
+      "label": "Pinhole H, V, S",
+      "steps": [
+       {
+        "do": "reference",
+        "axis": "H",
+        "text": "1 - Pinhole H :  Initialize Reference position (expert mode)"
+       },
+       {
+        "do": "reference",
+        "axis": "V",
+        "times": 2,
+        "text": "2 - Pinhole V : Initialize Reference position x2 (expert mode)  (to go out of the limit switch)"
+       },
+       {
+        "do": "reference",
+        "axis": "S",
+        "text": "3 - S moving : InitializeReferencePosition"
+       }
+      ]
+     }
+    ]
+   },
+   "sequence_differences": [
+    "COOX sequence HomingPinhole: X reference; Z reference ONCE, then Z to -5 ('CX1 focus position'); S reference.",
+    "Text (used here): H reference; V reference TWICE (to leave the limit switch); S reference; no move of V afterwards."
    ]
   },
   "zp_osa": {
@@ -122,6 +465,159 @@
      "source": "view_homing_OSAZP_manual",
      "text": "New Procedure  February 2023 : New OSA installed, ZPs LSBWD modified\n1- Move SN to +65\n2- Init all motors ZP and OSA and motors ON (if it's not already done)\n3- Initialize Reference Position ZPs => ZPs=-22.3\n4-  Initialize Reference Position ZPx => ZPx=-0.975\n5- Forward ZPz (Forward Limit Swith reached)\n6- Forward OSAx\n7- Initialize Reference Position OSAz => OSAz=-6.466\n8- Initialize Reference Position OSAs => Backward Limit Swith reached\n   and OSAs=-1.85\n9- Move OSAs to 80\n10- Initialize Reference Position OSAx => OSAx=-4.659\n11- Go to OSAx=1.5\n12- Goto OSAz=0\n13- Go to ZPx=0.0\n14- Initialize Reference Position ZPz => ZPz=-4.12\n15- Go ZPz=+10\n16- Go to ZPs=-15\n17- Go to OSAs=20\nEND"
     }
+   ],
+   "auto": {
+    "source": "COOX screen view_homing_OSAZP_manual (New Procedure February 2023)",
+    "axes": {
+     "SN": {
+      "device": "i12-m-cx1/ex/sample-mt_sn",
+      "attribute": "position"
+     },
+     "ZPs": {
+      "device": "i12-m-cx1/op/zp-mt_zs",
+      "attribute": "position"
+     },
+     "ZPx": {
+      "device": "i12-m-cx1/op/zp-mt_zx",
+      "attribute": "position"
+     },
+     "ZPz": {
+      "device": "i12-m-cx1/op/zp-mt_zz",
+      "attribute": "position"
+     },
+     "OSAs": {
+      "device": "i12-m-cx1/op/osa-mt_os",
+      "attribute": "position"
+     },
+     "OSAx": {
+      "device": "i12-m-cx1/op/osa-mt_ox",
+      "attribute": "position"
+     },
+     "OSAz": {
+      "device": "i12-m-cx1/op/osa-mt_oz",
+      "attribute": "position"
+     }
+    },
+    "verified": false,
+    "variants": [
+     {
+      "id": "zp_osa",
+      "label": "Zone plate and OSA (17 steps)",
+      "steps": [
+       {
+        "do": "move",
+        "axis": "SN",
+        "target": 65,
+        "text": "1- Move SN to +65"
+       },
+       {
+        "do": "switch_on",
+        "axes": [
+         "ZPs",
+         "ZPx",
+         "ZPz",
+         "OSAs",
+         "OSAx",
+         "OSAz"
+        ],
+        "text": "2- Init all motors ZP and OSA and motors ON (if it's not already done)"
+       },
+       {
+        "do": "reference",
+        "axis": "ZPs",
+        "expect": -22.3,
+        "text": "3- Initialize Reference Position ZPs => ZPs=-22.3"
+       },
+       {
+        "do": "reference",
+        "axis": "ZPx",
+        "expect": -0.975,
+        "text": "4-  Initialize Reference Position ZPx => ZPx=-0.975"
+       },
+       {
+        "do": "forward",
+        "axis": "ZPz",
+        "text": "5- Forward ZPz (Forward Limit Swith reached)"
+       },
+       {
+        "do": "forward",
+        "axis": "OSAx",
+        "text": "6- Forward OSAx"
+       },
+       {
+        "do": "reference",
+        "axis": "OSAz",
+        "expect": -6.466,
+        "text": "7- Initialize Reference Position OSAz => OSAz=-6.466"
+       },
+       {
+        "do": "reference",
+        "axis": "OSAs",
+        "expect": -1.85,
+        "text": "8- Initialize Reference Position OSAs => Backward Limit Swith reached and OSAs=-1.85"
+       },
+       {
+        "do": "move",
+        "axis": "OSAs",
+        "target": 80,
+        "text": "9- Move OSAs to 80"
+       },
+       {
+        "do": "reference",
+        "axis": "OSAx",
+        "expect": -4.659,
+        "text": "10- Initialize Reference Position OSAx => OSAx=-4.659"
+       },
+       {
+        "do": "move",
+        "axis": "OSAx",
+        "target": 1.5,
+        "text": "11- Go to OSAx=1.5"
+       },
+       {
+        "do": "move",
+        "axis": "OSAz",
+        "target": 0,
+        "text": "12- Goto OSAz=0"
+       },
+       {
+        "do": "move",
+        "axis": "ZPx",
+        "target": 0,
+        "text": "13- Go to ZPx=0.0"
+       },
+       {
+        "do": "reference",
+        "axis": "ZPz",
+        "expect": -4.12,
+        "text": "14- Initialize Reference Position ZPz => ZPz=-4.12"
+       },
+       {
+        "do": "move",
+        "axis": "ZPz",
+        "target": 10,
+        "text": "15- Go ZPz=+10"
+       },
+       {
+        "do": "move",
+        "axis": "ZPs",
+        "target": -15,
+        "text": "16- Go to ZPs=-15"
+       },
+       {
+        "do": "move",
+        "axis": "OSAs",
+        "target": 20,
+        "text": "17- Go to OSAs=20"
+       }
+      ]
+     }
+    ]
+   },
+   "sequence_differences": [
+    "COOX sequence HomingZPOSA (7 Oct 2010, before the new OSA of February 2023): ZP Z Forward, OSA Z Backward, ZP S and ZP X Backward; ZP X reference, to -2.1; ZP Z reference, to 43; OSA S reference, to 20; OSA Z, OSA X, ZP S references; ZP Z to 0.",
+    "Text (used here, February 2023, 17 steps): SN to +65 first; Init / On of the motors; references ZPs (-22.3), ZPx (-0.975); Forward ZPz and OSAx; references OSAz (-6.466), OSAs (-1.85); OSAs 80; reference OSAx (-4.659); OSAx 1.5, OSAz 0, ZPx 0; reference ZPz (-4.12); ZPz +10, ZPs -15, OSAs 20.",
+    "Different order, different end positions; the sequence does not move SN away first."
    ]
   },
   "sample": {
@@ -140,6 +636,122 @@
      "source": "view_homing_heason_manual",
      "text": "1 - Forward SN\n2 - Forward SZ\n3 - InitializeReferencePosition ST = -25.115\n4 - Go ST to 0.0\n5 - InitializeReferencePosition SRz (-63)\n6 - Go SRz to 0.0\n7 - InitializeReferencePosition SRn (0.0)\n8 - Go SRn to 120\n9 - InitializeReferencePosition SZ (-9.749)\n10 - Go SZ to 40\n11 - InitializeReferencePosition SN (-11.67)\n        Check velocity = 5mm/s\n12 - Go SN to 65"
     }
+   ],
+   "auto": {
+    "source": "COOX screen view_homing_heason_manual",
+    "axes": {
+     "SN": {
+      "device": "i12-m-cx1/ex/sample-mt_sn",
+      "attribute": "position"
+     },
+     "SZ": {
+      "device": "i12-m-cx1/ex/sample-mt_sz",
+      "attribute": "position"
+     },
+     "ST": {
+      "device": "i12-m-cx1/ex/sample-mt_st",
+      "attribute": "position"
+     },
+     "SRz": {
+      "device": "i12-m-cx1/ex/sample-mt_srz",
+      "attribute": "position"
+     },
+     "SRn": {
+      "device": "i12-m-cx1/ex/sample-mt_srn",
+      "attribute": "position"
+     }
+    },
+    "verified": false,
+    "variants": [
+     {
+      "id": "sample",
+      "label": "Sample motors SN, SZ, ST, SRz, SRn (12 steps)",
+      "steps": [
+       {
+        "do": "forward",
+        "axis": "SN",
+        "text": "1 - Forward SN"
+       },
+       {
+        "do": "forward",
+        "axis": "SZ",
+        "text": "2 - Forward SZ"
+       },
+       {
+        "do": "reference",
+        "axis": "ST",
+        "expect": -25.115,
+        "text": "3 - InitializeReferencePosition ST = -25.115"
+       },
+       {
+        "do": "move",
+        "axis": "ST",
+        "target": 0,
+        "text": "4 - Go ST to 0.0"
+       },
+       {
+        "do": "reference",
+        "axis": "SRz",
+        "expect": -63,
+        "text": "5 - InitializeReferencePosition SRz (-63)"
+       },
+       {
+        "do": "move",
+        "axis": "SRz",
+        "target": 0,
+        "text": "6 - Go SRz to 0.0"
+       },
+       {
+        "do": "reference",
+        "axis": "SRn",
+        "expect": 0,
+        "text": "7 - InitializeReferencePosition SRn (0.0)"
+       },
+       {
+        "do": "move",
+        "axis": "SRn",
+        "target": 120,
+        "text": "8 - Go SRn to 120"
+       },
+       {
+        "do": "reference",
+        "axis": "SZ",
+        "expect": -9.749,
+        "text": "9 - InitializeReferencePosition SZ (-9.749)"
+       },
+       {
+        "do": "move",
+        "axis": "SZ",
+        "target": 40,
+        "text": "10 - Go SZ to 40"
+       },
+       {
+        "do": "reference",
+        "axis": "SN",
+        "expect": -11.67,
+        "text": "11 - InitializeReferencePosition SN (-11.67)"
+       },
+       {
+        "do": "check",
+        "axis": "SN",
+        "attribute": "velocity",
+        "expect": 5,
+        "tolerance": 0.01,
+        "text": "        Check velocity = 5mm/s"
+       },
+       {
+        "do": "move",
+        "axis": "SN",
+        "target": 65,
+        "text": "12 - Go SN to 65"
+       }
+      ]
+     }
+    ]
+   },
+   "sequence_differences": [
+    "COOX sequence HomingHeason: Forward SZ BEFORE Forward SN; ST reference without the move to 0; SRz to 0, SRn to 120; SN reference without the move to 65; SZ reference LAST, then SZ to 38.5.",
+    "Text (used here): Forward SN, Forward SZ; ST reference (-25.115), ST 0; SRz reference (-63), SRz 0; SRn reference (0), SRn 120; SZ reference (-9.749), SZ 40; SN reference (-11.67), velocity 5 mm/s checked, SN 65."
    ]
   },
   "prevac": {
@@ -158,6 +770,87 @@
      "source": "ManualHomingPrevacManipulator",
      "text": "New Procedure  16/09/2022\n.In the expert mode\n1- Initialize Reference Position PREVAC_MT_Z => Backward Limit Swith reached\n     PREVAC-MT-Z=-1.7\n2- Go to PREVAC-MT-Z=64\n3- Initialize Reference Position PREVAC_MT_X => Backward Limit Swith reached\n     PREVAC-MT-X=-28.747\n4- Go to PREVAC-MT-X=0\n5- Initialize Reference Position PREVAC_MT_Y => Backward Limit Swith reached\n     PREVAC-MT-Y=-21.500\n6- Go to PREVAC-MT-Y=0\n7- Initialize Reference Position PREVAC_MT_R1 => Backward Limit Swith reached\n     PREVAC-MT-R1=-184.52\n8- Go to PREVAC-MT-R1=-90"
     }
+   ],
+   "auto": {
+    "source": "COOX screen ManualHomingPrevacManipulator (New Procedure 16/09/2022)",
+    "axes": {
+     "Z": {
+      "device": "i12-m-cx1/prep/prevac_mt_z",
+      "attribute": "position"
+     },
+     "X": {
+      "device": "i12-m-cx1/prep/prevac_mt_x",
+      "attribute": "position"
+     },
+     "Y": {
+      "device": "i12-m-cx1/prep/prevac_mt_y",
+      "attribute": "position"
+     },
+     "R1": {
+      "device": "i12-m-cx1/prep/prevac_mt_r1",
+      "attribute": "position"
+     }
+    },
+    "verified": false,
+    "variants": [
+     {
+      "id": "prevac",
+      "label": "PREVAC Z, X, Y, R1 (8 steps)",
+      "steps": [
+       {
+        "do": "reference",
+        "axis": "Z",
+        "expect": -1.7,
+        "text": "1- Initialize Reference Position PREVAC_MT_Z => Backward Limit Swith reached  PREVAC-MT-Z=-1.7"
+       },
+       {
+        "do": "move",
+        "axis": "Z",
+        "target": 64,
+        "text": "2- Go to PREVAC-MT-Z=64"
+       },
+       {
+        "do": "reference",
+        "axis": "X",
+        "expect": -28.747,
+        "text": "3- Initialize Reference Position PREVAC_MT_X => Backward Limit Swith reached  PREVAC-MT-X=-28.747"
+       },
+       {
+        "do": "move",
+        "axis": "X",
+        "target": 0,
+        "text": "4- Go to PREVAC-MT-X=0"
+       },
+       {
+        "do": "reference",
+        "axis": "Y",
+        "expect": -21.5,
+        "text": "5- Initialize Reference Position PREVAC_MT_Y => Backward Limit Swith reached  PREVAC-MT-Y=-21.500"
+       },
+       {
+        "do": "move",
+        "axis": "Y",
+        "target": 0,
+        "text": "6- Go to PREVAC-MT-Y=0"
+       },
+       {
+        "do": "reference",
+        "axis": "R1",
+        "expect": -184.52,
+        "text": "7- Initialize Reference Position PREVAC_MT_R1 => Backward Limit Swith reached  PREVAC-MT-R1=-184.52"
+       },
+       {
+        "do": "move",
+        "axis": "R1",
+        "target": -90,
+        "text": "8- Go to PREVAC-MT-R1=-90"
+       }
+      ]
+     }
+    ]
+   },
+   "sequence_differences": [
+    "COOX sequence Homing_PREVAC_manipulator: the same order and the same targets as the text (Z 64, X 0, Y 0, R1 -90). The text adds the values read after each reference (used here as checks)."
    ]
   },
   "capillary": {
@@ -170,7 +863,161 @@
      "source": "Manual_Homing_Capillary_Sigray",
      "text": "Only after homing of ZP and OSA is done\n1- Move SN to +65\n2- Go to ZPx=0.0\n3- Go to ZPs=0.0\n4- Go to OSAx=0.5\n5-Go to OSAz=0\n6-Go to OSAs=20\n7- Go to ZPz=2\n8- Initialize Reference Position Cap Tx =>CapTx=-1\n9- Go to CapTx=0 (to remove from limit switch)\n10- Initialize Reference Position Cap Ts =>CapTs=-1\n11-  Go to CapTs=0 (to remove from limit switch)"
     }
+   ],
+   "auto": {
+    "source": "COOX screen Manual_Homing_Capillary_Sigray",
+    "axes": {
+     "SN": {
+      "device": "i12-m-cx1/ex/sample-mt_sn",
+      "attribute": "position"
+     },
+     "ZPx": {
+      "device": "i12-m-cx1/op/zp-mt_zx",
+      "attribute": "position"
+     },
+     "ZPs": {
+      "device": "i12-m-cx1/op/zp-mt_zs",
+      "attribute": "position"
+     },
+     "OSAx": {
+      "device": "i12-m-cx1/op/osa-mt_ox",
+      "attribute": "position"
+     },
+     "OSAz": {
+      "device": "i12-m-cx1/op/osa-mt_oz",
+      "attribute": "position"
+     },
+     "OSAs": {
+      "device": "i12-m-cx1/op/osa-mt_os",
+      "attribute": "position"
+     },
+     "ZPz": {
+      "device": "i12-m-cx1/op/zp-mt_zz",
+      "attribute": "position"
+     },
+     "CapTx": {
+      "device": "i12-m-cx1/op/cap-mt-tx",
+      "attribute": "position"
+     },
+     "CapTs": {
+      "device": "i12-m-cx1/op/cap-mt-ts",
+      "attribute": "position"
+     }
+    },
+    "ask": {
+     "title": "Capillary homing: ZP and OSA first",
+     "text": "The text says: 'Only after homing of ZP and OSA is done'.\n\nHas the homing of the zone plate and OSA been done?",
+     "yes": "Yes, ZP and OSA are homed",
+     "no": "Cancel"
+    },
+    "verified": false,
+    "variants": [
+     {
+      "id": "capillary",
+      "label": "Capillary Tx, Ts (11 steps)",
+      "steps": [
+       {
+        "do": "move",
+        "axis": "SN",
+        "target": 65,
+        "text": "1- Move SN to +65"
+       },
+       {
+        "do": "move",
+        "axis": "ZPx",
+        "target": 0,
+        "text": "2- Go to ZPx=0.0"
+       },
+       {
+        "do": "move",
+        "axis": "ZPs",
+        "target": 0,
+        "text": "3- Go to ZPs=0.0"
+       },
+       {
+        "do": "move",
+        "axis": "OSAx",
+        "target": 0.5,
+        "text": "4- Go to OSAx=0.5"
+       },
+       {
+        "do": "move",
+        "axis": "OSAz",
+        "target": 0,
+        "text": "5-Go to OSAz=0"
+       },
+       {
+        "do": "move",
+        "axis": "OSAs",
+        "target": 20,
+        "text": "6-Go to OSAs=20"
+       },
+       {
+        "do": "move",
+        "axis": "ZPz",
+        "target": 2,
+        "text": "7- Go to ZPz=2"
+       },
+       {
+        "do": "reference",
+        "axis": "CapTx",
+        "expect": -1,
+        "text": "8- Initialize Reference Position Cap Tx =>CapTx=-1"
+       },
+       {
+        "do": "move",
+        "axis": "CapTx",
+        "target": 0,
+        "text": "9- Go to CapTx=0 (to remove from limit switch)"
+       },
+       {
+        "do": "reference",
+        "axis": "CapTs",
+        "expect": -1,
+        "text": "10- Initialize Reference Position Cap Ts =>CapTs=-1"
+       },
+       {
+        "do": "move",
+        "axis": "CapTs",
+        "target": 0,
+        "text": "11-  Go to CapTs=0 (to remove from limit switch)"
+       }
+      ]
+     }
+    ]
+   },
+   "sequence_differences": [
+    "COOX had no sequence for the capillary: the one-key homing follows the text."
    ]
   }
+ },
+ "motion": {
+  "moving_states": [
+   "MOVING",
+   "RUNNING"
+  ],
+  "move_timeout_s": 600,
+  "wait_states": [
+   "DISABLE"
+  ],
+  "disable_wait_s": 600,
+  "disable_retries": 5,
+  "off_states": [
+   "OFF"
+  ],
+  "switch_on_when_off": true,
+  "on_command": "On",
+  "on_wait_s": 30,
+  "on_retries": 2,
+  "start_delay_s": 1.0,
+  "expect_tolerance": 0.01,
+  "commands": {
+   "reference": "InitializeReferencePosition",
+   "forward": "Forward",
+   "backward": "Backward",
+   "define": "DefinePosition",
+   "init": "Init"
+  },
+  "_comment": "As motion of config/presets.json. start_delay_s: time after a command before its end is waited for (the motor must first show MOVING; the COOX sequences waited too). expect_tolerance: a value read after a reference that differs from the text by more than this is a WARNING in the log (the homing goes on)."
  }
 }

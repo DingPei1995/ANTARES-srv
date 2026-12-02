@@ -49,6 +49,13 @@ if [ -z "$setup" ] && [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; th
 fi
 setup="${setup:-no_beam_no_optic}"
 
+if [ "$WINDOW" = photon_energy ] && ! grep -A3 '"energy_dependent_scans"' "$REPO/programs/python_control/config/acquisition.json" \
+        | grep -q '"available": *true'; then
+    box info "Photon Energy Scan: WAITING FOR CALIBRATION (greyed in Data acquisition; see HANDOFF.md, open point of
+2026-12-02). Nothing follows the focus of the zone plate / capillary, HU60 / HU256 or the optics yet, so this test
+cannot run a scan. Data acquisition still opens: the report only records that the window was greyed."
+fi
+
 access="WRITE"
 [ "$(head -c 20 "$HOME/.antares_access" 2>/dev/null | tr -d '[:space:]')" = read ] && access="READ ONLY"
 box info "Data acquisition opens with the window '$WINDOW' (setup: $setup; access: $access$([ "$access" = "READ ONLY" ] && echo ': only dry runs possible, switch the access to WRITE for real scans')).

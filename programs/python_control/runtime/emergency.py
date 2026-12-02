@@ -37,8 +37,8 @@ def load_config():
 
 
 class EmergencyManager(object):
-    def __init__(self, gateway, presets=None, scans=None, config=None):
-        self.gateway, self.presets, self.scans = gateway, presets, scans
+    def __init__(self, gateway, presets=None, scans=None, config=None, homing=None):
+        self.gateway, self.presets, self.scans, self.homing = gateway, presets, scans, homing
         self.config = config or load_config()
         self._queue = queue.PriorityQueue()
         self._count = 0
@@ -110,6 +110,9 @@ class EmergencyManager(object):
         if self.presets is not None and self.presets.is_busy():
             self.presets.abort()
             aborted.append("one-key position")
+        if self.homing is not None and self.homing.is_busy():
+            self.homing.abort()
+            aborted.append("one-key homing")
         if self.scans is not None and self.scans.is_busy():
             self.scans.stop()
             aborted.append("scan")
