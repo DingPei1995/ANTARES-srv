@@ -114,7 +114,13 @@ class AcquisitionHost:
         """Python Control's Data storage card (the data connection), for the top of the main panel."""
         ctx = self.context()
         from ui.acquisition import DataConnectionCard
-        return DataConnectionCard(ctx, None)
+        card = DataConnectionCard(ctx, None)
+        # here the folder of the new files is changed with the main panel's "Change folder / prefix…", and the file
+        # lists are read when they are needed (Quick add, Samples & devices): the card's own two buttons are hidden
+        # (they stay in Data acquisition's Data storage page when it is started alone)
+        card.folder_button.hide()
+        card.refresh_button.hide()
+        return card
 
     # ------------------------------------------------------------------ the window
     def is_open(self) -> bool:

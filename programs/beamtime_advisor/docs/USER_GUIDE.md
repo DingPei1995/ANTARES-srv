@@ -91,8 +91,7 @@ Ruche. Its light says what the data work is doing (error, a scan running, files 
 nothing of the project is read until the folder of the new files is chosen, then only that folder.
 **Change folder / prefix…** (the line *New files: …* under it) changes the subfolder of the new files and the start
 of their names at any time, **without connecting again** (not while a scan runs: its file goes where it started). This is the
-connection Data acquisition's scans write to, and where ARPES viewer's *Quick add* looks. *Disconnect*, *Choose the
-folder of the new files …* and *Refresh the file list* are there too. On a computer without Ruche (development, the
+connection Data acquisition's scans write to, and where ARPES viewer's *Quick add* looks. *Disconnect* is there too. On a computer without Ruche (development, the
 twin, manual mode) no connection is needed: a local **data folder** (*Browse…*) is used instead.
 
 **Current optics**: *Zone plate + OSA*, *Capillary* or *Macro mirror*. It is **one setting for every program**
