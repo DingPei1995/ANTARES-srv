@@ -13,8 +13,12 @@ One repository for the beamline servers srv11 / srv12 and the Windows PC of the 
   changes), `docs/python_control/`, `docs/beamtime_assistant/` (the user guide).
 - This repository's own files: `run.sh`, `install.sh`, `check.sh`, `launchers/`, `site/sitecustomize.py` (the Linux
   specifics, applied at start-up), `tools/` (server tests), `tests/` (`python -m pytest tests`).
-- Owner's rules: after every update merge into `main` and push; only this repository (ANTARES-beamtime-advisor and
-  ANTARES-beamtime-assistant are downstream, not updated each time). Every test on the servers is one double-click
+- Upstream (owner, 2026-12-02; UPSTREAM.md): only two repositories, copied here and never edited here:
+  **ARPES-viewer** (small fixes of ARPES viewer) and **ANTARES-stage-alignment** (QuickAlignment: algorithms and
+  configs, e.g. the configurations at different photon energies needed before the photon-energy-dependent scans).
+  Change them upstream, then copy (`devtools/sync_upstream.py` of beamtime_assistant; `tools/sync_stage_model.py` of
+  python_control). ANTARES-beamtime-advisor and ANTARES-beamtime-assistant are outdated: no downstream any more.
+- Owner's rules: after every update merge into `main` and push (this repository only). Every test on the servers is one double-click
   (`tools/server_test.sh`, icon "ANTARES server test"), reports in `reports/`. Numbers in the standard format
   (1234.5), English documentation (a short Chinese summary in README / HANDOFF is fine). See HANDOFF.md.
 - **Missing packages in a cloud (Claude Code) session:** every session starts in a FRESH container cloned from

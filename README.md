@@ -32,8 +32,9 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 
 **`programs/` holds the programs themselves** (since 2026-11-30, merged with their whole history): Python Control
 (`programs/python_control/`, also for the Windows PC of the analyser: its `config/site.json`) and the Beamtime
-Assistant (`programs/beamtime_assistant/`). They are edited here; ANTARES-beamtime-advisor and
-ANTARES-beamtime-assistant are downstream (UPSTREAM.md).
+Assistant (`programs/beamtime_assistant/`). They are edited here. Two upstream repositories are copied
+in: ARPES-viewer (fixes of ARPES viewer) and ANTARES-stage-alignment (algorithms and configs); ANTARES-beamtime-advisor
+and ANTARES-beamtime-assistant are outdated (UPSTREAM.md).
 
 ## The Windows PC of the analyser
 

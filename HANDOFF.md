@@ -96,7 +96,10 @@ Current optics read by a Motor scan's anti-collision; Go to position… on WRITE
   (3) HU60 vs HU256 (COOX's scanHU256 moved only the mono for HU256; which undulator / harmonic / gap table is used),
   (4) the optics set-up (M1 2.5 deg / 5 deg, grating, exit slit) over the energy range. To do: measure ZP S (and
   capillary) vs hv, the undulator tables, decide the optics per range; write the follow-up into the scan; then set
-  `energy_dependent_scans.available` to true in `config/acquisition.json`. Set beam / SigRay energies stay usable.
+  `energy_dependent_scans.available` to true in `config/acquisition.json`. Owner's plan: first a set of
+  configurations at different photon energies in ANTARES-stage-alignment (its `configs/optics_vs_hv.json`, no
+  measured point yet), then copied here (UPSTREAM.md); `tools/sync_stage_model.py` of Python Control copies only
+  `calibration_*.json` today, so it must also copy `optics_vs_hv.json` then. Set beam / SigRay energies stay usable.
 - Test-data: 8 sequences moved to `implemented/`, 5 kept in `not_implemented/` (HomingWolter, Pinhole,
   Pinhole_vs_WRz, SaveLeedToNexus, scanHU256), the rest removed (`MOML_FILES.md`).
 
@@ -601,8 +604,10 @@ NOT verified yet (the real tests should check them, with short scans first):
    - TangoRoot: `check.sh` prints the ATKPanel / Jive / Astor command lines (expects `/usr/Local/TangoRoot/bin/linux/`);
    - Python Control's read-only test: `programs/python_control/logs/tango_test/error_log_latest.log` (excerpt in the report).
 2. Then the user tries the windows by hand (icons directly on the desktop `/home/experiences/antares/com-antares/Desktop`, `antares-*.desktop`), reading first, then the access switch on WRITE.
-3. After an upstream change: in a development checkout with ANTARES-Python-Control and ANTARES-beamtime-advisor next
-   to this repository, `python devtools/sync_programs.py`, `python -m pytest tests`, commit, merge into main.
+3. After an upstream change (only ARPES-viewer and ANTARES-stage-alignment, UPSTREAM.md): with their checkouts next
+   to this repository, `programs/beamtime_assistant/devtools/sync_upstream.py --only viewer` / `--only stage`, and for
+   ANTARES-stage-alignment also `programs/python_control/tools/sync_stage_model.py --stage <checkout>`; then the tests,
+   commit, merge into main.
 
 ## 4. Rules
 
@@ -612,8 +617,8 @@ NOT verified yet (the real tests should check them, with short scans first):
   into main when done. When a test confirms the ATK Trend works, link Python Control's Trend to it directly.
 
 - (until 2026-11-30: never edit `programs/`) Since 2026-11-30 `programs/python_control` and `programs/beamtime_assistant`
-  ARE the sources, edited here (CLAUDE.md, UPSTREAM.md); after a change of Python Control run
-  `programs/beamtime_assistant/devtools/sync_upstream.py --only control`. Server specifics stay in this repository's own files
+  ARE the sources, edited here (CLAUDE.md, UPSTREAM.md); the Assistant uses Python Control where it is (no sync since
+  2026-12-01). Upstream (2026-12-02): only ARPES-viewer and ANTARES-stage-alignment, copied here; no downstream. Server specifics stay in this repository's own files
   (`site/sitecustomize.py`, `run.sh`, `launchers/`).
 - Numbers in the standard format (`1234.5`), never the system locale. Documentation in English.
 - Safety: Tango read only by default; writing only with the access switch on WRITE (`launchers/Access_switch.sh`,
@@ -623,6 +628,10 @@ NOT verified yet (the real tests should check them, with short scans first):
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- **2026-12-02 上下游：** 只剩两个上游仓库：ARPES-viewer（修正 ARPES viewer 的小问题）和 ANTARES-stage-alignment（更新算法和
+  config）。它们的内容拷贝到这里，不在这里修改。ANTARES-beamtime-advisor / ANTARES-beamtime-assistant 已过时，不再有下游。
+  光子能量相关扫描：先在 stage alignment 里做一组不同光能的 configs（`optics_vs_hv.json`），再拷贝过来使用。
 
 - **2026-12-02 一键位置和一键 homing：** 一键到达时马达 DISABLE（冷却）会等待（最多 600 秒），OFF 时自动发送 On，不再直接终止。
   每个一键按钮旁有 Edit（需 staff 确认），修改的数值直接写入 presets.json / homing.json，并标为未验证。主腔样品台只保留
