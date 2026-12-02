@@ -61,8 +61,12 @@ Owner's requests of 2026-12-02, done (to test on srv11 / srv12):
   ran on this server and is gone; another server's are kept). Only `<spool>/<proposal>/.antares/viewer_cache` is
   ever emptied; never anything of com-antares.
 - **The digital twin is frozen** (owner): everything of it is in `programs/beamtime_assistant/src/beamtime_assistant/twin/`
-  (world.py, app.py, screenshots.py, README.md with what is behind); the guide's images of sections 1-5 are the old
-  ones until the twin is updated as a whole.
+  (world.py, app.py, screenshots.py, README.md with what is behind). The user guide and all its screenshots were
+  brought up to date on 2026-12-02 (screenshots.py follows the new Samples & devices / Targets & positions).
+- Later on 2026-12-02: Data acquisition opened from the Assistant has Python Control's look again (its launcher
+  window had no style sheet: no cards); outdated comments removed from the code; the technical document's Figures 19
+  / 20 taken again (the screenshot scripts use matplotlib's own defaults, a site matplotlibrc of 200 dpi had doubled
+  the fonts of QuickAlignment's plots) and its "Open points" section removed.
 To test on the servers: connect a proposal in the Assistant, open Data acquisition from it, a scan writes to Ruche;
 Current optics read by a Motor scan's anti-collision; Go to position… on WRITE (approval window).
 

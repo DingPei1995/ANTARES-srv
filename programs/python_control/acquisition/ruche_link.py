@@ -699,10 +699,9 @@ class RucheLink(object):
 
     def refresh(self, folder=None):
         """The file list of the folder of the new files (and its subfolders), also written for the ARPES viewer;
-        nothing before that folder is chosen (connect stays fast; until 2026-12-02 a proposal's whole project was
-        read at connect and again when the folder was chosen: slow with years of data). `folder` (a path
-        inside the project, "" = the project folder): the files of that folder and its subfolders only (the ARPES
-        viewer's Quick add, 2026-12-02)."""
+        nothing before that folder is chosen (connecting stays fast: a proposal's project can hold years of data).
+        `folder` (a path inside the project, "" = the project folder): the files of that folder and its subfolders
+        only (the ARPES viewer's Quick add)."""
         where = self.sample if folder is None else folder_rel(folder)
         self.busy("listing", "reading the file list of %s" % os.path.join(self.root, where).rstrip("/"))
         try:
@@ -724,7 +723,7 @@ class RucheLink(object):
             # nothing listed before the folder of the new files is chosen (connecting stays fast: a proposal's
             # project can hold years of data), nor the whole of com-antares
             files = []
-        else:                                           # the chosen folder and its subfolders (2026-12-02)
+        else:                                           # the chosen folder and its subfolders
             files = access.listing(self.sample or ".")
         dirs = access.folders(".", 1)                   # the first level only
         files.sort(key=lambda f: f[2], reverse=True)

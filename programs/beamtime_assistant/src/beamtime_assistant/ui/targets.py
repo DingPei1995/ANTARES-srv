@@ -1,15 +1,13 @@
-"""Targets & positions (owner, 2026-12-02): QuickAlignment's own window, used as it is, on the plate of Samples &
+"""Targets & positions: QuickAlignment's own window, used as it is, on the plate of Samples &
 devices (the same layout object as the Assistant's stage session), with its second and third tabs:
 
 * "Stage && Optics": the targets of the plate, Bring target onto the beam, the stage and optic positions, the
   schematic, the anti-collision readouts, Fine tunings by ZPS/CPS;
 * "Rotate sample": a rotation keeping the target on the beam.
 
-(The QuickAlignment window was left out before only because the servers' Python was too old.) The strip at the
-bottom sends the positions found here to the motors: Go to position… (safety checks, approved in the agent window;
-ui/move_measure.py). Of the Assistant's former window only the exchange with ARPES viewer is kept: its buttons Go to the cursor (SPEM), Line -> SRn and
-Cursor -> lens axis (map) are answered here (ui/chamber.py `PositionsWindow.handle`, now without a window of its
-own): the next positions go into the motor fields of Stage && Optics (schematic and anti-collision updated) and
+The strip at the bottom sends the positions found here to the motors: Go to position… (safety checks, approved in
+the agent window; ui/move_measure.py). ARPES viewer's buttons Go to the cursor (SPEM), Line -> SRn and Cursor -> lens
+axis (map) are answered here (ui/chamber.py `PositionsWindow.handle`, without a window of its own): the next positions go into the motor fields of Stage && Optics (schematic and anti-collision updated) and
 the answer is shown in the strip "From ARPES viewer" at the bottom.
 
 Left out: the Samples tab (the plate is shown in Samples & devices), the quick rotation without pre-setup, New /

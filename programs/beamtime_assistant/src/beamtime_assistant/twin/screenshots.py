@@ -3,10 +3,8 @@ bundled experimental version) started through its agent bridge as the program do
 
     QT_QPA_PLATFORM=offscreen python src/beamtime_assistant/twin/screenshots.py
 
-Frozen with the twin (2026-12-02): see this folder's README.md.
-
-Each step is driven as a person would: the main panel, the plate and optic dialog and the Samples tab, the
-first position, the twin's scans opened in ARPES viewer, the cursor set there and its "Go to the cursor"
+Each step is driven as a person would: the main panel, the sample configurations of the folder and the chosen one
+in the Samples tab, Targets & positions with the first position, the twin's scans opened in ARPES viewer, the cursor set there and its "Go to the cursor"
 button pressed, a line drawn with Plot tools on the map and "Line -> SRn" pressed, the AI assistant panel, the
 agent's window, the twin's own window."""
 import os
@@ -20,6 +18,10 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 OUT = os.path.join(os.path.dirname(os.path.dirname(ROOT)), "docs", "beamtime_assistant", "images")   # ANTARES-srv/docs
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["ARPES_VIEWER_CONFIG_DIR"] = tempfile.mkdtemp(prefix="bta_av_")
+
+import matplotlib  # noqa: E402
+
+matplotlib.rcdefaults()             # matplotlib's own defaults (100 dpi): a site matplotlibrc must not scale the plots
 
 from beamtime_assistant.ui._qt import QtWidgets  # noqa: E402
 
@@ -84,16 +86,19 @@ def main():
     from beamtime_assistant.twin.app import TWIN_CARD
     a = Assistant(overrides={"data_folder": data, "autonomy": "L1", "backend": "twin"})
     info = a.world.write_inputs()
+    configs = os.path.join(data, "Configs", "Run5")              # a sample configuration in a subfolder of the project
+    os.makedirs(configs)
+    config = os.path.join(configs, "plate_A.json")
+    shutil.copyfile(info["session"], config)
     # 0. the main panel: Data storage at the top (no connection needed with the twin: a local data folder), Current
     #    optics and the cards
     panel = MainPanel(a, extra=[TWIN_CARD], heights=True, confirm=False, guard=None)
-    panel.ask_config = lambda parent: info["session"]
+    panel.ask_config = lambda parent: config
     panel.resize(1100, 760)
     panel.show()
     shot(panel, "00_main_panel.png", app)
     # 1. Samples & devices: the sample configurations of the connected folder
-    dlg = workbench.SampleConfigDialog(workbench.sample_configs(None, os.path.dirname(info["session"])),
-                                       os.path.dirname(info["session"]), None, "")
+    dlg = workbench.SampleConfigDialog(workbench.sample_configs(None, data), data, None, "")
     dlg.show()
     shot(dlg, "01_setup.png", app)
     dlg.close()
@@ -191,7 +196,7 @@ def main():
     # 7. an AI app works through the MCP server: its steps run in the workbench (as the server forwards them); the
     #    person approves the move in the agent window
     svc = dock.agent
-    a.approval_wait_s = 0.05
+    a.approval_wait_s = a.agent_approval_wait_s = 0.05     # run_step does not wait: the person approves below
     svc.call("status")
     svc.call("next_actions")
     svc.call("run_step", {"action": "set_targets", "args": {"names": ["FlakeA", "FlakeB"]},

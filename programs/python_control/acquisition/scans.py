@@ -415,8 +415,8 @@ class RasterScan(Scan):
         raise NotImplementedError
 
     def _range_fields(self):
-        """X: slow axis (outer loop), Y: fast axis. The time per point is the step time of the analyser settings
-        (the 'Integration time' field was removed on 2026-12-01: it was the same thing)."""
+        """X: slow axis (outer loop), Y: fast axis. The time per point is the step time of the analyser
+        settings."""
         return axis_row("x", "X (slow)", {"from": -1.0, "to": 1.0, "step": 0.2}) + \
             axis_row("y", "Y (fast)", {"from": -1.0, "to": 1.0, "step": 0.2})
 

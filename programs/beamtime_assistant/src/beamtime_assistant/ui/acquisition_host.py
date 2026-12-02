@@ -1,4 +1,4 @@
-"""Data acquisition inside the Beamtime Assistant (owner, 2026-12-02): Python Control's own program, opened in this
+"""Data acquisition inside the Beamtime Assistant: Python Control's own program, opened in this
 process, so that the data connection set at the top of the main panel (Data storage) is the one its scans use.
 
 Python Control is not copied: its Data acquisition launcher (`ui/acquisition.py` AcquisitionWindow) and its Data
@@ -149,6 +149,8 @@ class AcquisitionHost:
             self.guard = guard
         from ui.acquisition import AcquisitionWindow
         window = AcquisitionWindow(ctx)
+        from widgets import style
+        window.setStyleSheet(style.SHEET)               # Python Control's look (its cards), as in its own program
         ctx.main = window
         self.guard.on_message = lambda _text, w=window: self._raise(w)
         window.destroyed.connect(lambda *_: self._closed(window))

@@ -91,7 +91,7 @@ BLOCKS = [
         ["Scans: SPEM, Focus, Map/Cut, Photon energy, Scan sequence, Motor scan", "Tested on srv12 (1 Dec 2026)", "`tests/scan_tests/`, reports `scan_test_*`"],
         ["NeXus file per scan, data connection to Ruche", "Verified in tests; Ruche access steps verified on srv12", "`tests/test_ruche_link.py` (54 checks), `tools/ruche_access_test.py`"],
         ["Beamtime Assistant (state of 2 Dec 2026)", "Verified in simulation", "`python -m pytest` (84 tests) in `programs/beamtime_assistant`"],
-        ["Beamtime Assistant on the beamline", "**Not yet**", "the next tests on srv11 / srv12 (section 23)"],
+        ["Beamtime Assistant on the beamline", "**Not yet**", "tests on srv11 / srv12 still to be done"],
     ], [2.4, 1.6, 2.6]),
     ("h2", "Key figures"),
     ("tiles", [("25 000", "lines of Python Control, 96 files"), ("10 200", "lines of the Beamtime Assistant, 60 files"),
@@ -465,7 +465,7 @@ BLOCKS = [
              "programs that talk to Tango directly: the program opens them with their read-only options (`-ro`, `-r`, "
              "`-db_ro`) while it is read-only, but what is done in them is not confirmed or logged here. COOX and other "
              "clients remain able to write. **An independent guarantee needs Tango Access Control (TAC) on the control "
-             "system side; this is a question for the SOLEIL IT department (section 23).**"),
+             "system side; this is a question for the SOLEIL IT department.**"),
 
     # ------------------------------------------------------------------ 7
     ("h1", "Low level: connection to Tango"),
@@ -972,8 +972,8 @@ BLOCKS = [
           "and analyser), its own program (`app.py`, `BeamtimeTwin.pyw`) and the script that makes the user guide's "
           "screenshots (`screenshots.py`). It is the backend of the Assistant's tests. **Frozen since 2 Dec 2026** "
           "(owner): it is not updated with the Assistant and will be updated as a whole; `twin/README.md` lists what is "
-          "behind (its Data acquisition runs on Python Control's simulated devices, not on the twin's world; the "
-          "screenshots of sections 1-5 of the user guide are the old ones; no macro mirror)."),
+          "behind (its Data acquisition runs on Python Control's simulated devices, not on the twin's world; no macro "
+          "mirror). The user guide's screenshots were taken again on 2 Dec 2026 with the Assistant of that day."),
 
     # ------------------------------------------------------------------ 22
     ("h1", "Verification, tests and maintenance"),
@@ -994,7 +994,7 @@ BLOCKS = [
         ["A panel, group or device of Python Control", "`config/layout.json`; `python tools/print_tree.py` (writes `docs/python_control/UI_TREE.md`)"],
         ["A tool of Python Control's API / MCP", "`api/service.py`, `mcp_server/server.py` (`ACTING` if it acts); `python -m mcp_server.catalog --write`"],
         ["A tool, step or workflow text of the Assistant's agent", "`agent/tools.py` (`ACTING` if it acts); `python -m beamtime_assistant.agent.catalog --write` (with `src/` on the path)"],
-        ["A window of the Assistant", "the user guide `docs/beamtime_assistant/USER_GUIDE.md`; its screenshots wait for the twin's update"],
+        ["A window of the Assistant", "the user guide `docs/beamtime_assistant/USER_GUIDE.md` and its screenshots (`QT_QPA_PLATFORM=offscreen python src/beamtime_assistant/twin/screenshots.py`)"],
         ["QuickAlignment or ARPES viewer upstream", "`devtools/sync_upstream.py --only stage|viewer`; never edit `_vendor/` or `_apps/`"],
         ["The architecture of either program", "this document: `docs/technical/tools/content_en.py`, then `python build_pdf.py en`"],
         ["A server specific", "`site/sitecustomize.py` (patches at start-up), `run.sh`, `install.sh`; `python -m pytest tests`"],
@@ -1008,33 +1008,6 @@ BLOCKS = [
              "python build_pdf.py en                                  # ../ANTARES-srv_Technical_Document_EN.pdf\n"
              "python preview.py ../ANTARES-srv_Technical_Document_EN.pdf /tmp/preview   # contact sheets",
      "Commands (reportlab, matplotlib; Liberation or Arial fonts)"),
-
-    # ------------------------------------------------------------------ 23
-    ("h1", "Open points"),
-    ("h2", "Next tests on the beamline"),
-    ("ul", [
-        "The Beamtime Assistant of 2 Dec 2026 on srv11 / srv12: connect a proposal (quick), Samples & devices (the "
-        "sample configurations of the whole project), Targets & positions and Go to position on WRITE, Data "
-        "acquisition opened from it, a scan saved to Ruche, Quick add of a proposal, the copies deleted at close.",
-        "The `On` command for an axis that went OFF during a scan (as done by hand in ATK) - not yet seen on a real axis.",
-        "The memory and CPU of the data writing on srv11 (cuts compressed and sent to srv5 by the scan program); "
-        "whether a writer on srv5 is wanted (srv5 was short of memory on 1 Dec 2026; its ssh host key changed: IT).",
-    ]),
-    ("h2", "Known limits"),
-    ("ul", [
-        "The read-only protection covers these programs only: ATKPanel, Jive, Astor, COOX and other Tango clients can "
-        "still write. An independent guarantee needs Tango Access Control (TAC) on the control-system side.",
-        "QuickAlignment has no model without optic: with the macro mirror the zone plate's stage constants are used.",
-        "The digital twin and the user guide's screenshots are behind the Assistant of 2 Dec 2026 (frozen).",
-        "The French technical document (archive) describes Python Control as it was on 17 Nov 2026.",
-        "Go to position of the Assistant does not switch an OFF axis on (only the scans of Data acquisition do).",
-    ]),
-    ("h2", "Questions for SOLEIL IT"),
-    ("table", ["Topic", "Question"], [
-        ["Tango Access Control", "Can TAC give the beamline accounts a read-only profile outside the beamtime, so the protection does not rely on these programs alone?"],
-        ["srv5", "The new ssh host key of srv5 (to confirm), its memory use, and whether a small writer service may run there"],
-        ["Encoding", "Is `ORBnativeCharCodeSet=UTF-8` the recommended setting for PyTango 10 with SOLEIL C++ servers?"],
-    ], [1.5, 5]),
 
     # ------------------------------------------------------------------ A
     ("h1", "Appendix: configuration files and commands"),

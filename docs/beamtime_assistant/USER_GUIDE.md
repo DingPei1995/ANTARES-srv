@@ -1,6 +1,6 @@
 # ANTARES Beamtime Assistant — user guide
 
-*Version 0.5, 24 November 2026; main panel, Samples & devices and Targets & positions as of 2 December 2026. The screenshots were taken on the digital twin (`twin/screenshots.py`) before the 2 December changes: the main panel, Samples & devices and Targets & positions look different now (sections 1–5); they are taken again when the twin is updated.*
+*Version 0.6, 2 December 2026. The screenshots were taken on the digital twin (`twin/screenshots.py`) on 2 December 2026.*
 
 The Beamtime Assistant puts together, for a nano-ARPES beamtime at ANTARES, the parts of three programs you
 already know:
@@ -17,9 +17,11 @@ already know:
 | start and find everything | the main panel | the assistant |
 | let a local model or an AI app run the routine loop (optional) | the main panel's **AI assistant**, the agent window | the assistant |
 
-**This version only shows.** On the beamline, Motor positions and Data acquisition are read only; Motor positions is read only and takes its values from the experiment
-info of the file you are looking at; the next positions are numbers you set by hand (Python Control / COOX). It
-becomes the operating version once Python Control's writing has been tested on the beamline.
+**What moves the beamline.** Motor positions is always read only (it reads the beamline, or the experiment info of
+the file you are looking at). Two things can move motors, both only while the access switch of the servers is on
+WRITE: **Go to position…** in Targets & positions (planned by the safety checks and approved by you in the agent
+window, section 5) and the scans of **Data acquisition** (Python Control's own checks and confirmations, section 8b).
+The AI agent never acts without your approval (section 9).
 
 Contents: [Start: the main panel](#1-start-the-main-panel) · [Data storage and Current optics](#2-data-storage-and-current-optics) ·
 [Samples and devices](#3-samples-and-devices) · [The beamtime screens](#4-the-beamtime-screens) ·
@@ -39,7 +41,8 @@ Once:
 pip install -r requirements.txt
 ```
 
-Then double-click `BeamtimeAssistant.pyw`, or:
+On the beamline servers: the desktop icon **Beamtime Assistant** (`launchers/BeamtimeAssistant.sh`). Elsewhere
+double-click `BeamtimeAssistant.pyw`, or:
 
 ```bash
 python -m beamtime_assistant
@@ -389,7 +392,7 @@ it:
 
 | Step | What happens | Who |
 |---|---|---|
-| 1 | The plate model: plate photo, microscope photos, samples and devices with their heights (**Samples & devices**, section 3) | you |
+| 1 | The plate model: samples and devices with their heights, prepared in QuickAlignment and chosen in **Samples & devices** (section 3) | you |
 | 2 | Height → SN, go to the device (PIX = PIY = 150), coarse SPEM if needed, PIX / PIY SPEM: the device found | program; you approve |
 | 3 | Focus scan across an edge of the device: ZPS / CPS | program; you approve |
 | 4 | The optic's working distance is fixed: the optic and the sample height corrected, the device back at PIX = PIY = 150, SPEM again | program; you approve |
@@ -462,7 +465,8 @@ network. Nothing is ever sent from this PC.
 | **STOP** | Sends nothing: stop the motors and the scan on the beamline PC |
 | **What the assistant writes** | Journal, figures, experiment log, plate session: `data/work/` of this repository (`work_folder`), not the network data folder |
 
-**The network data folder.** Set it in the main panel (*Data folder*, e.g. `\\server\share\beamtime\2026-12`) or
+**The network data folder.** Set it in the main panel (the local data folder under Data storage, *Browse…*, e.g.
+`\\server\share\beamtime\2026-12`) or
 in `configs/assistant.json` (`data_folder`, written with `\\` or `/`). Listing and reading take time there: the
 listing is kept a few seconds (`data_cache_s`) and a file is read once and kept in memory. A file still being
 written does not count until it reads as complete; answer *not yet* and then *yes* a bit later.
@@ -475,8 +479,8 @@ written does not count until it reads as complete; answer *not yet* and then *ye
 llama-server -m Qwen3.8-27B-Q4_K_M.gguf --jinja -c 32768 --port 8080
 ```
 
-2. Start the Beamtime Assistant (double-click `BeamtimeAssistant.pyw`), set the data folder, do step 1 in
-   **Samples & devices** (plate, photos, samples and heights). If the model server is not on this PC, set
+2. Start the Beamtime Assistant (double-click `BeamtimeAssistant.pyw`), set the data folder, do step 1: choose the
+   sample configuration prepared in QuickAlignment in **Samples & devices**, then *Samples and devices done*. If the model server is not on this PC, set
    `llm.base_url` in `configs/assistant.json`.
 3. Start the agent, either with the opencode CLI (`opencode_settings.txt` in this folder: the Beamtime Assistant
    writes `opencode.json` here at start; run `opencode` in this folder), or with its own runner for that model:
@@ -508,10 +512,11 @@ heights and the optic slightly off, crystals turned in-plane) — plus a **Digit
 
 ![The digital twin](images/16_twin_window.png)
 
-It shows the last next positions (from a button of ARPES viewer's windows, or *First position…*): **Move there**
+It shows the last next positions (from a button of ARPES viewer's windows): **Move there**
 moves the twin to them; **Coarse SPEM**, **Piezo SPEM** and **Map** move and measure there; the new file opens in
-ARPES viewer. The twin's plate photo and session are in `<data folder>/twin/`: open the session in the Samples tab
-(*Open…*). It is the place to learn the procedure.
+ARPES viewer. The twin's plate photo and sample configuration are in `<data folder>/twin/`: choose
+`twin/plate_session.json` in Samples & devices. It is the place to learn the procedure. (The twin's Data acquisition
+uses Python Control's simulated devices, not the twin's stage.)
 
 ## 11. Settings
 
@@ -527,9 +532,11 @@ ARPES viewer. The twin's plate photo and session are in `<data folder>/twin/`: o
 | `data_folder` | default data folder |
 | `arpes_viewer.tools` | the one Tools column: a list of ARPES viewer's tool ids, e.g. `["fermi", "kmap", "edcfit"]` (grouped as ARPES viewer groups them) |
 | `arpes_viewer.path` | another ARPES viewer than the bundled one (its folder) |
-| `python_control.path` | another Python Control than the bundled one (its folder) |
+| `python_control.path` | another Python Control than the one beside this program (`../python_control`; its folder) |
+| `python_control.launch` | on the servers: the command that starts Python Control's own program for *Motor positions* |
 | `python_control.positions_from` | `"file"` (default) or `"tango"`: where Motor positions reads (reading only) |
 | `stage_configs` | QuickAlignment's calibration configurations |
+| `ui.ai_assistant` | `false` hides the *AI assistant* card |
 | `routine.coarse_spem` | `true` (default): a coarse S-T / S-Z SPEM before the PIX / PIY SPEM; `false`: straight to the PIX / PIY SPEM (section 9.1) |
 | `routine.spem_after_focus` | `true` (default): after the focus correction, back at PIX = PIY = 150 and a SPEM again (step 4); `false`: a finer focus scan instead |
 | `autonomy`, `envelope`, `criteria`, `scan_templates`, `llm` | the agent |
@@ -539,8 +546,8 @@ ARPES viewer. The twin's plate photo and session are in `<data folder>/twin/`: o
 - **ARPES viewer does not start**: the bundled copy needs `pyqtgraph` and `scipy`
   (`pip install -r requirements.txt`). Its settings and bridge file are in `~/.antares_beamtime_assistant/arpes_viewer`.
 - **ARPES viewer was closed by mistake**: its card in the main panel starts it again. **The main panel was closed by
-  mistake**: start the Beamtime Assistant again (the plate is in `plate_session.json` of the data folder: *Open…* in
-  the Samples tab).
+  mistake**: start the Beamtime Assistant again, connect the project and choose the same sample configuration in
+  Samples & devices (the SN set by eye comes back).
 - **"Not connected to the Beamtime Assistant"** or **"did not answer"** in ARPES viewer: it was not started by
   the Beamtime Assistant's main panel, or the main panel was closed; start the Beamtime Assistant again.
 - **"This window's data have no file"**: the buttons work on measured files; open the file itself, not a

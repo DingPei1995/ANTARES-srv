@@ -7,9 +7,9 @@
     [Current optics] [Samples & devices] [Targets & positions] [ARPES viewer] [Data acquisition]
     [Motor positions] [AI assistant] ([Digital twin])
 
-Owner, 2026-12-02:
+The parts:
 * Data storage (the top) is the connection Data acquisition's scans use: Data acquisition runs in this process
-  (ui/acquisition_host.py; it has no Data storage card of its own any more, and Python Control's main panel no Data
+  (ui/acquisition_host.py; it has no Data storage card of its own, and Python Control's main panel no Data
   acquisition card: this is the only place it is opened from).
 * Until the project folder is connected, Samples & devices, ARPES viewer and Data acquisition are greyed (on the
   beamline servers, where the connection is required; elsewhere a local data folder is used instead).
