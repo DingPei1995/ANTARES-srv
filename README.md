@@ -7,7 +7,7 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 | Folder / file | What |
 |---|---|
 | `programs/python_control/` | ANTARES Python Control: main panel, every panel, Data acquisition, Data viewer |
-| `programs/beamtime_advisor/` | The Beamtime Assistant (ANTARES Beamtime Advisor): Samples & devices (QuickAlignment), ARPES viewer, Motor positions, Targets & positions |
+| `programs/beamtime_advisor/` | The Beamtime Assistant (ANTARES Beamtime Advisor): Data storage (the data connection), Current optics, Samples & devices and Targets & positions (QuickAlignment), ARPES viewer, Data acquisition (the only place it is opened from), Motor positions |
 | `launchers/` | One `.sh` per program (double-click, or from a terminal) |
 | `install.sh` | Makes / updates the conda environment, puts the icons on the desktop |
 | `check.sh` | Read-only check of everything; writes a report to send |
@@ -61,11 +61,11 @@ Double-click an icon on the desktop (`/home/experiences/antares/com-antares/Desk
 | Launcher | Opens |
 |---|---|
 | `launchers/Access_switch.sh` | **The access switch**: READ ONLY ⇄ WRITE for the launchers below (its icon's name shows the mode) |
-| `launchers/ANTARES.sh` | Python Control's main panel; the panels and the Data acquisition it opens follow the same mode |
-| `launchers/Data_Acquisition.sh` | Data acquisition: dry runs and readings; on WRITE also scans, recording and motor moves |
+| `launchers/ANTARES.sh` | Python Control's main panel (desktop icon); the panels it opens follow the same mode. No Data acquisition card since 2026-12-02 |
+| `launchers/Data_Acquisition.sh` | Data acquisition alone (no icon; the scan tests): its data line has *Connect the data …*. For a beamtime it is opened from the Beamtime Assistant |
 | `launchers/Data_Viewer.sh` | Python Control's Data viewer (result files only, never Tango) |
 | `launchers/apps/*.sh` | One panel alone: Vacuum, Prep chamber sample stage, Undulator, Beamline optics, Main chamber positions, Homing, Trend (= the ATK Trend of TangoRoot, read only) |
-| `launchers/BeamtimeAssistant.sh` | The Beamtime Assistant on Tango: read only, agent control off; on WRITE its moves and scans can be sent (each one through its safety checks and approved in its window) |
+| `launchers/BeamtimeAssistant.sh` | The Beamtime Assistant on Tango (desktop icon): Data storage at the top, Current optics, Samples & devices, Targets & positions, ARPES viewer, Data acquisition. On READ read only; on WRITE its moves (through its safety checks, approved in its window) and Data acquisition's scans can be sent |
 | `launchers/ARPES_viewer.sh` | ARPES viewer |
 
 ### The access switch (read only / write)
@@ -86,9 +86,11 @@ holds for srv11 and srv12 (shared home).
 
 A window takes the mode when it starts: after switching, close the open windows and start them again. Every
 change is written to `logs/access_switch.log`. The viewers read only in both modes. **One window for both
-programs**: the Motor positions and Data acquisition cards of the Beamtime Assistant open Python Control's own
-program (the same windows as its launchers; one copy of each, brought to the front when already open); the AI
-assistant card is hidden. `check.sh` always reads only (`--read-only` always locks, and it ignores the switch).
+programs**: the Motor positions card of the Beamtime Assistant opens Python Control's own program (the same window
+as its launcher; one copy, brought to the front when already open); Data acquisition, with the Data storage of the
+Assistant's main panel, runs inside the Assistant (one per server); the AI assistant card is hidden. **Desktop
+icons** (`install.sh`, 2026-12-02): only *ANTARES main panel* and *Beamtime Assistant*; the other launchers
+(access switch, server test, panels, ARPES viewer, Data viewer) are started from `launchers/`. `check.sh` always reads only (`--read-only` always locks, and it ignores the switch).
 
 ### Errors of hardware write operations (error_logs/)
 

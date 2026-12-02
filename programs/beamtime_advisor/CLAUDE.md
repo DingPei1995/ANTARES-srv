@@ -15,7 +15,9 @@ shown, read and written as `1234.5`:
 ANTARES Python Control is NOT copied (since 2026-12-01, owner: "srv first"): it is used where it is,
 `../python_control` (ANTARES-srv's `programs/python_control`), through `src/beamtime_assistant/python_control.py`
 (its folder on the Python path; `python_control.path` or `BTA_PYTHON_CONTROL` for another place). Change it there;
-no sync. The *Data acquisition* card starts its own program; Motor positions opens its panel in this process.
+no sync. Data acquisition (its launcher and windows) and the Data storage card (the data connection) run in this
+process (`ui/acquisition_host.py`, 2026-12-02), so the connection of the main panel is the one its scans use; Motor
+positions opens its panel in this process (or Python Control's program on the servers).
 `_vendor/` holds parts of ANTARES-stage-alignment (QuickAlignment, with its windows) and ARPES viewer (ANTARES
 reader, native writer, bridge client), imports rewritten; `_apps/` holds ARPES viewer unchanged (run by
 `viewer_app.py`). Also copied: `agent/protocol.py` and `configs/stage_alignment/`. Change them upstream, then

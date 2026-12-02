@@ -1,7 +1,8 @@
 # ANTARES interface — Python version
 
 A Python (PyQt5) interface for the ANTARES beamline: a main panel whose push buttons open
-one panel each, and a separate Data acquisition program with the scans.
+one panel each, and a separate Data acquisition program with the scans (since 2026-12-02 opened from the Beamtime
+Assistant, which shows its Data storage; see "Data acquisition").
 
 **Status (2026-11-12)**
 
@@ -59,7 +60,6 @@ details), then one card per panel with its Open button, in this order:
 | Main Chamber Positions | Left: optics (zone plate, OSA, capillary, pinhole). Right: sample stage, piezo stage, sample temperature |
 | Trend | On Tango: the ATK Trend (Tango Java tools); in simulation: a new trend window at each click |
 | Homing (staff only) | Only in staff mode. One push button per equipment; each opens the COOX instructions and the motors in its own window |
-| Data acquisition | Starts the separate Data acquisition program |
 | Jive (staff only) | Only in staff mode. Starts Jive (Tango database browser) with write access (read-only while this program is read-only) |
 | Astor (staff only) | Only in staff mode. Starts Astor (device servers of each host) with write access (read-only while this program is read-only) |
 
@@ -204,8 +204,14 @@ servers and the Windows PC; on Windows, copy or clone ANTARES-srv and use this f
 
 ## Data acquisition
 
-`Data_Acquisition.pyw`, a separate program (the button of the main panel only starts it).
-Its window has ten cards; each Open button opens its own window (closing the launcher closes
+`Data_Acquisition.pyw`, a separate program. **Since 2026-12-02 (owner) it is opened from the Beamtime Assistant**
+(`programs/beamtime_advisor`, card *Data acquisition*), which runs it in its own process and shows its **Data
+storage** (the data connection, `DataConnectionCard`) at the top of its main panel; the main panel of this program has
+no Data acquisition card any more, and the launcher no Data storage card: a **Data storage line** shows the
+connection (*Show in the Beamtime Assistant*, or, started alone - the scan tests, `--open recording` -, *Connect
+the data …*, which opens the same page). The focusing optic in use is the global one (`config/current_optics.py`,
+the Assistant's *Current optics*): the anti-collision check and the default optic of the scan forms use it.
+Its window has nine cards; each Open button opens its own window (closing the launcher closes
 them; the parameters typed in a scan window are kept while the program runs). Opening a card sends
 nothing and runs nothing: a scan, a dry run or a test run only starts from its own button.
 **Every scan is the same generic scan** (`acquisition/generic.py`, as the SOLEIL ScanServer: 0-2 axes x a sensor -
@@ -224,7 +230,6 @@ another one closes the first, and is refused while the first one is scanning.
 | Photon Energy Scan | Steps the beamline energy (same device as the Undulator panel); shows the current beamline and mono energy; "hv initial = current energy" |
 | Scan sequence (combine scans) | Combines the scans of the other windows into one sequence, run in order. "Add …" opens the window of one of the four measurements; set it up there and press **Add these settings to the scan sequence**: it is recorded as the next step. Also a step "photon energy / polarisation" (see "Polarisation" below). Move, remove, save / load the list |
 | Beamline Alignment | M1 motors and photodiodes (readings, positions, Go, ATK); scan: M1A to the start, then both diodes read at each M1A position and drawn. Tango only, no analyser |
-| Data storage | The data connection: the project (proposal + password, or com-antares) and the folder on Ruche of the NeXus files; the SOLEIL data recorder of COOX only as information (hidden until asked, read only) |
 | Data viewer | Starts `Data_Viewer.pyw` (a separate program, see below); it also opens by itself when a scan has its first data |
 | Motor scan (staff mode only) | The general scan, as the ScanServer: one or two axes x the analyser. An axis is any motor of `config/acquisition.json`, the deflector DeflX or the photon energy hv (X slow, Y fast; Y = none: 1D, several regions). Kept per point: the E vs K cut, the EDC or the total intensity. **An S-Rn or S-Rz axis (azimuth / rotation scan) keeps the sample point on the beam and in focus**: at every angle S-T, S-N, S-Z are recomputed with the QuickAlignment model (newest calibration of the optic in use; option "keep the same sample point", on by default); the optic does not move |
 | SigRay vs MCP (capillary alignment) (staff mode only) | As `SigRay_hv_MCP.moml`: raster two axes (default PI X slow, PI Z fast) and read the **MCP intensity on the CX0 camera** at every point (sum of its image or of a ROI): the image of the MCP intensity on the 2D plane. Optional photon energies: the raster is repeated at each energy, the exposure time going linearly from "first" to "last". No analyser. Camera and attributes: `mcp` in `config/acquisition.json` (not verified on the beamline) |
@@ -317,7 +322,8 @@ on the cut**: the integrated EDC (the cut summed over all angles) instead of the
 are first sent to 150. Fine: X = PI X, Y = PI Y (0 .. 300 um). These ranges are the motor limits
 (`config/acquisition.json`, `motors.axes.<axis>.limits`); a value outside is refused.
 
-**Data storage**: first the **Data connection** (`acquisition/ruche_link.py`): the proposal number and its
+**Data storage** (the Beamtime Assistant's main panel; started alone, the *Connect the data …* button of the
+launcher's data line): first the **Data connection** (`acquisition/ruche_link.py`): the proposal number and its
 password (used once to start, with `su`, a helper as the proposal account; never stored). The data are kept ONLY in
 the project folder on Ruche, `/nfs/ruche-antares/antares-users/<proposal>/<sample folder>`: each scan writes its
 `.nxs` in a private staging folder of the srv5 spool and the helper moves it to Ruche after the scan (checksum

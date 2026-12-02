@@ -1,18 +1,20 @@
 """The Beamtime Assistant's Samples & devices window and its helpers; the main panel (main_panel.py) opens it.
 
-1. QuickAlignment's plate and optic dialog (`setup_dialog`; the data folder is set in the main panel).
-2. QuickAlignment's window with its Samples tab only: the samples and devices of the plate (photo, boxes, heights,
-   Set SN by eye). "Samples and devices done", in the Set SN by eye box, asks whether the heights H are accurate
-   (else SN is estimated from the SN set by eye), saves the plate to the data folder and closes it.
+Since 2026-12-02 (owner) the samples and devices are NOT marked here any more: they are prepared beforehand in
+QuickAlignment (ANTARES-stage-alignment) and saved as a sample configuration (a QuickAlignment session, .json) in the
+project folder. Samples & devices:
 
-ARPES viewer, Motor positions (Python Control, with the Undulator / Beamline optics buttons) and the Beamtime
-Assistant's own window (target, first position, next positions; ui/chamber.py) are the other cards of the main
-panel. The next positions are asked from ARPES viewer's own windows: Go to the cursor (SPEM), Line -> SRn and
-Cursor -> lens axis (map); the agent from its AI assistant (viewer_side.py). The digital twin has its own program
-(twin_app.py).
+1. lists the sample configurations of the folder connected in Data storage (the Ruche project folder; a proposal's
+   file is fetched through the data connection) - or, where no connection is needed (a development PC, the twin),
+   of the data folder - and the person chooses one (`choose_sample_config`);
+2. shows it in QuickAlignment's window with its Samples tab only, as a DISPLAY (`display_only`): no Add sample, From
+   photo, devices, Delete, Default H, Save, Change plate, no drawing or dragging on the plate, no editing of the
+   tables. Only the height corrections stay: Set SN by eye. "Samples and devices done", in the Set SN by eye box,
+   asks whether the heights H are accurate (else SN is estimated from the SN set by eye), saves the plate to the
+   work folder, closes this window and opens Targets & positions (ui/targets.py).
 
-This version only shows (Motor positions read only, values from the file's experiment info); it becomes
-the operating version once Python Control's writing is tested on the beamline.
+The focusing optic is the global one (Current optics card of the main panel, Python Control's
+config/current_optics.py); the plate is the configuration's.
 """
 from __future__ import annotations
 
@@ -26,6 +28,12 @@ from .._vendor.quickalignment.core.stage import OPTIC_TYPES
 from .. import settings as settings_module
 
 DONE = "Samples and devices done ▶"
+# the buttons of QuickAlignment's Samples tab that change the samples, devices, their places or heights: hidden here
+EDITING_BUTTONS = ("Add sample", "From photo…", "Add device", "Device from photo…", "Delete selected samples",
+                   "Delete selected devices", "Samples placed → Stage")
+DISPLAY_HELP = ("Sample plate, front view (sample side), tab up: the sample configuration as prepared in QuickAlignment "
+                "(display only: the samples and devices are not changed here). Wheel = zoom, middle drag = pan, right "
+                "click = whole plate. Height correction: Set SN by eye below, then Samples and devices done.")
 
 
 def setup_dialog(plate="standard", optic=OPTIC_TYPES[0], parent=None):
@@ -72,12 +80,62 @@ def sn_box(qa):
     return next(b for b in qa.editor.findChildren(QtWidgets.QGroupBox) if b.title().startswith("Set SN by eye"))
 
 
-def samples_window(assistant, plate, optic, on_done, ask=heights_question):
-    """QuickAlignment's window (unchanged code) with only its Samples tab, and the Done button in its Set SN by
-    eye box. `ask(qa)`: are the heights accurate (True / False, None: stay)."""
+class _DisplayOnly(QtCore.QObject):
+    """Swallows what would change the plate: left clicks and drags on the plate (draw, move, resize), Delete."""
+
+    def __init__(self, parent, plate):
+        super().__init__(parent)
+        self.plate = plate                              # the plate view's viewport: no left click there
+
+    def eventFilter(self, obj, event):                  # noqa: N802 (Qt's name)
+        kind = event.type()
+        if obj is self.plate and kind in (QtCore.QEvent.MouseButtonPress, QtCore.QEvent.MouseButtonRelease,
+                                          QtCore.QEvent.MouseButtonDblClick, QtCore.QEvent.MouseMove):
+            if event.buttons() & QtCore.Qt.LeftButton or getattr(event, "button", lambda: None)() == \
+                    QtCore.Qt.LeftButton:
+                return True
+        if kind == QtCore.QEvent.KeyPress and event.key() in (QtCore.Qt.Key_Delete, QtCore.Qt.Key_Backspace):
+            return True
+        return False
+
+
+def display_only(qa):
+    """QuickAlignment's Samples tab as a display of the sample configuration: nothing that adds, deletes, moves or
+    resizes samples and devices, or changes their heights (Default H, the tables), and no Save / Change plate; only
+    Set SN by eye (the height correction by eye) stays."""
+    editor = qa.editor
+    for b in editor.findChildren(QtWidgets.QPushButton):
+        if b.text() in EDITING_BUTTONS:
+            b.hide()
+    editor.height_box.hide()
+    for lab in editor.findChildren(QtWidgets.QLabel):
+        text = lab.text()
+        if text in ("Default H", "(Si wafer substrate)"):
+            lab.hide()
+        elif text.startswith("Sample plate, front view"):
+            lab.setText(DISPLAY_HELP)
+    for table in (editor.table, editor.dev_table):
+        table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+    for bar in qa.findChildren(QtWidgets.QToolBar):     # New, Open, Save, Configuration, Change plate
+        for button in bar.findChildren(QtWidgets.QToolButton):
+            button.hide()
+    qa.display_filter = _DisplayOnly(qa, editor.view.viewport())
+    for widget in (editor.view.viewport(), editor.view, editor, editor.table, editor.dev_table):
+        widget.installEventFilter(qa.display_filter)
+    try:
+        editor.view.sampleDrawn.disconnect()            # no sample drawn on the plate
+    except TypeError:
+        pass
+    return qa
+
+
+def samples_window(assistant, plate, optic, on_done, ask=heights_question, session=None):
+    """QuickAlignment's window (unchanged code) with only its Samples tab, as a display of the sample configuration
+    `session` (display_only), and the Done button in its Set SN by eye box. `ask(qa)`: are the heights accurate
+    (True / False, None: stay)."""
     from .._vendor.quickalignment.ui.main_window import MainWindow
     store = CalibrationStore(str(settings_module.resolve(assistant.settings["stage_configs"])))
-    qa = MainWindow(Session(layout=SampleLayout(plate=plate)), store=store, optic=optic)
+    qa = MainWindow(session or Session(layout=SampleLayout(plate=plate)), store=store, optic=optic)
     qa.setWindowTitle("ANTARES Beamtime Assistant — samples and devices (QuickAlignment)")
     while qa.tabs.count() > 1:                     # Samples only: the stage is computed by the assistant
         qa.tabs.removeTab(1)
@@ -86,13 +144,14 @@ def samples_window(assistant, plate, optic, on_done, ask=heights_question):
             b.hide()
     done = QtWidgets.QPushButton(DONE)
     done.setStyleSheet("font-weight: bold; padding: 4px 14px;")
-    done.setToolTip("All samples and devices marked: asks whether the heights H are accurate (else SN is estimated "
-                    "from Set SN by eye), saves the plate to the data folder and closes this window.")
+    done.setToolTip("Asks whether the heights H are accurate (else SN is estimated from Set SN by eye), saves the "
+                    "plate to the work folder, closes this window and opens Targets & positions.")
 
     def finish():
         layout = qa.editor.layout_model
         if not layout.samples:
-            QtWidgets.QMessageBox.information(qa, "Samples", "Mark at least one sample first.")
+            QtWidgets.QMessageBox.information(qa, "Samples", "This sample configuration has no sample: choose "
+                                              "another one (Samples & devices).")
             return
         if getattr(qa.editor, "_check_sn_typed", False) and not qa.editor.confirm_sn_by_eye():
             return                                 # an SN typed but not set: QuickAlignment's own question
@@ -116,9 +175,128 @@ def samples_window(assistant, plate, optic, on_done, ask=heights_question):
     grid = sn_box(qa).layout()
     grid.addWidget(done, grid.rowCount(), 0, 1, grid.columnCount(), QtCore.Qt.AlignRight)
     qa.done_button = done
-    qa.statusBar().showMessage("Mark the samples and devices (photo, boxes, heights; Set SN by eye if H is not "
-                               "known exactly), then: Samples and devices done (in the Set SN by eye box).")
+    display_only(qa)
+    qa.statusBar().showMessage("The sample configuration (display only). Set SN by eye if H is not known exactly, "
+                               "then: Samples and devices done (in the Set SN by eye box).")
     return qa
+
+
+# ---------------------------------------------------------------------------------------- the sample configurations
+def is_sample_config(name: str) -> bool:
+    low = name.lower()
+    base = os.path.basename(low)
+    return low.endswith(".json") and not base.startswith(".") and base not in ("file_list.json",)
+
+
+def sample_configs(link=None, folder: str | None = None) -> list[dict]:
+    """The sample configurations (.json) offered: those of the connected project folder (`link`, Python Control's
+    ruche_link: its file list) when connected, else those of `folder` (two levels). Newest first:
+    [{"name", "where", "time", "rel" (in the project) or "path" (local)}]."""
+    import time as _time
+    out = []
+    if link is not None and getattr(link, "connected", False):
+        for rel, size, mtime in list(link.files):
+            if is_sample_config(rel) and size < 5e6:
+                out.append({"name": os.path.basename(rel), "where": os.path.dirname(rel) or ".", "rel": rel,
+                            "time": float(mtime)})
+    elif folder and os.path.isdir(folder):
+        for root, dirs, names in os.walk(folder):
+            depth = os.path.relpath(root, folder).count(os.sep)
+            dirs[:] = [d for d in dirs if not d.startswith(".")] if depth < 1 else []
+            for name in names:
+                path = os.path.join(root, name)
+                if is_sample_config(name):
+                    try:
+                        out.append({"name": name, "where": os.path.relpath(root, folder), "path": path,
+                                    "time": os.path.getmtime(path)})
+                    except OSError:
+                        pass
+    out.sort(key=lambda c: c["time"], reverse=True)
+    for c in out:
+        c["when"] = _time.strftime("%Y-%m-%d %H:%M", _time.localtime(c["time"]))
+    return out
+
+
+def local_copy(config: dict, link=None) -> str:
+    """The local path of a sample configuration (fetched through the data connection when it is on Ruche)."""
+    if config.get("path"):
+        return config["path"]
+    return link.fetch(config["rel"])
+
+
+class SampleConfigDialog(QtWidgets.QDialog):
+    """Choose the sample configuration of the plate (prepared in QuickAlignment) from the connected folder."""
+
+    def __init__(self, configs: list[dict], where: str, parent=None, browse_folder: str | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Sample configuration")
+        self.resize(720, 460)
+        self.configs, self.browsed = configs, None
+        box = QtWidgets.QVBoxLayout(self)
+        head = QtWidgets.QLabel(f"Sample configurations (QuickAlignment sessions, .json) in <b>{where}</b>, newest "
+                                "first. Prepare them in QuickAlignment (samples, devices, heights) and save them "
+                                "there; here they are only shown and used.")
+        head.setWordWrap(True)
+        box.addWidget(head)
+        self.list = QtWidgets.QTreeWidget()
+        self.list.setHeaderLabels(["File", "Folder", "Saved"])
+        self.list.setRootIsDecorated(False)
+        for c in configs:
+            item = QtWidgets.QTreeWidgetItem([c["name"], c["where"], c["when"]])
+            self.list.addTopLevelItem(item)
+        if configs:
+            self.list.setCurrentItem(self.list.topLevelItem(0))
+        for col in range(3):
+            self.list.resizeColumnToContents(col)
+        self.list.itemDoubleClicked.connect(lambda *_: self.accept())
+        box.addWidget(self.list, 1)
+        if not configs:
+            none = QtWidgets.QLabel("No .json file there yet: save the sample configuration from QuickAlignment into "
+                                    "this folder (then press Refresh the file list in Data storage).")
+            none.setWordWrap(True)
+            none.setStyleSheet("color: #c00;")
+            box.addWidget(none)
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+        if browse_folder is not None:
+            other = buttons.addButton("Other file…", QtWidgets.QDialogButtonBox.ActionRole)
+            other.clicked.connect(lambda: self._browse(browse_folder))
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        box.addWidget(buttons)
+
+    def _browse(self, folder):
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Sample configuration", folder, "Session (*.json)")
+        if path:
+            self.browsed = path
+            self.accept()
+
+    def chosen(self) -> dict | None:
+        if self.browsed:
+            return {"name": os.path.basename(self.browsed), "path": self.browsed}
+        item = self.list.currentItem()
+        return self.configs[self.list.indexOfTopLevelItem(item)] if item is not None else None
+
+
+def choose_sample_config(parent, link=None, folder: str | None = None) -> str | None:
+    """The local path of the sample configuration chosen by the person (None: cancelled). From the connected project
+    folder when `link` is connected, else from `folder` (with "Other file…")."""
+    connected = link is not None and getattr(link, "connected", False)
+    configs = sample_configs(link if connected else None, folder)
+    where = (os.path.join(link.root, link.sample).rstrip("/") if connected else folder) or "?"
+    while True:
+        dlg = SampleConfigDialog(configs, where, parent, None if connected else (folder or ""))
+        if not dlg.exec_():
+            return None
+        chosen = dlg.chosen()
+        if chosen is None:
+            continue
+        try:
+            path = local_copy(chosen, link)
+            Session.load(path)                          # a QuickAlignment session (or a plain layout)?
+            return path
+        except Exception as exc:                        # noqa: BLE001 (shown to the person)
+            QtWidgets.QMessageBox.warning(parent, "Sample configuration",
+                                          f"{chosen['name']} is not a sample configuration of QuickAlignment:\n{exc}")
 
 
 def main_window_app(assistant, extra=(), guard="main") -> int:

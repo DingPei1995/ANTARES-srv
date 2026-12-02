@@ -271,7 +271,7 @@ def test_find_tango_trend(tmp_path):
     reports = list((tmp_path / "reports").glob("trend_*.txt"))
     assert len(reports) == 1 and "FOUND fr.esrf" in reports[0].read_text()
     assert os.access(SERVER_TEST, os.X_OK)
-    assert 'icon Server_test "ANTARES server test" launchers/Server_test.sh' in open(os.path.join(REPO, "install.sh")).read()
+    assert os.access(os.path.join(REPO, "launchers", "Server_test.sh"), os.X_OK)    # started from launchers/
     assert subprocess.run(["git", "-C", REPO, "check-ignore", "-q", "reports/trend_srv12_x.txt"]).returncode == 0
     settings = open(os.path.join(REPO, "logs", "tango_trend_test", "antares_test_trend.txt")).read()
     assert "dv0_name:'ans/ca/machinestatus/current'" in settings and "dv_number:2" in settings
@@ -787,3 +787,15 @@ def test_python_control_scan_lock():
     out = subprocess.run([sys.executable, os.path.join("tests", "test_scan_lock.py")], cwd=folder,
                          capture_output=True, text=True, timeout=300, env=dict(os.environ, QT_QPA_PLATFORM="offscreen"))
     assert out.returncode == 0 and "0 failed" in out.stdout, out.stdout[-3000:] + out.stderr[-2000:]
+
+
+def test_install_makes_two_icons_only():
+    """install.sh (owner, 2026-12-02): the ANTARES main panel and the Beamtime Assistant, nothing else; the other
+    launchers stay in launchers/."""
+    import re
+    text = open(os.path.join(REPO, "install.sh")).read()
+    icons = re.findall(r'^\s*icon (\w+) "([^"]+)" (\S+)', text, re.M)
+    assert [(name, title) for name, title, _ in icons] == [("ANTARES", "ANTARES main panel"),
+                                                           ("BeamtimeAssistant", "Beamtime Assistant")]
+    for _, _, launcher in icons:
+        assert os.access(os.path.join(REPO, launcher), os.X_OK)

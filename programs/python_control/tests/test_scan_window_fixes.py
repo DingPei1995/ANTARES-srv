@@ -215,6 +215,9 @@ def ui_checks():
     check("Focus: ZP S read 54.3 -> from 54.1 to 54.5 (+- scan_half_range 0.2), step 0.04",
           centred == ("54.1", "54.5", "0.04"), centred)
     check("the analyser's DeflX now fills the DeflX field (it was empty)", scans.FROM_ANALYSER.get("deflx") == "defl_x")
+    image = analyser_mode_check(cfg)
+    check("SPEM: the analyser's acquisition mode (Fixed) does not go into the image field (rough / fine)",
+          image in ("rough", "fine"), image)
     # ---- the curve of the beamline alignment: cursor read-out, peaks
     from ui.plot import PlotWidget
     plot = PlotWidget()
@@ -253,6 +256,22 @@ def centre_check(cfg):
     page.request_centre("x", keep_width=False)
     v = page.form.values()
     return v["x_from"], v["x_to"], v["x_step"]
+
+
+def analyser_mode_check(cfg):
+    """ScanPage._analyser_value with the analyser's mode 'Fixed' on the SPEM form (stand-in page, no beamline)."""
+    from ui import scan_page
+
+    class Manager(object):
+        config = cfg
+
+    page = type("Page", (), {})()
+    page.form = scan_page.ScanForm(scans.SpemScan().schema(cfg))
+    page.manager, page.fill_tables, page._from_analyser = Manager(), False, set()
+    for name in ("_analyser_value", "_analyser_text"):
+        setattr(page, name, getattr(scan_page.ScanPage, name).__get__(page))
+    page._analyser_value("mode", {"ok": True, "value": "Fixed"})
+    return page.form.values()["mode"]
 
 
 def viewer_checks():

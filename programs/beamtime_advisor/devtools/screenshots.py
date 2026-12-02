@@ -80,41 +80,45 @@ def main():
     from beamtime_assistant.ui import workbench
     from beamtime_assistant.ui.main_panel import MainPanel
     from beamtime_assistant.twin_app import TWIN_CARD
-    from beamtime_assistant._vendor.quickalignment.core.geometry import STANDARD_PLATE
-    from beamtime_assistant._vendor.quickalignment.core.session import Session
-    a = Assistant(overrides={"data_folder": data, "autonomy": "L1"})
+    a = Assistant(overrides={"data_folder": data, "autonomy": "L1", "backend": "twin"})
     info = a.world.write_inputs()
-    # 0. the main panel (the data folder is set there)
+    # 0. the main panel: Data storage at the top (no connection needed with the twin: a local data folder), Current
+    #    optics and the cards
     panel = MainPanel(a, extra=[TWIN_CARD], heights=True, confirm=False, guard=None)
-    panel.ask_setup = lambda *args, **kw: (STANDARD_PLATE, "capillary")
-    panel.resize(1100, 600)
+    panel.ask_config = lambda parent: info["session"]
+    panel.resize(1100, 760)
     panel.show()
     shot(panel, "00_main_panel.png", app)
-    # 1. Samples & devices: the plate and optic dialog
-    dlg = workbench.setup_dialog("standard", "capillary")
+    # 1. Samples & devices: the sample configurations of the connected folder
+    dlg = workbench.SampleConfigDialog(workbench.sample_configs(None, os.path.dirname(info["session"])),
+                                       os.path.dirname(info["session"]), None, "")
     dlg.show()
     shot(dlg, "01_setup.png", app)
     dlg.close()
-    # 2. the Samples tab (the twin's plate as a person would have marked it); heights accurate
+    # 2. the chosen configuration shown (display only; Set SN by eye); heights accurate
     qa = panel.open_samples()
-    qa.set_session(Session.load(info["session"]))
     qa.resize(1500, 900)
     shot(qa, "02_samples.png", app)
     qa.done_button.click()
     pump(app, 1.0)
     window, dock, link = panel.chamber.show(), panel.positions, panel.link
+    targets = panel.targets                              # Targets & positions: QuickAlignment's own window
+    targets.resize(1500, 950)
     twin = panel.open_extra("twin")
     window.resize(1500, 950)
-    dock.show()
     panel.start_viewer()
     while not panel.viewer_up:
         pump(app, 0.5)
     pump(app, 1.0)
     viewer_shot(link, "experimental version", "03_arpes_viewer.png")
-    # 3. the first position of FlakeA (heights accurate)
+    # 3. Targets & positions: QuickAlignment's Stage & Optics on the plate, with the first position of FlakeA
+    #    (heights accurate) in its fields (the twin's window moves there)
     dock.target.setCurrentText("FlakeA")
     dock.first_position()
-    shot(dock, "04_first_position.png", app)
+    dock.fresh = True
+    panel._reveal_positions()
+    pump(app, 0.5)
+    shot(targets, "04_first_position.png", app)
     # 4. the twin there + a coarse SPEM, opened in ARPES viewer; the cursor on the brightest flake, Go to
     twin.twin_do("rough")
     wait_twin(twin, app)
@@ -157,7 +161,7 @@ def main():
     before = dock.last
     viewer_later(link, press_goto, app, answered(before))
     viewer_shot(link, "spatial map", "08_viewer_fine_spem_goto.png")
-    shot(dock, "09_positions_fine_spem.png", app)
+    shot(targets, "09_positions_fine_spem.png", app)
     # 6. there + a map; a line drawn with Plot tools along a direction of the contour, Line -> SRn
     twin.twin_do("map")
     wait_twin(twin, app)
@@ -180,7 +184,7 @@ def main():
                  "b = [b for b in w.findChildren(QtWidgets.QToolButton) if 'SRn' in b.text()][0]\n"
                  "b.menu().actions()[0].trigger()\n", app, answered(before))
     viewer_shot(link, "[map]", "12_viewer_line_to_srn.png", "_bta_result")
-    shot(dock, "13_positions_rotation.png", app)
+    shot(targets, "13_positions_rotation.png", app)
     shot(twin, "16_twin_window.png", app)
     # 7. an AI app works through the MCP server: its steps run in the workbench (as the server forwards them); the
     #    person approves the move in the agent window
@@ -209,14 +213,10 @@ def main():
     pump(app, 0.5)
     shot(m, "15_agent_window.png", app)
     # 10. Data acquisition: Python Control's launcher and its Map/Cut window (simulated devices on the twin)
-    import sys
-    from beamtime_assistant.ui.chamber import APPS
-    if APPS not in sys.path:
-        sys.path.append(APPS)
     from acquisition import engine
-    engine.RESULTS = os.path.join(data, "scan_results")          # not into the copy's scan_results/
+    engine.RESULTS = os.path.join(data, "scan_results")          # not into Python Control's scan_results/
     engine.LIVE_DIR = os.path.join(engine.RESULTS, "_live")
-    panel.acquisition.bind_viewer = False
+    panel.acq.context().bind_viewer = False
     launcher = panel.open_acquisition()
     launcher.resize(1100, 820)
     shot(launcher, "17_data_acquisition.png", app)
