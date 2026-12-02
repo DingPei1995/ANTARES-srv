@@ -280,7 +280,13 @@ class SampleConfigDialog(QtWidgets.QDialog):
         return self.configs[self.list.indexOfTopLevelItem(item)] if item is not None else None
 
 
-def choose_sample_config(parent, link=None, folder: str | None = None) -> str | None:
+def config_label(config: dict) -> str:
+    """'<sub folder>/<file>' of a sample configuration (the file alone at the top of the folder)."""
+    where = str(config.get("where") or "").strip("/")
+    return config.get("name", "") if where in ("", ".") else f"{where}/{config.get('name', '')}"
+
+
+def choose_sample_config(parent, link=None, folder: str | None = None, out: dict | None = None) -> str | None:
     """The local path of the sample configuration chosen by the person (None: cancelled). From the connected project
     folder when `link` is connected, else from `folder` (with "Other file…")."""
     connected = link is not None and getattr(link, "connected", False)
@@ -308,6 +314,8 @@ def choose_sample_config(parent, link=None, folder: str | None = None) -> str | 
         try:
             path = local_copy(chosen, link)
             Session.load(path)                          # a QuickAlignment session (or a plain layout)?
+            if out is not None:                         # which one, for the main panel (its sub folder)
+                out.update(chosen, label=config_label(chosen))
             return path
         except Exception as exc:                        # noqa: BLE001 (shown to the person)
             QtWidgets.QMessageBox.warning(parent, "Sample configuration",

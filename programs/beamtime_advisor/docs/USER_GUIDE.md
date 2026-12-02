@@ -67,7 +67,9 @@ connection is needed, so a local data folder is shown under Data storage.)
 | **AI assistant** | its own window, apart from ARPES viewer: monitors all the cards, the prompt and steps of the agent (section 9) |
 
 **Until the project folder is connected** (Data storage), *Samples & devices*, *ARPES viewer* and *Data
-acquisition* are greyed out (on the beamline servers; elsewhere no connection is needed).
+acquisition* are greyed out (on the beamline servers; elsewhere no connection is needed). *Targets & positions* is greyed
+until a sample configuration is chosen in Samples & devices; then the bottom left of its card shows, in blue, which
+one: `<sub folder>/<file>.json`.
 
 Every window is a child of the main panel:
 
