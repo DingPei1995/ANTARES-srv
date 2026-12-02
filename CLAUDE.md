@@ -17,3 +17,13 @@ One repository for the beamline servers srv11 / srv12 and the Windows PC of the 
   ANTARES-beamtime-assistant are downstream, not updated each time). Every test on the servers is one double-click
   (`tools/server_test.sh`, icon "ANTARES server test"), reports in `reports/`. Numbers in the standard format
   (1234.5), English documentation (a short Chinese summary in README / HANDOFF is fine). See HANDOFF.md.
+- **Missing packages in a cloud (Claude Code) session:** every session starts in a FRESH container cloned from
+  GitHub, and the environment has no setup script, so only what the image brings is there (Python 3.13, no PyQt5,
+  h5py, matplotlib, scipy, pyqtgraph, colorama, PyTango). Nothing installed in an earlier session is kept. Install the
+  test dependencies first, into the system site-packages (a plain `pip install` here lands in `~/.local`, which the
+  tests that start a program with a temporary `HOME`, e.g. beamtime_assistant `tests/test_single_viewer.py`, do not
+  see):
+  `python -m pip install -q --target /usr/local/lib/python3.13/site-packages PyQt5 numpy h5py matplotlib scipy Pillow pyqtgraph colorama psutil pyyaml pytest`
+  (the list of `environment.yml`; pyqtgraph 0.14 imports colorama). PyTango is not installed: `test_tango_backend.py`
+  is skipped in the cloud and runs on srv11 / srv12 only. A "ModuleNotFoundError" in a test is then the container,
+  not the code.
