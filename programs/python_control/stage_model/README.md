@@ -7,4 +7,4 @@ Main Chamber Positions. Only `DEFAULT_FOLDER` in `calibration.py` was changed. R
 `python tools/sync_stage_model.py --stage <ANTARES-stage-alignment checkout>` (also copies its
 `configs/calibration_*.json` into `config/stage_alignment/` and writes the commit above).
 
-Part of the ANTARES interface, Python version. Overview of all folders: `../FOLDERS_AND_UPLOAD.md`; details of every file: `../PythonVersion-File-Guide-EN.md`; architecture: `../docs/technical/` (PDF).
+Part of the ANTARES interface, Python version. Overview of all folders: `../FOLDERS_AND_UPLOAD.md`; details of every file: `../PythonVersion-File-Guide-EN.md`; architecture: the technical document, `docs/technical/` at the top of ANTARES-srv (PDF).

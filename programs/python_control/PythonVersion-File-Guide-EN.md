@@ -2,7 +2,7 @@
 
 This guide describes every file of `D:\AntaresSupervision\PythonVersion`, the Python
 interface that replaces the COOX project (`..\COOXVersion`). Read it with
-`README.md` (how to use the program), the technical document in `docs/technical/` (PDF, English and French) and the `README.md` of each folder. Developer notes and report tools are in `_internal/`, which is not part of the delivery.
+`README.md` (how to use the program), the technical document in `docs/technical/` at the top of ANTARES-srv (PDF, Python Control and the Beamtime Assistant) and the `README.md` of each folder. Developer notes are in `_internal/`, which is not part of the delivery.
 
 **How to read it**
 
@@ -22,7 +22,7 @@ About 15,000 lines of Python in 73 files (launchers and empty `__init__.py` incl
 
 - **One door to the hardware**: `tango_access/gateway.py` (read-only switch, HU60 / HU256 lock).
 - **One file decides what each panel shows**: `config/layout.json` (panels, groups, the
-  STOP of each group, names, removed devices). The result is in `docs/UI_TREE.md`.
+  STOP of each group, names, removed devices). The result is in `docs/python_control/UI_TREE.md` (top of ANTARES-srv).
 - **One data file**: `data/interface.json`, generated from the COOX project by `extract/`.
 - **One start-up**: `ui/app.py`. Every launcher ends there.
 - **Windows, not tabs**: every function is a window opened by a push button; a window
@@ -59,7 +59,7 @@ About 15,000 lines of Python in 73 files (launchers and empty `__init__.py` incl
 | `Setup_Python.bat` | Run once where `python` is not on the PATH: finds python.exe (or asks), writes `python_path.txt`, checks PyQt5 / PyTango / numpy, creates `Shortcuts\*.lnk`, optional per-user `.pyw` association | Supporting | Operation PC |
 | `tools/find_python.bat` | Sets `ANTARES_PY` / `ANTARES_PYW`; used by the `Run_*.bat` of `Tests_done\` | Supporting | Operation PC |
 | `README.md`, `PythonVersion-File-Guide-EN.md`, `FOLDERS_AND_UPLOAD.md` | User documentation, this file, folder map and what to upload | Supporting | – |
-| `docs/technical/*.pdf` | Technical document for the SOLEIL IT department (English, French) | Supporting | – |
+| (`docs/`) | Moved to the top of ANTARES-srv (2026-12-02): `docs/technical/` (technical document), `docs/python_control/` | Supporting | – |
 | `_internal/` | Developer notes (handover in Chinese) and the tools that build the technical document. **Not delivered** | – | – |
 | `requirements.txt` | `PyQt5`, `numpy` (Data viewer), and `pytango` for the real connection | Supporting | – |
 
@@ -184,14 +184,14 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 | `tools/use_snapshot.py` | Installs the snapshot of a beamline check as `data/sim_snapshot.json`: the simulation then shows the real readings (`--remove` to undo) | Supporting | Simulation |
 | `tools/mbs_tcp_probe.py`, `tools/scanserver_probe.py` | Detailed probes of the TCP server of GenAcqTE.vi (sends GET) and of the ScanServer / RecordingManager; for when nobody measures | Supporting | Simulation / fake server |
 | `tools/acquisition_monitor.py` | Read-only monitor of the measurement running now (COOX or this program): changes of the analyser, ScanServer, RecordingManager, storage chain; the analyser image about once a second to the Data viewer (map against DeflX) | Important | Operation PC, 2026-11-12 (1D version); 2D part in simulation |
-| `tools/print_tree.py` | Writes `docs/UI_TREE.md` | Supporting | Yes |
+| `tools/print_tree.py` | Writes `docs/python_control/UI_TREE.md` (top of ANTARES-srv) | Supporting | Yes |
 | `tools/sync_stage_model.py` | Development machine: copies the core of ANTARES-stage-alignment into `stage_model/` (only `DEFAULT_FOLDER` rewritten) and its `configs/calibration_*.json` into `config/stage_alignment/`, removes the calibrations gone upstream, records the commit in `stage_model/README.md`; `--check` | Supporting | Yes |
 | `tests/test_catalog.py` | 10 checks: API.md up to date, protocol and answers as ARPES viewer | Important | Passes |
-| `tests/test_viewer.py` | 28 checks (incl. Min% / Max% / Gamma / Clip and the integrated EDC) of the Data viewer with simulated Map, hv, SPEM scans, a test run and the monitor (real image size 800 x 983): cut growing, constant-energy map, SPEM image, clicks, saved `.npz`, API cut. `--shots` writes `docs/screenshots/3*_viewer_*.png` | Important | Passes |
-| `tests/test_ui_panels.py` | 81 checks of the windows (incl. the 2026-11-12 requests: no emergency buttons in Vacuum / Undulator / chamber windows, no Init outside Homing, same value-box width and right alignment, ATK beside its line, piezo Xmao read-only, Jive / Astor cards) (off-screen): release of readings, parent/child, memory, trend, Data acquisition. `--shots` writes `docs/screenshots/` | Important | Passes |
+| `tests/test_viewer.py` | 28 checks (incl. Min% / Max% / Gamma / Clip and the integrated EDC) of the Data viewer with simulated Map, hv, SPEM scans, a test run and the monitor (real image size 800 x 983): cut growing, constant-energy map, SPEM image, clicks, saved `.npz`, API cut. `--shots` writes `docs/python_control/screenshots/3*_viewer_*.png` | Important | Passes |
+| `tests/test_ui_panels.py` | 81 checks of the windows (incl. the 2026-11-12 requests: no emergency buttons in Vacuum / Undulator / chamber windows, no Init outside Homing, same value-box width and right alignment, ATK beside its line, piezo Xmao read-only, Jive / Astor cards) (off-screen): release of readings, parent/child, memory, trend, Data acquisition. `--shots` writes `docs/python_control/screenshots/` (top of ANTARES-srv) | Important | Passes |
 | `tests/test_presets_interlock.py` | 43 checks: layout, lock, one-key positions, emergency, agent rules | Important | Passes |
 | `tests/test_tango_backend.py` | 49 checks with real PyTango and local devices | Important | Passes |
-| `docs/UI_TREE.md`, `docs/screenshots/*.png` | The interface tree; off-screen screenshots from simulation (`3*_viewer_*` = Data viewer) | Generated | – |
+| `docs/python_control/UI_TREE.md` (top of ANTARES-srv), `docs/python_control/screenshots/*.png` | The interface tree; off-screen screenshots from simulation (`3*_viewer_*` = Data viewer) | Generated | – |
 
 ### 3.10 Created at run time
 
@@ -215,7 +215,7 @@ scan, emptied at each start), `trend_data/` (CSV saved from a trend).
 | Change colours, button looks | `widgets/style.py` |
 | Add or change a scan, its axes, the analyser names | `acquisition/scans.py`; `config/acquisition.json` |
 | Change what the Data viewer shows, the colour tables, the size of the kept cuts | `ui/viewer.py`, `ui/imageview.py`; `live_data` in `config/acquisition.json` |
-| Connect the analyser's LabVIEW program | Two modes, `acquisition_mode` in `config/acquisition.json`: `tango` (Tango device `i12-m-cx1/ex/mbs`, NeXus on the server) or `direct` (TCP server of `GenAcqTE.vi`, files on this PC); `docs/ACQUISITION_MODES_CN.md` |
+| Connect the analyser's LabVIEW program | Two modes, `acquisition_mode` in `config/acquisition.json`: `tango` (Tango device `i12-m-cx1/ex/mbs`, NeXus on the server) or `direct` (TCP server of `GenAcqTE.vi`, files on this PC); `docs/python_control/ACQUISITION_MODES_CN.md` |
 | Fix how Tango is called | `tango_access/backend_tango.py`, then `tests/test_tango_backend.py` |
 | Fix a name reported by the read-only test | `extract/` rules then rebuild, or `config/*.json` |
 | Add something agents can do | `api/service.py`, then `api/http_server.py` **and** `mcp_server/server.py` (a tool that acts: add it to `ACTING`), then `python -m mcp_server.catalog --write` |

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 READ-ONLY probe of the TCP server inside GenAcqTE.vi (direct acquisition mode, acquisition/mbs_tcp.py).
-Answers the open points of the direct mode (docs/ACQUISITION_MODES_CN.md, test list D1-D6) without
+Answers the open points of the direct mode (ANTARES-srv docs/python_control/ACQUISITION_MODES_CN.md, test list D1-D6) without
 changing anything on the analyser: it never sends SET, START, STOP or DET_OFF.
 
     python tools/mbs_tcp_probe.py                  ports listening? then GET * (all parameters)

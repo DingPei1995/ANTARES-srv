@@ -69,7 +69,7 @@ enabled, a box asks "Read-only" or "Write access". What is done in them does not
 this program. Code: `runtime/tango_tools.py`.
 The panels have no menu: everything of a panel is on one page. A window opened from the
 main panel (or from a panel) is its child: **closing the parent closes its children**.
-The whole tree is in `docs/UI_TREE.md`; it is decided by `config/layout.json`.
+The whole tree is in `docs/python_control/UI_TREE.md` (top of ANTARES-srv); it is decided by `config/layout.json`.
 
 **A window reads its devices only while it is open.** Closing it ends its readings; a
 minute later the Tango connections nobody uses are dropped
@@ -205,7 +205,7 @@ servers and the Windows PC; on Windows, copy or clone ANTARES-srv and use this f
 ## Data acquisition
 
 `Data_Acquisition.pyw`, a separate program. **Since 2026-12-02 (owner) it is opened from the Beamtime Assistant**
-(`programs/beamtime_advisor`, card *Data acquisition*), which runs it in its own process and shows its **Data
+(`programs/beamtime_assistant`, card *Data acquisition*), which runs it in its own process and shows its **Data
 storage** (the data connection, `DataConnectionCard`) at the top of its main panel; the main panel of this program has
 no Data acquisition card any more, and the launcher no Data storage card: a **Data storage line** shows the
 connection (*Show in the Beamtime Assistant*, or, started alone - the scan tests, `--open recording` -, *Connect
@@ -365,7 +365,7 @@ The Scienta analyser, cameras and fluorescence detector were removed.
 
 `config/acquisition.json` → `"acquisition_mode"` (restart `Data_Acquisition.pyw` after a change).
 Full explanation, the structure of `GenAcqTE.vi` and the list of things to test on the beamline:
-**`docs/ACQUISITION_MODES_CN.md`**.
+**`docs/python_control/ACQUISITION_MODES_CN.md`**.
 
 | Mode | Analyser | Data |
 |---|---|---|

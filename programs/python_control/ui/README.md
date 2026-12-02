@@ -14,4 +14,4 @@ and `tango_access/gateway.py`.
 | `acquisition.py`, `scan_page.py` | Data acquisition program: launcher window, scan windows, scan sequence, data storage |
 | `viewer.py`, `imageview.py`, `plot.py` | Data viewer program (files only, never Tango): 2D cuts, maps, images, curves |
 
-Part of the ANTARES interface, Python version. Overview of all folders: `../FOLDERS_AND_UPLOAD.md`; details of every file: `../PythonVersion-File-Guide-EN.md`; architecture: `../docs/technical/` (PDF).
+Part of the ANTARES interface, Python version. Overview of all folders: `../FOLDERS_AND_UPLOAD.md`; details of every file: `../PythonVersion-File-Guide-EN.md`; architecture: the technical document, `docs/technical/` at the top of ANTARES-srv (PDF).

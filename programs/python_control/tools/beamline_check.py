@@ -13,7 +13,7 @@ What it does NOT do (so the users measuring now are not disturbed):
   - reads the analyser image once only; every read is spaced (about 20 reads per second at most,
     and 2 analyser reads per second during the watch)
 
-Steps (test items of docs/ACQUISITION_MODES_CN.md in brackets):
+Steps (test items of ANTARES-srv docs/python_control/ACQUISITION_MODES_CN.md in brackets):
   1. this PC, Python, PyTango, TANGO_HOST, the acquisition configuration
   2. A1Soft files: *TangoInstance, EPICS\\EpicsPar.txt                                       (D1)
   3. TCP ports of GenAcqTE.vi listening? which program owns them (netstat, no connection)  (D1)

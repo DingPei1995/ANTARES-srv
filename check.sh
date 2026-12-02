@@ -71,7 +71,7 @@ for access, argv in (("read", ["--tango"]), ("write", ["--tango"]), ("write", ["
         access, " ".join(argv), s["backend"], s["read_only"], s["allow_unlock_in_ui"]))
 PY
 )
-(cd "$REPO/programs/beamtime_advisor" && clean ":$PWD/src" "$PY" - <<'PY'
+(cd "$REPO/programs/beamtime_assistant" && clean ":$PWD/src" "$PY" - <<'PY'
 import os
 from beamtime_assistant import settings
 for access in ("read", "write"):
@@ -84,7 +84,7 @@ PY
 
 section "Each program, started read only in an invisible window for 25 s"
 PC="$REPO/programs/python_control"
-BA="$REPO/programs/beamtime_advisor"
+BA="$REPO/programs/beamtime_assistant"
 start() {   # title, folder, extra PYTHONPATH, command...
     local title="$1" dir="$2" extra="$3"
     shift 3

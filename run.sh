@@ -54,9 +54,9 @@ shift
 case "$program" in
     control)   cd "$HERE/programs/python_control" && set -- main.py "$@" ;;
     viewer)    cd "$HERE/programs/python_control" && set -- Data_Viewer.pyw "$@" ;;
-    assistant) cd "$HERE/programs/beamtime_advisor" && export PYTHONPATH="$PYTHONPATH:$PWD/src" \
+    assistant) cd "$HERE/programs/beamtime_assistant" && export PYTHONPATH="$PYTHONPATH:$PWD/src" \
                    && set -- -m beamtime_assistant "$@" ;;
-    arpes)     cd "$HERE/programs/beamtime_advisor" && export PYTHONPATH="$PYTHONPATH:$PWD/src" \
+    arpes)     cd "$HERE/programs/beamtime_assistant" && export PYTHONPATH="$PYTHONPATH:$PWD/src" \
                    && set -- -m beamtime_assistant.viewer_app "$@" ;;
     *) echo "usage: run.sh control|viewer|assistant|arpes [options]" >&2; exit 2 ;;
 esac

@@ -67,7 +67,7 @@ def test_access_switch(tmp_path, access, argv, read_only, unlock):
     assert out.split() == [str(read_only), str(unlock)]
 
 
-ASSISTANT = os.path.join(REPO, "programs", "beamtime_advisor")
+ASSISTANT = os.path.join(REPO, "programs", "beamtime_assistant")
 
 
 def run_python(code, cwd, extra_path="", **env):
@@ -213,7 +213,7 @@ def test_shell_scripts_parse():
 def test_the_assistant_has_no_copy_of_python_control():
     """Since 2026-12-01 ("srv first"): no copy of Python Control inside the Beamtime Assistant; it imports
     programs/python_control where it is (src/beamtime_assistant/python_control.py)."""
-    src = os.path.join(REPO, "programs", "beamtime_advisor", "src", "beamtime_assistant")
+    src = os.path.join(REPO, "programs", "beamtime_assistant", "src", "beamtime_assistant")
     assert not os.path.exists(os.path.join(src, "_vendor", "antares_control"))
     assert not os.path.exists(os.path.join(src, "_apps", "antares_control"))
     assert not os.path.exists(os.path.join(src, "ui", "acquisition.py"))
@@ -447,7 +447,7 @@ def test_nexus_files_open_in_arpes_viewer(tmp_path):
     """Every scan of Data acquisition (simulation) writes a .nxs that ARPES viewer's own ANTARES loader opens, as
     the beamline's files: Map, kz map (photon energy), SPEM (4D), focus, sensor curves and images; also a SPEM
     image stopped after 3 points."""
-    apps = os.path.join(REPO, "programs", "beamtime_advisor", "src", "beamtime_assistant", "_apps")
+    apps = os.path.join(REPO, "programs", "beamtime_assistant", "src", "beamtime_assistant", "_apps")
     out, _ = run_in_control(NEXUS_RUNS, tmp_path, APPS=apps, TMP=str(tmp_path),
                             ANTARES_NEXUS_DIR=str(tmp_path / "test_data"))
     import json
