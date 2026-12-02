@@ -589,7 +589,7 @@ class DataConnectionCard(QFrame):
                      "com-antares (commissioning, no password).  2. Connect: the folders of the project open; choose "
                      "or make the folder of the new files (inside the project).  The data of the scans are then kept "
                      "ONLY there, on Ruche; until connected, the scans are locked. The ARPES viewer lists the files "
-                     "of the project (Beamline files).", "muted")
+                     "of the project (Quick add).", "muted")
         hint.setWordWrap(True)
         box.addWidget(hint)
         row = QHBoxLayout()

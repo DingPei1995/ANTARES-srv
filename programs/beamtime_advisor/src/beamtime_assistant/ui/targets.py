@@ -28,7 +28,7 @@ TITLE = "ANTARES Beamtime Assistant — targets & positions (QuickAlignment)"
 KEPT_TOOLS = ("Configuration…",)
 
 
-def targets_window(assistant, optic: str, motors=None, actions=None):
+def targets_window(assistant, optic: str, motors=None, actions=None, read_now=None):
     """QuickAlignment's window with its Stage & Optics and Rotate sample tabs on the Assistant's plate, and the strip
     at the bottom: ARPES viewer's answers and (`actions`, ui/move_measure.py) Go to position…."""
     from .._vendor.quickalignment.ui.main_window import MainWindow
@@ -62,13 +62,15 @@ def targets_window(assistant, optic: str, motors=None, actions=None):
     qa.viewer_status.setWordWrap(True)
     qa.viewer_status.setStyleSheet("color: #555;")
     qa.viewer_answer = QtWidgets.QTextBrowser()
-    qa.viewer_answer.setMaximumHeight(170)
+    qa.viewer_answer.setMaximumHeight(130)
     qa.viewer_answer.hide()
     box.addWidget(qa.viewer_status)
     box.addWidget(qa.viewer_answer)
     if actions is not None:
-        from .move_measure import action_bar
-        box.addWidget(action_bar(qa, actions))
+        from .move_measure import action_bar, add_read_buttons
+        read_now = read_now or assistant.exp.positions
+        add_read_buttons(qa, read_now)
+        box.addWidget(action_bar(qa, actions, read_now))
         box.addWidget(qa.move_status)
     dock.setWidget(holder)
     qa.addDockWidget(QtCore.Qt.BottomDockWidgetArea, dock)
@@ -84,29 +86,60 @@ def targets_window(assistant, optic: str, motors=None, actions=None):
     return qa
 
 
-HINT = ("Ask from ARPES viewer's windows: Go to the cursor (SPEM), Line → SRn (a line drawn with Plot tools on a map), "
-        "Cursor → lens axis (map). The next positions go into the motor fields of Stage && Optics.")
+HINT = ("Ask from ARPES viewer's windows: Go to the cursor (SPEM) puts the positions into Stage && Optics; Line → SRn and "
+        "Cursor → lens axis (map) are computed in Rotate sample (the file's positions as the current position).")
+ROTATIONS = ("map direction", "map point")
 
 
-def show_answer(qa, result: dict | None, html: str, status: str):
-    """ARPES viewer's request answered: the next positions into Stage && Optics (schematic, anti-collision), the
-    answer in the strip; the window to the front."""
+def show_answer(qa, result: dict | None, html: str, status: str, base: dict | None = None):
+    """ARPES viewer's request answered, the window to the front:
+    * a SPEM's Go to the cursor (and First position, a move by hand): the positions into Stage && Optics;
+    * a map's Line -> SRn or Cursor -> lens axis: an angle, computed in Rotate sample - its current position the
+      positions of the file (`base`, where the map was measured), its wanted SRn / SRz the answer's (Cursor -> lens
+      axis: the usual way, SRn kept and SRz only), then Compute new position.
+    The Go to panel then shows that result; the answer itself in the strip."""
     import dataclasses
     from .._vendor.quickalignment.core.stage import MotorPositions
     names = {f.name for f in dataclasses.fields(MotorPositions)}
-    positions = (result or {}).get("target_positions") or {}
-    values = {k: float(v) for k, v in positions.items() if k in names and v is not None}
-    if values:
-        qa.stage.motors.set_value(dataclasses.replace(qa.stage.motors.value(), **values))
+    result = result or {}
+    what = result.get("from", "")
+    where = f"{what} ({result.get('file')})" if result.get("file") else what
+    if what in ROTATIONS:
+        angles = result.get("srz_only") if what == "map point" and result.get("srz_only") else result
+        rot = qa.rotation
+        start = {k: float(v) for k, v in (base or {}).items() if k in names and v is not None}
+        if start:
+            rot.measured.set_value(dataclasses.replace(rot.measured.value(), **start))
+        if (base or {}).get("optic") is not None:
+            rot.measured_optic.setValue(float(base["optic"]))
+        rot.new_srn.setValue(float(angles.get("srn", rot.measured.value().srn)))
+        rot.new_srz.setValue(float(angles.get("srz", rot.measured.value().srz)))
         try:
-            qa.stage.update_view()
-        except Exception:                               # noqa: BLE001 (a value out of the model: shown as is)
-            pass
+            rot.compute()
+        except Exception as exc:                        # noqa: BLE001 (shown, the fields stay)
+            status = f"{status} — Rotate sample could not compute: {exc}"
+        if getattr(qa, "goto", None) is not None:
+            qa.goto.from_rotation(f"Rotate sample, from ARPES viewer: {where}")
+        qa.tabs.setCurrentWidget(rot)
+    else:
+        positions = result.get("target_positions") or {}
+        values = {k: float(v) for k, v in positions.items() if k in names and v is not None}
+        if values:
+            qa.stage.motors.set_value(dataclasses.replace(qa.stage.motors.value(), **values))
+        if positions.get("optic") is not None:
+            qa.stage.optic_pos.setValue(float(positions["optic"]))
+        if values:
+            try:
+                qa.stage.update_view()
+            except Exception:                           # noqa: BLE001 (a value out of the model: shown as is)
+                pass
+            if getattr(qa, "goto", None) is not None:
+                qa.goto.set_source("stage", f"Stage && Optics, from ARPES viewer: {where}")
+        qa.tabs.setCurrentWidget(qa.stage)
     qa.viewer_status.setText(status or HINT)
     if html:
         qa.viewer_answer.setHtml(html)
         qa.viewer_answer.show()
-    qa.tabs.setCurrentWidget(qa.stage)
     qa.showNormal() if qa.isMinimized() else qa.show()
     qa.raise_()
     qa.activateWindow()

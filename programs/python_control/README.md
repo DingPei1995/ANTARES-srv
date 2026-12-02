@@ -328,7 +328,7 @@ password (used once to start, with `su`, a helper as the proposal account; never
 the project folder on Ruche, `/nfs/ruche-antares/antares-users/<proposal>/<sample folder>`: each scan writes its
 `.nxs` in a private staging folder of the srv5 spool and the helper moves it to Ruche after the scan (checksum
 checked); project `com-antares` (no password) writes straight into `antares-soleil/com-antares/<sample>`. The srv5
-spool keeps the file list of the project; the ARPES viewer's *Beamline files* lists it and fetches the file opened
+spool keeps the file list of the project; the ARPES viewer's *Quick add* (Beamtime Assistant) asks for a fresh list of a folder (`refresh` request with `folder`), shows it and fetches the files opened
 (deleted when it closes). On the beamline servers the measurement cards stay grey until connected
 (`ruche_link.required`). Below it, the RecordingManager `storage/management/recordingmanager.1`, as the Data Storage
 window of the COOX main screen.

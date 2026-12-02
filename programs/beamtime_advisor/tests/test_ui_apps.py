@@ -210,6 +210,14 @@ def test_dock_answers_arpes_viewer_buttons(twin_l2):
     assert "SPEM" in t.viewer_status.text() and t.viewer_answer.toPlainText()
     r = dock.handle({"action": "direction", "path": cube.path, "p1": [0.0, 0.0], "p2": [5.0, 0.0], "across": False})
     assert abs(abs(dock.last["delta_srn"]) - 90.0) < 1e-3
+    # a map's angle is computed in Rotate sample (the file's positions as its current position); Go to shows it
+    t = panel.targets
+    q.processEvents()
+    assert t.tabs.currentWidget() is t.rotation and t.goto.kind == "rotation" and "map direction" in t.goto.text
+    assert abs(t.rotation.new_srn.value() - dock.last["srn"]) < 1e-3
+    assert abs(t.goto.positions["srn"] - dock.last["srn"]) < 1e-3
+    file_srn = dock.last_file_motors["srn"]
+    assert abs(t.rotation.measured.value().srn - file_srn) < 1e-3
     r = dock.handle({"action": "axis", "path": cube.path, "cursor": [3.0, -2.0]})
     assert dock.last["from"] == "map point"
     with pytest.raises(ValueError):
@@ -667,6 +675,11 @@ def test_targets_and_positions_go_to_position(make_assistant, monkeypatch):
     t.stage.motors.set_value(dataclasses.replace(m, **goal))
     t.stage.optic_pos.setValue(float(now["optic"]))
     assert abs(move_measure.positions_of(t)["pix"] - 120.0) < 1e-9 and "optic" in move_measure.positions_of(t)
+    # the Go to panel says where: now / go to / change, from the last operation of the tabs above
+    t.goto.refresh()
+    col = [k for k, _ in move_measure.AXES].index("pix")
+    assert t.goto.table.item(1, col).text() == "120.0000" and float(t.goto.table.item(2, col).text()) < 0
+    assert t.goto.kind == "stage" and "Stage" in t.goto.title.text()
     t.no_optic = True                                    # macro mirror: no optic axis is moved
     assert "optic" not in move_measure.positions_of(t)
     t.no_optic = False
@@ -681,6 +694,16 @@ def test_targets_and_positions_go_to_position(make_assistant, monkeypatch):
     assert p.status == "done" and abs(a.exp.positions()["pix"] - 120.0) < 1e-3
     _pump(q, 0.3)
     assert p.id in t.move_status.text() and "moved" in t.move_status.text()
+    # Read the motors now: Stage && Optics and Rotate sample take the positions read from the motors
+    t.read_stage_button.click()
+    assert abs(t.stage.motors.value().pix - 120.0) < 1e-3 and "read now" in t.goto.text
+    t.read_rotation_button.click()
+    assert abs(t.rotation.measured.value().pix - 120.0) < 1e-3
+    # Rotate sample computed last: Go to takes its new position
+    t.rotation.new_srz.setValue(t.rotation.measured.value().srz + 10.0)
+    next(b for b in t.rotation.findChildren(qt.QtWidgets.QPushButton) if b.text() == "Compute new position").click()
+    assert t.goto.kind == "rotation" and abs(move_measure.positions_of(t)["srz"]
+                                             - (t.rotation.measured.value().srz + 10.0)) < 1e-3
     # a refused plan (here: outside the beamline's limits of PI X): nothing proposed, nothing sent
     limits = a.beamline.limits
     monkeypatch.setattr(a.beamline, "limits", lambda axis: (0.0, 100.0) if axis == "PI X" else limits(axis))
