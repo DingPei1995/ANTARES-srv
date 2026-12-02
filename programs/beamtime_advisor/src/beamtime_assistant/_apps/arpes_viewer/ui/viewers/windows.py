@@ -31,9 +31,9 @@ import os
 
 import numpy as np
 import pyqtgraph as pg
-from PyQt5.QtCore import Qt, QTimer, pyqtSignal
+from PyQt5.QtCore import QPoint, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QPainterPath
-from arpes_viewer.ui.common import jobs
+from arpes_viewer.ui.common import jobs, placement
 from arpes_viewer.ui.common.screen import fits_screen
 from arpes_viewer.ui.viewers.functions_menu import FunctionsMenuMixin
 from PyQt5.QtWidgets import (QWidget, QMainWindow, QVBoxLayout, QHBoxLayout,
@@ -1017,6 +1017,13 @@ class ViewerWindow(FunctionsMenuMixin, QMainWindow):
         width = int(round(plot_height * dx / dy)) + extra_width
         self.resize(int(min(max(width, min_w), max_w)), int(height))
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        # The first time: where this kind of viewer was last moved to (the
+        # system's place -- the screen's centre -- until it has been moved),
+        # or ``_default_position`` if its opener set one.
+        placement.track(self, getattr(self, "_default_position", None))
+
     def closeEvent(self, event):
         # Each window owns one reference to its NxsData (and so to the open
         # file), and closing the window gives it back -- once. Qt delivers a
@@ -1688,8 +1695,11 @@ class SpatialScanWindow(ViewerWindow):
                      "_dataset_loader"):
             setattr(cut, name, getattr(self, name, None))
         if not cut.isVisible():
+            # To the right of the map the first time, kept on the screen
+            # (it used to run off a narrow one); after that where the person
+            # last put a SPEM spectrum.
             geometry = self.frameGeometry()
-            cut.move(geometry.right() + 8, geometry.top())
+            cut._default_position = QPoint(geometry.right() + 8, geometry.top())
             cut.show()
 
     def _on_cut_closed(self, window):

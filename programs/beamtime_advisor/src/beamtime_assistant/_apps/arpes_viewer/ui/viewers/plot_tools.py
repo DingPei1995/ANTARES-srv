@@ -9,6 +9,8 @@ you -- not on a copy of it:
 
 - vertical and horizontal lines (E_F, a high-symmetry point, k = 0),
 - a line at any angle through a point (a band's slope, a mirror plane),
+  the angle measured from the vertical as on an ANTARES map (see
+  :class:`Guide`),
 - text labels,
 
 each in a colour, width and line style of its own. Lines can be dragged on
@@ -61,9 +63,14 @@ STYLES = {"solid": Qt.SolidLine, "dashed": Qt.DashLine,
 
 @dataclass
 class Guide:
-    """One guide, in data coordinates. ``angle`` is in degrees from the
-    horizontal axis, in data units: the line's slope is tan(angle) in
-    y-units per x-unit (90 is vertical whatever the aspect)."""
+    """One guide, in data coordinates.
+
+    ``angle`` (an angled line) is in degrees from the **vertical** axis --
+    the analyser slit's direction on an ANTARES map -- positive for a line
+    running from lower left to upper right (toward +x as y grows), in data
+    units: the line goes ``sin(angle)`` x-units for ``cos(angle)`` y-units
+    (0 is vertical, 90 horizontal, whatever the aspect). A line at +29°
+    is brought onto the slit by turning SRn by +29° (120° to 149°)."""
     kind: str = "vertical"
     x: float = 0.0
     y: float = 0.0
@@ -77,7 +84,10 @@ class Guide:
     item: object = field(default=None, repr=False, compare=False)
 
     def line_angle(self) -> float:
-        return {"vertical": 90.0, "horizontal": 0.0}.get(self.kind, self.angle)
+        """The angle as pyqtgraph draws it: from the horizontal axis,
+        counter-clockwise."""
+        return {"vertical": 90.0, "horizontal": 0.0}.get(
+            self.kind, 90.0 - self.angle)
 
     def describe(self) -> str:
         what = dict(KINDS)[self.kind]
@@ -86,7 +96,8 @@ class Guide:
         elif self.kind == "horizontal":
             where = f"y = {self.y:.4g}"
         elif self.kind == "angled":
-            where = f"({self.x:.4g}, {self.y:.4g}) at {self.angle:.3g}°"
+            where = (f"({self.x:.4g}, {self.y:.4g}) at {self.angle:+.3g}° "
+                     "from vertical")
         else:
             where = f"“{self.text}” at ({self.x:.4g}, {self.y:.4g})"
         label = (f"  “{self.text}”"
@@ -260,9 +271,9 @@ def draw_guides(rgba, guides, *, x_range, y_range, invert_x=False,
         elif g.kind == "horizontal":
             a, b = px(x0, g.y), px(x1, g.y)
         else:
-            # The angle is in data units, as pyqtgraph draws it: the line's
-            # slope is tan(angle) in y-units per x-unit.
-            t = np.radians(g.angle)
+            # In data units, as pyqtgraph draws it: from the horizontal,
+            # counter-clockwise (the guide's own angle is from the vertical).
+            t = np.radians(g.line_angle())
             reach = 4.0 * max(x1 - x0, y1 - y0, 1e-12) / max(
                 min(abs(np.cos(t)), abs(np.sin(t))), 1e-3)
             a = px(g.x - np.cos(t) * reach, g.y - np.sin(t) * reach)
@@ -349,9 +360,14 @@ class PlotToolsDialog(QDialog):
         self.angle_box.setSuffix("°")
         self.angle_box.setValue(45.0)
         self.angle_box.setToolTip(
-            "From the horizontal axis, counter-clockwise positive, in the "
-            "plot's own units: the slope is tan(angle) y-units per x-unit, "
-            "so on a plot with unequal axes it looks steeper or flatter.")
+            "From the vertical axis (the slit direction on an ANTARES map): "
+            "0° is vertical, positive for a line from lower left to upper "
+            "right (toward +x as y grows), negative for upper left to lower "
+            "right. A line at +29° is brought onto the slit by turning SRn "
+            "by +29° (e.g. 120° to 149°).\nIn the plot's own units: the "
+            "line goes sin(angle) x-units for cos(angle) y-units, so on a "
+            "plot with unequal axes it looks steeper or flatter, and an "
+            "inverted axis mirrors it.")
         grid.addRow("Angle", self.angle_box)
         self.text_edit = QLineEdit()
         self.text_edit.setPlaceholderText("optional for a line, e.g. E_F, Γ")
