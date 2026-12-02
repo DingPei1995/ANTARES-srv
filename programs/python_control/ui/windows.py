@@ -291,12 +291,8 @@ class MainPanel(BaseWindow):
             flow.addWidget(card)
             if panel["kind"] == "homing" or panel.get("staff"):
                 self.staff_cards.append(card)
-        card, button = panel_card("Data acquisition", "Scans and data recording. A separate program "
-                                  "(Data_Acquisition.pyw): its memory, scans and readings are independent of this "
-                                  "main panel, and it stays open when the main panel is closed.",
-                                  "separate program", "Start")
-        button.clicked.connect(self.start_acquisition)
-        flow.addWidget(card)
+        # No Data acquisition card (owner, 2026-12-02): Data acquisition is opened from the Beamtime Assistant only,
+        # where the data connection (Data storage) is set. start_acquisition stays for the API and the tests.
         from runtime import tango_tools
         for tool, text in (("jive", "Jive: the Tango database (devices, servers, properties, attributes). Opened "
                                     "with write access (read-only only while this program is read-only)."),

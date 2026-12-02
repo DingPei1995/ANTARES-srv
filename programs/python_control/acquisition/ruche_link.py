@@ -16,7 +16,7 @@ Project com-antares (commissioning): this program writes antares-soleil/com-anta
 written STRAIGHT into <Ruche project>/<sample> (no staging on srv5) and the ARPES viewer opens the files there (no
 fetched copy); only the file list goes to the spool.
 
-Connect (Data acquisition > Data storage): the proposal number and its password. The password goes once into the
+Connect (Beamtime Assistant > Data storage): the proposal number and its password. The password goes once into the
 terminal of `su <proposal>` (never stored, never on a command line); su starts the HELPER as the proposal account:
 the system Python 3 (3.6 on the servers, standard library only), talking to this program over two pipes (fd 8 to
 it, fd 9 from it: JSON lines + payloads of exact size). Every access to the Ruche project folder goes through it:
@@ -468,7 +468,7 @@ class RucheLink(object):
 
     def describe(self):
         if not self.connected:
-            return "NOT connected: connect the data first (Data acquisition > Data storage)"
+            return "NOT connected: connect the data first (Beamtime Assistant > Data storage)"
         return "connected to %s%s" % (self.root, (" / sample folder " + self.sample) if self.sample else "")
 
     def _changed(self):
@@ -596,7 +596,7 @@ class RucheLink(object):
     def _access(self):
         with self.lock:
             if self.access is None:
-                raise LinkError("NOT connected: connect the data first (Data acquisition > Data storage)")
+                raise LinkError("NOT connected: connect the data first (Beamtime Assistant > Data storage)")
             return self.access
 
     # -- the project folder --

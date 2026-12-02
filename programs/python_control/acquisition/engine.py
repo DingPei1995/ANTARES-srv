@@ -824,7 +824,7 @@ class ScanManager(object):
         if not dry_run and any(scan.save_result for scan, _p, _c in plan) and ruche_link.required(
                 self.config, self.gateway.backend.name) and not ruche_link.current().check_alive():
             raise ScanError("The data are not connected: the scan was NOT started. Connect the data first "
-                            "(Data acquisition > Data storage: the proposal number and its password).")
+                            "(Beamtime Assistant > Data storage: the proposal number and its password).")
         if not dry_run:
             beamline = self.beamline_scan()
             if beamline.get("busy"):

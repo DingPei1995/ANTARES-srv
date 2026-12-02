@@ -25,6 +25,7 @@ os.environ["ANTARES_SIM_SNAPSHOT"] = "off"          # the tests use the invented
 # the parameters remembered by the scan windows: a file of this test, never the user's ~/.antares_scan_parameters.json
 os.environ["ANTARES_SCAN_PARAMETERS_FILE"] = os.path.join(tempfile.mkdtemp(prefix="antares_params_"), "p.json")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.environ["ANTARES_OPTICS_FILE"] = os.path.join(__import__("tempfile").gettempdir(), "antares_optics_unset_%d.json" % os.getpid())  # the global optic (config/current_optics.py) not set in tests
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 
@@ -209,8 +210,8 @@ def main():
     pump(0.1)
     titles = [b.parentWidget().findChildren(QLabel)[0].text() for b in main_panel.findChildren(QPushButton)
               if b.text() in ("Open", "Start") and b.parentWidget().objectName() == "card"]
-    check("main panel: Jive and Astor cards come right after Data acquisition",
-          titles[-3:] == ["Data acquisition", "Jive", "Astor"], titles)
+    check("main panel: no Data acquisition card (opened from the Beamtime Assistant only); Jive and Astor last",
+          "Data acquisition" not in titles and titles[-2:] == ["Jive", "Astor"], titles)
 
     # ---- set-points: read-only value + input field with Go (the typed value stays) -----
     from widgets.controls import SetEntry
@@ -421,15 +422,17 @@ def main():
     acq.show()
     pump(0.5)
     titles = [acq.titles_by_key[k] for k in acq.keys]
-    check("push buttons in order: Analyser, SPEM, Focus, Map/Cut, Photon energy, Scan sequence, Beamline alignment, "
-          "Data storage (then the Data viewer); Motor scan and SigRay last", titles == [
+    check("windows in order: Analyser, SPEM, Focus, Map/Cut, Photon energy, Scan sequence, Beamline alignment "
+          "(then the Data viewer); Motor scan and SigRay; Data storage (no card) last", titles == [
               "Analyser (GenAcqTE.vi)", "SPEM", "Focus Scan", "Map/Cut Scan", "Photon Energy Scan",
-              "Scan sequence (combine scans)", "Beamline Alignment", "Data storage", "Motor scan",
-              "SigRay vs MCP (capillary alignment)"], titles)
+              "Scan sequence (combine scans)", "Beamline Alignment", "Motor scan",
+              "SigRay vs MCP (capillary alignment)", "Data storage"], titles)
     order = [e[0] for e in acq.entries]
-    check("the Data viewer card after Data storage, before the staff cards",
-          "@viewer" in acq.buttons and "@viewer" not in acq.keys
-          and order.index("@recording") < order.index("@viewer") < order.index("motor_scan"), order)
+    check("no Data storage card (set in the Beamtime Assistant); the Data viewer card before the staff cards; "
+          "started alone, the data line has 'Connect the data ...'",
+          "@viewer" in acq.buttons and "@viewer" not in acq.keys and "@recording" not in acq.cards
+          and "@recording" not in order and order.index("@viewer") < order.index("motor_scan")
+          and acq.data_button.text().startswith("Connect the data"), order)
     staff_cards = [acq.cards[k] for k in ("motor_scan", "sigray_mcp")]
     hidden_before = not any(c.isVisible() for c in staff_cards)
     acq.header.staff.click()                            # ctx.staff_ok: the staff question was answered
@@ -460,7 +463,7 @@ def main():
     if SHOTS:
         acq.grab().save(os.path.join(SHOTS, "20_acquisition.png"))
     for index, key in enumerate(acq.keys):
-        acq.buttons[key].click()
+        (acq.data_button if key == "@recording" else acq.buttons[key]).click()
         pump(0.5)
         window = ctx.windows["acq:" + key]
         reading = poller.counts()[0]
@@ -622,8 +625,8 @@ def main():
     pump(0.4)
     locked = sorted(k for k, card in acq.cards.items() if not card.isEnabled())
     open_ = sorted(k for k, card in acq.cards.items() if card.isEnabled())
-    check("scan running: only Map/Cut and the settings (Analyser, Data storage, Data viewer) can be opened",
-          open_ == sorted(["map_cut", "@analyser", "@recording", "@viewer"])
+    check("scan running: only Map/Cut and the settings (Analyser, Data viewer) can be opened",
+          open_ == sorted(["map_cut", "@analyser", "@viewer"])
           and locked == sorted(["motor_scan", "photon_energy", "spem", "focus", "beamline_alignment",
                                 "sigray_mcp", "@custom"]), (open_, locked))
     refused_window = acq.open_key("spem")
@@ -683,8 +686,8 @@ def main():
     locked = sorted(k for k, card in acq.cards.items() if not card.isEnabled())
     check("data not connected: every measurement card locked, the settings open, the launcher says why",
           set(locked) >= {"spem", "focus", "map_cut", "photon_energy", "beamline_alignment", "@custom"}
-          and acq.cards["@recording"].isEnabled() and acq.cards["@analyser"].isEnabled()
-          and "NOT connected" in acq.state.text(), (locked, acq.state.text()))
+          and acq.cards["@analyser"].isEnabled() and "NOT connected" in acq.state.text()
+          and "NOT connected" in acq.data_text.text(), (locked, acq.state.text()))
     acq.ctx.windows.get("acq:map_cut") and acq.ctx.windows["acq:map_cut"].close()
     pump(0.1)
     storage = acq.open_start("map_cut")                 # the scan tests: --open map_cut before the data are connected

@@ -44,7 +44,11 @@ class PreflightError(Exception):
 
 
 def settings(config):
+    """collision_check of the config; its optic is the global optic in use (config/current_optics.py, set in the
+    Beamtime Assistant's Current optics) when that is set."""
+    from config import current_optics
     c = dict({"enabled": True, "optic": "ZP"}, **(config.get("collision_check") or {}))
+    c["optic"] = current_optics.collision_optic(c["optic"])
     c["optic"] = c["optic"] if c["optic"] in OPTICS else "ZP"
     return c
 

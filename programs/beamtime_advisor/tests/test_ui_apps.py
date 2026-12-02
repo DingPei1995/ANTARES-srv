@@ -84,7 +84,8 @@ def test_drawn_line_of_a_map_window():
         sys.path.remove(APPS)
     window = types.SimpleNamespace(view=types.SimpleNamespace(_plot_guides=[]))
     assert viewer_side.drawn_line(window) is None
-    window.view._plot_guides = [Guide(kind="text"), Guide(kind="angled", x=1.0, y=2.0, angle=30.0)]
+    # ARPES viewer 1.3.6: the angle of a guide is from the vertical (the slit): 60° from it = 30° from the x axis
+    window.view._plot_guides = [Guide(kind="text"), Guide(kind="angled", x=1.0, y=2.0, angle=60.0)]
     p1, p2 = viewer_side.drawn_line(window)
     assert p1 == (1.0, 2.0) and abs(p2[0] - 1.0 - 3 ** 0.5 / 2) < 1e-12 and abs(p2[1] - 2.5) < 1e-12
     window.view._plot_guides.append(Guide(kind="vertical", x=-3.0))
