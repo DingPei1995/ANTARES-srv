@@ -56,6 +56,7 @@ RAISE_VIEWER = ("w = A.win\n"
                 "w.activateWindow()\n")
 NEEDS_DATA = "Connect the project folder first (Data storage, at the top)."
 GATED = ("samples", "viewer", "acquisition")          # greyed until the data are connected
+NEEDS_CONFIG = "Choose a sample configuration first (Samples & devices)."
 
 
 def optics_module():
@@ -135,6 +136,8 @@ class MainPanel(QtWidgets.QMainWindow):
         self.optic = co.read(given)                         # the global optic in use (Current optics)
         self.plate_key, self.plate = st["plate"], None
         self.config_path = None                             # the sample configuration shown in Samples & devices
+        self.config_label = ""                              # ... as '<sub folder>/<file>' (Targets & positions card)
+        self._chosen = {}
         self.placed = False                                 # Samples and devices done once
         st["optic"] = qa_optic(self.optic)
         if not getattr(assistant.stage.session, "started", False):
@@ -404,7 +407,18 @@ class MainPanel(QtWidgets.QMainWindow):
             c["motors"].set_facts("Python Control's program")
         else:
             c["motors"].set_facts("read only · " + ("Tango" if self.chamber.source == "tango" else "file"))
-        c["positions"].set_facts(f"{len(self.a.stage.target_names())} targets")
+        positions = c["positions"]
+        if self.config_label:                               # which configuration, in blue (bottom left of the card)
+            positions.set_facts(self.config_label)
+            positions.facts.setStyleSheet("color: #1565c0;")
+            positions.facts.setToolTip(f"Sample configuration: {self.config_path}\n"
+                                       f"{len(self.a.stage.target_names())} targets")
+        else:
+            positions.set_facts("no sample configuration yet")
+            positions.facts.setStyleSheet("")
+            positions.facts.setToolTip("")
+        positions.button.setEnabled(bool(self.config_path))
+        positions.button.setToolTip("" if self.config_path else NEEDS_CONFIG)
         if self.a.beamline.manual:
             c["acquisition"].set_facts("not on this PC (manual mode)")
         else:
@@ -520,7 +534,18 @@ class MainPanel(QtWidgets.QMainWindow):
     # ------------------------------------------------------------------ Samples & devices
     def _ask_config(self, parent):
         link = self.acq.link() if self.acq is not None and self.acq.connected() else None
-        return choose_sample_config(parent, link, self.a.data.path)
+        self._chosen = {}
+        return choose_sample_config(parent, link, self.a.data.path, self._chosen)
+
+    def _label_of(self, path: str) -> str:
+        """'<sub folder>/<file>' of the configuration chosen (from the choice; else the path in the data folder)."""
+        if self._chosen.get("label") and (self._chosen.get("path") in (None, path)):
+            return self._chosen["label"]
+        try:
+            rel = os.path.relpath(path, self.a.data.path)
+        except ValueError:
+            rel = path
+        return os.path.basename(path) if rel.startswith("..") else rel.replace(os.sep, "/")
 
     def open_samples(self):
         if self.samples is not None and self.samples.isVisible():
@@ -547,6 +572,7 @@ class MainPanel(QtWidgets.QMainWindow):
                 self.say(f"<span style='color:#c00'>The saved plate could not be read: {exc}</span>")
         self.plate, self.plate_key = plate, plate.key if plate.key != "custom" else "standard"
         self.config_path = path
+        self.config_label = self._label_of(path)
         self.a.stage.start(self.plate_key, model)
         qa = samples_window(self.a, plate, model, self._samples_done,
                             heights_question if self.heights is None else (lambda _qa: self.heights),
@@ -554,7 +580,13 @@ class MainPanel(QtWidgets.QMainWindow):
         qa.setAttribute(QtCore.Qt.WA_DeleteOnClose)
         qa.destroyed.connect(lambda *_, w=qa: self.samples is w and setattr(self, "samples", None))
         self.samples = qa
-        self.a.journal.add("sample_configuration", path=path, plate=plate.name,
+        # Targets & positions opens on this configuration from now on (Samples and devices done takes it over again,
+        # with the SN set by eye and the answer about the heights)
+        self.a.stage.adopt(qa.editor.layout_model, qa.stage.record, model)
+        self.positions.refresh_targets()
+        if self.targets is not None:
+            self.targets_window(rebuild=True)
+        self.a.journal.add("sample_configuration", path=path, label=self.config_label, plate=plate.name,
                            samples=[s.name for s in session.layout.samples])
         qa.show()
         self.say(f"Samples & devices: {os.path.basename(path)} ({len(session.layout.samples)} samples and devices).")
@@ -602,6 +634,9 @@ class MainPanel(QtWidgets.QMainWindow):
         return show_answer(self.targets_window(), result, html, p.status.text(), base)
 
     def open_positions(self):
+        if not self.config_path:
+            self.say(NEEDS_CONFIG)
+            return None
         return self.raise_window(self.targets_window())
 
     # ------------------------------------------------------------------ ARPES viewer and its AI assistant

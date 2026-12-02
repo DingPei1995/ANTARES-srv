@@ -1,5 +1,7 @@
 """The windows of the beamtime: QuickAlignment's Samples tab, Python Control's Main Chamber Positions on the
 file backend, ARPES viewer's experiment tool panel."""
+import os
+
 import pytest
 
 qt = pytest.importorskip("beamtime_assistant.ui._qt")
@@ -338,12 +340,12 @@ def test_cards_locked_until_the_project_folder_is_connected(make_assistant, monk
     panel.ask_config = lambda parent: asked.append(1)
     panel.refresh()
     locked = {k for k, c in panel.cards.items() if not c.button.isEnabled()}
-    assert locked == {"samples", "viewer", "acquisition"}
+    assert locked == {"samples", "viewer", "acquisition", "positions"}      # positions: no configuration yet
     assert panel.open_samples() is None and panel.open_acquisition() is None and not asked
     assert "Data storage" in panel.info.text()
     state["connected"] = True
     panel.refresh()
-    assert all(c.button.isEnabled() for k, c in panel.cards.items() if k != "optics")
+    assert all(c.button.isEnabled() for k, c in panel.cards.items() if k not in ("optics", "positions"))
     assert any(e["type"] == "data_connection" for e in a.journal.entries)
     panel.shutdown()
 
@@ -748,3 +750,38 @@ def test_targets_and_positions_go_to_position(make_assistant, monkeypatch):
     assert panel.move_measure.move(t) is None and len(a.proposals.items) == n and "Refused" in t.move_status.text()
     monkeypatch.setattr(a.beamline, "limits", limits)
     panel.shutdown()
+
+
+def test_targets_card_waits_for_a_sample_configuration_and_names_it(make_assistant, tmp_path):
+    """Targets & positions: greyed until a sample configuration is chosen in Samples & devices; then its card shows,
+    in blue at the bottom left, '<sub folder>/<file>' of that configuration, and the window has its samples."""
+    import shutil
+    from beamtime_assistant.ui.main_panel import MainPanel
+    app()
+    a = make_assistant()
+    info = a.world.write_inputs()
+    sub = os.path.join(a.data.path, "Configs", "Run5")
+    os.makedirs(sub)
+    config = os.path.join(sub, "plate_A.json")
+    shutil.copy(info["session"], config)
+    panel = MainPanel(a, confirm=False, guard=None)
+    panel.refresh()
+    card = panel.cards["positions"]
+    assert not card.button.isEnabled() and card.facts.text() == "no sample configuration yet"
+    assert panel.open_positions() is None and "sample configuration" in panel.info.text()
+    panel.ask_config = lambda parent: config
+    qa = panel.open_samples()
+    panel.refresh()
+    assert card.button.isEnabled() and card.facts.text() == "Configs/Run5/plate_A.json"
+    assert "1565c0" in card.facts.styleSheet()
+    assert panel.positions.target.count() >= 2                   # its samples, before Samples and devices done
+    t = panel.open_positions()
+    assert t is not None and t.isVisible() and t.editor.layout_model is a.stage.session.layout
+    qa.close()
+    panel.shutdown()
+
+
+def test_the_choice_of_a_sample_configuration_gives_its_sub_folder():
+    from beamtime_assistant.ui import workbench
+    assert workbench.config_label({"name": "a.json", "where": "Configs/2026"}) == "Configs/2026/a.json"
+    assert workbench.config_label({"name": "a.json", "where": "."}) == "a.json"
