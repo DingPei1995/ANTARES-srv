@@ -5,11 +5,11 @@ logs/
 programs/python_control/logs/
 programs/python_control/scan_results/
 programs/python_control/config/trends/
-programs/beamtime_advisor/logs/
-programs/beamtime_advisor/data/
-programs/beamtime_advisor/agent_workflow.md
-programs/beamtime_advisor/mcp_settings.txt
-programs/beamtime_advisor/opencode.json
+programs/beamtime_assistant/logs/
+programs/beamtime_assistant/data/
+programs/beamtime_assistant/agent_workflow.md
+programs/beamtime_assistant/mcp_settings.txt
+programs/beamtime_assistant/opencode.json
 # hardware write errors (site/sitecustomize.py; error_logs/README.md)
 error_logs/*.log
 # hardware operations, one file per day, a week kept (Python Control's gateway; operation_logs/README.md)

@@ -10,7 +10,7 @@ Simulated scans (Map/Cut, Photon energy, SPEM, analyser test run) write the live
           test run: the spectrum
 and a saved result must open again with its cuts (.npz).
 
-    python tests/test_viewer.py            add --shots to write docs/screenshots/3*_viewer_*.png
+    python tests/test_viewer.py            add --shots to write ANTARES-srv docs/python_control/screenshots/3*_viewer_*.png
 """
 import json
 import os
@@ -34,7 +34,8 @@ from ui import app as app_module, viewer as viewer_module                 # noqa
 from widgets import style                                                 # noqa: E402
 
 CHECKS = []
-SHOTS = os.path.join(ROOT, "docs", "screenshots") if "--shots" in sys.argv else None
+SHOTS = os.path.join(os.path.dirname(os.path.dirname(ROOT)), "docs", "python_control", "screenshots") \
+    if "--shots" in sys.argv else None      # ANTARES-srv docs/python_control/screenshots
 
 
 def check(name, ok, detail=""):

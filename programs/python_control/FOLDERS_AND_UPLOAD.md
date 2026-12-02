@@ -1,7 +1,8 @@
 # PythonVersion: folder map and what to deliver
 
 The ANTARES interface, Python version. Start with `README.md` (how to use it) and the technical document in
-`docs/technical/` (architecture, UI, Tango connection, read-only mode, comparison with COOX; English and French).
+`docs/technical/` at the top of ANTARES-srv (since 2026-12-02 one document for Python Control and the Beamtime
+Assistant: architecture, UI, Tango connection, safety, data, comparison with COOX; English).
 Every folder has its own `README.md`; every file is described in `PythonVersion-File-Guide-EN.md`.
 
 ## Folders
@@ -23,8 +24,8 @@ Every folder has its own `README.md`; every file is described in `PythonVersion-
 | `tools/` | Read-only diagnostic tools (send nothing) | yes |
 | `tests/` | Automatic tests (simulation, no beamline needed) | yes |
 | `Tests_done/` | `.bat` launchers of the read-only tests run on the operation PC | yes |
-| `docs/` | Technical document (PDF), window tree, screenshots | yes |
-| `_internal/` | Developer notes (handover, Chinese) and the tools that build the technical document | **no** |
+| (`docs/`) | Moved on 2026-12-02 to the top of ANTARES-srv: `docs/python_control/` (window tree, screenshots, acquisition modes), `docs/technical/` (the technical document and its tools) | - |
+| `_internal/` | Developer notes (handover, Chinese); the tools of the technical document are in ANTARES-srv `docs/technical/tools/` | **no** |
 | `logs/` | Logs written at run time (also the reports of the read-only tests) | **no** |
 | `scan_results/` | Scan results written at run time | **no** |
 | `Shortcuts/` | Windows shortcuts made by `Setup_Python.bat` for this PC | **no** |

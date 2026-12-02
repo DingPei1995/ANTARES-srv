@@ -7,7 +7,8 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 | Folder / file | What |
 |---|---|
 | `programs/python_control/` | ANTARES Python Control: main panel, every panel, Data acquisition, Data viewer |
-| `programs/beamtime_advisor/` | The Beamtime Assistant (ANTARES Beamtime Advisor): Data storage (the data connection), Current optics, Samples & devices and Targets & positions (QuickAlignment), ARPES viewer, Data acquisition (the only place it is opened from), Motor positions |
+| `programs/beamtime_assistant/` | The Beamtime Assistant (ANTARES Beamtime Advisor): Data storage (the data connection), Current optics, Samples & devices and Targets & positions (QuickAlignment), ARPES viewer, Data acquisition (the only place it is opened from), Motor positions |
+| `docs/` | **Documentation of both programs** (since 2026-12-02): `docs/technical/ANTARES-srv_Technical_Document_EN.pdf` (the technical document, for maintenance; built by `docs/technical/tools/`), `docs/python_control/` (window tree, screenshots), `docs/beamtime_assistant/USER_GUIDE.md` (user guide) |
 | `launchers/` | One `.sh` per program (double-click, or from a terminal) |
 | `install.sh` | Makes / updates the conda environment, puts the icons on the desktop |
 | `check.sh` | Read-only check of everything; writes a report to send |
@@ -31,7 +32,7 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 
 **`programs/` holds the programs themselves** (since 2026-11-30, merged with their whole history): Python Control
 (`programs/python_control/`, also for the Windows PC of the analyser: its `config/site.json`) and the Beamtime
-Assistant (`programs/beamtime_advisor/`). They are edited here; ANTARES-beamtime-advisor and
+Assistant (`programs/beamtime_assistant/`). They are edited here; ANTARES-beamtime-advisor and
 ANTARES-beamtime-assistant are downstream (UPSTREAM.md).
 
 ## The Windows PC of the analyser
@@ -155,7 +156,7 @@ it enlarges the X server's whole picture by stretching it, and every window look
 
 ```
 python -m pytest tests                    # this repository's own files
-cd programs/beamtime_advisor && python -m pytest                                 # the Beamtime Assistant
+cd programs/beamtime_assistant && python -m pytest                                 # the Beamtime Assistant
 cd programs/python_control && QT_QPA_PLATFORM=offscreen python tests/test_ui_panels.py   # Python Control (and the other tests/*.py)
 ```
 

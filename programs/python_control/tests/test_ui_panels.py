@@ -11,7 +11,7 @@ Checks of the windows, in simulation, without a screen (QT_QPA_PLATFORM=offscree
 - Data acquisition: ten push buttons (Analyser page first), one window each, dry runs of the
   five scans and of a scan list, and a real (simulated) beamline alignment.
 
-    python tests/test_ui_panels.py            add --shots to write docs/screenshots/*.png
+    python tests/test_ui_panels.py            add --shots to write ANTARES-srv docs/python_control/screenshots/*.png
 """
 import gc
 import json
@@ -40,7 +40,8 @@ from ui import app as app_module                                         # noqa:
 from widgets import style                                                # noqa: E402
 
 CHECKS = []
-SHOTS = os.path.join(ROOT, "docs", "screenshots") if "--shots" in sys.argv else None
+SHOTS = os.path.join(os.path.dirname(os.path.dirname(ROOT)), "docs", "python_control", "screenshots") \
+    if "--shots" in sys.argv else None      # ANTARES-srv docs/python_control/screenshots
 
 
 def check(name, ok, detail=""):

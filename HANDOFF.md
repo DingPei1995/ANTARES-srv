@@ -51,11 +51,16 @@ Owner's requests of 2026-12-02, done (to test on srv11 / srv12):
   subfolder. Main panel: **Change folder / prefix…** under Data storage (no reconnection; not during a scan).
 - Targets & positions card greyed until a sample configuration is chosen; its facts line shows the configuration
   (`<sub folder>/<file>.json`) in blue; the configuration's plate is taken over when it is chosen.
+- **Documentation moved and joined (2026-12-02):** `docs/` at the top: `docs/technical/ANTARES-srv_Technical_Document_EN.pdf`
+  (version 2.0: Python Control updated + the Beamtime Assistant + deployment and maintenance; built by
+  `docs/technical/tools/`, `python build_pdf.py en`), `docs/python_control/`, `docs/beamtime_assistant/`; the former
+  document of Python Control alone (EN + FR, 17 Nov) in `docs/technical/archive/`. The folder `programs/beamtime_advisor`
+  is now `programs/beamtime_assistant`.
 - Fetched copies (ruche_link): deleted when the connection ends (Beamtime Assistant closed, proposal disconnected),
   and after a crash when the next connection is another project (the old state file left; only when its program
   ran on this server and is gone; another server's are kept). Only `<spool>/<proposal>/.antares/viewer_cache` is
   ever emptied; never anything of com-antares.
-- **The digital twin is frozen** (owner): everything of it is in `programs/beamtime_advisor/src/beamtime_assistant/twin/`
+- **The digital twin is frozen** (owner): everything of it is in `programs/beamtime_assistant/src/beamtime_assistant/twin/`
   (world.py, app.py, screenshots.py, README.md with what is behind); the guide's images of sections 1-5 are the old
   ones until the twin is updated as a whole.
 To test on the servers: connect a proposal in the Assistant, open Data acquisition from it, a scan writes to Ruche;
@@ -64,7 +69,7 @@ Current optics read by a Motor scan's anti-collision; Go to position… on WRITE
 ## 0. Now (2026-11-30; scan-test fixes of 2026-12-01 at the end of this part)
 
 **Since 2026-11-30 this repository holds Python Control (`programs/python_control`, merged with its history up to
-64e2af0; the repository ANTARES-Python-Control can be deleted) and the Beamtime Assistant (`programs/beamtime_advisor`,
+64e2af0; the repository ANTARES-Python-Control can be deleted) and the Beamtime Assistant (`programs/beamtime_assistant`,
 up to advisor d8ad854); they are edited here (CLAUDE.md, UPSTREAM.md). The other repositories are downstream and are
 not updated with every change.** Python Control runs on the Windows PC of the analyser too (`config/site.json`).
 DingPei1995/Test-data: COOX sequences sorted into implemented/ and not_implemented/, MOML_FILES.md.
@@ -366,7 +371,7 @@ Data acquisition (Python Control, `acquisition/`):
   folder is the cache (or the com-antares sample folder). Fixed on the way: the helper's pipes could be clobbered
   when one end was fd 8 (also in tools/ruche_access_test.py). Tests: python_control tests/test_ruche_link.py (32,
   with the scan engine for com-antares and a proposal through a fake su), tests/test_ui_panels.py (the card and the
-  greyed cards), beamtime_advisor tests/test_beamline_files.py. NOT yet tried on the beamline: a real connect with a
+  greyed cards), beamtime_assistant tests/test_beamline_files.py. NOT yet tried on the beamline: a real connect with a
   proposal password from Data acquisition, a real scan saved to Ruche, Beamline files on srv11 / srv12.
 - **Server tests checked against the data connection (owner, 2026-12-01):** the scan tests (Test_SPEM.sh ...,
   tools/scan_test.sh) stay valid: the box says to connect first; --open waits (Data storage opens, the scan window
@@ -572,9 +577,9 @@ NOT verified yet (the real tests should check them, with short scans first):
   was seen and writes `reports/<test>_<server>_<time>.txt`, which the owner uploads to GitHub `reports/`. Merge
   into main when done. When a test confirms the ATK Trend works, link Python Control's Trend to it directly.
 
-- (until 2026-11-30: never edit `programs/`) Since 2026-11-30 `programs/python_control` and `programs/beamtime_advisor`
+- (until 2026-11-30: never edit `programs/`) Since 2026-11-30 `programs/python_control` and `programs/beamtime_assistant`
   ARE the sources, edited here (CLAUDE.md, UPSTREAM.md); after a change of Python Control run
-  `programs/beamtime_advisor/devtools/sync_upstream.py --only control`. Server specifics stay in this repository's own files
+  `programs/beamtime_assistant/devtools/sync_upstream.py --only control`. Server specifics stay in this repository's own files
   (`site/sitecustomize.py`, `run.sh`, `launchers/`).
 - Numbers in the standard format (`1234.5`), never the system locale. Documentation in English.
 - Safety: Tango read only by default; writing only with the access switch on WRITE (`launchers/Access_switch.sh`,
@@ -594,6 +599,8 @@ NOT verified yet (the real tests should check them, with short scans first):
   （QuickAlignment 的 Stage & Optics 和 Rotate sample），在那里用 Go to position 移动马达（安全检查 + 审批窗口）。
   扫描时马达因 DISABLE 太久变成 OFF（ATK 白色）时，扫描自动发送 On 命令（与 ATK 面板相同），回到 STANDBY 后继续。
   Digital twin 暂停更新，相关文件移到 beamtime_assistant/twin/ 文件夹，以后整体更新。
+  文档移到仓库顶层 docs/：docs/technical 是两个程序合并的技术文档（2.0 版，英文 PDF），docs/python_control、
+  docs/beamtime_assistant；programs/beamtime_advisor 改名为 programs/beamtime_assistant。
 
 - **2026-12-01 srv12 扫描测试后的修改：** (1) 马达 DISABLE（冷却）时扫描等待它回到 STANDBY 再移动，最多 600 秒，不再直接
   失败；(2) Data viewer 左图每个点一个像素、坐标准确，鼠标显示该点的扫描值和移动后读回的位置；(3) 扫描时显示剩余时间和

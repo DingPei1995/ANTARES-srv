@@ -9,4 +9,4 @@ Run once, only when the COOX project changes: `python -m extract.build_model D:\
 | `functions.py` | Turns the widgets of a screen into functions per device |
 | `modules.py` | Which device / screen belongs to which module; valve connections; pictures |
 
-Part of the ANTARES interface, Python version. Overview of all folders: `../FOLDERS_AND_UPLOAD.md`; details of every file: `../PythonVersion-File-Guide-EN.md`; architecture: `../docs/technical/` (PDF).
+Part of the ANTARES interface, Python version. Overview of all folders: `../FOLDERS_AND_UPLOAD.md`; details of every file: `../PythonVersion-File-Guide-EN.md`; architecture: the technical document, `docs/technical/` at the top of ANTARES-srv (PDF).

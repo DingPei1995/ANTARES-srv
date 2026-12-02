@@ -16,4 +16,4 @@ Used by the Data acquisition program (`Data_Acquisition.pyw`). Every action goes
 | `livedata.py` | 2D cuts passed to the Data viewer as `.npy` files (binned, atomic writes) |
 | `presets.py` | One-key positions, one axis at a time |
 
-Part of the ANTARES interface, Python version. Overview of all folders: `../FOLDERS_AND_UPLOAD.md`; details of every file: `../PythonVersion-File-Guide-EN.md`; architecture: `../docs/technical/` (PDF).
+Part of the ANTARES interface, Python version. Overview of all folders: `../FOLDERS_AND_UPLOAD.md`; details of every file: `../PythonVersion-File-Guide-EN.md`; architecture: the technical document, `docs/technical/` at the top of ANTARES-srv (PDF).

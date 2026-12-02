@@ -1,7 +1,7 @@
 {
   "_comment": [
     "Device and attribute names used by the scans of the Data acquisition program (acquisition/).",
-    "The names come from the COOX screens and from the Passerelle sequences SPEM.moml and Multi_ARPES_DeflX.moml (read 2026-11-12, see section 8 of docs/technical).",
+    "The names come from the COOX screens and from the Passerelle sequences SPEM.moml and Multi_ARPES_DeflX.moml (read 2026-11-12, see the technical document, ANTARES-srv docs/technical).",
     "Every block marked verified=false must be checked on the beamline before the first real scan."
   ],
   "acquisition_mode": "tango",
@@ -9,7 +9,7 @@
     "HOW THE ANALYSER IS DRIVEN AND WHERE THE DATA GO. Change it here, then restart Data_Acquisition.pyw (and GenAcqTE.vi, see a1soft below).",
     "tango  = step 1, as COOX: GenAcqTE.vi through its Tango device i12-m-cx1/ex/mbs; data recorded on the server (RecordingManager -> NeXus, spool -> ruche) when recording is switched on.",
     "direct = step 2: Python talks to the TCP server inside GenAcqTE.vi (block 'direct'), no Tango for the analyser; data saved on this PC (block 'local_storage'). Motors and photon energy stay Tango devices.",
-    "Explained, with the list of things to test: docs/ACQUISITION_MODES_CN.md"
+    "Explained, with the list of things to test: ANTARES-srv docs/python_control/ACQUISITION_MODES_CN.md"
   ],
   "modes": {
     "tango": {

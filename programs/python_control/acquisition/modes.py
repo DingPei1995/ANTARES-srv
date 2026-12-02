@@ -14,7 +14,7 @@ Chosen in config/acquisition.json:  "acquisition_mode": "tango"  or  "direct".
 
 The mode is read when the program starts (load_config): change the file, then restart the
 Data acquisition program. GenAcqTE.vi itself must be started in the matching interface (see
-a1soft_interface and the test list in docs/ACQUISITION_MODES_CN.md).
+a1soft_interface and the test list in ANTARES-srv docs/python_control/ACQUISITION_MODES_CN.md).
 """
 import os
 

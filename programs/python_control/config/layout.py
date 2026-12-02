@@ -190,7 +190,7 @@ def panel_by_id(resolved, panel_id):
 
 
 def tree_text(data, resolved=None, presets=None, scans=None, homing=None):
-    """The whole tree as indented text (tools/print_tree.py, docs/UI_TREE.md)."""
+    """The whole tree as indented text (tools/print_tree.py, ANTARES-srv docs/python_control/UI_TREE.md)."""
     resolved = resolved or resolve(data)
     homing = homing or {}
     presets = presets or {}

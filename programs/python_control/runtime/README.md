@@ -9,4 +9,4 @@
 | `emergency.py` | STOP ALL MOTORS / CLOSE FRONT END: priority queue, parallel sending |
 | `atk.py`, `tango_tools.py` | Start ATKPanel, Jive, Astor (read-only options while the program is read-only) |
 
-Part of the ANTARES interface, Python version. Overview of all folders: `../FOLDERS_AND_UPLOAD.md`; details of every file: `../PythonVersion-File-Guide-EN.md`; architecture: `../docs/technical/` (PDF).
+Part of the ANTARES interface, Python version. Overview of all folders: `../FOLDERS_AND_UPLOAD.md`; details of every file: `../PythonVersion-File-Guide-EN.md`; architecture: the technical document, `docs/technical/` at the top of ANTARES-srv (PDF).
