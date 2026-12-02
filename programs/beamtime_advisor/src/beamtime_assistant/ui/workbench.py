@@ -189,13 +189,16 @@ def is_sample_config(name: str) -> bool:
 
 
 def sample_configs(link=None, folder: str | None = None) -> list[dict]:
-    """The sample configurations (.json) offered: those of the connected project folder (`link`, Python Control's
-    ruche_link: its file list) when connected, else those of `folder` (two levels). Newest first:
-    [{"name", "where", "time", "rel" (in the project) or "path" (local)}]."""
+    """The sample configurations (.json) offered. Connected (`link`, Python Control's ruche_link): a proposal, every
+    .json of the WHOLE project, in whatever subfolder (looked for now on Ruche: users keep their sample
+    configurations and their data in different subfolders); com-antares, those of the folder of the new files (its
+    file list; years of commissioning data elsewhere). Not connected: those of `folder` (two levels). Newest first:
+    [{"name", "where" (the subfolder), "time", "rel" (in the project) or "path" (local)}]."""
     import time as _time
     out = []
     if link is not None and getattr(link, "connected", False):
-        for rel, size, mtime in list(link.files):
+        entries = list(link.files) if getattr(link, "direct", False) else link.find_files((".json",))
+        for rel, size, mtime in entries:
             if is_sample_config(rel) and size < 5e6:
                 out.append({"name": os.path.basename(rel), "where": os.path.dirname(rel) or ".", "rel": rel,
                             "time": float(mtime)})
@@ -239,7 +242,7 @@ class SampleConfigDialog(QtWidgets.QDialog):
         head.setWordWrap(True)
         box.addWidget(head)
         self.list = QtWidgets.QTreeWidget()
-        self.list.setHeaderLabels(["File", "Folder", "Saved"])
+        self.list.setHeaderLabels(["File", "Sub folder", "Saved"])
         self.list.setRootIsDecorated(False)
         for c in configs:
             item = QtWidgets.QTreeWidgetItem([c["name"], c["where"], c["when"]])
@@ -281,8 +284,20 @@ def choose_sample_config(parent, link=None, folder: str | None = None) -> str | 
     """The local path of the sample configuration chosen by the person (None: cancelled). From the connected project
     folder when `link` is connected, else from `folder` (with "Other file…")."""
     connected = link is not None and getattr(link, "connected", False)
-    configs = sample_configs(link if connected else None, folder)
-    where = (os.path.join(link.root, link.sample).rstrip("/") if connected else folder) or "?"
+    QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+    try:
+        configs = sample_configs(link if connected else None, folder)
+    except Exception as exc:                            # noqa: BLE001 (shown; nothing to choose)
+        configs = []
+        QtWidgets.QMessageBox.warning(parent, "Sample configuration", f"The sample configurations were not read: {exc}")
+    finally:
+        QtWidgets.QApplication.restoreOverrideCursor()
+    if not connected:
+        where = folder or "?"
+    elif getattr(link, "direct", False):
+        where = os.path.join(link.root, link.sample).rstrip("/")
+    else:
+        where = f"{link.root} (every subfolder)"
     while True:
         dlg = SampleConfigDialog(configs, where, parent, None if connected else (folder or ""))
         if not dlg.exec_():

@@ -148,6 +148,23 @@ while True:
                     walk(os.path.join(folder, name), level + 1)
             walk(path, 1)
             send({"ok": True, "dirs": dirs})
+        elif op == "find":
+            ends = tuple(str(e).lower() for e in req.get("ends", []))
+            found, most = [], int(req.get("max", 5000))
+            for folder, subdirs, names in os.walk(path):
+                subdirs[:] = sorted(d for d in subdirs if not d.startswith("."))
+                for name in names:
+                    if name.startswith(".") or not name.lower().endswith(ends):
+                        continue
+                    full = os.path.join(folder, name)
+                    try:
+                        st = os.stat(full)
+                    except OSError:
+                        continue
+                    found.append([os.path.relpath(full, root), st.st_size, st.st_mtime])
+                if len(found) >= most:
+                    break
+            send({"ok": True, "files": found})
         elif op == "remove":
             if path == root:
                 raise ValueError("not the project folder itself")
@@ -312,6 +329,9 @@ class Helper(object):
     def folders(self, scope=".", depth=1):
         return self.call({"op": "dirs", "path": scope or ".", "depth": depth})["dirs"]
 
+    def find(self, ends, scope=".", most=5000):
+        return self.call({"op": "find", "path": scope or ".", "ends": list(ends), "max": most})["files"]
+
     def remove(self, rel):
         self.call({"op": "remove", "path": rel})
 
@@ -429,6 +449,23 @@ class Direct(object):
         walk(self._path(scope or "."), 1)
         return dirs
 
+    def find(self, ends, scope=".", most=5000):
+        ends, found = tuple(e.lower() for e in ends), []
+        for folder, subdirs, names in os.walk(self._path(scope or ".")):
+            subdirs[:] = sorted(d for d in subdirs if not d.startswith("."))
+            for name in names:
+                if name.startswith(".") or not name.lower().endswith(ends):
+                    continue
+                full = os.path.join(folder, name)
+                try:
+                    st = os.stat(full)
+                except OSError:
+                    continue
+                found.append([os.path.relpath(full, self.root), st.st_size, st.st_mtime])
+            if len(found) >= most:
+                break
+        return found
+
     def remove(self, rel):
         path = self._path(rel)
         if path == self.root:
@@ -453,6 +490,7 @@ class RucheLink(object):
         self.poll_s = poll_s
         self.project, self.root, self.sample, self.access, self.prefix = "", "", "", None, ""
         self.files, self.dirs, self.listed = [], [], ""
+        self.folder_chosen = False      # the folder of the new files chosen (set_sample): only then is it listed
         self.lock = threading.RLock()
         self.listeners = []
         self._stop = threading.Event()
@@ -516,6 +554,7 @@ class RucheLink(object):
         password = None
         with self.lock:
             self.project, self.root, self.access, self.sample, self.prefix = project, root, access, "", ""
+            self.folder_chosen = False
         try:
             for sub in ("", "writing", "requests", "viewer_cache"):
                 self._private_dir(self.work_dir(sub))
@@ -627,11 +666,26 @@ class RucheLink(object):
         if not re.match(r"^[A-Za-z0-9_.\-]{1,64}$", prefix):
             raise LinkError("file name prefix: letters, digits, _ . - (e.g. SampleA)")
         with self.lock:
-            self.sample, self.prefix = name, prefix
+            self.sample, self.prefix, self.folder_chosen = name, prefix, True
         self._write_state()
         self.refresh()
         self._changed()
         return name
+
+    def find_files(self, ends=(".json",), folder="", most=5000):
+        """The files of the project (or of `folder`) whose names end with `ends`, read now on Ruche: [rel, size,
+        mtime], newest first. Only those files are looked at (the others are not even stat'ed): the sample
+        configurations of a whole project in one call (the Beamtime Assistant's Samples & devices)."""
+        self.busy("listing", "looking for %s in %s" % (", ".join(ends), os.path.join(self.root, folder).rstrip("/")))
+        try:
+            found = self._access().find(tuple(ends), folder_rel(folder) or ".", most)
+        except Exception as exc:                        # noqa: BLE001
+            self.failed("listing", "%s not looked for: %s" % (", ".join(ends), exc))
+            raise
+        finally:
+            self.idle("listing")
+        self.succeeded("listing")
+        return sorted(found, key=lambda f: f[2], reverse=True)
 
     def default_prefix(self, sample=None):
         last = (self.sample if sample is None else sample).rstrip("/").split("/")[-1]
@@ -644,8 +698,9 @@ class RucheLink(object):
         return self._access().folders(rel or ".", 1)
 
     def refresh(self, folder=None):
-        """The file list of the Ruche project folder, also written for the ARPES viewer. com-antares (years of
-        commissioning data): only the files of the chosen folder; a proposal: the whole project. `folder` (a path
+        """The file list of the folder of the new files (and its subfolders), also written for the ARPES viewer;
+        nothing before that folder is chosen (connect stays fast; until 2026-12-02 a proposal's whole project was
+        read at connect and again when the folder was chosen: slow with years of data). `folder` (a path
         inside the project, "" = the project folder): the files of that folder and its subfolders only (the ARPES
         viewer's Quick add, 2026-12-02)."""
         where = self.sample if folder is None else folder_rel(folder)
@@ -665,10 +720,12 @@ class RucheLink(object):
         if folder is not None:                          # one folder (and its subfolders), asked for
             folder = folder_rel(folder)
             files = access.listing(folder or ".")
-        elif self.direct and not self.sample:           # com-antares: nothing listed before a folder is chosen
+        elif not self.folder_chosen or (self.direct and not self.sample):
+            # nothing listed before the folder of the new files is chosen (connecting stays fast: a proposal's
+            # project can hold years of data), nor the whole of com-antares
             files = []
-        else:
-            files = access.listing(self.sample if self.direct else ".")
+        else:                                           # the chosen folder and its subfolders (2026-12-02)
+            files = access.listing(self.sample or ".")
         dirs = access.folders(".", 1)                   # the first level only
         files.sort(key=lambda f: f[2], reverse=True)
         with self.lock:

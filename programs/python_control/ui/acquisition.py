@@ -718,7 +718,12 @@ class DataConnectionCard(QFrame):
         self._show(force=True)
 
     def _choose_folder(self):
-        """The folder of the new files (FolderDialog). True when chosen and made."""
+        """The folder of the new files (FolderDialog). True when chosen and made. No reconnection needed; refused
+        while a scan runs (its file goes to the folder it started with)."""
+        if self.ctx.scans.is_busy():
+            QMessageBox.information(self, "Folder of the new files", "A scan is running: change the folder after its "
+                                    "end.")
+            return False
         while True:
             dialog = self.chooser(self, self.link)
             if not dialog.exec_():
@@ -761,7 +766,7 @@ class DataConnectionCard(QFrame):
             self.state.setText("CONNECTED to %s\nNew files: %s/%s_<YYYY-MM-DD_HH-MM-SS>.nxs\n"
                                "%d file(s) %s (list of %s)" % (link.root, os.path.join(link.root, link.sample).rstrip("/"),
                                   link.prefix or link.default_prefix(), len(link.files),
-                                  "in this folder" if link.direct else "in the project", link.listed or "?"))
+                                  "in this folder and its subfolders", link.listed or "?"))
         else:
             required = self.ruche_link.required(self.ctx.scans.config, self.ctx.gateway.backend.name)
             self.state.setText("NOT connected." + (" The scans are locked until the data are connected." if required

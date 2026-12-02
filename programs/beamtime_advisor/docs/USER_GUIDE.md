@@ -85,7 +85,10 @@ Every window is a child of the main panel:
 **Data storage** (the top of the main panel) is Python Control's data connection, moved here from Data
 acquisition: type the project — the proposal number and its password (used once, never stored), or `com-antares`
 for commissioning — press **Connect**, then choose or make the folder of the new files inside the project folder on
-Ruche. Its light says what the data work is doing (error, a scan running, files moving to Ruche, idle). This is the
+Ruche. Its light says what the data work is doing (error, a scan running, files moving to Ruche, idle). Connecting is quick:
+nothing of the project is read until the folder of the new files is chosen, then only that folder.
+**Change folder / prefix…** (the line *New files: …* under it) changes the subfolder of the new files and the start
+of their names at any time, **without connecting again** (not while a scan runs: its file goes where it started). This is the
 connection Data acquisition's scans write to, and where ARPES viewer's *Quick add* looks. *Disconnect*, *Choose the
 folder of the new files …* and *Refresh the file list* are there too. On a computer without Ruche (development, the
 twin, manual mode) no connection is needed: a local **data folder** (*Browse…*) is used instead.
@@ -110,8 +113,10 @@ lines (−0.26° along u, +1.60° along v); it belongs to one mounting: check it
 
 The samples and devices are **prepared beforehand in QuickAlignment** (ANTARES-stage-alignment: plate photo,
 samples, devices, heights) and saved as a sample configuration (a QuickAlignment session, `.json`) into the project
-folder. The **Samples & devices** card lists the `.json` files of the connected folder, newest first; choose one (a
-proposal's file is fetched from Ruche through the data connection). The plate is the configuration's.
+folder. The **Samples & devices** card lists the `.json` files, newest first, with the **sub folder** each one is in:
+for a proposal, those of the **whole project** (users often keep their sample configurations and their data in
+different subfolders; only `.json` files are looked for, read on Ruche when the card is pressed, and the one chosen
+is fetched through the data connection); for com-antares, those of the folder of the new files. Choose one. The plate is the configuration's.
 
 ![The sample configurations of the connected folder](images/01_setup.png)
 

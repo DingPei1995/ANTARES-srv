@@ -45,6 +45,10 @@ Owner's requests of 2026-12-02, done (to test on srv11 / srv12):
   connected: its own file window in the connected folder. A proposal: the list of the connected folder is read
   again on Ruche (ruche_link `refresh` with `folder`), shown as a file window (folders, Up, Refresh, filter), the
   chosen files fetched and listed.
+- Connecting a proposal was slow: connect read the whole project (every file stat'ed on Ruche through the su helper)
+  and choosing the folder read it again. Now nothing is listed until the folder is chosen, then only that folder
+  (as com-antares). Samples & devices asks for the .json of the whole project only (helper op `find`), with their
+  subfolder. Main panel: **Change folder / prefix…** under Data storage (no reconnection; not during a scan).
 - Fetched copies (ruche_link): deleted when the connection ends (Beamtime Assistant closed, proposal disconnected),
   and after a crash when the next connection is another project (the old state file left; only when its program
   ran on this server and is gone; another server's are kept). Only `<spool>/<proposal>/.antares/viewer_cache` is
