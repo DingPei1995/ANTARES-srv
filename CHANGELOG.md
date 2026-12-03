@@ -12,6 +12,19 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-03
 
+**Photon-energy-dependent scans open for the capillary and the macro mirror** (owner). The capillary's working
+distance was measured almost the same at 70 and 95 eV, as expected, so it needs no follow-up: nothing moves.
+
+- The Photon Energy Scan and hv as the axis of a Motor scan are gated per focusing optic
+  (`energy_dependent_scans.optics` of `config/acquisition.json`): Capillary and None (macro mirror) open, the zone
+  plate still refused "Waiting for calibration" (its calibration is pending). The Photon Energy Scan has a field
+  *Focusing optic in use* offering only the open optics; the card is greyed only when no optic is open.
+- New: the **horizontal exit slit follows the photon energy** (`energy_dependent_scans.exit_slit`, H slit gap
+  motor): slit values measured at a few photon energies, linear interpolation in between, the end value outside
+  the measured range (warning, no extrapolation). For now no values are given, so the slit is not moved and stays
+  constant; values are entered as `points` [[eV, slit], ...] once measured. The motor attribute is not yet
+  verified on the beamline.
+
 The analyser's detector is no longer changed to make files smaller; every scan starts on the whole detector.
 
 **Correction of the detector directions** (owner): on the MBS detector **Y is the angle direction and X the energy

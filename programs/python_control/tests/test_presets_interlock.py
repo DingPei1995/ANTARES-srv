@@ -157,20 +157,56 @@ def main():
           "no known energy range" in (warn(acq, "HU256", "AV", [100]) or "")
           and "no known energy range" in (warn(acq, "HU60", "TILT0", [300]) or "")
           and warn(acq, "HU60", "12.5", [300]) is None)
-    blocked = engine.ScanManager(gw, acq)            # as delivered: energy scans wait for the calibrations
-    pe0 = {"scan": "photon_energy", "parameters": {"hv_start": 10, "hv_end": 30, "hv_step": 5,
+    from acquisition import generic, scans as scans_module
+    blocked = engine.ScanManager(gw, acq)            # as delivered: Capillary and macro mirror open, the ZP waits
+    pe0 = {"scan": "photon_energy", "parameters": {"hv_start": 10, "hv_end": 30, "hv_step": 5, "optic": "ZP",
                                                    "regions": [{"enabled": True, "fix_energy": 95.0}]}}
     schema = {s["id"]: s for s in blocked.describe()}
-    check("energy scans: Photon Energy Scan greyed 'Waiting for calibration'",
-          (schema["photon_energy"]["waiting"] or "").startswith("Waiting for calibration")
-          and schema["map_cut"]["waiting"] is None, schema["photon_energy"]["waiting"])
+    optic = next(f for f in schema["photon_energy"]["fields"] if f["key"] == "optic")
+    check("energy scans: Photon Energy Scan open, its optics Capillary and macro mirror (None), not the ZP",
+          schema["photon_energy"]["waiting"] is None and optic["choices"] == ["Capillary", "None"]
+          and "zone plate" in optic["help"], (schema["photon_energy"]["waiting"], optic))
     axes = next(f for f in schema["motor_scan"]["fields"] if f["key"] == "x_axis")["choices"]
-    check("energy scans: Motor scan offers no hv axis, DeflX still", "hv" not in axes and "DeflX" in axes, axes)
+    check("energy scans: Motor scan offers the hv axis and DeflX", "hv" in axes and "DeflX" in axes, axes)
     exc = raises(engine.ScanError, lambda: blocked.start_queue([pe0], dry_run=True))
-    check("energy scans: Photon Energy Scan refused (dry run too)", exc and "Waiting for calibration" in str(exc), exc)
+    check("energy scans: Photon Energy Scan with the ZP refused (dry run too)",
+          exc and "Waiting for calibration" in str(exc) and "zone plate" in str(exc), exc)
     exc = raises(engine.ScanError, lambda: blocked.start_queue([{"scan": "motor_scan", "parameters": {
-        "x_axis": "hv", "x_from": 100, "x_to": 110, "x_step": 5}}], dry_run=True))
-    check("energy scans: Motor scan on hv refused", exc and "hv" in str(exc) and "calibration" in str(exc), exc)
+        "x_axis": "hv", "x_from": 100, "x_to": 110, "x_step": 5, "optic": "ZP"}}], dry_run=True))
+    check("energy scans: Motor scan on hv with the ZP refused", exc and "hv" in str(exc) and "calibration" in str(exc),
+          exc)
+    for name in ("Capillary", "None"):
+        params = dict(pe0["parameters"], optic=name)
+        clean = blocked.scans["photon_energy"].clean(params, acq)
+        mclean = blocked.scans["motor_scan"].clean({"x_axis": "hv", "x_from": 100, "x_to": 110, "x_step": 5,
+                                                    "optic": name}, acq)
+        check("energy scans: %s accepted (Photon Energy Scan, Motor scan on hv)" % name,
+              clean["optic"] == name and mclean["x_axis"] == "hv")
+    closed = dict(acq, energy_dependent_scans={"message": "Waiting for calibration", "reason": "x"})
+    check("energy scans: no optic open -> the windows grey them again",
+          (scans_module.energy_scans_waiting(closed) or "").startswith("Waiting for calibration")
+          and scans_module.energy_scans_waiting(dict(acq, energy_dependent_scans={"available": True})) is None)
+    # the horizontal exit slit: points measured at a few energies, linear in between, the end value outside
+    spec = {"points": [[95, 30.0], [70, 20.0]]}
+    check("exit slit: linear between 70 and 95 eV, end value outside (with a note), one point constant, none: not moved",
+          generic.exit_slit_for(spec, 80)[0] == 24.0 and generic.exit_slit_for(spec, 70) == (20.0, None)
+          and generic.exit_slit_for(spec, 120)[0] == 30.0 and "outside" in generic.exit_slit_for(spec, 120)[1]
+          and generic.exit_slit_for({"points": [[70, 5]]}, 300)[0] == 5.0
+          and generic.exit_slit_for({"points": []}, 80)[0] is None,
+          [generic.exit_slit_for(spec, e) for e in (60, 70, 80, 95, 120)])
+    slit = acq["energy_dependent_scans"]["exit_slit"]
+    check("exit slit: delivered without values (constant, not moved), on the H slit gap motor",
+          slit["points"] == [] and slit["device"] == "i12-m-c05/op/fent_h.1-mt_ec"
+          and "not moved" in generic.exit_slit_says(acq, [70, 95]), slit)
+    ctx = engine.ScanContext(blocked, gw, dict(acq, energy_dependent_scans=dict(
+        acq["energy_dependent_scans"], exit_slit=dict(slit, points=[[70, 20.0], [95, 30.0]]))), None, True)
+    said = []
+    ctx.say = said.append
+    ctx._act = lambda text: said.append(text) and False
+    values = [ctx.set_exit_slit_for(e) for e in (70, 70, 80, 120)]
+    check("exit slit: set at each photon energy, only when it changes, a warning outside the measured range",
+          values == [20.0, 20.0, 24.0, 30.0] and len([t for t in said if t.startswith("set ")]) == 3
+          and any("WARNING" in t for t in said), (values, said))
     acq = dict(acq, energy_dependent_scans={"available": True})     # the warnings below: once calibrated
     scans = engine.ScanManager(gw, acq)
     gw.interlock.select("undulator", "HU256")

@@ -366,11 +366,39 @@
     ],
     "move_timeout_s": 600
   },
-  "_energy_dependent_scans": "Scans that CHANGE the photon energy while they measure: the Photon Energy Scan and the axis hv of the Motor scan. They only write beamlineenergy/energy (mono + undulator through the beamline energy device) and wait: nothing follows the focus of the zone plate (its focal length grows with the photon energy: ZP S must move) or of the capillary, nothing handles HU60 / HU256 apart (HU256 is not driven by the beamline energy device: COOX moved the mono only) nor the optics set-up (M1 at 2.5 or 5 degrees, grating). Until these calibrations exist (owner, 2026-12-02): available false = the windows grey them with 'message' and the scans refuse them (API and scan sequence too). The step 'Set photon energy / polarisation' of the scan sequence and the SigRay vs MCP energies (an alignment measured at each energy) stay usable. HANDOFF.md, open point.",
+  "_energy_dependent_scans": "Scans that CHANGE the photon energy while they measure: the Photon Energy Scan and the axis hv of the Motor scan. They write beamlineenergy/energy (mono + undulator through the beamline energy device), then the horizontal exit slit (exit_slit), and wait. Open per focusing optic ('optics', the field 'optic' of these scans; 'available' true at the top level would open every optic). Capillary (owner, 2026-12-03): the working distance is almost the same at 70 and 95 eV, as expected, so nothing moves with the photon energy. Macro mirror ('None': ZP, OSA and capillary parked): open, no optic at the sample. Zone plate: still waiting for its calibration (its focal length grows with the photon energy: ZP S must move). HU60 / HU256 and the optics set-up (M1 angle, grating) are not handled apart (HU256 is not driven by the beamline energy device). The step 'Set photon energy / polarisation' of the scan sequence and the SigRay vs MCP energies stay usable. HANDOFF.md, open point.",
   "energy_dependent_scans": {
-    "available": false,
     "message": "Waiting for calibration",
-    "reason": "the photon energy changes during the scan, but nothing yet follows the focus of the zone plate / capillary, the undulator in use (HU60 / HU256) or the optics set-up (M1 angle, grating): these calibrations are not done yet."
+    "reason": "the photon energy dependence of this focusing optic is not calibrated yet.",
+    "optics": {
+      "Capillary": {
+        "available": true,
+        "_note": "2026-12-03: the working distance of the capillary is almost the same at 70 and 95 eV (as expected): nothing moves with the photon energy."
+      },
+      "None": {
+        "available": true,
+        "_note": "Macro mirror: no ZP / OSA / capillary at the sample (owner, 2026-12-03)."
+      },
+      "ZP": {
+        "available": false,
+        "message": "Waiting for calibration",
+        "reason": "the focus of the zone plate (ZP S) at each photon energy is not calibrated yet."
+      }
+    },
+    "exit_slit": {
+      "_comment": "The horizontal exit slit during these scans. 'points': [[photon energy (eV), slit value], ...] measured at a few photon energies; linear interpolation in between, the end value outside (with a warning, no extrapolation); one point = that constant; empty = the slit is not moved (it keeps the value set by hand: a constant, as now, 2026-12-03). The slit is written in the unit of the motor (device/attribute below), only when its value changes. Not yet verified on the beamline.",
+      "verified": false,
+      "label": "Horizontal exit slit",
+      "device": "i12-m-c05/op/fent_h.1-mt_ec",
+      "attribute": "position",
+      "unit": "",
+      "points": [],
+      "moving_states": [
+        "MOVING",
+        "RUNNING"
+      ],
+      "move_timeout_s": 120
+    }
   },
   "soleil_recorder": {
     "_comment": "The SOLEIL data recorder of COOX (RecordingManager, TangoRecorder, ...): NOT used by the scans of this program since 2026-12-01 (their NeXus file is written by this program into the folder of the data connection, acquisition/ruche_link.py). Only shown, read only, on the page Data storage when 'Show the SOLEIL data recorder of COOX' is ticked.",

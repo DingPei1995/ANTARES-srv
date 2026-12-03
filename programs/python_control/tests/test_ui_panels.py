@@ -436,13 +436,20 @@ def main():
 
     # ---- Data acquisition (normally its own process) ---------------------------------------
     from ui.acquisition import AcquisitionWindow
-    grey = AcquisitionWindow(ctx)                       # as delivered: energy scans wait for the calibrations
+    closed = scans.config.get("energy_dependent_scans")
+    scans.config["energy_dependent_scans"] = {"message": "Waiting for calibration", "reason": "x"}   # no optic open
+    grey = AcquisitionWindow(ctx)
     button = grey.buttons["photon_energy"]
     grey.open_key("photon_energy")
-    check("Photon Energy Scan card greyed 'Waiting for calibration', does not open",
+    check("Photon Energy Scan card greyed 'Waiting for calibration' when no optic is open, does not open",
           not button.isEnabled() and button.text() == "Waiting for calibration"
           and "acq:photon_energy" not in ctx.windows and "calibration" in grey.statusBar().currentMessage(),
           (button.isEnabled(), button.text()))
+    scans.config["energy_dependent_scans"] = closed
+    opened = AcquisitionWindow(ctx)
+    check("Photon Energy Scan card open as delivered (Capillary and macro mirror calibrated)",
+          opened.buttons["photon_energy"].isEnabled())
+    opened.close()
     grey.close()
     pump(0.2)
     scans.config["energy_dependent_scans"] = {"available": True}    # the rest: the windows as once calibrated

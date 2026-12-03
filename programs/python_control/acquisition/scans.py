@@ -192,15 +192,65 @@ def _optic_default(config, fallback=None, choices=("ZP", "Capillary", "None")):
     optic = current_optics.collision_optic(None)
     return optic if optic in choices else given
 
-def energy_scans_waiting(config):
-    """None when the scans that change the photon energy while measuring may run; otherwise the text the windows
-    show ("Waiting for calibration: ..."), config/acquisition.json "energy_dependent_scans" (owner, 2026-12-02:
-    no focus / undulator / optics follow-up exists yet)."""
+ENERGY_OPTIC_TITLES = {"ZP": "zone plate", "Capillary": "capillary", "None": "macro mirror (no ZP / capillary)"}
+
+
+def energy_scan_refusal(config, optic):
+    """None when a scan that changes the photon energy while measuring may run with this focusing optic (ZP /
+    Capillary / None = macro mirror); otherwise the text of the refusal ("Waiting for calibration: ...").
+    config/acquisition.json "energy_dependent_scans": "available" true opens it for every optic; else
+    "optics": {optic: {"available", "message", "reason"}} (owner, 2026-12-03: Capillary and macro mirror open, the
+    zone plate waits for its calibration)."""
     spec = config.get("energy_dependent_scans") or {}
     if spec.get("available", False):
         return None
-    return "%s: %s" % (spec.get("message", "Waiting for calibration"), spec.get(
-        "reason", "the photon energy dependence of the optics is not calibrated yet."))
+    per = (spec.get("optics") or {}).get(optic) or {}
+    if per.get("available", False):
+        return None
+    return "%s: %s" % (per.get("message", spec.get("message", "Waiting for calibration")), per.get(
+        "reason", spec.get("reason", "the photon energy dependence of the optics is not calibrated yet.")))
+
+
+def energy_optics_open(config):
+    """The optics (ZP / Capillary / None) with which the energy-dependent scans may run."""
+    return [o for o in ("Capillary", "None", "ZP") if energy_scan_refusal(config, o) is None]
+
+
+def energy_scans_waiting(config):
+    """None when the scans that change the photon energy while measuring may run with at least one optic;
+    otherwise the text the windows show ("Waiting for calibration: ..."), config/acquisition.json
+    "energy_dependent_scans". Which optic may run: energy_scan_refusal()."""
+    if energy_optics_open(config):
+        return None
+    return energy_scan_refusal(config, "ZP")
+
+
+def energy_optic(params):
+    """The focusing optic of an energy-dependent scan: its field "optic"; None (macro mirror) in the setups
+    without ZP / capillary ("_no_optic")."""
+    return "None" if params.get("_no_optic") else params.get("optic")
+
+
+def energy_optic_field(config):
+    """The field "optic" of the energy-dependent scans: only the optics whose photon energy dependence is
+    calibrated (energy_dependent_scans of config/acquisition.json)."""
+    choices = energy_optics_open(config) or ["Capillary", "None", "ZP"]
+    closed = ["%s (%s)" % (ENERGY_OPTIC_TITLES[o], energy_scan_refusal(config, o))
+              for o in ("Capillary", "None", "ZP") if o not in choices]
+    return {"key": "optic", "label": "Focusing optic in use (None = macro mirror)", "type": "choice",
+            "choices": choices, "default": _optic_default(config, choices[0], choices), "group": "Optic",
+            "help": "Capillary: nothing moves with the photon energy (working distance unchanged, 70 / 95 eV, "
+                    "2026-12-03). Macro mirror: no optic at the sample. The horizontal exit slit follows the "
+                    "photon energy (energy_dependent_scans.exit_slit)." +
+                    ("   |   Not yet: " + "; ".join(closed) if closed else "")}
+
+
+def check_energy_optic(params, config, what):
+    """Raises ScanError when this scan may not change the photon energy with its optic."""
+    optic = energy_optic(params)
+    text = energy_scan_refusal(config, optic)
+    if text:
+        raise ScanError("%s with the %s: %s" % (what, ENERGY_OPTIC_TITLES.get(optic, optic), text))
 
 
 class Scan(object):
@@ -449,6 +499,9 @@ class PhotonEnergyScan(Scan):
     tables = [{"key": "regions", "label": "Energy regions", "max_rows": 4, "columns": REGION_COLUMNS,
                "group": ANALYSER, "default_rows": [{"enabled": True, "fix_energy": 95.0}]}]
 
+    def _fields(self, config):
+        return self.fields + [energy_optic_field(config)]
+
     def waiting(self, config):
         return energy_scans_waiting(config)
 
@@ -456,6 +509,8 @@ class PhotonEnergyScan(Scan):
         text = energy_scans_waiting(config)
         if text:
             raise ScanError("Photon Energy Scan: %s" % text)
+        optic = params.get("optic") or energy_optic_field(config)["default"]
+        check_energy_optic(dict(params, optic=optic), config, "Photon Energy Scan")
 
     def check(self, params, config):
         self.check_regions(params["regions"])
@@ -474,7 +529,8 @@ class PhotonEnergyScan(Scan):
         regions = list(enumerate([r for r in params["regions"] if r["enabled"]], 1))
         hv = frange(params["hv_start"], params["hv_end"], params["hv_step"])
         return generic.Plan(self.id, [generic.Axis("hv", hv)], regions=regions, detector=self.detector(params, config),
-                            deflx=params["deflx"], warn_energies=hv)
+                            deflx=params["deflx"], warn_energies=hv, follow_energy=True,
+                            says=[generic.exit_slit_says(config, hv)])
 
 
 # --------------------------------------------------------------------------
@@ -837,9 +893,13 @@ class MotorScan(Scan):
         return n * (1 if self.two_d(params) else len([r for r in params["regions"] if r["enabled"]]))
 
     def refuse(self, params, config):
+        if "hv" not in (params.get("x_axis"), params.get("y_axis")):
+            return
         text = energy_scans_waiting(config)
-        if text and "hv" in (params.get("x_axis"), params.get("y_axis")):
+        if text:
             raise ScanError("Motor scan on hv (photon energy): %s" % text)
+        optic = params.get("optic") or _optic_default(config)
+        check_energy_optic(dict(params, optic=optic), config, "Motor scan on hv (photon energy)")
 
     def photon_energies(self, params, current):
         if "hv" in (params["x_axis"], params["y_axis"]):
@@ -871,11 +931,14 @@ class MotorScan(Scan):
             tracking = generic.Tracking(rotation, angles, params["optic"], now)
         # NeXus names: those of AzimuthalMBS (config recording.names.rotation) when an S-Rn / S-Rz axis is scanned
         scan_id = "rotation" if any(a.name in generic.ROTATIONS for a in axes) else self.id
+        hv = "hv" in [a.name for a in axes]             # the photon energy scanned: the exit slit follows it
         return generic.Plan(scan_id, axes, regions=regions[:1] if self.two_d(params) else regions,
                             keep=params["keep"], detector=self.detector(params, config), saved_slices=saved_slices(params),
                             region_loop="outside" if self.two_d(params) else "inside", tracking=tracking,
                             optic=params["optic"], deflx=params.get("deflx"), acquire_xy=self.two_d(params),
-                            says=["same sample point kept: %s" % tracking.stage.describe()] if tracking else [])
+                            says=(["same sample point kept: %s" % tracking.stage.describe()] if tracking else []) +
+                            ([generic.exit_slit_says(config, self.photon_energies(params, None))] if hv else []),
+                            follow_energy=hv)
 
 
 class SigRayMcpScan(Scan):

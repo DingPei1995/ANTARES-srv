@@ -100,11 +100,56 @@ class Axis(object):
         return self.name not in SPECIAL_AXES
 
 
+def exit_slit_spec(config):
+    """energy_dependent_scans.exit_slit of config/acquisition.json: the horizontal exit slit during the scans that
+    change the photon energy (owner, 2026-12-03)."""
+    return (config.get("energy_dependent_scans") or {}).get("exit_slit") or {}
+
+
+def exit_slit_for(spec, hv):
+    """The horizontal exit slit at the photon energy hv: (value, note). "points" [[hv (eV), slit], ...], measured
+    at a few photon energies: linear interpolation between them; one point: that constant; outside the measured
+    range the nearest end point (kept, with a note: no extrapolation). No points: (None, note), the slit is not
+    moved (it stays at the value set by hand: a constant)."""
+    points = sorted((float(e), float(v)) for e, v in (spec.get("points") or []))
+    if not points:
+        return None, "no slit values: the exit slit is not moved (it keeps the value set by hand)"
+    hv = float(hv)
+    if len(points) == 1:
+        return points[0][1], "one slit value: constant"
+    if hv <= points[0][0] or hv >= points[-1][0]:
+        end = points[0] if hv <= points[0][0] else points[-1]
+        note = None if hv == end[0] else "%.1f eV outside the measured slit values (%.1f-%.1f eV): the value at " \
+            "%.1f eV is kept" % (hv, points[0][0], points[-1][0], end[0])
+        return end[1], note
+    for (e0, v0), (e1, v1) in zip(points, points[1:]):
+        if e0 <= hv <= e1:
+            return v0 + (v1 - v0) * (hv - e0) / (e1 - e0), None
+
+
+def exit_slit_says(config, energies):
+    """One line of the scan log: what the horizontal exit slit does during this energy-dependent scan."""
+    spec = exit_slit_spec(config)
+    name = spec.get("label", "Horizontal exit slit")
+    points = spec.get("points") or []
+    if not points:
+        return "%s: not moved (constant, the value set by hand; no slit values in energy_dependent_scans." \
+               "exit_slit)" % name
+    if len(points) == 1:
+        return "%s: constant %s %s" % (name, points[0][1], spec.get("unit", ""))
+    values = [exit_slit_for(spec, e)[0] for e in energies or []]
+    text = "%s follows hv (linear between %d measured values)" % (name, len(points))
+    if values:
+        text += ": %.4g to %.4g %s" % (min(values), max(values), spec.get("unit", ""))
+    return text.strip()
+
+
 class Plan(object):
     def __init__(self, scan_id, axes=(), sensor="mbs", regions=(), keep="E vs K (image)", detector=None,
                  region_loop="inside", outer=None, before=None, deflx=None, tracking=None, optic=None,
                  recording="standard", warn_energies=None, says=(), mcp=None, roi=None, attributes=None,
-                 dwell_s=None, acquire_xy=False, post=None, size_regions=None, saved_slices=None):
+                 dwell_s=None, acquire_xy=False, post=None, size_regions=None, saved_slices=None,
+                 follow_energy=False):
         self.scan_id, self.axes, self.sensor = scan_id, list(axes), sensor
         self.regions = list(regions)            # [(region number, region dict), ...]
         self.keep, self.detector, self.region_loop = keep, detector, region_loop
@@ -116,6 +161,7 @@ class Plan(object):
         self.acquire_xy, self.post = acquire_xy, post
         self.size_regions = size_regions        # regions for the size estimate of a 2D scan (default: regions)
         self.saved_slices = saved_slices        # the slices of each cut combined to this many before saving
+        self.follow_energy = follow_energy      # an energy-dependent scan: the H exit slit follows hv (exit_slit_for)
 
     @property
     def two_d(self):
@@ -240,6 +286,8 @@ class _Runner(object):
             ctx.set_deflector_x(value)
         elif axis.name == "hv":
             ctx.set_photon_energy(value)
+            if self.plan.follow_energy:
+                ctx.set_exit_slit_for(value)
         elif self.plan.tracking and axis.name == self.plan.tracking.axis:
             target = self.plan.tracking.targets[value]
             for name in Tracking.order(self.current, target):
@@ -383,6 +431,8 @@ class _Runner(object):
             ctx.move(axis, value)
         if item.get("hv") is not None:
             ctx.set_photon_energy(item["hv"])
+            if plan.follow_energy:
+                ctx.set_exit_slit_for(item["hv"])
         self.exposure = item.get("exposure_ms")
         if item.get("exposure_ms") is not None and ctx._act("MCP exposure time %.4g ms   (%s/%s)" % (
                 item["exposure_ms"], plan.mcp["camera"], plan.mcp["exposure_attribute"])):

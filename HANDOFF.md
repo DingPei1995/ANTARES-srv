@@ -125,16 +125,18 @@ Current optics read by a Motor scan's anti-collision; Go to position… on WRITE
   real motors yet: every procedure's first real run with an expert watching.
 - **Server test:** `tools/server_test.sh` now also runs `tools/test_one_key.sh` (read-only: every axis and command of
   presets.json / homing.json exists, current states; report `reports/one_key_<server>_<time>.txt`).
-- **OPEN POINT, photon-energy-dependent scans: greyed "Waiting for calibration".** The Photon Energy Scan (and hv as
-  the axis of a Motor scan) only wrote `i12-m-c00/ex/beamlineenergy/energy` and waited: nothing follows (1) the
-  zone-plate focus (the focal length grows with hv: ZP S must follow, the OSA too), (2) the capillary focus,
-  (3) HU60 vs HU256 (COOX's scanHU256 moved only the mono for HU256; which undulator / harmonic / gap table is used),
-  (4) the optics set-up (M1 2.5 deg / 5 deg, grating, exit slit) over the energy range. To do: measure ZP S (and
-  capillary) vs hv, the undulator tables, decide the optics per range; write the follow-up into the scan; then set
-  `energy_dependent_scans.available` to true in `config/acquisition.json`. Owner's plan: first a set of
-  configurations at different photon energies in ANTARES-stage-alignment (its `configs/optics_vs_hv.json`, no
-  measured point yet), then copied here (UPSTREAM.md); `tools/sync_stage_model.py` of Python Control copies only
-  `calibration_*.json` today, so it must also copy `optics_vs_hv.json` then. Set beam / SigRay energies stay usable.
+- **Photon-energy-dependent scans, per focusing optic (owner, 2026-12-03).** The Photon Energy Scan and hv as the
+  axis of a Motor scan are **open for the capillary and the macro mirror** (field *Focusing optic in use*; the
+  capillary's working distance was measured almost unchanged at 70 and 95 eV, as expected, so nothing moves) and
+  **refused for the zone plate** ("Waiting for calibration": ZP S must follow hv). `energy_dependent_scans.optics`
+  of `config/acquisition.json`. At each photon energy the **horizontal exit slit** (`exit_slit`, H slit gap
+  `i12-m-c05/op/fent_h.1-mt_ec/position`, not verified) is set from `points` [[eV, slit], ...], linear in between,
+  the end value outside the measured range (warning); **no points yet: the slit is not moved (constant)**.
+  To check on the beamline: the attribute and unit of the H slit motor before the first points are entered.
+  Still open: the ZP calibration (then `optics.ZP.available` true and its ZP S follow-up), HU60 vs HU256 (COOX's
+  scanHU256 moved only the mono for HU256), the optics set-up (M1 2.5 / 5 deg, grating) over the energy range.
+  Owner's plan for the ZP: configurations at different photon energies in ANTARES-stage-alignment
+  (`configs/optics_vs_hv.json`), copied here (UPSTREAM.md); `tools/sync_stage_model.py` must then also copy it.
 - **Review of the files unchanged for more than two days (owner, 2026-12-02):** every file whose content was last
   changed before 2026-11-30 (211, without `_vendor/` / `_apps/`) checked for use and outdated content. Removed:
   `docs/python_control/ACQUISITION_MODES_CN.md` (replaced by `ACQUISITION_MODES.md`, English, brought up to date:
@@ -714,9 +716,9 @@ NOT verified yet (the real tests should check them, with short scans first):
   每个一键按钮旁有 Edit（需 staff 确认），修改的数值直接写入 presets.json / homing.json，并标为未验证。主腔样品台只保留
   Go To Remove Sample（SN=62, SRz=0, SRn=120, SZ=39, ST=-1，先动 SN）。Homing 页面：有 COOX 文字说明的设备增加一键 homing，
   步骤以文字说明为准（与旧 .moml 序列的差别逐条列出）；Wolter 没有文字说明，不加。新增服务器测试 test_one_key.sh（只读）。
-  **待办：** 光子能量相关扫描（Photon Energy Scan、Motor scan 的 hv 轴）暂时灰色，显示 Waiting for calibration：目前只写
-  beamlineenergy/energy，没有考虑 ZP / capillary 聚焦随能量变化、HU60 / HU256 及对应光学（M1 角度、光栅）。标定后在
-  acquisition.json 把 energy_dependent_scans.available 改为 true。
+  **光子能量相关扫描（2026-12-03）：** Capillary 和 macro mirror 已开放（Capillary 在 70 / 95 eV 工作距离几乎不变，
+  不移动任何轴）；Zone plate 仍等待标定。每个光子能量设置水平出射狭缝：在几个能量测得的值之间线性插值，目前没有数值
+  = 狭缝不动（常数）。acquisition.json 的 energy_dependent_scans（optics, exit_slit）。
 
 - **2026-12-02 Beamtime Assistant 改版：** ARPES viewer 今天的两个界面修改（窗口记住位置；斜线角度从竖直方向算）已加入
   Assistant 的简化版。主面板最上方是 Data storage（连接 Ruche 项目文件夹），Data acquisition 在 Assistant 进程内运行、
