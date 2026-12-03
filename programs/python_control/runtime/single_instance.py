@@ -30,8 +30,14 @@ def _name(kind):
     return "antares-python-%s-%s" % (user, kind)
 
 
-def ask(kind, message="show", timeout_ms=400):
-    """Send a message to the running copy of `kind`. False if there is none."""
+def ask(kind, message="show", timeout_ms=400, desktop=None):
+    """Send a message to the running copy of `kind`. False if there is none. The message carries the virtual
+    desktop of the asker (`desktop`, else ANTARES_DESKTOP of this process): a window it opens goes there."""
+    from . import desktop as desktops
+    if desktop is None:
+        desktop = desktops.from_environment()
+    if desktop is not None:
+        message = "%s\n@desktop=%d" % (message, desktop)
     socket = QLocalSocket()
     socket.connectToServer(_name(kind))
     if not socket.waitForConnected(timeout_ms):
@@ -47,6 +53,7 @@ class Guard(QObject):
     def __init__(self, kind):
         super(Guard, self).__init__()
         self.kind, self.on_message = kind, None
+        self.desktop = None                             # virtual desktop of the asker of the last message
         self.server = QLocalServer(self)
         self.server.newConnection.connect(self._connection)
         QLocalServer.removeServer(_name(kind))          # a socket file left by a crash (no effect on Windows)
@@ -62,7 +69,15 @@ class Guard(QObject):
         else:
             text = "show"
         socket.disconnectFromServer()
-        log.info("%s: message from a second start: %s", self.kind, text)
+        self.desktop = None
+        lines = text.split("\n")
+        if len(lines) > 1 and lines[-1].startswith("@desktop="):
+            try:
+                self.desktop = int(lines[-1][9:])
+            except ValueError:
+                pass
+            text = "\n".join(lines[:-1]).strip()
+        log.info("%s: message from a second start: %s (desktop %s)", self.kind, text, self.desktop)
         if self.on_message is not None:
             try:
                 self.on_message(text or "show")

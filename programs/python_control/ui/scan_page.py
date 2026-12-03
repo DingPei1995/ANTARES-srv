@@ -63,14 +63,15 @@ def open_viewer(parent, ctx, bind=None):
     """Start the Data viewer program, or bring it to the front. bind = (id, title): the scan window that
     owns the viewer (the viewer shows its name and closes when close_viewer(id) is called)."""
     import logging
-    from runtime import single_instance
+    from runtime import desktop, single_instance
     text = "%s|%s" % bind if bind else None
     try:
-        if single_instance.ask("viewer", "bind:" + text if text else "show"):
+        if single_instance.ask("viewer", "bind:" + text if text else "show", desktop=desktop.of(parent)):
             logging.getLogger("antares.viewer").info("Data viewer already running: message sent (%s)", text)
             return                                      # already running: bound and brought to the front
         logging.getLogger("antares.viewer").info("Data viewer not running: started (%s)", text)
-        programs.start("Data_Viewer.pyw", ["--bind=" + text] if text else [])
+        programs.start("Data_Viewer.pyw", ["--bind=" + text] if text else [],
+                       env=desktop.environment(parent))  # opens on the desktop of the scan window
     except OSError as exc:
         QMessageBox.warning(parent, "Data viewer", "Could not start Data_Viewer.pyw:\n%s" % exc)
 

@@ -75,6 +75,9 @@ class AppContext(object):
                 return None
             window.key = key
             self.windows[key] = window
+            if parent_window is not None:               # on the desktop of the window that opened it
+                from runtime import desktop
+                desktop.place(window, desktop.of(parent_window))
         if window.isMinimized():                # a second open brings the existing window back, minimised or not
             window.showNormal()
         window.show()
@@ -249,7 +252,7 @@ def run(kind="main", argv=None):
     app.setStyleSheet(style.SHEET)
 
     # one copy of each program: a second start brings the first one to the front and exits
-    from runtime import single_instance
+    from runtime import desktop, single_instance
     if kind not in ("main", "acquisition", "viewer", "trend") and single_instance.ask("main", "open:" + kind):
         log.info("%s: the main panel is running and opened this panel; nothing started", kind)
         return 0
@@ -279,6 +282,7 @@ def run(kind="main", argv=None):
         if bind:
             window.message("bind:" + bind[-1])
         window.show()
+        desktop.place(window)                   # ANTARES_DESKTOP: the desktop of the window that started it
         code = app.exec_()
         log.info("stop viewer (exit code %s)", code)
         return code
@@ -353,12 +357,15 @@ def run(kind="main", argv=None):
             return 0
         ctx.main = window
         window.statusBar().showMessage(api_text, 10000)
+    desktop.place(window)                       # ANTARES_DESKTOP: the desktop of the window that started it
     crash_guard.on_error(lambda text: _status(ctx, "An internal error was logged (logs/): %s" % text))
     if guard is not None:
         def second_start(text):
             if text.startswith("open:") and kind == "main":     # a panel started alone while this panel runs
                 try:
-                    ctx.open_panel(text[5:], ctx.main)
+                    opened = ctx.open_panel(text[5:], ctx.main)
+                    if guard.desktop is not None:       # on the desktop of the program that asked
+                        desktop.place(opened, guard.desktop)
                     return
                 except Exception:
                     log.exception("cannot open panel %s", text[5:])

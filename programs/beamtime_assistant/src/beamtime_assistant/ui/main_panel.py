@@ -729,8 +729,13 @@ class MainPanel(QtWidgets.QMainWindow):
         from .. import python_control
         command = python_control.launch(self.a.settings, module)
         try:
+            from runtime import desktop                     # Python Control's: its window opens on this desktop
+            env = desktop.environment(self)
+        except Exception:                                   # noqa: BLE001 (not on X11, or Python Control not found)
+            env = None
+        try:
             subprocess.Popen(command, close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
+                             stderr=subprocess.DEVNULL, env=env)
         except OSError as exc:
             self.say(f"<span style='color:#c00'>{title}: Python Control could not be started ({exc})</span>")
             return None

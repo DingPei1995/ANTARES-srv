@@ -12,6 +12,17 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-03
 
+**Windows open on the desktop of the window that asked for them** (srv11 / srv12 have five virtual desktops).
+A window that appears a few seconds after the click was put by the window manager on the desktop shown at that
+moment: the Data viewer started at the start of a scan appeared on another desktop after a switch, and Motor positions
+of the Beamtime Assistant (opened by the main panel's process) on the main panel's desktop or wherever one was
+then; this is probably also why a Motor positions window "could not be closed". New `runtime/desktop.py` of Python
+Control (EWMH `_NET_WM_DESKTOP` through libX11; nothing on Windows or offscreen): a child window goes to the desktop
+of its parent; a program started from a window gets `ANTARES_DESKTOP` (Data viewer from a scan window, Motor positions
+from the Beamtime Assistant) and puts its window there; a single-instance message carries the asker's desktop
+(`@desktop=N`), so a panel opened by the running main panel goes to the asker's desktop. Checked on Xvfb + Openbox
+with four desktops (without the fix the new window lands on the desktop shown, with it on the asker's).
+
 **Fix of the fix: ChangeConfiguration needs a DevShort argument.** On srv12 the command was refused ("needs an
 argument of type DevShort"). The argument of each undulator is now in `config/layout.json`
 (`exclusive / undulator / change_arguments`), still `null` (not known yet): until it is filled in, nothing is sent and
