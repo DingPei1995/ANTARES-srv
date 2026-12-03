@@ -129,10 +129,11 @@ Current optics read by a Motor scan's anti-collision; Go to position… on WRITE
   axis of a Motor scan are **open for the capillary and the macro mirror** (field *Focusing optic in use*; the
   capillary's working distance was measured almost unchanged at 70 and 95 eV, as expected, so nothing moves) and
   **refused for the zone plate** ("Waiting for calibration": ZP S must follow hv). `energy_dependent_scans.optics`
-  of `config/acquisition.json`. At each photon energy the **horizontal exit slit** (`exit_slit`, H slit gap
-  `i12-m-c05/op/fent_h.1-mt_ec/position`, not verified) is set from `points` [[eV, slit], ...], linear in between,
-  the end value outside the measured range (warning); **no points yet: the slit is not moved (constant)**.
-  To check on the beamline: the attribute and unit of the H slit motor before the first points are entered.
+  of `config/acquisition.json`. At each photon energy the **exit slit aperture** (`exit_slit`,
+  `i12-m-c04/op/mono1/exitSlitAperture`, um, write not verified) is set from `points` [[eV, slit], ...], linear in between,
+  the end value outside the measured range (warning); **no points yet: the aperture read just before the scan is
+  kept at every energy (the default, a constant)**.
+  To check on the beamline: writing exitSlitAperture during a scan (moving states, time) before the first points.
   Still open: the ZP calibration (then `optics.ZP.available` true and its ZP S follow-up), HU60 vs HU256 (COOX's
   scanHU256 moved only the mono for HU256), the optics set-up (M1 2.5 / 5 deg, grating) over the energy range.
   Owner's plan for the ZP: configurations at different photon energies in ANTARES-stage-alignment
@@ -717,8 +718,8 @@ NOT verified yet (the real tests should check them, with short scans first):
   Go To Remove Sample（SN=62, SRz=0, SRn=120, SZ=39, ST=-1，先动 SN）。Homing 页面：有 COOX 文字说明的设备增加一键 homing，
   步骤以文字说明为准（与旧 .moml 序列的差别逐条列出）；Wolter 没有文字说明，不加。新增服务器测试 test_one_key.sh（只读）。
   **光子能量相关扫描（2026-12-03）：** Capillary 和 macro mirror 已开放（Capillary 在 70 / 95 eV 工作距离几乎不变，
-  不移动任何轴）；Zone plate 仍等待标定。每个光子能量设置水平出射狭缝：在几个能量测得的值之间线性插值，目前没有数值
-  = 狭缝不动（常数）。acquisition.json 的 energy_dependent_scans（optics, exit_slit）。
+  不移动任何轴）；Zone plate 仍等待标定。每个光子能量设置出射狭缝开口（mono1/exitSlitAperture, µm）：在几个能量测得的值之间线性插值，目前没有数值
+  = 保持扫描前的读数（常数）。acquisition.json 的 energy_dependent_scans（optics, exit_slit）。
 
 - **2026-12-02 Beamtime Assistant 改版：** ARPES viewer 今天的两个界面修改（窗口记住位置；斜线角度从竖直方向算）已加入
   Assistant 的简化版。主面板最上方是 Data storage（连接 Ruche 项目文件夹），Data acquisition 在 Assistant 进程内运行、

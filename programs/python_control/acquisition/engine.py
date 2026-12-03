@@ -252,7 +252,8 @@ class ScanContext(object):
         self.read_positions = {}            # axis name -> position read back after its last move
         self.photon_energy = None
         self.polarisation = None            # name of the last polarisation set by the scan list
-        self.exit_slit = None               # last horizontal exit slit set by an energy-dependent scan
+        self.exit_slit = None               # last exit slit aperture set by an energy-dependent scan
+        self.exit_slit_before = None        # the aperture read before the energy-dependent scan (its default)
         self.actions = 0
         self.scan_id = None
         self.store = storage.NoStorage()                # where the points of the current step are written
@@ -592,21 +593,47 @@ class ScanContext(object):
             self.gateway.write_attribute(spec["device"], spec["attribute"], float(value))
             self._wait_idle(spec["device"], set(spec["moving_states"]), spec["move_timeout_s"])
 
+    def read_exit_slit(self):
+        """At the start of an energy-dependent scan: read the exit slit aperture (mono1/exitSlitAperture). It is the
+        default of the scan: without measured values (exit_slit.points) the aperture is kept at this reading."""
+        from . import generic
+        spec = generic.exit_slit_spec(self.config)
+        self.exit_slit_before = self.exit_slit = self._read_exit_slit(spec)
+        if spec.get("device"):
+            self.say("%s before the scan: %s" % (spec.get("label", "Exit slit aperture"), "unreadable"
+                     if self.exit_slit_before is None else "%.1f %s" % (self.exit_slit_before, spec.get("unit", ""))))
+        return self.exit_slit_before
+
+    def _read_exit_slit(self, spec):
+        try:
+            return float(self.gateway.read_attribute(spec["device"], spec["attribute"])["value"])
+        except Exception:                               # noqa: BLE001 (unreadable: the aperture is not moved)
+            return None
+
     def set_exit_slit_for(self, hv):
-        """The horizontal exit slit for the photon energy hv (energy-dependent scans; config/acquisition.json
-        energy_dependent_scans.exit_slit: the values measured at a few photon energies, linear in between).
-        No values: not moved. Written only when it changes."""
+        """The exit slit aperture (mono1/exitSlitAperture) for the photon energy hv (energy-dependent scans;
+        config/acquisition.json energy_dependent_scans.exit_slit: the values measured at a few photon energies,
+        linear in between). No values: the reading before the scan (read_exit_slit), kept constant; unreadable:
+        not moved. Written only when the aperture read now differs from it (tolerance, default 0.05 um)."""
         from . import generic
         spec = generic.exit_slit_spec(self.config)
         value, note = generic.exit_slit_for(spec, hv)
-        if note and value is not None:
+        if value is None:
+            value = getattr(self, "exit_slit_before", None)
+        elif note:
             self.say("WARNING: exit slit: %s" % note)
-        if value is None or getattr(self, "exit_slit", None) == value:
+        if value is None or not spec.get("device"):
+            return None
+        now = self._read_exit_slit(spec) if not self.dry else None
+        if now is None:
+            now = self.exit_slit
+        if now is not None and abs(now - value) <= float(spec.get("tolerance", 0.05)):
+            self.exit_slit = value
             return value
         self.checkpoint()
         self.exit_slit = value
-        if self._act("set %s to %.4g %s for %.1f eV   (%s/%s)" % (
-                spec.get("label", "horizontal exit slit"), value, spec.get("unit", ""), float(hv),
+        if self._act("set %s to %.1f %s for %.1f eV   (%s/%s)" % (
+                spec.get("label", "exit slit aperture"), value, spec.get("unit", ""), float(hv),
                 spec["device"], spec["attribute"])):
             self.gateway.write_attribute(spec["device"], spec["attribute"], float(value))
             self._wait_idle(spec["device"], set(spec.get("moving_states", ["MOVING", "RUNNING"])),

@@ -386,12 +386,13 @@
       }
     },
     "exit_slit": {
-      "_comment": "The horizontal exit slit during these scans. 'points': [[photon energy (eV), slit value], ...] measured at a few photon energies; linear interpolation in between, the end value outside (with a warning, no extrapolation); one point = that constant; empty = the slit is not moved (it keeps the value set by hand: a constant, as now, 2026-12-03). The slit is written in the unit of the motor (device/attribute below), only when its value changes. Not yet verified on the beamline.",
+      "_comment": "The exit slit aperture of the monochromator during these scans (owner, 2026-12-03: mono1/exitSlitAperture, um; about 100 um read on 2026-11-12). 'points': [[photon energy (eV), aperture (um)], ...] measured at a few photon energies; linear interpolation in between, the end value outside (with a warning, no extrapolation); one point = that constant; empty = the aperture read just before the scan is kept at every energy (the default, a constant, as now, owner 2026-12-03). Written only when the aperture read differs from the value (tolerance, um). Not yet verified on the beamline (write, moving states).",
       "verified": false,
-      "label": "Horizontal exit slit",
-      "device": "i12-m-c05/op/fent_h.1-mt_ec",
-      "attribute": "position",
-      "unit": "",
+      "label": "Exit slit aperture",
+      "device": "i12-m-c04/op/mono1",
+      "attribute": "exitSlitAperture",
+      "unit": "um",
+      "tolerance": 0.05,
       "points": [],
       "moving_states": [
         "MOVING",

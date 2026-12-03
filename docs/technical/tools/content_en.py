@@ -556,7 +556,7 @@ BLOCKS = [
         ["SPEM", "Rough: S-T (slow) x S-Z (fast), the piezo first at 150 / 150 µm; fine: PI X x PI Y; analyser in fixed mode, total and cut per point"],
         ["Focus", "ZP S or CAP S (slow) x S-Z, PI X or PI Y (fast)"],
         ["Map/Cut", "Per sample position (row of a table; *Rough*: move S-N, S-Z, S-T too) and energy region: DeflX from = to (a cut) or a range (a map)"],
-        ["Photon Energy", "hv steps, the analyser cut at each energy; optional polarisation steps. Open per focusing optic (as the axis hv of the Motor scan): capillary (working distance unchanged with hv, nothing moves) and macro mirror; the zone plate is refused *Waiting for calibration*. At each energy the horizontal exit slit follows hv, linear between values measured at a few energies, not moved while none is given (`energy_dependent_scans` of `config/acquisition.json`)"],
+        ["Photon Energy", "hv steps, the analyser cut at each energy; optional polarisation steps. Open per focusing optic (as the axis hv of the Motor scan): capillary (working distance unchanged with hv, nothing moves) and macro mirror; the zone plate is refused *Waiting for calibration*. At each energy the exit slit aperture of the monochromator (`mono1/exitSlitAperture`) follows hv, linear between values measured at a few energies; while none is given, the aperture read before the scan is kept (`energy_dependent_scans` of `config/acquisition.json`)"],
         ["Scan sequence", "The scans above combined, run one after the other"],
         ["Motor scan (staff)", "Any one or two axes; on S-Rn / S-Rz the sample point is kept on the beam (QuickAlignment model)"],
         ["Beamline Alignment, SigRay vs MCP", "M1A against two photodiodes; a raster read on the MCP camera"],

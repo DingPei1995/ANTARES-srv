@@ -107,13 +107,13 @@ def exit_slit_spec(config):
 
 
 def exit_slit_for(spec, hv):
-    """The horizontal exit slit at the photon energy hv: (value, note). "points" [[hv (eV), slit], ...], measured
+    """The exit slit aperture at the photon energy hv: (value, note). "points" [[hv (eV), slit], ...], measured
     at a few photon energies: linear interpolation between them; one point: that constant; outside the measured
-    range the nearest end point (kept, with a note: no extrapolation). No points: (None, note), the slit is not
-    moved (it stays at the value set by hand: a constant)."""
+    range the nearest end point (kept, with a note: no extrapolation). No points: (None, note): the scan keeps
+    the aperture read before it (ScanContext.read_exit_slit), a constant."""
     points = sorted((float(e), float(v)) for e, v in (spec.get("points") or []))
     if not points:
-        return None, "no slit values: the exit slit is not moved (it keeps the value set by hand)"
+        return None, "no slit values: the aperture read before the scan is kept"
     hv = float(hv)
     if len(points) == 1:
         return points[0][1], "one slit value: constant"
@@ -128,13 +128,13 @@ def exit_slit_for(spec, hv):
 
 
 def exit_slit_says(config, energies):
-    """One line of the scan log: what the horizontal exit slit does during this energy-dependent scan."""
+    """One line of the scan log: what the exit slit aperture does during this energy-dependent scan."""
     spec = exit_slit_spec(config)
-    name = spec.get("label", "Horizontal exit slit")
+    name = spec.get("label", "Exit slit aperture")
     points = spec.get("points") or []
     if not points:
-        return "%s: not moved (constant, the value set by hand; no slit values in energy_dependent_scans." \
-               "exit_slit)" % name
+        return "%s: kept at its reading before the scan (constant; no measured values in " \
+               "energy_dependent_scans.exit_slit)" % name
     if len(points) == 1:
         return "%s: constant %s %s" % (name, points[0][1], spec.get("unit", ""))
     values = [exit_slit_for(spec, e)[0] for e in energies or []]
@@ -161,7 +161,7 @@ class Plan(object):
         self.acquire_xy, self.post = acquire_xy, post
         self.size_regions = size_regions        # regions for the size estimate of a 2D scan (default: regions)
         self.saved_slices = saved_slices        # the slices of each cut combined to this many before saving
-        self.follow_energy = follow_energy      # an energy-dependent scan: the H exit slit follows hv (exit_slit_for)
+        self.follow_energy = follow_energy      # an energy-dependent scan: the exit slit aperture follows hv (exit_slit_for)
 
     @property
     def two_d(self):
@@ -393,6 +393,8 @@ class _Runner(object):
             ctx.set_deflector_x(plan.deflx)             # Photon Energy, 1D scans: DeflX once, before everything
         if plan.warn_energies:
             ctx.warn_beam(plan.warn_energies)
+        if plan.follow_energy:
+            ctx.read_exit_slit()                        # the default of the exit slit aperture: its reading now
         try:
             for item in plan.outer_items():
                 self.run_item(item)

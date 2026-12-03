@@ -240,7 +240,7 @@ def energy_optic_field(config):
     return {"key": "optic", "label": "Focusing optic in use (None = macro mirror)", "type": "choice",
             "choices": choices, "default": _optic_default(config, choices[0], choices), "group": "Optic",
             "help": "Capillary: nothing moves with the photon energy (working distance unchanged, 70 / 95 eV, "
-                    "2026-12-03). Macro mirror: no optic at the sample. The horizontal exit slit follows the "
+                    "2026-12-03). Macro mirror: no optic at the sample. The exit slit aperture (mono1/exitSlitAperture) follows the "
                     "photon energy (energy_dependent_scans.exit_slit)." +
                     ("   |   Not yet: " + "; ".join(closed) if closed else "")}
 

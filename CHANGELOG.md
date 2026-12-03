@@ -19,11 +19,12 @@ distance was measured almost the same at 70 and 95 eV, as expected, so it needs 
   (`energy_dependent_scans.optics` of `config/acquisition.json`): Capillary and None (macro mirror) open, the zone
   plate still refused "Waiting for calibration" (its calibration is pending). The Photon Energy Scan has a field
   *Focusing optic in use* offering only the open optics; the card is greyed only when no optic is open.
-- New: the **horizontal exit slit follows the photon energy** (`energy_dependent_scans.exit_slit`, H slit gap
-  motor): slit values measured at a few photon energies, linear interpolation in between, the end value outside
-  the measured range (warning, no extrapolation). For now no values are given, so the slit is not moved and stays
-  constant; values are entered as `points` [[eV, slit], ...] once measured. The motor attribute is not yet
-  verified on the beamline.
+- New: the **exit slit aperture follows the photon energy** (`energy_dependent_scans.exit_slit`,
+  `i12-m-c04/op/mono1/exitSlitAperture`, um; first set on the H slit gap motor fent_h.1, corrected by the owner the
+  same day): apertures measured at a few photon energies, linear interpolation in between, the end value outside
+  the measured range (warning, no extrapolation). The default is the aperture read just before the scan: for now no
+  values are given, so that reading is kept at every energy (a constant); values are entered as `points` [[eV, um], ...] once measured. Writing it during a scan is not
+  yet verified on the beamline.
 
 The analyser's detector is no longer changed to make files smaller; every scan starts on the whole detector.
 

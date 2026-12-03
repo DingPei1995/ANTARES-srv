@@ -195,18 +195,28 @@ def main():
           and generic.exit_slit_for({"points": []}, 80)[0] is None,
           [generic.exit_slit_for(spec, e) for e in (60, 70, 80, 95, 120)])
     slit = acq["energy_dependent_scans"]["exit_slit"]
-    check("exit slit: delivered without values (constant, not moved), on the H slit gap motor",
-          slit["points"] == [] and slit["device"] == "i12-m-c05/op/fent_h.1-mt_ec"
-          and "not moved" in generic.exit_slit_says(acq, [70, 95]), slit)
+    check("exit slit: delivered without values (constant, not moved), on mono1/exitSlitAperture",
+          slit["points"] == [] and (slit["device"], slit["attribute"]) == ("i12-m-c04/op/mono1", "exitSlitAperture")
+          and "reading before the scan" in generic.exit_slit_says(acq, [70, 95]), slit)
+    gw.backend.write_attribute(slit["device"], slit["attribute"], 100.0)
     ctx = engine.ScanContext(blocked, gw, dict(acq, energy_dependent_scans=dict(
         acq["energy_dependent_scans"], exit_slit=dict(slit, points=[[70, 20.0], [95, 30.0]]))), None, True)
     said = []
     ctx.say = said.append
     ctx._act = lambda text: said.append(text) and False
+    ctx.read_exit_slit()
     values = [ctx.set_exit_slit_for(e) for e in (70, 70, 80, 120)]
     check("exit slit: set at each photon energy, only when it changes, a warning outside the measured range",
           values == [20.0, 20.0, 24.0, 30.0] and len([t for t in said if t.startswith("set ")]) == 3
-          and any("WARNING" in t for t in said), (values, said))
+          and any("WARNING" in t for t in said) and any("before the scan: 100.0" in t for t in said), (values, said))
+    ctx = engine.ScanContext(blocked, gw, acq, None, True)        # as delivered: no measured values
+    said = []
+    ctx.say = said.append
+    ctx._act = lambda text: said.append(text) and False
+    ctx.read_exit_slit()
+    values = [ctx.set_exit_slit_for(e) for e in (70, 95)]
+    check("exit slit: no measured values -> the reading before the scan (100.0 um) kept, nothing written",
+          values == [100.0, 100.0] and not [t for t in said if t.startswith("set ")], (values, said))
     acq = dict(acq, energy_dependent_scans={"available": True})     # the warnings below: once calibrated
     scans = engine.ScanManager(gw, acq)
     gw.interlock.select("undulator", "HU256")
