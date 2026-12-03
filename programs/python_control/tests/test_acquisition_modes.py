@@ -474,9 +474,10 @@ def run(tmp):
           timing and "mean of 4" in timing[-1] and "moves" in timing[-1] and "analyser" in timing[-1]
           and "(set " in timing[-1] and "image read" in timing[-1] and "(40 x 60)" in timing[-1]
           and "saving" in timing[-1], timing)
-    check("SPEM: no image read while a point integrates (only the final cut of every point goes to the viewer)",
-          not [r for r in records if r.get("type") == "frame" and not r.get("final")]
-          and len([r for r in records if r.get("type") == "frame"]) == 4)
+    check("SPEM: no full-size image per point (2026-12-03: the viewer shows the binned cut; 4 cuts, no frame)",
+          not [r for r in records if r.get("type") == "frame"]
+          and len([r for r in records if r.get("type") == "point" and r.get("cut")]) == 4,
+          [r.get("type") for r in records][:20])
     check("analyser: the image is converted once, its integer counts kept (lists from Tango -> one int array)",
           getattr(analyser_module.as_counts([[1, 2], [3, 4]]), "dtype", None) is not None
           and analyser_module.as_counts([[1, 2], [3, 4]]).dtype.kind == "i"

@@ -15,11 +15,13 @@ Layout
           is integrating, the cut is reloaded about once a second and grows with the integration time.
           "always the last point" follows the running point; any other point can be chosen.
   left    depends on the scan ("view" in the start record):
-          map     Map (DeflX) / photon-energy scan: CONSTANT-ENERGY map, angle x scanned value, at the
+          map     Map (DeflX) / photon-energy scan: CONSTANT-ENERGY map, scanned value (across) x angle (up),
+                  as ARPES viewer's constant-energy contour, at the
                   energy chosen with the spin box / slider (or by clicking on the cut), integrated over
                   the width. For an hv scan the energy can be taken relative to hv (E_kin - hv).
           raster  SPEM / focus scan: image of the total intensity of every point; click a pixel to see
-                  its cut on the right.
+                  its cut on the right. Drawn as ARPES viewer draws ANTARES spatial scans
+                  (spatial_orientation()): ST / PIX across, SZ / PIY up; ST, SZ and PIX reversed.
           cut     analyser test run: the spectrum (sum over the angles).
           curve   other scans (beamline alignment...): the curves against the scanned value.
   below   progress, state and log of the running scan (they are not shown in the scan windows).
@@ -41,7 +43,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, 
 from acquisition import livedata
 from runtime import single_instance
 
-from .imageview import COLOUR_TABLES, DEFAULT_TABLE, ImageView, LevelBar
+from .imageview import DEFAULT_TABLE, TABLE_NAMES, ImageView, LevelBar
 from .plot import PlotWidget
 
 np = livedata.np
@@ -53,6 +55,52 @@ LIVE_FILE = os.path.join(LIVE_DIR, "live.jsonl")
 VIEWS = ("curve", "map", "raster", "cut", "single_cut")
 ENERGY_LABEL = "Kinetic energy (eV)"
 ANGLE_LABEL = "Angle (deg)"
+
+
+#: As ARPES viewer (loader/beamlines/antares.py, ANTARES_REVERSED), which draws ANTARES spatial scans the way the
+#: beamline's own software does: ST and PIX run large to small left to right, SZ small to large going down, PIY up.
+REVERSED = {"st": True, "sz": True, "pix": True, "piy": False}
+HORIZONTAL, VERTICAL = ("st", "pix"), ("sz", "piy")
+
+
+def stage_of(label):
+    """"st" / "sz" / "pix" / "piy" for the axis label of a scan ("S-T", "PI X", "PI Y (um)" ...), else None."""
+    text = str(label or "").split("(")[0].strip().lower()
+    for ch in " -_./":
+        text = text.replace(ch, "")
+    return text if text in REVERSED else None
+
+
+def spatial_orientation(x_label, y_label=None):
+    """(swap, invert_x, invert_y) for a scan of x_label (and y_label), as ARPES viewer's
+    antares_spatial_orientation: swap when x is the vertical stage; inversions of the screen axes. A line scan
+    (no y) along ST / PIX is drawn reversed. Anything else: (False, False, False)."""
+    s1, s2 = stage_of(x_label), stage_of(y_label)
+    if y_label is None:
+        return False, bool(s1 in HORIZONTAL and REVERSED[s1]), False
+    if s1 in HORIZONTAL and s2 in VERTICAL:
+        return False, REVERSED[s1], REVERSED[s2]
+    if s1 in VERTICAL and s2 in HORIZONTAL:
+        return True, REVERSED[s2], REVERSED[s1]
+    return False, False, False
+
+
+_MOTORS = None
+GOTO_TIP = ("Move the motors to the point chosen on the image (click a pixel; e.g. the best focus: ZP S / CAP S, the "
+            "best SPEM point: S-T, S-Z or PI X, PI Y). Data acquisition asks first and checks limits and "
+            "anti-collision; this viewer moves nothing itself. Not while a scan runs.")
+
+
+def _motor_axes():
+    """The motors of config/acquisition.json (read once): the axes a "Go to" may name."""
+    global _MOTORS
+    if _MOTORS is None:
+        try:
+            with open(os.path.join(ROOT, "config", "acquisition.json"), "r", encoding="utf-8") as fh:
+                _MOTORS = set(json.load(fh)["motors"]["axes"])
+        except (OSError, ValueError, KeyError):
+            _MOTORS = set()
+    return _MOTORS
 
 
 def guess_view(points):
@@ -78,6 +126,10 @@ class ViewerWindow(QMainWindow):
         self.closing = QTimer(self)                     # the bound scan window was closed: close a moment later,
         self.closing.setSingleShot(True)                # unless another scan window binds this viewer meanwhile
         self.closing.timeout.connect(self.close)
+        self.raster_timer = QTimer(self)                # SPEM / Focus image: redrawn at most ~3 times a second
+        self.raster_timer.setSingleShot(True)
+        self.raster_timer.setInterval(350)
+        self.raster_timer.timeout.connect(self._raster_tick)
         self.map_timer = QTimer(self)                   # the constant-energy map is rebuilt at most ~3 times a second
         self.map_timer.setSingleShot(True)
         self.map_timer.timeout.connect(self._draw_left)
@@ -99,10 +151,15 @@ class ViewerWindow(QMainWindow):
         row.addSpacing(16)
         row.addWidget(QLabel("Colours"))
         self.table = QComboBox()
-        self.table.addItems(list(COLOUR_TABLES))
+        self.table.addItems(TABLE_NAMES)                # ours, then every colour map of ARPES viewer
+        self.table.setMaxVisibleItems(20)
         self.table.setCurrentText(DEFAULT_TABLE)
         self.table.currentTextChanged.connect(self._set_table)
         row.addWidget(self.table)
+        self.flip = QCheckBox("Flip")
+        self.flip.setToolTip("The colour map reversed (as Flip in ARPES viewer).")
+        self.flip.toggled.connect(lambda _on: self._set_table(self.table.currentText()))
+        row.addWidget(self.flip)
         row.addStretch(1)
         self.owner = QLabel("Not bound to a scan window")
         self.owner.setObjectName("badge")
@@ -131,6 +188,13 @@ class ViewerWindow(QMainWindow):
         self.progress = QProgressBar()
         self.progress.setFormat("%v of %m points")
         line.addWidget(self.progress, 1)
+        self.stop_button = QPushButton("STOP SCAN")
+        self.stop_button.setObjectName("stop")
+        self.stop_button.setToolTip("Stops the running scan, as STOP SCAN of the Data acquisition program (axes stay "
+                                    "where they are, the analyser is asked to stop).")
+        self.stop_button.setEnabled(False)
+        self.stop_button.clicked.connect(self._stop_scan)
+        line.addWidget(self.stop_button)
         body.addLayout(line)
         self.note = QLabel("")
         self.note.setObjectName("muted")
@@ -209,6 +273,8 @@ class ViewerWindow(QMainWindow):
         self.group.setToolTip("Several sample positions or regions: the map is made of one of them.")
         self.group.currentIndexChanged.connect(lambda _i: self._schedule_map())
         controls.addWidget(self.group)
+        self.map_goto = self._goto_button()
+        controls.addWidget(self.map_goto)
         map_box.addLayout(controls)
         self.stack.addWidget(map_page)
         raster_page = QWidget()                         # raster view
@@ -217,7 +283,11 @@ class ViewerWindow(QMainWindow):
         self.raster = ImageView("The image appears when the first points arrive.")
         self.raster.clicked.connect(self._raster_clicked)
         raster_box.addWidget(self.raster, 1)
-        raster_box.addWidget(LevelBar(self.raster))
+        raster_row = QHBoxLayout()
+        raster_row.addWidget(LevelBar(self.raster), 1)
+        self.raster_goto = self._goto_button()
+        raster_row.addWidget(self.raster_goto)
+        raster_box.addLayout(raster_row)
         self.stack.addWidget(raster_page)
         box.addWidget(self.stack, 1)
         return left
@@ -263,7 +333,7 @@ class ViewerWindow(QMainWindow):
 
     def _set_table(self, name):
         for view in (self.cut, self.map, self.raster):
-            view.set_table(name)
+            view.set_table(name, self.flip.isChecked())
 
 
     # ---- messages from the scan windows ----------------------------------------
@@ -298,6 +368,10 @@ class ViewerWindow(QMainWindow):
 
     def _set_state(self, state, message=None):
         self.state.setText(str(state).upper())
+        self.running = str(state).lower() in ("running", "paused", "stopping")
+        self.stop_button.setEnabled(self.running and getattr(self, "scan_id", "") != "monitor"
+                                    and self.follow.isChecked())
+        self._update_goto()                             # nothing moves from here while a scan runs
         if message is not None:
             self.note.setText(message)
 
@@ -371,8 +445,11 @@ class ViewerWindow(QMainWindow):
         if self.view == "map":
             self._update_groups(record)
             self._schedule_map()
-        elif self.view == "raster":
-            self._draw_raster()
+        elif self.view == "raster":                     # redrawn a few times a second, not at every point (a
+            if not self.raster_timer.isActive():        # big SPEM: every redraw goes over all its points)
+                self.raster_timer.start()
+            if self.last.isChecked() and number > 1:
+                return                                  # the newest point is selected when the timer fires
         if self.last.isChecked() or number == 1:
             self._select(number, from_live=True)
 
@@ -402,6 +479,68 @@ class ViewerWindow(QMainWindow):
             self.last.blockSignals(False)
         self._select(number)
 
+    # ---- go to the cursor's position (asked to the Data acquisition program) -------------------------------------
+    def _goto_button(self):
+        button = QPushButton("Go to cursor...")
+        button.setEnabled(False)
+        button.setToolTip(GOTO_TIP)
+        button.clicked.connect(self._goto)
+        return button
+
+    def goto_moves(self, record=None):
+        """[(axis, value), ...] of the chosen point: both scanned motors (SPEM, 2D motor scan); a Focus scan only the
+        optic (ZP S / CAP S); a 1D scan its motor. Only motors of config/acquisition.json."""
+        if record is None:
+            if not self.points:
+                return []
+            record = self.points[self.number.value() - 1] if self.number.value() else self.points[-1]
+        keys = ("x",) if getattr(self, "scan_id", "") == "focus" or "y" not in record else ("x", "y")
+        motors = _motor_axes()
+        out = []
+        for key in keys:
+            axis = str(record.get(key + "_label") or "").strip()
+            if axis in motors and isinstance(record.get(key), (int, float)):
+                out.append((axis, float(record[key])))
+        return out
+
+    def _stop_scan(self):
+        """STOP of the running scan: told to the Data acquisition program (as its STOP SCAN); if it does not answer,
+        through the scan lock (the program that holds it stops at its next beat)."""
+        from acquisition import scan_lock
+        if single_instance.ask("acquisition", "stop"):
+            self.note.setText("STOP sent to the Data acquisition program.")
+            return
+        owner = scan_lock.request_stop(by="Data viewer")
+        self.note.setText("STOP asked to %s." % scan_lock.describe(owner) if owner else
+                          "No Data acquisition program answered: STOP it there.")
+
+    def _update_goto(self):
+        if not hasattr(self, "raster_goto"):
+            return
+        if getattr(self, "running", False) and self.follow.isChecked():
+            for button in (self.raster_goto, self.map_goto):
+                button.setEnabled(False)
+                button.setToolTip("A scan is running: nothing moves until it ends (STOP SCAN stops it).")
+            return
+        moves = self.goto_moves()
+        text = ", ".join("%s %.6g" % m for m in moves)
+        for button in (self.raster_goto, self.map_goto):
+            button.setEnabled(bool(moves))
+            button.setToolTip(GOTO_TIP)
+            button.setText("Go to %s..." % text if moves else "Go to cursor...")
+
+    def _goto(self):
+        moves = self.goto_moves()
+        if not moves:
+            return
+        record = self.points[self.number.value() - 1] if self.number.value() else self.points[-1]
+        from runtime import desktop
+        request = {"moves": moves, "origin": "Data viewer: %s, point %s" % (
+            getattr(self, "scan_title", "") or "scan", record.get("point") or self.number.value())}
+        if not single_instance.ask("acquisition", "goto:" + json.dumps(request), desktop=desktop.of(self)):
+            QMessageBox.warning(self, "Go to position", "The Data acquisition program is not running: it moves the "
+                                "motors (after its checks). Open it, then press this button again.")
+
     def _select(self, number, from_live=False):
         if not 1 <= number <= len(self.points):
             return
@@ -418,6 +557,7 @@ class ViewerWindow(QMainWindow):
             elif not record.get("cut"):
                 self.cut.clear("No 2D cut for this point" if self.view != "curve" else "This scan has no analyser cut.")
         self._mark_cut(record)
+        self._update_goto()
         parts = ["point %d of %d" % (number, len(self.points))]
         for key, text in (("position", "sample position %s"), ("region", "region %s"), ("x", "%s"), ("y", "%s"),
                           ("total", "total %s")):
@@ -601,7 +741,9 @@ class ViewerWindow(QMainWindow):
             ordered = sorted(zip(xs, range(len(rows))))
             xs, image = [x for x, _ in ordered], np.vstack([rows[i] for _, i in ordered])
             y_spec = [xs[0], ((xs[-1] - xs[0]) / (len(xs) - 1) if len(xs) > 1 else 1.0) or 1.0, len(xs)]
-        self.map.set_data(image, angles, y_spec, ANGLE_LABEL, label,
+        # scanned value across, angle up: as ARPES viewer's constant-energy contour (scan axis x slit angle)
+        self.map.set_inverted(spatial_orientation(label)[1], False)
+        self.map.set_data(image.T, y_spec, angles, label, ANGLE_LABEL,
                           "%s = %.3f eV  (width %.3f eV),  %d cuts" % (scale, energy, 2 * half, len(rows)))
         if self.points:
             self._mark_cut(self.points[self.number.value() - 1] if self.number.value() else self.points[-1])
@@ -616,7 +758,7 @@ class ViewerWindow(QMainWindow):
             return
         self.energy.setValue(low + (high - low) * value / 1000.0)
 
-    def _map_clicked(self, angle, value):
+    def _map_clicked(self, value, angle):
         points = self._group_points()
         if points:
             best = min(points, key=lambda p: abs(float(p.get("x") or 0.0) - value))
@@ -651,14 +793,21 @@ class ViewerWindow(QMainWindow):
                 return [values[a] - a * step, step or 1.0, n]
             only = list(values)[0]
             return [values[only], 1.0, n]
-        self.raster.set_data(image, spec(xs, nx), spec(ys, ny), pts[-1].get("x_label", "X"),
-                             pts[-1].get("y_label", "Y"), "total intensity, %d of %d points" % (len(pts), nx * ny))
+        x_label, y_label = pts[-1].get("x_label", "X"), pts[-1].get("y_label", "Y")
+        swap, invert_x, invert_y = spatial_orientation(x_label, y_label)
+        self._raster_swap = swap
+        title = "total intensity, %d of %d points" % (len(pts), nx * ny)
+        self.raster.set_inverted(invert_x, invert_y)
+        if swap:                                        # the first scanned axis is SZ / PIY: drawn up, not across
+            self.raster.set_data(image.T, spec(ys, ny), spec(xs, nx), y_label, x_label, title)
+        else:
+            self.raster.set_data(image, spec(xs, nx), spec(ys, ny), x_label, y_label, title)
         self._raster_specs = (spec(xs, nx), spec(ys, ny))
         by_pixel = {(int(p["ix"]), int(p["iy"])): p for p in pts}
 
         def describe(ix, iy):
-            """The point of a pixel: its exact scanned values and the positions read back there."""
-            p = by_pixel.get((ix, iy))
+            """The point of a pixel (of the picture): its exact scanned values and the positions read back there."""
+            p = by_pixel.get((iy, ix) if swap else (ix, iy))
             if p is None:
                 return None
             text = []
@@ -670,17 +819,28 @@ class ViewerWindow(QMainWindow):
             return "   ".join(text) + "   total %.4g" % float(p.get("total") or 0.0)
         self.raster.describe = describe
 
+    def _raster_tick(self):
+        self._draw_raster()
+        if self.last.isChecked() and self.points:
+            self._select(len(self.points), from_live=True)
+
     def _raster_clicked(self, x, y):
         pts = [p for p in self.points if "ix" in p]
         if not pts:
             return
         best = self.raster.pixel_of(x, y)                  # the pixel clicked, not the nearest in axis units
+        if getattr(self, "_raster_swap", False):           # picture axes = (scan y, scan x)
+            x, y = y, x
+            best = (best[1], best[0]) if best else None
         best = next((p for p in pts if (int(p["ix"]), int(p["iy"])) == best), None) if best else None
         if best is None:
             best = min(pts, key=lambda p: (float(p.get("x") or 0) - x) ** 2 + (float(p.get("y") or 0) - y) ** 2)
         self.last.setChecked(False)
         self._select(self.points.index(best) + 1)
-        self.raster.set_marker(x=best.get("x"), y=best.get("y"))
+        if getattr(self, "_raster_swap", False):
+            self.raster.set_marker(x=best.get("y"), y=best.get("x"))
+        else:
+            self.raster.set_marker(x=best.get("x"), y=best.get("y"))
 
     # ---- live file -------------------------------------------------------------
     def _follow_changed(self, on):
@@ -747,6 +907,7 @@ class ViewerWindow(QMainWindow):
                 self.progress.setMaximum(max(1, int(record.get("total") or 1)))
                 self.progress.setValue(0)
             self._set_state("running", "")
+            self.scan_id, self.scan_title = record.get("scan", ""), record.get("title", "")
             self._clear()
             self._set_view(record.get("view") or "curve")
             self.last.setChecked(True)                  # a new scan: follow its running point
@@ -796,6 +957,7 @@ class ViewerWindow(QMainWindow):
             except (OSError, ValueError):
                 self.npz = None
         self._set_view(content.get("view") or guess_view(points))
+        self.scan_id, self.scan_title = content.get("scan", ""), content.get("title", "")
         self.last.setChecked(False)
         for record in points:
             self._add(record)

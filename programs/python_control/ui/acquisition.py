@@ -885,6 +885,10 @@ class AcquisitionWindow(BaseWindow):
                              "Data acquisition program (srv11, srv12, the Assistant) runs it")
         self.stop.clicked.connect(ctx.scans.stop)
         line.addWidget(self.stop)
+        from .scan_input_lock import ScanInputLock, mark_safe
+        mark_safe(self.stop, *[b for k, b in self.buttons.items()])     # STOP SCAN; the cards only open windows
+        # during a scan every input of every Data acquisition window is greyed out, STOP stays (owner, 2026-12-03)
+        self.input_lock = ScanInputLock(ctx, self)
         body.addWidget(card)
         body.addStretch(1)
         self.scroll.setWidget(page)
@@ -1187,6 +1191,58 @@ class AcquisitionWindow(BaseWindow):
         return self.ctx.open_window("acq:" + key, lambda parent: make_window(
             self.ctx, title, self._factory(key), parent, width=1460, height=900,
             emergency=key not in ("@recording", "@analyser")), self)
+
+    # ---- messages from the other programs (runtime/single_instance.py) -----------------------------------------
+    def message(self, text):
+        """A message to the running Data acquisition: "stop" (the Data viewer's STOP: as STOP SCAN), "goto:{json}"
+        from the Data viewer's cursor, else "show"."""
+        from runtime import single_instance
+        if text == "stop":
+            self.ctx.scans.stop()
+            return
+        single_instance.bring_to_front(self)
+        if text.startswith("goto:"):
+            try:
+                request = json.loads(text[5:])
+            except ValueError:
+                return
+            self.goto_request(request)
+
+    def goto_request(self, request):
+        """Go to the position of the Data viewer's cursor: {"moves": [[axis, value], ...], "origin": text}. Asked
+        here (the viewer never moves anything), then run as the scan step "Go to position": limits,
+        anti-collision on the positions read now, read-only switch, scan lock and STOP as every scan."""
+        moves = [(str(a), float(v)) for a, v in request.get("moves") or []]
+        if not moves:
+            return
+        origin = str(request.get("origin") or "Data viewer cursor")
+        manager = self.ctx.scans
+        lines = []
+        for axis, value in moves:
+            now = None
+            spec = manager.config["motors"]["axes"].get(axis)
+            if spec is not None:
+                try:
+                    now = float(self.ctx.gateway.read_attribute(spec["device"], spec["attribute"])["value"])
+                except Exception:                       # noqa: BLE001 (shown as not read)
+                    now = None
+            unit = (spec or {}).get("unit", "")
+            lines.append("%s:  %s  ->  %.6g %s" % (axis, "not read" if now is None else "%.6g" % now, value, unit))
+        text = ("Go to the position of the cursor?\n(%s)\n\n%s\n\nLimits and anti-collision are checked first, as "
+                "for a scan; STOP SCAN stops the move." % (origin, "\n".join(lines)))
+        if manager.is_busy():
+            QMessageBox.warning(self, "Go to position", "A scan is running: nothing moved.\n\n" + "\n".join(lines))
+            return
+        if QMessageBox.question(self, "Go to position", text, QMessageBox.Yes | QMessageBox.No,
+                                QMessageBox.No) != QMessageBox.Yes:
+            return
+        try:
+            manager.start("goto_position", {"moves": "; ".join("%s=%r" % m for m in moves), "origin": origin})
+        except Exception as exc:                        # noqa: BLE001 (limits, anti-collision, read-only ...)
+            QMessageBox.warning(self, "Go to position", "Nothing moved:\n%s" % exc)
+            return
+        self.statusBar().showMessage("Go to position: %s (follow it in the scan log; STOP SCAN stops it)"
+                                     % ", ".join("%s %.6g" % m for m in moves), 15000)
 
     def open_start(self, name):
         """The window asked on the command line (--open): spem, focus, map_cut, photon_energy, sequence, analyser,

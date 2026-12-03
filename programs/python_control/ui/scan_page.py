@@ -216,6 +216,8 @@ class RunPanel(QFrame):
         scope.register_control(self.start, "Start: moves axes and drives the analyser")
         for button in (self.start, self.pause, self.resume, self.stop):
             row.addWidget(button)
+        from .scan_input_lock import mark_safe          # usable during a scan: STOP, Pause / Resume
+        mark_safe(self.stop, self.pause, self.resume)
         self.state = label("idle", "cardTitle")
         self.state.setWordWrap(True)
         self.state.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -238,6 +240,7 @@ class RunPanel(QFrame):
                                "the scan). It is a separate program with its own memory.")
         self.viewer.clicked.connect(lambda: open_viewer(self, ctx, self.viewer_bind))
         row.addWidget(self.viewer)
+        mark_safe(self.viewer, self.dry_list)           # they only show something
         # second line: before the start the number of points and the time; during the scan the point being
         # measured (positions read back after the move), the time left and any wait (motor DISABLE)
         self.point_line = label("", "muted")
@@ -958,6 +961,8 @@ class AnalyserStrip(QFrame):
         if open_page is not None:
             self.open_button.clicked.connect(open_page)
         head.addWidget(self.open_button)
+        from .scan_input_lock import mark_safe
+        mark_safe(self.open_button)                     # opens the page only (its inputs are locked there)
         outer.addLayout(head)
         entries = list(cfg.get("status_row", {}).items())
         if entries:
@@ -1330,6 +1335,8 @@ class ScanPage(QWidget):
         stop.setToolTip("Stops the test run: the analyser is asked to stop.")
         start.clicked.connect(self._test_start)
         stop.clicked.connect(self.manager.stop)
+        from .scan_input_lock import mark_safe
+        mark_safe(stop)
         self.scope.register_control(start, "Test run: sends the settings to the analyser and starts one "
                                     "acquisition", device)
         row.addWidget(start)

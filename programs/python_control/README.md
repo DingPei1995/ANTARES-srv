@@ -320,13 +320,13 @@ this program's own scan engine.) The viewer:
 | Part | Shows |
 |---|---|
 | Right | The **analyser cut** of one point: angle (horizontal) x kinetic energy (vertical). While a point is measured the cut is reloaded about once a second (`analyser.live_image_period_s`) and grows with the integration time. "always the last point" follows the running point; the spin box, a click on the map or on a SPEM pixel chooses another one |
-| Left, Map/Cut and Photon energy | **Constant-energy map**: angle x DeflX (or x hv), at the energy chosen with the spin box / slider or by clicking on the cut, integrated over the width. Photon energy scan: the energy can be taken as E kinetic - hv. Several positions / regions: one map each (drop-down) |
-| Left, SPEM and Focus | **Image of the total intensity** of every point (X slow horizontal, Y fast vertical); pixels not measured yet are grey. Click a pixel to see its cut |
+| Left, Map/Cut and Photon energy | **Constant-energy map**: DeflX (or hv, or the motor) across x angle up, as ARPES viewer's constant-energy contour, at the energy chosen with the spin box / slider or by clicking on the cut, integrated over the width. Photon energy scan: the energy can be taken as E kinetic - hv. Several positions / regions: one map each (drop-down) |
+| Left, SPEM and Focus | **Image of the total intensity** of every point; pixels not measured yet are grey. Drawn as ARPES viewer draws ANTARES spatial scans: ST / PIX across, SZ / PIY up, ST, SZ and PIX reversed (a scan of SZ first is drawn swapped). Click a pixel to see its cut. **Go to ...**: the motors of that point (Focus: only ZP S / CAP S; SPEM: both stages), asked and checked by Data acquisition (limits, anti-collision), not while a scan runs |
 | Left, test run | The spectrum (cut summed over the angles) |
 | Left, other scans | Curves against the scanned value (beamline alignment) |
-| Below | Progress, state and log of the scan |
+| Below | Progress, state and log of the scan; **STOP SCAN** (as in Data acquisition) |
 
-Colour table (Inferno, gray, ...) at the top. Under each image, as the level bar of ARPES viewer:
+Colour table at the top: ours (Inferno, Gray ...) and every colour map of ARPES viewer (`ui/arpes_colormaps.py`, a copy of its `tools/output/colormaps.py`), **Flip** reverses it. While a scan runs every input of the Data acquisition windows is greyed out and keeps its value (`ui/scan_input_lock.py`): only STOP, Pause / Resume and the emergency buttons stay. Under each image, as the level bar of ARPES viewer:
 **Min% / Max%** (ends of the colour window as a percentage of the image's range, so a setting carries
 from one frame or scan to the next), **Gamma** (0.05 .. 5, display only, applied through the colour
 table: no extra memory) and **Clip** (1 .. 99 % percentile; right-click: other pairs). **Right-click

@@ -7,6 +7,8 @@ analyser cut (angle x energy), the constant-energy map (angle x scanned value) a
     view.set_data(array, x_axis, y_axis, x_label, y_label, title)
         array[iy][ix]; x_axis / y_axis = [first, step, n] (n may be omitted) or None (= index)
     view.set_marker(y=None, x=None)     a horizontal / vertical line (e.g. the chosen energy)
+    view.set_inverted(x, y)             draw an axis reversed (x: large values on the left; y: large values at
+                                        the bottom), as ARPES viewer draws ANTARES spatial scans (display only)
     view.clicked(x, y)                  signal, in axis units, when the image is clicked
 
 Pixels without a value (NaN: point not measured yet, energy outside that cut) are light grey.
@@ -43,9 +45,28 @@ COLOUR_TABLES = {
     "Terrain": ["#333399", "#0294fa", "#00c66a", "#e3d980", "#94744f", "#ffffff"],
 }
 DEFAULT_TABLE = "Inferno"
+try:                                                    # the colour maps of ARPES viewer (same names, same tables)
+    from . import arpes_colormaps
+    ARPES_TABLES = [n for n in arpes_colormaps.COLORMAP_NAMES if n not in COLOUR_TABLES]
+except Exception:                                       # noqa: BLE001 (numpy missing: the anchors above only)
+    arpes_colormaps, ARPES_TABLES = None, []
+TABLE_NAMES = list(COLOUR_TABLES) + ARPES_TABLES      # the list of the colour-map box
 
 
-def _lut(name):
+def _lut(name, flip=False):
+    """256 RGB entries of a colour map (reversed with flip)."""
+    table = _lut_plain(name)
+    if flip:
+        return table[::-1].copy() if np is not None else table[::-1]
+    return table
+
+
+def _lut_plain(name):
+    if name in ARPES_TABLES and np is not None:
+        source = arpes_colormaps.get_lut(name).astype(np.float64)     # 64 .. 256 entries: resampled to 256
+        t = np.linspace(0.0, len(source) - 1.0, 256)
+        return np.column_stack([np.interp(t, np.arange(len(source)), source[:, c]) for c in range(3)]).round() \
+            .astype(np.uint8)
     anchors = [QColor(c) for c in COLOUR_TABLES.get(name, COLOUR_TABLES[DEFAULT_TABLE])]
     out = []
     for i in range(256):
@@ -99,7 +120,7 @@ class ImageView(QWidget):
         self.setMinimumSize(260, 220)
         self.setMouseTracking(True)
         self.empty_text = empty_text
-        self.table = DEFAULT_TABLE
+        self.table, self.flip = DEFAULT_TABLE, False
         self.min_pct, self.max_pct, self.gamma = 0.0, 100.0, 1.0
         self.data_range = (0.0, 1.0)
         self._lut = _lut(self.table)
@@ -108,6 +129,7 @@ class ImageView(QWidget):
         self.labels = ("", "")
         self.title = ""
         self.markers = {"x": None, "y": None}
+        self.inverted = (False, False)                  # (horizontal, vertical) axis drawn reversed
         self.hover = ""
         self.describe = None                            # describe(ix, iy) -> text of the point of a pixel, or None
         self._image, self._range = None, (0.0, 1.0)
@@ -120,9 +142,12 @@ class ImageView(QWidget):
             self.empty_text = text
         self.update()
 
-    def set_table(self, name):
-        self.table = name if name in COLOUR_TABLES else DEFAULT_TABLE
-        self._lut = _lut(self.table)
+    def set_table(self, name, flip=None):
+        """A colour map of TABLE_NAMES (ours and ARPES viewer's), reversed with flip (None: unchanged)."""
+        self.table = name if name in TABLE_NAMES else DEFAULT_TABLE
+        if flip is not None:
+            self.flip = bool(flip)
+        self._lut = _lut(self.table, self.flip)
         self._render()
 
     def set_window_percent(self, low, high):
@@ -170,6 +195,13 @@ class ImageView(QWidget):
         self.labels, self.title = (x_label, y_label), title
         self._render()
 
+    def set_inverted(self, x=False, y=False):
+        """Draw the horizontal axis large to small (x) / the vertical axis small to large going down (y)."""
+        value = (bool(x), bool(y))
+        if value != self.inverted:
+            self.inverted = value
+            self._render()
+
     def set_marker(self, y=None, x=None):
         self.markers = {"x": x, "y": y}
         self.update()
@@ -212,6 +244,10 @@ class ImageView(QWidget):
             rgb = rgb[:, ::-1]
         if self.y_axis[1] < 0:
             rgb = rgb[::-1, :]
+        if self.inverted[0]:
+            rgb = rgb[:, ::-1]
+        if self.inverted[1]:
+            rgb = rgb[::-1, :]
         rgb = np.ascontiguousarray(rgb)
         h, w = rgb.shape[0], rgb.shape[1]
         self._buffer = rgb                              # QImage does not own the memory
@@ -234,9 +270,21 @@ class ImageView(QWidget):
             return None
         x0, x1 = self._extent(self.x_axis)
         y0, y1 = self._extent(self.y_axis)
-        x = x0 + (pos.x() - area.left()) / area.width() * (x1 - x0)
-        y = y1 - (pos.y() - area.top()) / area.height() * (y1 - y0)
-        return x, y
+        fx = (pos.x() - area.left()) / area.width()
+        fy = (area.bottom() - pos.y()) / area.height()      # 0 at the bottom
+        if self.inverted[0]:
+            fx = 1.0 - fx
+        if self.inverted[1]:
+            fy = 1.0 - fy
+        return x0 + fx * (x1 - x0), y0 + fy * (y1 - y0)
+
+    def _px(self, area, value, x0, x1):
+        f = (value - x0) / ((x1 - x0) or 1)
+        return area.left() + (1.0 - f if self.inverted[0] else f) * area.width()
+
+    def _py(self, area, value, y0, y1):
+        f = (value - y0) / ((y1 - y0) or 1)
+        return area.bottom() - (1.0 - f if self.inverted[1] else f) * area.height()
 
     def pixel_of(self, x, y):
         """(ix, iy) of the pixel under the axis values x, y, or None."""
@@ -302,12 +350,12 @@ class ImageView(QWidget):
         x0, x1 = self._extent(self.x_axis)
         y0, y1 = self._extent(self.y_axis)
         for value in nice_ticks(x0, x1):
-            px = area.left() + (value - x0) / ((x1 - x0) or 1) * area.width()
+            px = self._px(area, value, x0, x1)
             p.drawLine(QPointF(px, area.bottom()), QPointF(px, area.bottom() + 4))
             text = _fmt(value)
             p.drawText(QPointF(px - fm.horizontalAdvance(text) / 2.0, area.bottom() + 5 + fm.ascent()), text)
         for value in nice_ticks(y0, y1):
-            py = area.bottom() - (value - y0) / ((y1 - y0) or 1) * area.height()
+            py = self._py(area, value, y0, y1)
             p.drawLine(QPointF(area.left() - 4, py), QPointF(area.left(), py))
             text = _fmt(value)
             p.drawText(QPointF(area.left() - 6 - fm.horizontalAdvance(text), py + fm.ascent() / 2.5), text)
@@ -326,10 +374,10 @@ class ImageView(QWidget):
         pen = QPen(QColor("#22d3ee"), 1.5, Qt.DashLine)
         p.setPen(pen)
         if self.markers.get("y") is not None and y0 <= self.markers["y"] <= y1:
-            py = area.bottom() - (self.markers["y"] - y0) / ((y1 - y0) or 1) * area.height()
+            py = self._py(area, self.markers["y"], y0, y1)
             p.drawLine(QPointF(area.left(), py), QPointF(area.right(), py))
         if self.markers.get("x") is not None and x0 <= self.markers["x"] <= x1:
-            px = area.left() + (self.markers["x"] - x0) / ((x1 - x0) or 1) * area.width()
+            px = self._px(area, self.markers["x"], x0, x1)
             p.drawLine(QPointF(px, area.top()), QPointF(px, area.bottom()))
         if self.hover:
             p.setPen(QColor(style.TEXT))

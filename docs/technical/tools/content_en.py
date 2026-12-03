@@ -401,7 +401,10 @@ BLOCKS = [
     ("p", "The main panel, Data acquisition and the Data viewer are separate processes: the scan engine and the large "
           "arrays live only in the programs that need them, and the operating system frees everything when one closes. "
           "Each program runs only once: a second start finds the first one through a local named pipe, brings it to the "
-          "front and exits (Trend windows excepted)."),
+          "front and exits (Trend windows excepted). The same pipe carries short messages: \"open:<panel>\" to the main "
+          "panel, \"bind:\" / \"close:\" to the Data viewer, \"stop\" and \"goto:{moves}\" from the Data viewer to Data "
+          "acquisition. Each message carries the virtual desktop of the asker (srv11 / srv12 have five; "
+          "`runtime/desktop.py`, EWMH through libX11), and a window opened for it goes to that desktop."),
     ("code", "single_instance", "runtime/single_instance.py (shortened)"),
 
     # ------------------------------------------------------------------ 6
@@ -621,7 +624,14 @@ BLOCKS = [
     ("h2", "Data viewer"),
     ("p", "Scan windows hold no data. The Data viewer (`Data_Viewer.pyw`, `ui/viewer.py`) is a program of its own "
           "that only reads files: the engine writes the live records (`scan_results/_live/`, binned cuts, atomic "
-          "writes) and the viewer follows them. It opens when a scan has its first data."),
+          "writes) and the viewer follows them. It opens when a scan has its first data. Its pictures are drawn as ARPES "
+          "viewer draws the same scans: the constant-energy map with the scanned value across and the angle up, a SPEM "
+          "with ST / PIX across and SZ / PIY up, ST, SZ and PIX reversed (`spatial_orientation`), and the same colour "
+          "maps. Its STOP SCAN and \"Go to ...\" (the motors of the chosen point: a Focus scan the optic, a SPEM both "
+          "stages) are messages to Data acquisition, which asks and runs the step \"Go to position\" with the checks "
+          "of every scan (limits, anti-collision, read-only switch, scan lock); the viewer itself never moves "
+          "anything. While a scan runs every input of the Data acquisition windows is greyed out "
+          "(`ui/scan_input_lock.py`); only STOP, Pause / Resume and the emergency buttons stay."),
     ("shot", "24_acquisition_map_cut.png", 0.95, "Figure 13 - Map/Cut scan window: run bar, the analyser now, the analyser settings of the scan, the sample positions (Rough switch per row) and the energy regions."),
     ("shot", "30_viewer_map.png", 0.95, "Figure 14 - Data viewer: the 2D cut of one point on the right, the constant-energy map on the left, progress and log below."),
 

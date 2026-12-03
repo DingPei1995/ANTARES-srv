@@ -369,6 +369,9 @@ def run(kind="main", argv=None):
                     return
                 except Exception:
                     log.exception("cannot open panel %s", text[5:])
+            if kind == "acquisition" and hasattr(ctx.main, "message"):     # e.g. "goto:" from the Data viewer
+                ctx.main.message(text)
+                return
             single_instance.bring_to_front(ctx.main)
         guard.on_message = second_start
 

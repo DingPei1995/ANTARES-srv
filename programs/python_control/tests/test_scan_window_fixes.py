@@ -425,8 +425,8 @@ def viewer_checks():
                         "_ends_at": "15:00:00"})
     w._draw_map()
     data = w.map.data
-    check("viewer map: the image has its final size (5 DeflX values) from the first cut, the others empty",
-          data is not None and data.shape == (5, 4) and np.isfinite(data[0]).all() and np.isnan(data[1:]).all(),
+    check("viewer map: the image has its final size (5 DeflX values across) from the first cut, the others empty",
+          data is not None and data.shape == (4, 5) and np.isfinite(data[:, 0]).all() and np.isnan(data[:, 1:]).all(),
           None if data is None else data.shape)
     check("viewer: the time left is in the progress bar", "3 min 20 s left" in w.progress.format(),
           w.progress.format())
@@ -438,6 +438,7 @@ def viewer_checks():
             w._handle("point", {"ix": ix, "iy": iy, "nx": 2, "ny": 2, "x": 100.0 + 10 * ix, "y": 50.0 + 5 * iy,
                                 "x_label": "PI X", "y_label": "PI Y", "x_read": 100.0 + 10 * ix + 0.004,
                                 "total": 1.0 + ix + iy})
+    w._raster_tick()                                    # the raster is redrawn by a timer (at most ~3 a second)
     text = w.raster.describe(1, 0)
     check("viewer raster: a pixel tells its exact point and the position read back (no interpolated value)",
           not w.left_widget.isHidden() and text.startswith("PI X 110 (read 110.004)   PI Y 50"), text)

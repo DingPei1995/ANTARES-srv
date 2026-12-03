@@ -112,8 +112,9 @@ def main():
           [(f.get("point"), f.get("final")) for f in frames][:6])
     check("right: the cut is angle (horizontal, 90 slices) x energy (vertical, 120 steps)",
           win.cut.data is not None and win.cut.data.shape == (120, 90), getattr(win.cut.data, "shape", None))
-    check("left: constant-energy map = 9 DeflX rows x 90 angles", win.map.data is not None
-          and win.map.data.shape == (9, 90), getattr(win.map.data, "shape", None))
+    check("left: constant-energy map = DeflX across (9) x 90 angles up, as ARPES viewer's contour",
+          win.map.data is not None and win.map.data.shape == (90, 9) and win.map.labels[0].startswith("DeflX"),
+          (getattr(win.map.data, "shape", None), win.map.labels))
     before = win.map.data.copy()
     win.energy.setValue(win.energy.value() - 0.4)
     pump(0.6)
@@ -121,7 +122,7 @@ def main():
           and abs(float((win.map.data - before).sum())) > 0, win.energy.value())
     check("the chosen energy is marked on the cut", win.cut.markers.get("y") is not None
           and abs(win.cut.markers["y"] - win.energy.value()) < 1e-9, win.cut.markers)
-    win._map_clicked(0.0, -1.0)                          # click the row DeflX = -1
+    win._map_clicked(-1.0, 0.0)                          # click the column DeflX = -1
     pump(0.2)
     check("clicking the map shows the cut of that DeflX", win.points[win.number.value() - 1]["x"] == -1.0
           and not win.last.isChecked(), win.number.value())
@@ -163,14 +164,14 @@ def main():
     win.open_result(result)
     pump(0.6)
     check("a saved map opens again: map 9 x 90 and the last cut", win.view == "map" and win.map.data is not None
-          and win.map.data.shape == (9, 90) and win.cut.data is not None, getattr(win.map.data, "shape", None))
+          and win.map.data.shape == (90, 9) and win.cut.data is not None, getattr(win.map.data, "shape", None))
     win.follow.setChecked(True)
 
     # ---- photon energy scan: E - hv
     status, frames = run("photon_energy", {"hv_start": 100.0, "hv_end": 104.0, "hv_step": 1.0,
                                            "regions": [{"enabled": True, "fix_energy": 95.0}]}, "31_viewer_hv.png")
     check("hv scan: map view with the energy scale E - hv", win.view == "map" and win._hv
-          and win.scale.currentIndex() == 1 and win.map.data is not None and win.map.data.shape[0] == 5,
+          and win.scale.currentIndex() == 1 and win.map.data is not None and win.map.data.shape[1] == 5,
           (win.view, getattr(win.map.data, "shape", None)))
 
     # ---- SPEM: total-intensity image
@@ -186,6 +187,39 @@ def main():
     record = win.points[win.number.value() - 1]
     check("clicking a SPEM pixel shows the cut of that point", (record["x"], record["y"]) == (100.0, 150.0)
           and win.cut.data is not None, (record.get("x"), record.get("y")))
+    check("SPEM fine (PI X, PI Y): drawn as ARPES viewer, PI X large to small across, PI Y up",
+          win.raster.inverted == (True, False) and not win._raster_swap, (win.raster.inverted, win._raster_swap))
+    from ui.viewer import spatial_orientation
+    check("orientation as ARPES viewer: ST/SZ both reversed; SZ first is swapped; a line along ST / PIX reversed; "
+          "other axes untouched",
+          spatial_orientation("S-T", "S-Z") == (False, True, True)
+          and spatial_orientation("S-Z", "S-T") == (True, True, True)
+          and spatial_orientation("PI Y", "PI X") == (True, True, False)
+          and spatial_orientation("S-T") == (False, True, False) and spatial_orientation("PI Y") == (False, False, False)
+          and spatial_orientation("ZP S", "PI Y") == (False, False, False)
+          and spatial_orientation("DeflX (deg)") == (False, False, False))
+    view = win.raster                                    # reversed axes: a click gives the value under the mouse
+    area = view._area()
+    from PyQt5.QtCore import QPoint
+    left = view._to_axis(QPoint(int(area.left()) + 2, int(area.center().y())))
+    right = view._to_axis(QPoint(int(area.right()) - 2, int(area.center().y())))
+    check("reversed PI X: the left edge is the largest PI X", left is not None and right is not None
+          and left[0] > right[0], (left, right))
+    # rough SPEM written SZ first (x = S-Z, y = S-T): ST across, SZ up, the picture transposed, clicks still exact
+    pts = [dict(p) for p in win.points if "ix" in p]
+    for p in pts:
+        p["x"], p["y"], p["ix"], p["iy"], p["nx"], p["ny"] = p["y"], p["x"], p["iy"], p["ix"], p["ny"], p["nx"]
+        p["x_label"], p["y_label"] = "S-Z", "S-T"
+    others = [p for p in win.points if "ix" not in p]
+    win.points = others + pts
+    win._draw_raster()
+    check("SZ scanned first: drawn swapped (ST across, SZ up), both reversed", win._raster_swap
+          and win.raster.labels == ("S-T", "S-Z") and win.raster.inverted == (True, True)
+          and win.raster.data.shape == (5, 7), (win.raster.labels, win.raster.inverted, win.raster.data.shape))
+    win._raster_clicked(100.0, 150.0)                    # picture axes: ST = 100 across, SZ = 150 up
+    record = win.points[win.number.value() - 1]
+    check("swapped picture: a click picks the point under the mouse", (record["x"], record["y"]) == (150.0, 100.0)
+          and win.raster.markers == {"x": 100.0, "y": 150.0}, (record.get("x"), record.get("y"), win.raster.markers))
     win.last.setChecked(True)
 
     # ---- analyser test run (a slow one: 3 s): spectrum on the left, cut on the right, growing
@@ -235,7 +269,7 @@ def main():
     check("monitor: the 800 x 983 frame is shown at full size (energy x angle)", win.cut.data is not None
           and win.cut.data.shape == (983, 800), getattr(win.cut.data, "shape", None))
     check("monitor: the map is 3 DeflX x 200 angles (cuts binned to <= 200 x 500)", win.map.data is not None
-          and win.map.data.shape == (3, 200), getattr(win.map.data, "shape", None))
+          and win.map.data.shape == (200, 3), getattr(win.map.data, "shape", None))
     if SHOTS:
         win.grab().save(os.path.join(SHOTS, "34_viewer_monitor.png"))
 

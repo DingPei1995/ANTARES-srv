@@ -152,7 +152,7 @@ class AcquisitionHost:
         from widgets import style
         window.setStyleSheet(style.SHEET)               # Python Control's look (its cards), as in its own program
         ctx.main = window
-        self.guard.on_message = lambda _text, w=window: self._raise(w)
+        self.guard.on_message = lambda text, w=window: self._message(w, text)   # "goto:" from the Data viewer
         window.destroyed.connect(lambda *_: self._closed(window))
         self.window = window
         window.show()
@@ -160,6 +160,17 @@ class AcquisitionHost:
             window.open_start(open_key)
         self.note = ""
         return window
+
+    @classmethod
+    def _message(cls, window, text):
+        """A message to Data acquisition: its own handling ("goto:" of the Data viewer's cursor), else raised."""
+        try:
+            if hasattr(window, "message"):
+                window.message(text)
+                return
+        except RuntimeError:                            # the window was closed meanwhile
+            return
+        cls._raise(window)
 
     @staticmethod
     def _raise(window):

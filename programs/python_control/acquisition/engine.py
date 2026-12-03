@@ -810,7 +810,7 @@ class ScanManager(object):
     def live(self):
         """Where the records of the scan in progress go: the viewer's live file, or, for a dry run, the
         dry-run folder (a dry run measures nothing: it must never replace what the viewer shows)."""
-        return self._live_dry if self._dry else self._live_real
+        return self._live_dry if self._dry or getattr(self, "_quiet", False) else self._live_real
 
     # ---- the beam shutter VS.10 (CX0): open before the analyser / MCP measure --------------------------------
     def shutter_config(self):
@@ -1116,6 +1116,8 @@ class ScanManager(object):
     def _run_scan(self, plan, dry, single):
         ctx = ScanContext(self, self.gateway, self.config, None, dry)
         self._dry = dry
+        # a step the Data viewer does not show (Go to position): the viewer keeps the scan it shows
+        self._quiet = all(not getattr(scan, "live_view", True) for scan, _p, _c in plan)
         if dry:                                         # the full list of actions, as a text file
             try:
                 os.makedirs(dry_run_dir(), exist_ok=True)
@@ -1124,7 +1126,7 @@ class ScanManager(object):
                                     % time.strftime("%Y-%m-%d %H:%M:%S"))
             except OSError:
                 self._actions = None
-        else:                                           # the viewer's live folder belongs to this scan now
+        elif not self._quiet:                           # the viewer's live folder belongs to this scan now
             livedata.claim(LIVE_DIR, {"by": "Data acquisition", "scan": plan[0][0].id if single else "custom",
                                       "started": time.strftime("%Y-%m-%d %H:%M:%S")})
         try:
@@ -1136,7 +1138,7 @@ class ScanManager(object):
                 except OSError:
                     pass
                 self._actions = None
-            if not dry:
+            if not dry and not self._quiet:
                 livedata.release(LIVE_DIR)
 
     def _run_plan(self, ctx, plan, dry, single):
@@ -1167,7 +1169,9 @@ class ScanManager(object):
                 ctx.begin_scan(scan, params)                # local storage (direct mode): folder of this step
                 summary = scan.run(ctx, params)             # a scan may return a one-line result
                 state, message = "finished", "%d points" % (len(self.points) - first_point)
-                if summary:
+                if summary and not scan.uses_analyser and len(self.points) == first_point:
+                    message = summary                   # e.g. Go to position: "moved to ..."
+                elif summary:
                     message += ".  " + summary
             except ScanStopped:
                 state, message = "stopped", "Stopped by the user after %d points" % (len(self.points) - first_point)
@@ -1301,11 +1305,14 @@ class ScanManager(object):
         arr = livedata.as_image(image)
         if arr is None:
             return
-        if livedata.save_array(os.path.join(LIVE_DIR, FRAME_FILE), arr):
-            self.live.write("frame", {"frame": FRAME_FILE, "energies": energies, "angles": angles,
-                                      "point": len(self.points) + 1, "total": float(arr.sum()), "final": True})
         cfg = self.config.get("live_data", {})
         raster = getattr(self, "_view", "") == "raster"
+        # SPEM / Focus (raster view): no full-size image per point (a few MB written on the scan thread at every point,
+        # and read again by the Data viewer): the viewer shows the binned cut of the point (cut_<n>.npy) instead.
+        if (not raster or self.config.get("analyser", {}).get("live_image_in_raster")) and \
+                livedata.save_array(os.path.join(LIVE_DIR, FRAME_FILE), arr):
+            self.live.write("frame", {"frame": FRAME_FILE, "energies": energies, "angles": angles,
+                                      "point": len(self.points) + 1, "total": float(arr.sum()), "final": True})
         small, angles, energies = livedata.reduce_cut(
             arr, angles, energies,
             cfg.get("raster_max_angles" if raster else "max_angles", 60 if raster else livedata.DEFAULT_MAX_ANGLES),

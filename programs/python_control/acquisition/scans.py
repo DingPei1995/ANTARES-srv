@@ -266,6 +266,7 @@ class Scan(object):
     save_result = True                  # False: a test run, no result file
     in_queue = False                    # True: can be added to the scan sequence
     view = "curve"                      # what the Data viewer draws on the left: curve | map | raster | cut
+    live_view = True                    # False: not shown in the Data viewer (it keeps the scan it shows)
 
 
     def schema(self, config):
@@ -1063,5 +1064,74 @@ DEFAULT_MCP = {"camera": "i12-m-cx0/dt/vg.1-lima", "exposure_attribute": "exposu
 
 
 # in the order of the launcher of the Data acquisition program (Motor scan and SigRay last: staff mode only)
+class GoToPosition(Scan):
+    """Go to a position chosen on the Data viewer's cursor: the best focus of a Focus scan (ZP S / CAP S), the best
+    point of a SPEM (S-T, S-Z or PI X, PI Y). Started by the Data acquisition program after its own question, as a
+    scan of one step: the same limits, anti-collision (on the positions read now), read-only switch, scan lock and
+    STOP as every scan; nothing measured, nothing saved, the Data viewer keeps the scan it shows."""
+    id, title, source = "goto_position", "Go to position", "Data viewer (cursor)"
+    uses_analyser, queue_only, in_queue, save_result = False, True, False, False
+    live_view = False                    # not written to the viewer's live file: it keeps showing the scan
+    description = ("Move one or two axes to the position of the Data viewer's cursor (e.g. the best focus, the best "
+                   "SPEM point). Limits and anti-collision are checked first, as for every scan.")
+    fields = [
+        {"key": "moves", "label": "Moves (axis=value; axis=value)", "type": "text", "default": ""},
+        {"key": "optic", "label": "Focusing optic in use (anti-collision model)", "type": "choice",
+         "choices": ["ZP", "Capillary", "None"], "default": None},
+        {"key": "origin", "label": "Where the position comes from", "type": "text", "default": ""},
+    ]
+    tables = []
+
+    def _fields(self, config):
+        fields = [dict(f) for f in self.fields]
+        fields[1]["default"] = _optic_default(config)
+        return fields
+
+    @staticmethod
+    def parse(text):
+        """[(axis, value), ...] of "S-T=1.25; S-Z=40.1" (also a dict). ScanError when it cannot be read."""
+        if isinstance(text, dict):
+            items = list(text.items())
+        else:
+            items = []
+            for part in str(text or "").replace("\n", ";").split(";"):
+                if part.strip():
+                    if "=" not in part:
+                        raise ScanError("Go to position: '%s' is not axis=value" % part.strip())
+                    axis, value = part.split("=", 1)
+                    items.append((axis.strip(), value.strip()))
+        out = []
+        for axis, value in items:
+            try:
+                out.append((axis, float(str(value).replace(",", ".") if isinstance(value, str) else value)))
+            except (TypeError, ValueError):
+                raise ScanError("Go to position: %s = %r is not a number" % (axis, value))
+        return out
+
+    def check(self, params, config):
+        moves = self.parse(params["moves"])
+        if not moves:
+            raise ScanError("Go to position: no axis to move")
+        for axis, value in moves:
+            if axis not in config["motors"]["axes"]:
+                raise ScanError("Go to position: '%s' is not a motor of config/acquisition.json" % axis)
+            check_axis_value(config, axis, value, "Go to position")
+
+    def count(self, params):
+        return 1
+
+    def plan(self, params, config, now):
+        """For the checks only (limits, anti-collision of the way there): the target as the state "before"."""
+        return generic.Plan(self.id, axes=(), sensor="none", regions=(), before=dict(self.parse(params["moves"])),
+                            optic=params.get("optic"))
+
+    def run(self, ctx, params):
+        moves = self.parse(params["moves"])
+        for axis, value in moves:                       # in the order checked by the anti-collision (path)
+            ctx.move(axis, value)
+        return "moved to %s%s" % (", ".join("%s %g" % m for m in moves),
+                                  " (from %s)" % params["origin"] if params.get("origin") else "")
+
+
 ALL = [SpemScan(), FocusScan(), MapCutScan(), PhotonEnergyScan(), BeamlineAlignment(), MotorScan(),
-       SigRayMcpScan(), SetBeam(), AnalyserTest()]
+       SigRayMcpScan(), SetBeam(), AnalyserTest(), GoToPosition()]

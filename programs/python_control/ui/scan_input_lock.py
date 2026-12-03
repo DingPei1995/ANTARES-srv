@@ -1,0 +1,108 @@
+# -*- coding: utf-8 -*-
+"""
+While a scan runs, nothing that could change it can be touched (owner, 2026-12-03): every field, choice, table and
+button of the Data acquisition windows is greyed out and keeps what was typed; only the STOP buttons (STOP, STOP
+SCAN, Stop test, STOP ALL MOTORS, CLOSE FRONT END), Pause / Resume, and the buttons that only show something (open a
+window, the Data viewer, the dry-run list) stay usable. When the scan ends, everything comes back as it was.
+
+A widget stays usable when it has the property "scan_safe" (mark_safe()). The lock looks at the windows of the
+Data acquisition program (ctx.main and ctx.windows) a few times a second: a window opened during the scan is greyed
+out too, and a widget a page enables again during the scan is greyed out again.
+"""
+from PyQt5.QtCore import QObject, QTimer
+from PyQt5.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QComboBox,
+                             QLineEdit, QPlainTextEdit, QTextEdit, QWidget)
+
+BUSY = ("running", "paused", "stopping")
+INPUTS = (QLineEdit, QAbstractSpinBox, QComboBox, QAbstractButton, QAbstractSlider, QAbstractItemView, QPlainTextEdit,
+          QTextEdit)
+
+
+def mark_safe(*widgets):
+    """These widgets stay usable during a scan (STOP, Pause / Resume, buttons that only open or show something)."""
+    for widget in widgets:
+        if widget is not None:
+            widget.setProperty("scan_safe", True)
+    return widgets[0] if len(widgets) == 1 else widgets
+
+
+def _is_input(widget):
+    if not isinstance(widget, INPUTS) or widget.property("scan_safe"):
+        return False
+    if isinstance(widget, (QPlainTextEdit, QTextEdit)):
+        return not widget.isReadOnly()                  # a log stays readable (and scrollable)
+    if isinstance(widget, QAbstractItemView):
+        return widget.editTriggers() != QAbstractItemView.NoEditTriggers
+    if isinstance(widget, QLineEdit):
+        return not widget.isReadOnly()
+    if type(widget).__name__ in ("QTabBar", "QScrollBar"):
+        return False
+    return True
+
+
+class ScanInputLock(QObject):
+    """One per Data acquisition program."""
+
+    def __init__(self, ctx, parent=None, period_ms=300):
+        super(ScanInputLock, self).__init__(parent)
+        self.ctx, self.locked, self.disabled = ctx, False, []
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start(period_ms)
+
+    def windows(self):
+        out = [self.ctx.main] if getattr(self.ctx, "main", None) is not None else []
+        out += [w for w in getattr(self.ctx, "windows", {}).values() if w is not None and w not in out]
+        return out
+
+    def tick(self):
+        scans = getattr(self.ctx, "scans", None)
+        busy = scans is not None and scans.status()["state"] in BUSY
+        if busy:
+            self.lock()
+        elif self.locked:
+            self.unlock()
+
+    def lock(self):
+        """Grey out every input of every window (again: windows opened since, widgets enabled again)."""
+        self.locked = True
+        for window in self.windows():
+            try:
+                widgets = window.findChildren(QWidget)
+            except RuntimeError:                        # window deleted
+                continue
+            for widget in widgets:
+                try:
+                    if widget.isEnabled() and _is_input(widget):
+                        widget.setEnabled(False)
+                        self.disabled.append(widget)
+                except RuntimeError:
+                    pass
+
+    def unlock(self):
+        """The scan ended: the widgets greyed out by the lock come back (the values typed are unchanged)."""
+        self.locked = False
+        for widget in self.disabled:
+            try:
+                widget.setEnabled(True)
+            except RuntimeError:                        # deleted meanwhile
+                pass
+        self.disabled = []
+        self.refresh_pages()
+
+    def refresh_pages(self):
+        """The pages set their own buttons again (Start, Dry run ... from the scan state)."""
+        scans = getattr(self.ctx, "scans", None)
+        if scans is None:
+            return
+        status = scans.status()
+        for window in self.windows():
+            try:
+                panels = [w for w in window.findChildren(QWidget) if hasattr(w, "show_status")]
+            except RuntimeError:
+                continue
+            for panel in panels:
+                try:
+                    panel.show_status(status)
+                except Exception:                       # noqa: BLE001 (a page closing)
+                    pass

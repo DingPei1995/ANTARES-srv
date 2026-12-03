@@ -19,6 +19,10 @@ Only these two; their parts are COPIED here, never edited here: change them upst
 | DingPei1995/ARPES-viewer | Small fixes of ARPES viewer | `programs/beamtime_assistant/src/beamtime_assistant/_apps/arpes_viewer` (the program), `_vendor/arpes_viewer` (ANTARES reader, native writer, bridge client), `agent/protocol.py` | `cd programs/beamtime_assistant && python devtools/sync_upstream.py --only viewer` |
 | DingPei1995/ANTARES-stage-alignment | QuickAlignment: the algorithms (stage model, rotations, anti-collision, photon energy) and the configs (`configs/calibration_*.json`, `configs/optics_vs_hv.json`) | Assistant: `_vendor/quickalignment` + `configs/stage_alignment/`; Python Control: `stage_model/` + `config/stage_alignment/` | `cd programs/beamtime_assistant && python devtools/sync_upstream.py --only stage`; `cd programs/python_control && python tools/sync_stage_model.py --stage <checkout>` |
 
+Python Control's Data viewer also has ARPES viewer's colour maps: `programs/python_control/ui/arpes_colormaps.py` is
+`tools/output/colormaps.py` of ARPES-viewer unchanged (two comment lines added on top). After a sync of the viewer,
+copy it again; `tests/test_srv12.py` checks that it equals the Assistant's copy.
+
 Both scripts read a checkout next to this one by default (`../ANTARES-stage-alignment`, `../ARPES-viewer`) and
 record the commit (`programs/beamtime_assistant/UPSTREAM.md`, `programs/python_control/stage_model/README.md`);
 `tests/test_vendor.py` of the Assistant checks its copies.

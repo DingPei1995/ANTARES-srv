@@ -33,7 +33,7 @@ from widgets.controls import AtkButton, CommandButton, SetButton, SetEntry
 from widgets.device_card import label
 from widgets.indicators import StateChip, StatusText, ValueField
 
-from .imageview import COLOUR_TABLES, DEFAULT_TABLE, ImageView, LevelBar
+from .imageview import DEFAULT_TABLE, TABLE_NAMES, ImageView, LevelBar
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 READINGS_DIR = os.path.join(ROOT, "logs", "analyser_readings")
@@ -402,7 +402,7 @@ class AnalyserPage(QWidget):
         controls.addWidget(now)
         controls.addWidget(QLabel("Colours"))
         tables = QComboBox()
-        tables.addItems(list(COLOUR_TABLES))
+        tables.addItems(TABLE_NAMES)
         tables.setCurrentText(DEFAULT_TABLE)
         controls.addWidget(tables)
         controls.addStretch(1)

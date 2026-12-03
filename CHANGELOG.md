@@ -12,6 +12,32 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-03
 
+**Data viewer drawn as ARPES viewer, Go to the cursor, STOP; inputs locked during a scan; SPEM lighter; server test
+of the beamline energy configuration** (owner).
+- The constant-energy map was transposed against ARPES viewer's contour: now the scanned value (DeflX, hv, the motor)
+  across and the angle up. SPEM / Focus images follow ARPES viewer's rule for ANTARES spatial scans (`ui/viewer.py`
+  `spatial_orientation`, as `antares_spatial_orientation`): ST / PIX across, SZ / PIY up, ST, SZ and PIX reversed,
+  a scan of SZ first drawn swapped; ImageView can draw an axis reversed (display only). The SPEM picture of the
+  Assistant's judgments (`analysis/figures.py`) follows the same rule. Cuts were already as ARPES viewer.
+- Colour maps: every map of ARPES viewer (`ui/arpes_colormaps.py`, its `colormaps.py` copied unchanged) and Flip.
+- **Go to ...** under the image: the motors of the chosen point (a Focus scan only ZP S / CAP S, a SPEM both stages,
+  a 1D motor scan its motor). The viewer moves nothing: it sends "goto:" to Data acquisition, which shows now ->
+  target, asks, and runs the new step `goto_position` (acquisition/scans.py `GoToPosition`: limits, anti-collision
+  on the positions read now, read-only switch, scan lock, STOP; nothing saved, not written to the viewer's live
+  file). Refused while a scan runs.
+- **STOP SCAN in the Data viewer** ("stop" to Data acquisition; if it does not answer, through the scan lock).
+- **During a scan every input of the Data acquisition windows is greyed out** and keeps its value
+  (`ui/scan_input_lock.py`, windows opened during the scan included); STOP, Pause / Resume, the emergency buttons
+  and the buttons that only show something stay; everything comes back at the end.
+- SPEM slower with "always the last point": the scan itself does not read the viewer, but at every point the engine
+  wrote the full-size image (a few MB) for the viewer, which read and drew it, and redrew the whole SPEM image
+  (all points) at every point, on the same server. Now in the raster view the full-size image is not written (the
+  binned cut is shown) and the image is redrawn at most ~3 times a second.
+- Server test (`tools/server_test.sh`, icon "ANTARES server test") is now `tools/test_beamline_energy.sh`
+  (`tools/beamline_energy_check.py`, read only): the device, its commands with their argument descriptions, its
+  device and class properties, both undulators, what Python Control would send; the numbers found under CANDIDATES.
+- New tests: `programs/python_control/tests/test_goto_and_lock.py`; viewer / scan-window tests follow the new map.
+
 **Windows open on the desktop of the window that asked for them** (srv11 / srv12 have five virtual desktops).
 A window that appears a few seconds after the click was put by the window manager on the desktop shown at that
 moment: the Data viewer started at the start of a scan appeared on another desktop after a switch, and Motor positions

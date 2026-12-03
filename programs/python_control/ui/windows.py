@@ -95,6 +95,8 @@ class Header(QWidget):
         self.front_end.clicked.connect(lambda: ctx.emergency_click(emergency.FRONT_END, window))
         row.addWidget(self.stop_all)
         row.addWidget(self.front_end)
+        self.stop_all.setProperty("scan_safe", True)    # the emergency buttons are never greyed out by a scan
+        self.front_end.setProperty("scan_safe", True)
         self.stop_all.setVisible(emergency_buttons)     # hidden in windows where no motor can move (Trend...)
         self.front_end.setVisible(emergency_buttons)
         ctx.gateway.on_read_only_changed(self._show)

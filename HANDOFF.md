@@ -8,6 +8,24 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
+**2026-12-03 evening, to check on srv tomorrow (one double-click: "ANTARES server test"):**
+- *Beamline energy configuration*: the server test is now `tools/test_beamline_energy.sh` (read only): it reads the
+  command descriptions and properties of `i12-m-c00/ex/beamlineenergy` to find which `ChangeConfiguration` number is
+  HU60 / HU256. Then fill `change_arguments` (config/layout.json, still null: nothing is sent until then) and try a
+  selection in the Undulator panel. Note: the write error of 18:43 shows the coupling writing `ans-c12/ei/m-hu256.1_energy`
+  (DISABLE, "Undulator Locked by the Control Room"): the configuration was HU256 then.
+- *Windows on the five desktops*: the Data viewer started by a scan, Motor positions from the Assistant and child
+  panels open on the desktop of the window that asked (`runtime/desktop.py`). Check: start a SPEM, switch desktop
+  at once; Motor positions from the Assistant on another desktop than the main panel, and that it closes.
+- *Data viewer*: pictures as ARPES viewer (map: scanned value across, angle up; SPEM: ST / PIX across, reversed as
+  ARPES viewer, SZ / PIY up); all ARPES viewer colour maps + Flip; STOP SCAN; **Go to ...** of the chosen point
+  (Focus: ZP S / CAP S only; SPEM: both stages) through Data acquisition (question, limits, anti-collision). Check a
+  real SPEM and a Focus scan against ARPES viewer, and one Go to.
+- *During a scan every input of Data acquisition is greyed out*; STOP, Pause / Resume and the emergency buttons stay
+  (Pause / Resume kept: they change no parameter; tell if they should be greyed out too).
+- *SPEM speed*: in the raster view no full-size image is written per point any more, and the viewer redraws the
+  image at most ~3 times a second. Compare the scan log's *time per point* with the SPEM of today.
+
 **2026-12-03, Focus Scan:** PI X fixed / PI Y fixed and *Set PI X / PI Y now...* (the piezo axis not scanned, confirmed);
 the scan itself leaves the piezo where it is. To check on srv: the button and a Focus Scan with PI X and with PI Y fast.
 

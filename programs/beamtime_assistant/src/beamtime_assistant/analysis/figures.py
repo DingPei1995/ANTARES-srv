@@ -33,21 +33,58 @@ def _extent(x, y):
     return [float(x[0]), float(x[-1]), float(y[0]), float(y[-1])]
 
 
+#: How ARPES viewer draws ANTARES spatial scans (its loader/beamlines/antares.py, ANTARES_REVERSED), so that a SPEM
+#: picture here looks like the same scan there: ST / PIX across, SZ / PIY up; ST, SZ and PIX reversed.
+_REVERSED = {"st": True, "sz": True, "pix": True, "piy": False}
+_HORIZONTAL, _VERTICAL = ("st", "pix"), ("sz", "piy")
+
+
+def _stage(label) -> str | None:
+    text = str(label or "").split("(")[0].strip().lower()
+    for ch in " -_./":
+        text = text.replace(ch, "")
+    return text if text in _REVERSED else None
+
+
+def spatial_orientation(x_label, y_label) -> tuple[bool, bool, bool]:
+    """(swap, invert_x, invert_y) of a picture of a scan of x_label x y_label, as ARPES viewer."""
+    s1, s2 = _stage(x_label), _stage(y_label)
+    if s1 in _HORIZONTAL and s2 in _VERTICAL:
+        return False, _REVERSED[s1], _REVERSED[s2]
+    if s1 in _VERTICAL and s2 in _HORIZONTAL:
+        return True, _REVERSED[s2], _REVERSED[s1]
+    return False, False, False
+
+
+def _limits(ax, inv_x: bool, inv_y: bool):
+    for get, put, inv in ((ax.get_xlim, ax.set_xlim, inv_x), (ax.get_ylim, ax.set_ylim, inv_y)):
+        lo, hi = sorted(get())
+        put((hi, lo) if inv else (lo, hi))
+
+
 def position_figure(j: dict, path: str | None = None) -> bytes:
     f = j["_figure"]
     fig = _figure(10.5, 3.6)
     titles = ("SPEM measured", "reference where the model puts it", "reference, best shift")
     imgs = (f["measured"], f["ref_model"], f["ref_best"])
+    swap, inv_x, inv_y = spatial_orientation(f["x_axis"], f["y_axis"])
+    across, up = (f["y_axis"], f["x_axis"]) if swap else (f["x_axis"], f["y_axis"])
     for i, (t, im) in enumerate(zip(titles, imgs)):
         ax = fig.add_subplot(1, 3, i + 1)
-        ax.imshow(np.asarray(im, float).T, origin="lower", extent=_extent(f["x"], f["y"]), aspect="auto",
-                  cmap="gray" if i else "inferno")
-        ax.set_xlabel(f["x_axis"])
+        im = np.asarray(im, float)                      # im[ix, iy]
+        if swap:
+            ax.imshow(im, origin="lower", extent=_extent(f["y"], f["x"]), aspect="auto",
+                      cmap="gray" if i else "inferno")
+        else:
+            ax.imshow(im.T, origin="lower", extent=_extent(f["x"], f["y"]), aspect="auto",
+                      cmap="gray" if i else "inferno")
+        ax.set_xlabel(across)
         if i == 0:
-            ax.set_ylabel(f["y_axis"])
+            ax.set_ylabel(up)
         ax.set_title(t, fontsize=9)
         if f["found_xy"] and i in (0, 2):
-            ax.plot([f["found_xy"].get(f["x_axis"])], [f["found_xy"].get(f["y_axis"])], "c+", ms=14, mew=2)
+            ax.plot([f["found_xy"].get(across)], [f["found_xy"].get(up)], "c+", ms=14, mew=2)
+        _limits(ax, inv_x, inv_y)
     fig.suptitle(f"{j['target']}: {j['verdict']} — shift {j['shift_um']:.0f} µm, match {j['match_score']:.2f}, "
                  f"peak ratio {j['peak_ratio']:.2f} ({j['reference']})", fontsize=10)
     return _png(fig, path)

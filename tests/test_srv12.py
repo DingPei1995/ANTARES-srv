@@ -205,7 +205,7 @@ def test_shell_scripts_parse():
                                                        "tools/test_new_scans.sh", "tools/test_vacuum_colours.sh",
                                                        "tools/scan_test.sh", "tools/data_connection_test.sh",
                                                        "tools/resource_test.sh", "tools/srv5_env_test.sh",
-                                                       "tools/ruche_access_test.sh")]
+                                                       "tools/ruche_access_test.sh", "tools/test_beamline_energy.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
@@ -307,16 +307,20 @@ def test_trend_launcher_test_without_display(tmp_path):
     assert len(list(tmp_path.glob("trend_launcher_*.txt"))) == 1
 
 
-def test_server_test_is_the_ruche_access_check(tmp_path):
-    """The current server test (icon "ANTARES server test"): direct writing to Ruche and a user's login. In
-    simulation here: nothing read, one report, the final list names it."""
-    assert "ruche_access_test.sh" in open(os.path.join(REPO, "tools", "server_test.sh")).read()
+def test_server_test_is_the_beamline_energy_check(tmp_path):
+    """The current server test (icon "ANTARES server test", 2026-12-03): the beamline energy configuration, read
+    only. In simulation here: one report, nothing sent, the plan of Python Control and the final list name it."""
+    text = open(os.path.join(REPO, "tools", "server_test.sh")).read()
+    assert "test_beamline_energy.sh" in text and "ruche_access_test.sh" not in text.split("\nHERE=")[1]
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS", "ANTARES_TEST_LOGIN")}
     env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1")
     out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stderr
-    report = list(tmp_path.glob("ruche_access_*.txt"))
-    assert len(report) == 1 and "nothing read" in report[0].read_text() and "exit code: 0" in report[0].read_text()
+    report = list(tmp_path.glob("beamline_energy_*.txt"))
+    assert len(report) == 1
+    body = report[0].read_text()
+    assert "exit code: 0" in body and "currentConfiguration" in body and "nothing sent" in body
+    assert "What Python Control would do" in body and "CANDIDATES" in body
     assert "Upload these reports" in out.stdout and report[0].name in out.stdout
 
 
@@ -800,3 +804,12 @@ def test_install_makes_two_icons_only():
                                                            ("BeamtimeAssistant", "Beamtime Assistant")]
     for _, _, launcher in icons:
         assert os.access(os.path.join(REPO, launcher), os.X_OK)
+
+
+def test_data_viewer_colour_maps_are_arpes_viewers():
+    """Python Control's Data viewer offers ARPES viewer's colour maps (2026-12-03): its ui/arpes_colormaps.py is
+    ARPES viewer's tools/output/colormaps.py unchanged, as copied into the Assistant (UPSTREAM.md)."""
+    ours = open(os.path.join(REPO, "programs", "python_control", "ui", "arpes_colormaps.py"), encoding="utf-8").read()
+    theirs = open(os.path.join(REPO, "programs", "beamtime_assistant", "src", "beamtime_assistant", "_apps",
+                               "arpes_viewer", "tools", "output", "colormaps.py"), encoding="utf-8").read()
+    assert ours.split("\n", 2)[2] == theirs
