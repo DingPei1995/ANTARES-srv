@@ -1,7 +1,7 @@
 """The workbench's side of the link with ARPES viewer's windows.
 
 ARPES viewer runs as its own program (viewer_app.py). Its SPEM and map windows carry the Beamtime Assistant's
-buttons (Go to the cursor, Line -> SRn, Cursor -> lens axis) and its tool panel the Beamtime Assistant's AI
+buttons (Cursor -> Targets & positions, Line -> SRn, Cursor -> lens axis) and its tool panel the Beamtime Assistant's AI
 assistant panel (viewer_side.py); a button sends one request here, and the workbench, which holds the plate, the
 stage model and Motor positions, answers it.
 

@@ -874,19 +874,22 @@ BLOCKS = [
     ("table", ["Source", "Goes to"], [
         ["QuickAlignment's own buttons (Bring target onto the beam, Centre the piezo, Correct SN, Fine tunings, typed values)", "the motor fields of Stage & Optics"],
         ["Rotate sample (Compute new position, steps 4 and 5)", "its new position"],
-        ["ARPES viewer, SPEM window: Go to the cursor", "the motor and optic fields of Stage & Optics"],
+        ["ARPES viewer, SPEM window: Cursor -> Targets & positions", "the motor and optic fields of Stage & Optics"],
         ["ARPES viewer, map window: Line -> SRn, Cursor -> lens axis", "Rotate sample: current position = the positions of the file, wanted SRn / SRz = the answer (lens axis: SRn kept, SRz only), then Compute new position"],
         ["Read the motors now (in each tab)", "that tab's current position, read from the motors"],
     ], [3.6, 3.2]),
     ("p", "The answers of ARPES viewer arrive in `PositionsWindow.handle` (`ui/chamber.py`, a request over the "
           "workbench link, section 20), which computes them with `stage/navigate.py` and calls the main panel "
-          "(`show_answer`) to put them in the tabs; they also go into the set-point fields of Motor positions."),
+          "(`show_answer`) to put them in the tabs; nothing else (since 2026-12-03 not into the set-point fields of Motor "
+          "positions, from where a Set moved a motor without the safety checks)."),
     ("h2", "Go to position"),
     ("p", "The Go to panel (`ui/move_measure.py`, `GotoPanel`) shows **where** the motors would go: the positions of "
           "the last operation of the tabs above (the motor fields of Stage & Optics as last changed, or the new "
-          "position Rotate sample computed last), in a table *now* (read from the motors), *go to*, *change*, "
-          "with the source named above it. *Go to position...* plans the move with `control/safety.py` and puts "
-          "it in the approval queue: the agent window comes up, and nothing moves until the person approves there. "
+          "position Rotate sample computed last), in three rows: *now* (green, the motors read every second in a "
+          "thread), *go to* (white), *change* (no frame), with the source named above them. *Go to position...* "
+          "plans the move with `control/safety.py` and shows it in a confirmation box (steps in order, now -> go "
+          "to); it runs only on *Move* there, with *Stop* beside the button while it moves. It does not use the "
+          "approval queue or the agent window (the AI assistant is frozen; owner, 2026-12-03). "
           "With the macro mirror no optic axis is moved; in manual mode the positions are only shown; while read "
           "only, nothing is proposed."),
     ("code", "goto", "ui/move_measure.py - MoveMeasure.move (shortened)"),
@@ -932,7 +935,7 @@ BLOCKS = [
           "own; `viewer_side.py` adapts it **in memory before its window is built**, never by editing the copy:"),
     ("ul", [
         "one *Tools* column with the tools used while measuring (`configs/assistant.json` `arpes_viewer.tools`);",
-        "the Beamtime Assistant's buttons on the SPEM and map windows: *Go to the cursor*, *Line -> SRn*, *Cursor -> lens axis*;",
+        "the Beamtime Assistant's buttons on the SPEM and map windows: *Cursor -> Targets & positions*, *Line -> SRn*, *Cursor -> lens axis*;",
         "**Quick add** follows the data connection: com-antares (or not connected): ARPES viewer's own file window, "
         "starting in the connected folder; a proposal: `ProjectFiles` - the list of the connected folder read again "
         "on Ruche (a `refresh` request with the folder), shown as a file window (folders, Up, Refresh, filter), the "

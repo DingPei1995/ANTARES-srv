@@ -8,6 +8,10 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
+**2026-12-03, Targets & positions:** Go to position… confirms in its own box (no agent window), Stop while moving;
+rows now (green, live) / go to (white) / change; ARPES viewer's SPEM button *Cursor → Targets & positions* (answers no
+longer into Motor positions). To check on srv: the box, a real move and Stop, the now row following the motors.
+
 **2026-12-03, first real SPEM on srv: two reports.** (1) No live data in the Data viewer: fixed (the Assistant moved
 Python Control's live folder; see CHANGELOG). To check: a SPEM from Data acquisition in the Assistant shows its points
 in the Data viewer. (2) Slower than before: not fixed, measured. Run the same SPEM again and send the scan log lines
@@ -56,7 +60,7 @@ Owner's requests of 2026-12-02 / 03, done (to test on srv11 / srv12):
   from the connected folder, shown display only (Set SN by eye kept); *Samples and devices done* -> Targets &
   positions.
 - **Targets & positions**: QuickAlignment's own window (Stage & Optics, Rotate sample); ARPES viewer's buttons put
-  the next positions there; **Go to position…** sends them to the motors (safety plan, approved in the agent window).
+  the next positions there; **Go to position…** sends them to the motors (safety plan, then a confirmation box there; no agent window since 2026-12-03).
   Measurements are started in Data acquisition itself (the owner dropped scan buttons there).
 - Python Control fix found on the way: the analyser's acquisition mode ("Fixed") was written into the SPEM / Focus
   image field (rough / fine) when the window opened.
@@ -677,6 +681,8 @@ NOT verified yet (the real tests should check them, with short scans first):
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- 2026-12-03 Targets & positions：一键 Go to position 改为本窗口内确认框（不再经 agent 窗口），移动中可 Stop；上方三栏 now（绿色、实时读取）/ go to（白色）/ change（无边框）；ARPES viewer 的 SPEM 按钮改为 *Cursor → Targets & positions*，只把计算出的坐标传回 Targets & positions，不再写入 Motor positions。
 
 - 2026-12-03 srv 首次真实 SPEM：(1) Data viewer 看不到实时数据——已修复（与 slices=20 无关：Assistant 把 live 文件夹改到了别处，Data viewer 读不到）。(2) 扫描变慢——尚未定因：扫描日志现在给出每点用时分解（移动、分析器、读图、保存），请再跑一次 SPEM 并上传这几行；很可能是 800 slices 的整幅图像（约 3 MB/点）经 Tango 传输所致。
 

@@ -6,7 +6,7 @@ devices (the same layout object as the Assistant's stage session), with its seco
 * "Rotate sample": a rotation keeping the target on the beam.
 
 The strip at the bottom sends the positions found here to the motors: Go to position… (safety checks, approved in
-the agent window; ui/move_measure.py). ARPES viewer's buttons Go to the cursor (SPEM), Line -> SRn and Cursor -> lens
+the agent window; ui/move_measure.py). ARPES viewer's buttons Cursor → Targets & positions (SPEM), Line -> SRn and Cursor -> lens
 axis (map) are answered here (ui/chamber.py `PositionsWindow.handle`, without a window of its own): the next positions go into the motor fields of Stage && Optics (schematic and anti-collision updated) and
 the answer is shown in the strip "From ARPES viewer" at the bottom.
 
@@ -82,14 +82,14 @@ def targets_window(assistant, optic: str, motors=None, actions=None, read_now=No
     return qa
 
 
-HINT = ("Ask from ARPES viewer's windows: Go to the cursor (SPEM) puts the positions into Stage & Optics; Line → SRn and "
+HINT = ("Ask from ARPES viewer's windows: Cursor → Targets & positions (SPEM) puts the positions into Stage & Optics; Line → SRn and "
         "Cursor → lens axis (map) are computed in Rotate sample (the file's positions as the current position).")
 ROTATIONS = ("map direction", "map point")
 
 
 def show_answer(qa, result: dict | None, html: str, status: str, base: dict | None = None):
     """ARPES viewer's request answered, the window to the front:
-    * a SPEM's Go to the cursor (and First position, a move by hand): the positions into Stage && Optics;
+    * a SPEM's Cursor -> Targets & positions (and First position, a move by hand): the positions into Stage && Optics;
     * a map's Line -> SRn or Cursor -> lens axis: an angle, computed in Rotate sample - its current position the
       positions of the file (`base`, where the map was measured), its wanted SRn / SRz the answer's (Cursor -> lens
       axis: the usual way, SRn kept and SRz only), then Compute new position.

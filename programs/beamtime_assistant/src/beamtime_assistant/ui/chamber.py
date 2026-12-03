@@ -16,8 +16,8 @@ Beamline optics panels (read from the same source).
 `PositionsWindow` answers the Beamtime Assistant's buttons of ARPES viewer's windows (viewer_side.py, through
 workbench_link.py): the cursor of a SPEM window, a line drawn with Plot tools on a map, or a map's cursor -> the next
 positions (stage/navigate.py). In the main panel its answers are shown in Targets & positions (ui/targets.py), not
-in a window of its own. They are also written into the panel's set-point fields ("new value"); Set stays refused
-here (read only).
+in a window of its own; they are NOT written into the panel's set-point fields (since 2026-12-03: the motors move only
+by Go to position… of Targets & positions, after the safety checks and a confirmation).
 """
 from __future__ import annotations
 
@@ -316,8 +316,8 @@ class PositionsWindow(QtWidgets.QWidget):
         self.about.setWordWrap(True)
         hint = QtWidgets.QLabel(
             "<b>Next:</b> measure, look at the file in ARPES viewer, and ask from its windows: "
-            "<b>Go to the cursor</b> (SPEM window), <b>Line → SRn</b> (a line drawn with Plot tools on a map), "
-            "<b>Cursor → lens axis</b> (map). The positions appear here and in the set-point fields of Main "
+            "<b>Cursor → Targets & positions</b> (SPEM window), <b>Line → SRn</b> (a line drawn with Plot tools on a map), "
+            "<b>Cursor → lens axis</b> (map). The positions appear here and in Targets & positions, not in the set-point fields of Main "
             "Chamber Positions. The agent: ARPES viewer's <b>AI assistant…</b>.")
         hint.setWordWrap(True)
         hint.setStyleSheet("background: #eef3fa; padding: 6px; border-radius: 4px;")
@@ -437,7 +437,7 @@ class PositionsWindow(QtWidgets.QWidget):
 
     def compute(self, what: str, request: dict) -> dict:
         """The next positions from a SPEM's cursor (goto), a line drawn on a map (direction) or a map's cursor
-        (axis); written into Motor positions and shown here."""
+        (axis), computed from the file's data; shown in Targets & positions (nothing is moved)."""
         from .results import result_html
         path = request.get("path")
         if not path or not os.path.exists(path):
@@ -454,11 +454,11 @@ class PositionsWindow(QtWidgets.QWidget):
         else:
             r = nav.map_point_to_centre(stage, d, *map(float, request["cursor"]))
         self.last = r
-        self.chamber.ensure_open()
-        filled = self.chamber.fill_setpoints(r["target_positions"])
+        # into Targets & positions only (owner, 2026-12-03): no longer into the set-point fields of Motor positions,
+        # from where one Set moved the motor without the safety checks; Go to position… there moves them
         html = result_html(r)
-        summary = (f"From {os.path.basename(path)}. Written into the set-point fields of Motor positions "
-                   "(highlighted); Set is refused while read only." if filled else f"From {os.path.basename(path)}.")
+        summary = (f"From {os.path.basename(path)}. Sent to Targets & positions; nothing moved (Go to position… "
+                   "there moves the motors).")
         self.result.setHtml(f"<i>{summary}</i><br>" + html)
         self.status.setText(f"ARPES viewer asked: {r.get('from', what)} ({os.path.basename(path)})")
         self.fresh = True                                   # new positions: into Stage & Optics when shown

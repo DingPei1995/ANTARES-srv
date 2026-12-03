@@ -14,6 +14,22 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 The analyser's detector is no longer changed to make files smaller; every scan starts on the whole detector.
 
+Targets & positions and ARPES viewer (owner): every move started by a person is confirmed where it is started; the
+agent window (the AI assistant is frozen) is not used.
+
+- **Go to position… asks in a confirmation box** (the steps in their safe order, now -> go to -> change; *Move* /
+  *Cancel*, Enter = Cancel) and then runs, with **Stop** beside the button while it moves. Before, it put the move
+  in the approval queue and waited for the agent window, which on srv never came up (the AI assistant card is
+  hidden there and the window opened only through ARPES viewer's link): there was no button to confirm. The safety
+  plan (order, limits, anti-collision after every step) is unchanged; a refused plan asks nothing.
+- **The three rows above Go to position:** *now* green, read from the motors every second in a thread while the
+  window is shown; *go to* white, in bold; *change* without a frame, on the window's background, a change in bold
+  red.
+- **ARPES viewer's SPEM button** is now *Cursor → Targets & positions*: the positions computed from the file's data
+  go to Targets & positions only. ARPES viewer's answers (SPEM cursor, Line → SRn, Cursor → lens axis) are no longer
+  written into the set-point fields of Motor positions, from where a *Set* moved a motor without the Assistant's
+  safety checks.
+
 First real SPEM on srv (owner): no live data in the Data viewer, and the scan slower than before.
 
 - **No live data in the Data viewer (fixed):** the Beamtime Assistant pointed Python Control's live folder

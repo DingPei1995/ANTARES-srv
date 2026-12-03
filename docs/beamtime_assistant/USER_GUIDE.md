@@ -209,9 +209,10 @@ devices done*.
 ![Targets & positions](images/04_first_position.png)
 
 The Beamtime Assistant's buttons in ARPES viewer's windows (sections 6 and 7) are answered here; the strip at the
-bottom shows the answer, and the positions are also written into the set-point fields of Motor positions:
+bottom shows the answer. The positions are computed from the file's data and come only here (not into Motor
+positions): nothing moves until **Go to position…**.
 
-- **Go to the cursor** (SPEM): the positions go into the motor fields of *Stage && Optics*;
+- **Cursor → Targets & positions** (SPEM): the positions go into the motor fields of *Stage && Optics*;
 - **Line → SRn** and **Cursor → lens axis** (map): an angle, computed in **Rotate sample** — its *1. Current
   position* is the positions of the file (where the map was measured), its *2. Wanted angles* the answer's SRn /
   SRz (Cursor → lens axis: the usual way, SRn kept, SRz only), then *Compute new position*. Check or change it
@@ -220,27 +221,29 @@ bottom shows the answer, and the positions are also written into the set-point f
 **Read the motors now** (in both tabs): the positions read from the motors into that tab's current position
 (Stage && Optics: its motor, optic and photon-energy fields; Rotate sample: *1. Current position*).
 
-**Go to** (the bottom strip) shows **where** the motors would go: a table *now* (read from the motors), *go to* and
-*change* for ST, SZ, SN, SRn, SRz, PIX, PIY and the optic, and above it which result that is — the **last
+**Go to** (the bottom strip) shows **where** the motors would go, in three rows for ST, SZ, SN, SRn, SRz, PIX, PIY and
+the optic: *now* (green: the motors, read every second), *go to* (white, in bold) and *change* (no frame; a change
+in bold red), and above them which result that is — the **last
 operation of the tabs above**: the motor fields of *Stage && Optics* as last changed (Bring target onto the beam,
 Centre the piezo, Correct SN, Fine tunings, typed, *Send to Stage && Optics tab*, a SPEM answer, Read the motors
 now), or the new position *Rotate sample* computed last (a map answer, Compute new position, steps 4 and 5).
 **Go to position…** sends these positions to the motors. The move is planned by the Beamtime
 Assistant's safety checks — a safe order of the axes (away from the analyser and the optic first), the limits, the
-anti-collision model after every step — and waits in the **agent window**, which comes up by itself: nothing moves
-until you approve it there. A plan with a problem is refused before anything is sent; nothing is sent while read only
+anti-collision model after every step — and shown in a **confirmation box** (the steps in their order, now → go to):
+nothing moves until you press **Move** there (Enter = Cancel). While it moves, **Stop** beside the button stops it
+(Stop sent to the axes). It does not use the agent window. A plan with a problem is refused before anything is sent; nothing is sent while read only
 (the access switch on READ), and in manual mode the positions are only shown, to be set by hand. Measurements are
 started in Data acquisition itself.
 
-## 6. SPEM → Go to
+## 6. SPEM → Targets & positions
 
-Open the SPEM in ARPES viewer, put the **cursor** of the spatial map on the point you want and press **Go to
-the cursor ▶**, on the *Beamtime Assistant* row at the top of the window.
+Open the SPEM in ARPES viewer, put the **cursor** of the spatial map on the point you want and press **Cursor →
+Targets & positions ▶** (*Cursor → Targets & positions*), on the *Beamtime Assistant* row at the top of the window.
 
-![Go to the cursor in ARPES viewer's SPEM window](images/05_viewer_spem_goto.png)
+![Cursor → Targets & positions in ARPES viewer's SPEM window](images/05_viewer_spem_goto.png)
 
-The answer opens beside the window, in Targets & positions (the motor fields of Stage && Optics), and in the
-set-point fields of Main Chamber Positions. It puts that point **on the beam
+The answer opens beside the window, in Targets & positions (the motor fields of Stage && Optics; nothing moves until
+Go to position… there). It puts that point **on the beam
 at PIX = PIY = 150 µm, in focus**:
 
 - from a coarse image (S-T × S-Z, piezo at the centre): that ST / SZ, and the optic position for focus on the

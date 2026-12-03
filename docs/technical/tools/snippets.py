@@ -523,22 +523,20 @@ def connection_card(self):
 
 S["goto"] = '''def move(self, qa, then=None):
     target = positions_of(qa)                 # the "go to" row of the Go to panel
-    ok, why = self.a.beamline.can_act()       # read only? agent control off?
+    ok, why = self.a.beamline.can_act()       # read only?
     if not ok:
         ...                                   # "Not sent: <why>"
     pos, plan = self.plan(target)             # control/safety.plan_move
     if not plan.ok:
         ...                                   # "Refused before anything was sent: <problems>"
     steps = [(axis, value) for axis, value, _ in plan.steps]
-    p = Proposal("move", "Go to the position of Targets & positions", details,
-                 lambda: beamline.move(steps))
-    self.a.proposals.add(p)                   # the agent window comes up: only there is it approved
-
-    def wait():                               # in a thread: the window never waits
-        if self.a.proposals.wait(p, APPROVAL_WAIT_S) == "approved":
-            self.a.proposals.execute(p)
+    if not self.confirm(qa, confirm_text(details["steps"], target, pos)):
+        return None                           # Cancel (the default button): nothing moved
+    def run():                                # in a thread: the window never waits
+        result = beamline.move(steps)         # Stop beside the button: beamline.stop()
         self.bus.done.emit(...)               # back to the window thread
-    threading.Thread(target=wait, daemon=True).start()'''
+    self.running = threading.Thread(target=run, daemon=True)
+    self.running.start()'''
 
 S["plan_move"] = '''def plan_move(current, target, stage, beamline, settings, tol=1e-4) -> MovePlan:
     """The steps from `current` to `target` (st, sz, sn, srn, srz, pix, piy, optic; missing = unchanged)."""

@@ -19,7 +19,7 @@ The parts:
 * Samples & devices: a sample configuration prepared in QuickAlignment, chosen from the connected folder, shown
   (display only, Set SN by eye kept; ui/workbench.py); Samples and devices done -> Targets & positions.
 * Targets & positions: QuickAlignment's own window with its Stage & Optics and Rotate sample tabs; ARPES viewer's
-  buttons (Go to the cursor, Line -> SRn, Cursor -> lens axis) put the next positions there (ui/targets.py); Go to
+  buttons (Cursor -> Targets & positions, Line -> SRn, Cursor -> lens axis) put the next positions there (ui/targets.py); Go to
   position… sends them to the motors (safety checks, approved in the agent window; ui/move_measure.py).
 
 Every card opens one window, a child of the main panel. ARPES viewer is a program of its own (viewer_app.py), started
@@ -258,7 +258,7 @@ class MainPanel(QtWidgets.QMainWindow):
              "only); Set SN by eye, then Samples and devices done.", self.open_samples),
             ("positions", "Targets & positions",
              "QuickAlignment's Stage & Optics and Rotate sample on the plate of Samples & devices; ARPES viewer's "
-             "buttons (Go to the cursor, Line → SRn, Cursor → lens axis) put the next positions there.",
+             "buttons (Cursor -> Targets & positions, Line → SRn, Cursor → lens axis) put the next positions there.",
              self.open_positions),
             ("viewer", "ARPES viewer",
              "SPEM images, maps and cuts (experimental version), with the Beamtime Assistant's buttons. A program "

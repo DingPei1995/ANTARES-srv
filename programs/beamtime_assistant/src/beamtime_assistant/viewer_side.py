@@ -4,7 +4,7 @@ Nothing of ARPES viewer is edited; after its modules are imported and before its
 
 * the launcher: no "Load data..." (Quick add, with Rename, Save and Remove beside it), one Tools column
   (viewer_app.py trims its table), the foot only "ARPES viewer — experimental version";
-* the SPEM window (spatial map) gets "Go to the cursor", the map window (constant-energy contour) "Line →
+* the SPEM window (spatial map) gets "Cursor → Targets & positions", the map window (constant-energy contour) "Line →
   SRn" (a line drawn with Plot tools, along or across the slit) and "Cursor → lens axis", on a row of their own
   above ARPES viewer's top row;
 * no auto-saved copies of computed datasets (no session folder, no recovery offered); closing ARPES viewer asks
@@ -155,10 +155,11 @@ def beamline_buttons(window, windows_module) -> list:
     """The Beamtime Assistant's buttons of a viewer window (none for other windows)."""
     style = "font-weight: bold; color: #8a4b00;"
     if type(window) is windows_module.SpatialScanWindow:
-        b = QtWidgets.QPushButton("Go to the cursor ▶")
+        b = QtWidgets.QPushButton("Cursor → Targets & positions ▶")
         b.setStyleSheet(style)
-        b.setToolTip("Beamtime Assistant: the point under the cursor at PIX = PIY = 150 µm, in focus. The "
-                     "positions are written into Motor positions.")
+        b.setToolTip("Beamtime Assistant: the positions that bring the point under the cursor to PIX = PIY = 150 µm, "
+                     "in focus, computed from this file's data and sent to Targets & positions. Nothing moves: "
+                     "Go to position… there moves the motors (safety checks, confirmation).")
         b.clicked.connect(lambda *_: goto_cursor(window))
         return [b]
     if isinstance(window, windows_module.ContourWindow):

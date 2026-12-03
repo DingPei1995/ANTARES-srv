@@ -2,7 +2,7 @@
 bridge (`--agent-bridge`); the workbench lists the data folder in it and opens the twin's new files there. The
 bridge client is ARPES viewer's own (agent/bridge.py, copied).
 
-The other way, ARPES viewer's buttons (Go to the cursor, Line -> SRn, Cursor -> lens axis, the AI assistant)
+The other way, ARPES viewer's buttons (Cursor -> Targets & positions, Line -> SRn, Cursor -> lens axis, the AI assistant)
 ask the workbench through workbench_link.py; its address goes to ARPES viewer in the environment.
 """
 from __future__ import annotations

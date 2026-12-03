@@ -191,8 +191,9 @@ def test_main_chamber_on_the_file_backend(make_assistant):
 
 
 def test_dock_answers_arpes_viewer_buttons(twin_l2):
-    """ARPES viewer's buttons (viewer_side.py) -> the Beamtime Assistant's window: the next positions, written into
-    Main Chamber Positions; then the twin's own window moves the twin there."""
+    """ARPES viewer's buttons (viewer_side.py) -> the Beamtime Assistant's window: the next positions, computed from
+    the file and sent to Targets & positions only (since 2026-12-03 not into the set-point fields of Main Chamber
+    Positions, from where a Set moved a motor); then the twin's own window moves the twin there."""
     import time
     from beamtime_assistant.ui.main_panel import MainPanel
     q = app()
@@ -202,8 +203,12 @@ def test_dock_answers_arpes_viewer_buttons(twin_l2):
     panel = MainPanel(a, confirm=False, guard=None)
     chamber, dock = panel.chamber, panel.positions
     spem, cube = a.data.latest("spem"), a.data.latest("map")
+    from widgets.controls import SetEntry
     r = dock.handle({"action": "goto", "path": spem.path, "x": 210.0, "y": 60.0})
-    assert r["html"] and "set-point" in r["summary"] and dock.last["from"] == "SPEM"
+    assert r["html"] and "Targets & positions" in r["summary"] and "nothing moved" in r["summary"]
+    assert dock.last["from"] == "SPEM"
+    assert not [e for w in chamber.ctx.windows.values() if w is not None for e in w.findChildren(SetEntry)
+                if e.edit.text()]                    # nothing written into Motor positions' set-point fields
     assert dock.last["target_positions"]["pix"] == 150.0
     # the answer goes into Targets & positions: QuickAlignment's Stage & Optics motor fields, the strip below
     t = panel.targets
@@ -698,8 +703,9 @@ def test_arpes_viewer_starts_in_the_beamline_data_folder(tmp_path, monkeypatch):
 
 
 def test_targets_and_positions_go_to_position(make_assistant, monkeypatch):
-    """Targets & positions -> the motors (2026-12-02): Go to position… is planned by the safety checks and waits in
-    the approval queue (runs only once approved); a plan with a problem is refused before anything is proposed.
+    """Targets & positions -> the motors: Go to position… is planned by the safety checks and confirmed in a box
+    there (2026-12-03: no approval queue, no agent window); Cancel moves nothing; a plan with a problem is refused
+    before anything is asked. The three rows: now (green, read live from the motors), go to (white), change.
     Nothing of Data acquisition is started from there."""
     import dataclasses
     from beamtime_assistant.ui.main_panel import MainPanel
@@ -723,22 +729,38 @@ def test_targets_and_positions_go_to_position(make_assistant, monkeypatch):
     # the Go to panel says where: now / go to / change, from the last operation of the tabs above
     t.goto.refresh()
     col = [k for k, _ in move_measure.AXES].index("pix")
-    assert t.goto.table.item(1, col).text() == "120.0000" and float(t.goto.table.item(2, col).text()) < 0
+    assert t.goto.cell(1, col).text() == "120.0000" and float(t.goto.cell(2, col).text()) < 0
+    assert "#c8e6c9" in t.goto.cell(0, col).styleSheet()            # now: green
+    assert "#ffffff" in t.goto.cell(1, col).styleSheet() and "bold" in t.goto.cell(1, col).styleSheet()
+    assert "border: none" in t.goto.cell(2, col).styleSheet() and "bold" in t.goto.cell(2, col).styleSheet()
+    a.beamline.move([("PI Y", float(now["piy"]) + 1.0)])            # moved elsewhere: the now row follows by itself
+    t.show()
+    end = __import__("time").time() + 5
+    piy = [k for k, _ in move_measure.AXES].index("piy")
+    while abs(float(t.goto.cell(0, piy).text() or 0) - (now["piy"] + 1.0)) > 1e-3 and __import__("time").time() < end:
+        _pump(q, 0.1)
+    assert abs(float(t.goto.cell(0, piy).text()) - (now["piy"] + 1.0)) < 1e-3
+    a.beamline.move([("PI Y", float(now["piy"]))])
     assert t.goto.kind == "stage" and "Stage" in t.goto.title.text()
     t.no_optic = True                                    # macro mirror: no optic axis is moved
     assert "optic" not in move_measure.positions_of(t)
     t.no_optic = False
-    p = panel.move_measure.move(t)
-    assert p is not None and p.status == "pending" and p in a.proposals.pending()      # nothing moved yet
+    asked = []
+    n = len(a.proposals.items)
+    panel.move_measure.confirm = lambda qa, html: asked.append(html) or False        # Cancel
+    assert panel.move_measure.move(t) is None and "Cancelled" in t.move_status.text()
+    assert asked and "Steps, in this order" in asked[0] and "120.0000" in asked[0]
     _pump(q, 0.2)
-    assert abs(a.exp.positions()["pix"] - now["pix"]) < 1e-6
-    a.proposals.decide(p.id, True, "person")
+    assert abs(a.exp.positions()["pix"] - now["pix"]) < 1e-6                         # nothing moved
+    panel.move_measure.confirm = lambda qa, html: True                               # Move
+    assert panel.move_measure.move(t) is True
     end = __import__("time").time() + 20
-    while p.status != "done" and __import__("time").time() < end:
+    while panel.move_measure.running.is_alive() and __import__("time").time() < end:
         _pump(q, 0.05)
-    assert p.status == "done" and abs(a.exp.positions()["pix"] - 120.0) < 1e-3
     _pump(q, 0.3)
-    assert p.id in t.move_status.text() and "moved" in t.move_status.text()
+    assert abs(a.exp.positions()["pix"] - 120.0) < 1e-3 and "Moved" in t.move_status.text()
+    assert len(a.proposals.items) == n and not a.proposals.pending()                # never the approval queue
+    assert t.goto.button.isEnabled() and not t.goto.stop_button.isVisible()
     # Read the motors now: Stage && Optics and Rotate sample take the positions read from the motors
     t.read_stage_button.click()
     assert abs(t.stage.motors.value().pix - 120.0) < 1e-3 and "read now" in t.goto.text
@@ -753,8 +775,9 @@ def test_targets_and_positions_go_to_position(make_assistant, monkeypatch):
     limits = a.beamline.limits
     monkeypatch.setattr(a.beamline, "limits", lambda axis: (0.0, 100.0) if axis == "PI X" else limits(axis))
     t.stage.motors.set_value(dataclasses.replace(t.stage.motors.value(), pix=110.0))
-    n = len(a.proposals.items)
-    assert panel.move_measure.move(t) is None and len(a.proposals.items) == n and "Refused" in t.move_status.text()
+    asked.clear()
+    panel.move_measure.confirm = lambda qa, html: asked.append(html) or True
+    assert panel.move_measure.move(t) is None and not asked and "Refused" in t.move_status.text()
     monkeypatch.setattr(a.beamline, "limits", limits)
     panel.shutdown()
 

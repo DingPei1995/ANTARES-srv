@@ -1,14 +1,15 @@
 """Go to position from Targets & positions.
 
-The positions found in Targets & positions - an answer of ARPES viewer (Go to the cursor, Line -> SRn, Cursor -> lens
-axis), Bring target onto the beam in Stage && Optics, a new position of Rotate sample - are sent to the motors with
-"Go to position…", under a table of the positions it goes to (now / go to / change) and where they come from (the
-last operation of the tabs above: GotoPanel); "Read the motors now" in each tab fills that tab's current position
-from the motors. The move is planned by control/safety.py (a safe order of the axes, the limits, the
-anti-collision model after every step) and put in the approval queue (loop/proposals.py) like every move of the
-Beamtime Assistant: it runs only once the person approves it in the agent window (it comes up by itself), and never
-when the plan has a problem, while read only, or in manual mode (then the positions are only shown, to be set by
-hand). Measurements are started in Data acquisition itself.
+The positions found in Targets & positions - an answer of ARPES viewer (Cursor -> Targets & positions, Line -> SRn,
+Cursor -> lens axis), Bring target onto the beam in Stage && Optics, a new position of Rotate sample - are sent to the
+motors with "Go to position…", under the three rows of the positions it goes to (GotoPanel): now (read from the motors
+every second, green), go to (white), change; "Read the motors now" in each tab fills that tab's current position
+from the motors. The move is planned by control/safety.py (a safe order of the axes, the limits, the anti-collision
+model after every step), then shown in a confirmation box here (the steps in their order, now -> go to): it runs only
+once the person presses Move there, never when the plan has a problem, while read only, or in manual mode (then the
+positions are only shown, to be set by hand). Stop (beside the button, while it moves) stops the move and sends Stop
+to the axes. It does NOT go through the agent window: the AI assistant is frozen (owner, 2026-12-03); every move
+started by a person is confirmed where it is started. Measurements are started in Data acquisition itself.
 
 Where the positions come from (`positions_of`): the Rotate sample tab when it is shown and has a new position, else
 the motor and optic fields of Stage && Optics (where ARPES viewer's answers and Rotate sample's "Send to Stage &&
@@ -22,7 +23,6 @@ import threading
 from ._qt import QtCore, QtWidgets, Signal
 
 MOTORS = ("st", "sz", "sn", "srn", "srz", "pix", "piy")
-APPROVAL_WAIT_S = 3600.0
 
 
 AXES = (("st", "ST"), ("sz", "SZ"), ("sn", "SN"), ("srn", "SRn"), ("srz", "SRz"), ("pix", "PIX"), ("piy", "PIY"),
@@ -67,6 +67,22 @@ class _Bus(QtCore.QObject):
     done = Signal(object, object)                       # (callback, result)
 
 
+AXIS_NAMES = dict(AXES)
+
+
+def confirm_text(steps_text, target, now) -> str:
+    """The confirmation box: the steps in their order, then each axis now -> go to (change)."""
+    rows = "".join(
+        f"<tr><td>{AXIS_NAMES.get(k, k)}</td><td align=right>{'' if now.get(k) is None else f'{now[k]:.4f}'}</td>"
+        f"<td align=right><b>{v:.4f}</b></td><td align=right>"
+        f"{'' if now.get(k) is None else f'<b>{v - now[k]:+.4f}</b>'}</td></tr>"
+        for k, v in target.items() if now.get(k) is None or abs(v - now[k]) >= 5e-5)
+    return ("<b>Move the motors to these positions?</b><br>Checked: order, limits, anti-collision.<br><br>"
+            "<b>Steps, in this order:</b><br>" + "<br>".join(f"{i}. {t}" for i, t in enumerate(steps_text, 1))
+            + "<br><br><table cellpadding=3><tr><th>axis</th><th>now</th><th>go to</th><th>change</th></tr>"
+            + rows + "</table>")
+
+
 class MoveMeasure:
     """Go to position of Targets & positions; `panel` is the main panel."""
 
@@ -75,7 +91,7 @@ class MoveMeasure:
         self.a = panel.a
         self.bus = _Bus()
         self.bus.done.connect(lambda then, result: then(result))
-        self.running = None                             # the proposal being waited for
+        self.running = None                             # the move being run (a thread)
 
     def say(self, qa, text: str):
         try:
@@ -84,17 +100,30 @@ class MoveMeasure:
             pass
         self.panel.say(text)
 
-    # ------------------------------------------------------------------ the move, through the approval queue
+    def confirm(self, qa, html: str) -> bool:
+        """The person's confirmation, here (no agent window). Tests replace it."""
+        box = QtWidgets.QMessageBox(qa)
+        box.setWindowTitle("Go to position")
+        box.setIcon(QtWidgets.QMessageBox.Question)
+        box.setTextFormat(QtCore.Qt.RichText)
+        box.setText(html)
+        move = box.addButton("Move", QtWidgets.QMessageBox.AcceptRole)
+        box.addButton("Cancel", QtWidgets.QMessageBox.RejectRole)
+        box.setDefaultButton(box.buttons()[-1])         # Enter does not move the motors
+        box.exec_()
+        return box.clickedButton() is move
+
+    # ------------------------------------------------------------------ the move: planned, confirmed here, run
     def plan(self, target: dict):
         from ..control import safety
         pos = self.a.exp.positions()
         return pos, safety.plan_move(pos, target, self.a.stage, self.a.beamline, self.a.settings)
 
     def move(self, qa, then=None):
-        """Propose the move to the positions of Targets & positions; `then(result)` once it has run."""
-        from ..loop.proposals import Proposal
-        if self.running is not None and self.running.status in ("pending", "approved", "running"):
-            self.say(qa, f"{self.running.id} is still {self.running.status}: decide it in the agent window first.")
+        """Plan the move to the positions of Targets & positions, ask the person, run it; `then(result)` once it has
+        run. Returns True when the move was started."""
+        if self.running is not None and self.running.is_alive():
+            self.say(qa, "A move is running: wait for its end, or Stop.")
             return None
         target = positions_of(qa)
         if self.a.beamline.manual:
@@ -122,77 +151,137 @@ class MoveMeasure:
         steps = [(axis, value) for axis, value, _ in plan.steps]
         details = dict(plan.describe(), source="Targets & positions",
                        target_positions={k: round(v, 4) for k, v in target.items()})
+        if not self.confirm(qa, confirm_text(details["steps"], target, pos)):
+            self.say(qa, "Cancelled: nothing moved.")
+            self.a.journal.add("person_move", status="cancelled", target=details["target_positions"])
+            return None
+        self.a.journal.add("person_move", status="confirmed", target=details["target_positions"],
+                           steps=details["steps"])
+        self.say(qa, f"Moving ({len(steps)} step(s)): " + "; ".join(details["steps"]))
+        self._buttons(qa, moving=True)
         beamline = self.a.beamline
 
         def run():
-            r = beamline.move(steps)
-            self.a.exp.positions()
-            return r
-        p = Proposal("move", "Go to the position of Targets & positions", details, run)
-        self.a.proposals.add(p)                         # the agent window comes up: only there is it approved
-        self.running = p
-        self.a.journal.add("person_move", id=p.id, target=details["target_positions"], steps=details["steps"])
-        self.say(qa, f"{p.id}: approve the move in the agent window ({len(steps)} step(s): "
-                 + "; ".join(details["steps"]) + ").")
+            try:
+                result = beamline.move(steps)
+            except Exception as exc:                    # noqa: BLE001 (shown in the strip)
+                result = {"state": "failed", "error": f"{type(exc).__name__}: {exc}"}
+            self.a.journal.add("person_move", status=result.get("state", "finished"), result=result)
+            self.bus.done.emit(lambda r: self._moved(qa, r, then), result)
+        self.running = threading.Thread(target=run, daemon=True)
+        self.running.start()
+        return True
 
-        def wait():
-            status = self.a.proposals.wait(p, APPROVAL_WAIT_S)
-            if status == "approved":
-                self.a.proposals.execute(p)
-            self.bus.done.emit(lambda _r: self._moved(qa, p, then), None)
-        threading.Thread(target=wait, daemon=True).start()
-        return p
+    def stop(self, qa):
+        """Stop of the strip: the move stops, Stop sent to the stage and optic axes."""
+        try:
+            self.a.beamline.stop()
+            self.say(qa, "<span style='color:#c00'>Stop sent.</span>")
+        except Exception as exc:                        # noqa: BLE001
+            self.say(qa, f"<span style='color:#c00'>Stop failed: {exc}</span>")
 
-    def _moved(self, qa, p, then):
-        if p.status == "done":
-            self.say(qa, f"{p.id}: moved ({len((p.result or {}).get('done', []))} axis/axes).")
+    def _buttons(self, qa, moving):
+        panel = getattr(qa, "goto", None)
+        if panel is not None:
+            try:
+                panel.button.setEnabled(not moving)
+                panel.stop_button.setVisible(moving)
+            except RuntimeError:                        # window closed
+                pass
+
+    def _moved(self, qa, result, then):
+        self._buttons(qa, moving=False)
+        state = (result or {}).get("state", "finished")
+        if state in ("finished", "done"):
+            self.say(qa, f"Moved ({len((result or {}).get('done', []))} axis/axes).")
             if then is not None:
-                then(p.result)
-        elif p.status == "rejected":
-            self.say(qa, f"{p.id}: rejected{(': ' + p.reason) if p.reason else ''}. Nothing moved.")
-        elif p.status == "pending":
-            self.say(qa, f"{p.id}: not decided within {APPROVAL_WAIT_S / 60:.0f} min; still in the agent window.")
+                then(result)
+        elif state == "stopped":
+            self.say(qa, f"<span style='color:#c00'>Stopped after {len(result.get('done', []))} axis/axes.</span>")
         else:
-            self.say(qa, f"<span style='color:#c00'>{p.id}: {p.status} {p.result or ''}</span>")
+            self.say(qa, f"<span style='color:#c00'>The move failed: {result.get('error') or result}</span>")
+
+
+# the three rows above Go to position (owner, 2026-12-03): now = the motors, read live (green); go to = white; change =
+# no frame, the window's background. The values that matter (go to, a change) in bold.
+ROWS = (("now", "background: #c8e6c9; border: 1px solid #81c784; padding: 2px 4px;"),
+        ("go to", "background: #ffffff; border: 1px solid #b0b0b0; padding: 2px 4px; font-weight: bold;"),
+        ("change", "background: transparent; border: none; padding: 2px 4px;"))
+LIVE_PERIOD_MS = 1000
+
+
+class _Reader(QtCore.QObject):
+    read = Signal(object)                               # the motors read (dict), from the reading thread
 
 
 class GotoPanel(QtWidgets.QWidget):
     """The bottom of Targets & positions: WHERE Go to position goes. The positions of the last operation of the tabs
     above - the motor fields of Stage && Optics as they were last changed (Bring target onto the beam, Centre the
     piezo, Correct SN, Fine tunings, typed, Send to Stage && Optics tab, an ARPES viewer SPEM answer), or the new
-    position Rotate sample computed last (with an ARPES viewer map answer: Line -> SRn, Cursor -> lens axis) - in a
-    table: now (read from the motors), go to, change; then Go to position…."""
+    position Rotate sample computed last (with an ARPES viewer map answer: Line -> SRn, Cursor -> lens axis) - in
+    three rows: now (read from the motors every second while shown, green), go to (white), change (no frame); then
+    Go to position… (and Stop while it moves)."""
 
     def __init__(self, qa, actions, read_now):
         super().__init__()
         self.qa, self.actions, self.read_now = qa, actions, read_now
         self.kind, self.text, self.positions = "stage", "Stage & Optics (its motor fields)", {}
+        self.now = {}
+        self._reading = False
         qa.goto = self
         box = QtWidgets.QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         self.title = QtWidgets.QLabel()
         self.title.setWordWrap(True)
         box.addWidget(self.title)
-        self.table = QtWidgets.QTableWidget(3, len(AXES))
-        self.table.setVerticalHeaderLabels(["now", "go to", "change"])
-        self.table.setHorizontalHeaderLabels([name for _, name in AXES])
-        self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
-        self.table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
-        self.table.setFixedHeight(self.table.horizontalHeader().sizeHint().height()
-                                  + 3 * self.table.verticalHeader().defaultSectionSize() + 6)
-        box.addWidget(self.table)
+        grid = QtWidgets.QGridLayout()
+        grid.setHorizontalSpacing(4)
+        grid.setVerticalSpacing(3)
+        for col, (_key, name) in enumerate(AXES, 1):
+            head = QtWidgets.QLabel(name)
+            head.setAlignment(QtCore.Qt.AlignCenter)
+            head.setStyleSheet("font-weight: bold; color: #444;")
+            grid.addWidget(head, 0, col)
+            grid.setColumnStretch(col, 1)
+        self.cells = []
+        for r, (label, style) in enumerate(ROWS, 1):
+            name = QtWidgets.QLabel(label)
+            name.setStyleSheet("color: #444;" + (" font-weight: bold;" if label == "go to" else ""))
+            grid.addWidget(name, r, 0)
+            row = []
+            for col in range(1, len(AXES) + 1):
+                cell = QtWidgets.QLabel("")
+                cell.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+                cell.setStyleSheet(style)
+                cell.setMinimumWidth(70)
+                grid.addWidget(cell, r, col)
+                row.append(cell)
+            self.cells.append(row)
+        box.addLayout(grid)
         row = QtWidgets.QHBoxLayout()
         self.button = QtWidgets.QPushButton("Go to position…")
         self.button.setToolTip("These 'go to' positions to the motors: planned by the safety checks (order, limits, "
-                               "anti-collision), approved in the agent window")
+                               "anti-collision), then confirmed in a box here")
         self.button.clicked.connect(lambda: actions.move(qa))
         row.addWidget(self.button)
+        self.stop_button = QtWidgets.QPushButton("Stop")
+        self.stop_button.setStyleSheet("font-weight: bold; color: #c00;")
+        self.stop_button.setToolTip("Stops the move: Stop sent to the stage and optic axes (no confirmation)")
+        self.stop_button.clicked.connect(lambda: actions.stop(qa))
+        self.stop_button.hide()
+        row.addWidget(self.stop_button)
         row.addStretch(1)
         box.addLayout(row)
         self.timer = QtCore.QTimer(self)                # one refresh after a burst of field changes
         self.timer.setSingleShot(True)
         self.timer.setInterval(300)
         self.timer.timeout.connect(self.refresh)
+        self._reader = _Reader()
+        self._reader.read.connect(self._got_now)
+        self.live = QtCore.QTimer(self)                 # the now row: the motors, read in a thread
+        self.live.setInterval(LIVE_PERIOD_MS)
+        self.live.timeout.connect(self.read_live)
+        self.live.start()
         for spin in list(qa.stage.motors.boxes.values()) + [qa.stage.optic_pos]:
             spin.valueChanged.connect(lambda *_: self.set_source("stage", "Stage & Optics (its motor fields)"))
         keep = ("From Stage tab", "Send to Stage && Optics tab", READ_NOW)
@@ -201,6 +290,10 @@ class GotoPanel(QtWidgets.QWidget):
                 b.clicked.connect(lambda *_: self.from_rotation("Rotate sample (new position)"))
         qa.rotation.correct_sn.toggled.connect(lambda *_: self.kind == "rotation" and self.from_rotation(self.text))
         self.set_source("stage", self.text)
+
+    def cell(self, row: int, col: int) -> QtWidgets.QLabel:
+        """row 0 now, 1 go to, 2 change; col in the order of AXES."""
+        return self.cells[row][col]
 
     def from_rotation(self, text):
         if rotation_positions(self.qa) is not None:
@@ -211,25 +304,48 @@ class GotoPanel(QtWidgets.QWidget):
         self.positions = (rotation_positions(self.qa) if kind == "rotation" else None) or stage_positions(self.qa)
         self.timer.start()
 
+    def read_live(self):
+        """The now row, read from the motors in a thread (never in the window's), one read at a time, while shown."""
+        if self._reading or not self.isVisible():
+            return
+        self._reading = True
+
+        def work():
+            try:
+                now = self.read_now() or {}
+            except Exception:                           # noqa: BLE001 (not readable now: the row stays empty)
+                now = {}
+            try:
+                self._reader.read.emit(now)
+            except RuntimeError:                        # the window was closed meanwhile
+                pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def _got_now(self, now):
+        self._reading = False
+        self.now = dict(now or {})
+        self._draw()
+
     def refresh(self):
-        """The table: now (read from the motors), go to, change."""
+        """The three rows: now (read from the motors), go to, change."""
         try:
-            now = self.read_now() or {}
+            self.now = self.read_now() or {}
         except Exception:                               # noqa: BLE001 (not readable now)
-            now = {}
-        target = positions_of(self.qa)
+            self.now = {}
+        self._draw()
+
+    def _draw(self):
+        now, target = self.now, positions_of(self.qa)
         self.title.setText(f"<b>Go to</b> the positions of: <b>{self.text}</b>" +
                            ("  (macro mirror: no optic axis moved)" if getattr(self.qa, "no_optic", False) else ""))
         for col, (key, _name) in enumerate(AXES):
             a, b = now.get(key), target.get(key)
-            cells = ("" if a is None else f"{a:.4f}", "–" if b is None else f"{b:.4f}",
-                     "" if a is None or b is None else ("0" if abs(b - a) < 5e-5 else f"{b - a:+.4f}"))
-            for r, text in enumerate(cells):
-                item = QtWidgets.QTableWidgetItem(text)
-                item.setTextAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-                if r == 2 and text and abs(b - a) > 1e-4:
-                    item.setForeground(QtCore.Qt.darkRed)
-                self.table.setItem(r, col, item)
+            moved = a is not None and b is not None and abs(b - a) >= 5e-5
+            self.cells[0][col].setText("" if a is None else f"{a:.4f}")
+            self.cells[1][col].setText("–" if b is None else f"{b:.4f}")
+            change = self.cells[2][col]
+            change.setText("" if a is None or b is None else (f"{b - a:+.4f}" if moved else "0"))
+            change.setStyleSheet(ROWS[2][1] + (" color: #b00000; font-weight: bold;" if moved else " color: #777;"))
 
 
 READ_NOW = "Read the motors now"

@@ -30,7 +30,8 @@ frees their memory. Only one main panel is open: starting the program again brin
    filters or stack plots, no detector corrections, no background subtraction, no figure / crystal / band tools),
    no auto-saved copies (closing it asks first; the main panel and its other windows stay open), and the Beamtime Assistant's buttons
    on a row of their own in its windows:
-   - SPEM window, *Go to the cursor*: the point under the cursor at PIX = PIY = 150 µm, in focus;
+   - SPEM window, *Cursor → Targets & positions*: the positions putting the point under the cursor at PIX = PIY =
+     150 µm, in focus, computed from the file and sent to Targets & positions (nothing moves);
    - map window, *Line → SRn*: a line drawn with *Plot tools* (along a high-symmetry direction) turned along or
      across the slit, and the positions after the turn;
    - map window, *Cursor → lens axis*: SRz (or SRn and SRz) bringing the point under the cursor to the lens axis;
@@ -41,7 +42,7 @@ frees their memory. Only one main panel is open: starting the program again brin
    - under it, *Motor positions…* and *Targets & positions…*: bring up the two windows below.
 3. **Motor positions**: Python Control's *Main Chamber Positions*, as it is (read only; it reads the experiment info of
    the file, or the beamline through PyTango with `--motors tango`) (**Undulator**, **Beamline optics**
-   beside its title): the positions go into its set-point fields.
+   beside its title). ARPES viewer's answers no longer go into its set-point fields (only Targets & positions).
 4. **Targets & positions**, the Beamtime Assistant's window: the target, *First position…*, what to do next, the last answer.
 5. **Data acquisition**: Python Control's Data acquisition program, its own windows as they are (Analyser, Map/Cut,
    Photon Energy, SPEM, Focus, Beamline Alignment, Custom scan, Data storage, and its Data viewer). Opening a card

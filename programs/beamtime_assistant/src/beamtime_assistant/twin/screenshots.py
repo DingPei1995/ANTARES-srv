@@ -148,7 +148,7 @@ def main():
     press_goto = ("from arpes_viewer.ui.viewers.windows import SpatialScanWindow\n"
                   "w = [x for x in QtWidgets.QApplication.topLevelWidgets() if isinstance(x, SpatialScanWindow) "
                   "and x.isVisible()][-1]\n"
-                  "[b for b in w.findChildren(QtWidgets.QPushButton) if 'Go to the cursor' in b.text()][0].click()\n")
+                  "[b for b in w.findChildren(QtWidgets.QPushButton) if 'Targets & positions' in b.text()][0].click()\n")
 
     def answered(before):
         return lambda: dock.last is not before and dock.last is not None
