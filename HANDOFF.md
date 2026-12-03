@@ -28,10 +28,10 @@ Owner's requests of 2026-12-02 / 03, done (to test on srv11 / srv12):
   (SPEM, Focus: default 20; Motor scan: default All; All / 400 ... 10): each cut's angle slices are combined when the point is saved
   (`generic.combine_slices`, summed; the angle scale follows); the 2D size check counts the slices saved and
   advises this field instead of changing NoSlices on the analyser. **Before every analyser scan the detector
-  window is set to the whole detector** (once, with the analyser settings of its first acquisition) (`detector_home`: StartX 151, EndX 950,
-  NoSlices 800; all three the angle direction, owner 2026-12-03). The size check takes the fixed-mode energy
-  channels from NoSteps (1000 when unknown), no longer from EndX - StartX. To check on the beamline: the three
-  values (given from memory), and NoSteps after a fixed-mode acquisition.
+  window is set to the whole detector** (once, with the analyser settings of its first acquisition) (`detector_home`: energy direction StartX 252,
+  EndX 1234; angle direction StartY 151, EndY 950, NoSlices 800; owner 2026-12-03, corrected the same day: Y is the
+  angle, X the energy). The size check takes the fixed-mode energy channels from that X window (983); NoSteps when
+  no X window is set. To check on the beamline: the five values, and that the image is 800 x 983 after a scan.
 - **NeXus files: the positions not scanned** (issue "Auto Exp. Log: fine_x / fine_y empty when PIX / PIY are
   fixed"): nexus_file wrote no motor at all. Now every entry has every motor of `motors.axes`, the photon energy,
   the sample temperature (`i12-m-cx1/ex/tc.2`), the ring current and the polarisation, read at the start of the
@@ -693,7 +693,7 @@ NOT verified yet (the real tests should check them, with short scans first):
 
 - **2026-12-03 SPEM 减小文件不再改探测器：** 新增“Slices saved in the file”（SPEM、Focus、Motor scan），保存每个点时把
   cut 的角度 slices 合并（求和）到所选数目，分析器本身的设置不变；2D 文件大小检查按保存的 slices 计算，并提示用这个选项。
-  每次分析器扫描前（只写一次）把探测器窗口归位（`detector_home`：StartX 151、EndX 950、NoSlices 800）。待在束线上确认这三个数值。
+  每次分析器扫描前（只写一次）把探测器窗口归位（`detector_home`：能量方向 StartX 252、EndX 1234；角度方向 StartY 151、EndY 950、NoSlices 800。12-03 更正：Y 是角度方向，X 是能量方向）。待在束线上确认这五个数值（扫描后图像应为 800 x 983）。
 
 - **2026-12-02 NeXus 文件补全位置信息：** 之前 srv 写的 .nxs 不含任何马达位置，所以 Exp Log 中未扫描的 PIX / PIY、S-Z、
   S-T 等都是空的。现在每个 entry 在扫描开始时按 COOX 的格式写入所有马达、光子能量、样品温度、环流和偏振，以及

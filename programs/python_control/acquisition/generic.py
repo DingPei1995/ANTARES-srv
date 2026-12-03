@@ -517,6 +517,8 @@ def check(gateway, config, plan, now):
         window = plan.detector or {}
         if window.get("slices"):                        # the detector window the scan sets (SPEM, Focus)
             slices = int(window["slices"])
+        if window.get("first_x") is not None and window.get("last_x") is not None:   # X: the energy direction
+            channels = abs(int(window["last_x"]) - int(window["first_x"])) + 1
         measured = slices
         if plan.saved_slices and (slices is None or int(plan.saved_slices) < slices):
             slices = int(plan.saved_slices)

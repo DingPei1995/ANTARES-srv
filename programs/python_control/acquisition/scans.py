@@ -103,7 +103,8 @@ def saved_slices(params):
 
 
 def detector_home(config):
-    """The detector window set before every analyser scan (config "detector_home": StartX, EndX, NoSlices), so
+    """The detector window set before every analyser scan (config "detector_home": StartX, EndX: the energy
+    direction of the detector; StartY, EndY, NoSlices: the angle direction), so
     every point is measured on the whole detector, whatever was left on the analyser; {} when not configured."""
     home = config.get("detector_home") or {}
     return {k: home[k] for k in ("first_x", "last_x", "first_y", "last_y", "slices") if home.get(k) is not None}

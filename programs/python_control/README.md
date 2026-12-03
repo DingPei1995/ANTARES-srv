@@ -287,8 +287,8 @@ when a check fails** (`acquisition/preflight.py`):
 - **Slices saved in the file** (SPEM, Focus, Motor scan): the angle slices of each cut are combined (summed) to
   this number when a point is saved; the analyser measures as it is set, nothing of its detector is changed for
   it. *All*: as measured. Default 20 for SPEM and Focus (thousands of points), All for the Motor scan. The angle scale in the file follows (the centre of each group).
-- **Every analyser scan sets the whole detector first** (`detector_home` of `config/acquisition.json`: StartX
-  151, EndX 950, NoSlices 800), once, with the analyser settings of its first acquisition, whatever was left on
+- **Every analyser scan sets the whole detector first** (`detector_home` of `config/acquisition.json`: energy
+  direction StartX 252, EndX 1234; angle direction StartY 151, EndY 950, NoSlices 800), once, with the analyser settings of its first acquisition, whatever was left on
   the analyser (also the analyser test run).
 
 The analyser scan windows have the same layout, from top to bottom:

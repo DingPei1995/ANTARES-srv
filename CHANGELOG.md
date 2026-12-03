@@ -14,6 +14,15 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 The analyser's detector is no longer changed to make files smaller; every scan starts on the whole detector.
 
+**Correction of the detector directions** (owner): on the MBS detector **Y is the angle direction and X the energy
+direction** (this morning's entry below had StartX / EndX as the angle).
+
+- `detector_home` is now StartX 252, EndX 1234 (energy: 983 channels in fixed mode, the 800 x 983 image seen on the
+  beamline on 2026-11-12), StartY 151, EndY 950 and NoSlices 800 (angle). Before: StartX 151, EndX 950, so the
+  energy window was cut and the angle window never set.
+- 2D size check: the energy channels are EndX - StartX + 1 of the window the scan sets (983), as before this
+  morning; NoSteps only when the scan sets no X window.
+
 Focus Scan (owner): the piezo axis that is not scanned is set to a fixed value.
 
 - *Scan limits* has **PI X fixed** and **PI Y fixed** (filled with the piezo as read when the window opens) and a

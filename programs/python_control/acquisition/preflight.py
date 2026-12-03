@@ -189,9 +189,10 @@ def extremes(x_axis, xs, y_axis=None, ys=None, before=None):
 
 # ---- file size of 2D scans ------------------------------------------------------------------------------------
 def detector_now(gateway, config):
-    """(slices, energy channels) read on the analyser now, or None where unknown. StartX..EndX and NoSlices are
-    both the ANGLE direction of the detector (NoSlices divides the X window), so the energy channels are not
-    taken from them: NoSteps (the energy steps of the last image) instead."""
+    """(slices, energy channels) read on the analyser now, or None where unknown. On the MBS detector Y
+    (StartY..EndY, divided into NoSlices) is the angle direction and X (StartX..EndX) the energy direction (owner,
+    2026-12-03); the energy channels are NoSteps, the energy steps of the last image (a scan that sets the X window
+    itself: EndX - StartX + 1, generic.prepare)."""
     mode = config.get("_mode") or {}
     device = mode.get("analyser_device") or (config.get("modes", {}).get(config.get("acquisition_mode"), {})
                                              .get("analyser_device"))

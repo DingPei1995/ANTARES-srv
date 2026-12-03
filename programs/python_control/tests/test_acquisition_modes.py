@@ -1108,6 +1108,8 @@ def preflight_checks(tmp):
     check("2D scan keeping the cuts: too large with 800 slices, the message asks to save 20 slices in the file",
           status is None and '"Slices saved in the file" = 20' in refused and "analyser unchanged" in refused
           and "NOT started" in refused, refused)
+    check("2D size: the energy channels from the X window the scan sets (StartX 252..EndX 1234, the ENERGY "
+          "direction: 983), not NoSteps (1000 here)", "x 983 energy channels" in refused, refused)
     status, refused = start("motor_scan", dict(grid, saved_slices="20"), dry=True)
     check("... with 20 slices saved it starts (dry run), the analyser's slices unchanged; with Total intensity no "
           "limit", status is not None and gw.read_attribute("i12-m-cx1/ex/mbs", "NoSlices")["value"] == 800
@@ -1121,8 +1123,10 @@ def preflight_checks(tmp):
                                            "regions": REGION + [dict(REGION[0], fix_energy=90.0)],
                                            "keep": "Total intensity"}, dry=True)
     sent = [line for line in (status or {}).get("log", []) if "configure analyser" in line]
-    check("a scan sets the whole detector once, before its first acquisition (StartX 151, EndX 950, NoSlices 800)",
-          status and len(sent) >= 2 and "detector StartX 151, EndX 950, NoSlices 800" in sent[0]
+    check("a scan sets the whole detector once, before its first acquisition (energy: StartX 252, EndX 1234; "
+          "angle: StartY 151, EndY 950, NoSlices 800)",
+          status and len(sent) >= 2
+          and "detector StartX 252, EndX 1234, StartY 151, EndY 950, NoSlices 800" in sent[0]
           and not any("detector" in line for line in sent[1:]), (refused, sent[:3]))
     status, refused = start("motor_scan", {"x_axis": "S-Rn", "x_from": 120, "x_to": 110, "x_step": 5, "y_axis": "S-T",
                                            "y_from": 1, "y_to": 2, "y_step": 1, "regions": REGION}, dry=True)
@@ -1218,7 +1222,7 @@ def preflight_checks(tmp):
 
     # SPEM / Focus: the whole detector set before the scan (config detector_home); the slices saved in the file
     # combined when a point is saved, the analyser left as it is
-    home = {"first_x": 151, "last_x": 950, "slices": 800}
+    home = {"first_x": 252, "last_x": 1234, "first_y": 151, "last_y": 950, "slices": 800}
     fewer = manager.scans["spem"].plan(manager.scans["spem"].clean({"saved_slices": "20"}, cfg), cfg, {})
     check("every analyser scan sets the whole detector first (151..950, 800 slices); the slices saved as asked "
           "(SPEM default 20, Motor scan All); a window the parameters name (API) instead",

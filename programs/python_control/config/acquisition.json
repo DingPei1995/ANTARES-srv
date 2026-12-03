@@ -453,10 +453,12 @@
     "save_cuts": true,
     "_comment": "2D cuts sent to the Data viewer (acquisition/livedata.py). Each point's cut is kept binned to at most max_angles x max_energies (raster scans: raster_max_*), written as .npy in scan_results/_live/; the cut being integrated is sent at full size. save_cuts: the binned cuts of a saved result go to <result>.npz next to its .json (the real data is the NeXus file of the server)."
   },
-  "_detector_home": "The analyser's detector window set before every analyser scan (once, with the settings of its first acquisition) (MBS StartX, EndX, NoSlices: the angle direction of the detector, pixels 151..950 in 800 slices), so the points are measured on the whole detector whatever was left on it; the file is made smaller by \"Slices saved in the file\" (the slices combined when a point is saved), not by the analyser's settings. Values given by the beamline staff 2026-12-03, to check on the analyser. Remove the block to leave the window as it is.",
+  "_detector_home": "The analyser's detector window set before every analyser scan (once, with the settings of its first acquisition): MBS StartX, EndX: the ENERGY direction of the detector (pixels 252..1234: 983 energy channels in fixed mode, the 800 x 983 image seen on 2026-11-12); StartY, EndY, NoSlices: the ANGLE direction (pixels 151..950 in 800 slices). So the points are measured on the whole detector whatever was left on the analyser; the file is made smaller by \"Slices saved in the file\" (the slices combined when a point is saved), not by the analyser's settings. Values given by the beamline staff 2026-12-03 (owner, same day: Y is the angle, X the energy; StartX 252, EndX 1234), to check on the analyser. Remove the block to leave the window as it is.",
   "detector_home": {
-    "first_x": 151,
-    "last_x": 950,
+    "first_x": 252,
+    "last_x": 1234,
+    "first_y": 151,
+    "last_y": 950,
     "slices": 800
   },
   "spem": {
