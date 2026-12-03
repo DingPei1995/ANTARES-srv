@@ -1046,7 +1046,7 @@ def preflight_checks(tmp):
     for key, axis in preflight.STAGE_AXES:
         gw.write_attribute(axes[axis]["device"], axes[axis]["attribute"], float(getattr(ref.motors, key)))
     gw.write_attribute(axes["ZP S"]["device"], axes["ZP S"]["attribute"], float(ref.current_position))
-    for name, value in (("NoSlices", 800), ("StartX", 1), ("EndX", 1000)):     # the detector as on the beamline
+    for name, value in (("NoSlices", 800), ("StartX", 1), ("EndX", 1000), ("NoSteps", 1000)):   # as on the beamline
         gw.write_attribute("i12-m-cx1/ex/mbs", name, value)
 
     def start(scan_id, params, dry=False):

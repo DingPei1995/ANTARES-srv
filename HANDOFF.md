@@ -14,8 +14,9 @@ Owner's requests of 2026-12-02 / 03, done (to test on srv11 / srv12):
   (`generic.combine_slices`, summed; the angle scale follows); the 2D size check counts the slices saved and
   advises this field instead of changing NoSlices on the analyser. **Before every analyser scan the detector
   window is set to the whole detector** (once, with the analyser settings of its first acquisition) (`detector_home`: StartX 151, EndX 950,
-  NoSlices 800). To check on the beamline: these three values (given from memory) and that StartX / EndX are
-  the energy direction, NoSlices the angle one, as the size check assumes.
+  NoSlices 800; all three the angle direction, owner 2026-12-03). The size check takes the fixed-mode energy
+  channels from NoSteps (1000 when unknown), no longer from EndX - StartX. To check on the beamline: the three
+  values (given from memory), and NoSteps after a fixed-mode acquisition.
 - **NeXus files: the positions not scanned** (issue "Auto Exp. Log: fine_x / fine_y empty when PIX / PIY are
   fixed"): nexus_file wrote no motor at all. Now every entry has every motor of `motors.axes`, the photon energy,
   the sample temperature (`i12-m-cx1/ex/tc.2`), the ring current and the polarisation, read at the start of the

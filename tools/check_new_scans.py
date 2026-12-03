@@ -74,8 +74,8 @@ def main():
             print("    %-26s state %s, position %s" % (device, state, position))
 
     section("2. Analyser detector window (size of 2D scans)")
-    slices, width = preflight.detector_now(gateway, config)
-    print("  NoSlices %s, energy channels (EndX - StartX + 1) %s" % (slices, width))
+    slices, channels = preflight.detector_now(gateway, config)
+    print("  NoSlices %s (angle), energy channels (NoSteps) %s" % (slices, channels))
 
     def dry(scan_id, params, title):
         print("--- %s" % title)

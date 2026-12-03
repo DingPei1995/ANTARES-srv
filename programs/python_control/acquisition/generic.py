@@ -513,17 +513,15 @@ def check(gateway, config, plan, now):
             if n:
                 notes.append("anti-collision: %d stage state(s) checked, no contact (%s)" % (n, stage.describe()))
     if plan.sensor == "mbs" and plan.two_d and plan.keep in ("E vs K (image)", TOTAL_AND_CUT):
-        slices, width = preflight.detector_now(gateway, config)
+        slices, channels = preflight.detector_now(gateway, config)
         window = plan.detector or {}
         if window.get("slices"):                        # the detector window the scan sets (SPEM, Focus)
             slices = int(window["slices"])
-        if window.get("first_x") is not None and window.get("last_x") is not None:
-            width = abs(int(window["last_x"]) - int(window["first_x"])) + 1
         measured = slices
         if plan.saved_slices and (slices is None or int(plan.saved_slices) < slices):
             slices = int(plan.saved_slices)
         points = _grid_size(plan.axes, None) * len(plan.outer_items())
-        mb = preflight.check_size(config, points, plan.size_regions or [r for _, r in plan.regions], slices, width)
+        mb = preflight.check_size(config, points, plan.size_regions or [r for _, r in plan.regions], slices, channels)
         notes.append("2D scan: about %.0f MB of cuts (%d points, %s slices saved%s)" % (
             mb, points, slices or "?", " of %s measured" % measured if measured and measured != slices else ""))
     return notes

@@ -189,36 +189,38 @@ def extremes(x_axis, xs, y_axis=None, ys=None, before=None):
 
 # ---- file size of 2D scans ------------------------------------------------------------------------------------
 def detector_now(gateway, config):
-    """(slices, energy channels of the detector window) read on the analyser now, or None where unknown."""
+    """(slices, energy channels) read on the analyser now, or None where unknown. StartX..EndX and NoSlices are
+    both the ANGLE direction of the detector (NoSlices divides the X window), so the energy channels are not
+    taken from them: NoSteps (the energy steps of the last image) instead."""
     mode = config.get("_mode") or {}
     device = mode.get("analyser_device") or (config.get("modes", {}).get(config.get("acquisition_mode"), {})
                                              .get("analyser_device"))
     values = {}
-    for name in ("NoSlices", "StartX", "EndX"):
+    for name in ("NoSlices", "NoSteps"):
         try:
             values[name] = gateway.read_attribute(device, name)["value"]
         except Exception:                               # noqa: BLE001
             values[name] = None
-    width = None
-    if values["StartX"] is not None and values["EndX"] is not None:
-        width = abs(int(values["EndX"]) - int(values["StartX"])) + 1
-    return (int(values["NoSlices"]) if values["NoSlices"] else None), width
+    slices = int(values["NoSlices"]) if values["NoSlices"] else None
+    channels = int(values["NoSteps"]) if values["NoSteps"] else None
+    return slices, channels
 
 
-def energy_channels(region, width):
-    """Energy channels of one cut: the swept steps, else the detector width."""
+def energy_channels(region, channels):
+    """Energy channels of one cut: the swept steps, else the fixed-mode channels read now (NoSteps; 1000 when
+    unknown)."""
     if str(region.get("mode") or "").lower() == "swept" and region.get("energy_step"):
         return int(abs(float(region["high_energy"]) - float(region["low_energy"])) / float(region["energy_step"])) + 1
-    return width or 1000
+    return channels or 1000
 
 
-def check_size(config, points, regions, slices, width, keeps_image=True):
+def check_size(config, points, regions, slices, channels_now, keeps_image=True):
     """Refuse a 2D scan whose cuts would exceed max_2d_file_mb. Returns the estimate in MB."""
     if not keeps_image or not points:
         return 0.0
     limit = float(config.get("max_2d_file_mb", 2000))
     used_slices = slices or 800
-    channels = max(energy_channels(r, width) for r in regions) if regions else (width or 1000)
+    channels = max(energy_channels(r, channels_now) for r in regions) if regions else (channels_now or 1000)
     mb = points * max(1, len(regions)) * used_slices * channels * 4 / 1e6
     if mb <= limit:
         return mb
