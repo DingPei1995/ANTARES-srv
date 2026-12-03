@@ -12,6 +12,13 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-03
 
+**Fix: selecting the undulator in use now changes the beamline energy configuration.** Choosing HU60 / HU256 in the
+Undulator panel only wrote `config/state.json`; `i12-m-c00/ex/beamlineenergy` kept its old `currentConfiguration`.
+Now (`ExclusiveBar` of `ui/panels.py`, `change_command` of the group in `config/layout.json`) the confirmation says so,
+and after the selection the program reads `currentConfiguration` and, if it is not the chosen undulator, sends
+`ChangeConfiguration` through the Gateway (read-only mode and the audit log apply), then reads it back and warns if
+it did not change. Not checked on the real beamline: the match is by the option name inside `currentConfiguration`.
+
 **Photon-energy-dependent scans open for the capillary and the macro mirror** (owner). The capillary's working
 distance was measured almost the same at 70 and 95 eV, as expected, so it needs no follow-up: nothing moves.
 

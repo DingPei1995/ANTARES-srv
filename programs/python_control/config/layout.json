@@ -147,6 +147,7 @@
         "attribute": "currentConfiguration",
         "label": "Beamline energy configuration"
       },
+      "change_command": "ChangeConfiguration",
       "options": {
         "HU60": {
           "devices": [

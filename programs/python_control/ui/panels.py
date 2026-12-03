@@ -67,13 +67,54 @@ class ExclusiveBar(QFrame):
                            "by this program." % (chosen, " and ".join(others)) if chosen else
                            "Nothing selected: no undulator function is shown.")
 
+    def _configuration(self):
+        """(device, command) of the beamline energy configuration, or None."""
+        info = self.interlock.groups[self.group_id].get("info")
+        command = self.interlock.groups[self.group_id].get("change_command")
+        return (info["device"], info["attribute"], command) if info and command else None
+
+    def _announce(self, option):
+        if self._configuration() is None:
+            return "\n\nThe selection itself sends nothing to the beamline."
+        device, _, command = self._configuration()
+        return ("\n\nIf the beamline energy configuration is not %s yet, %s/%s is sent to change it." %
+                (option, device, command))
+
+    def _change_configuration(self, option):
+        """Selecting the undulator in use also switches the beamline energy configuration: send the command
+        ChangeConfiguration when currentConfiguration is not the option yet, then read it back."""
+        spec = self._configuration()
+        if spec is None or not option:
+            return
+        device, attribute, command = spec
+        gateway = self.ctx.gateway
+        try:
+            now = str(gateway.read_attribute(device, attribute))
+            if option.lower() in now.lower():
+                return
+            gateway.command(device, command)
+            after = str(gateway.read_attribute(device, attribute))
+        except ReadOnlyError as exc:
+            QMessageBox.warning(self, "Beamline energy configuration", "%s\n\nThe undulator in use is selected, "
+                                "but the configuration was NOT changed." % exc)
+            return
+        except Exception as exc:
+            QMessageBox.warning(self, "Beamline energy configuration",
+                                "%s/%s failed: %s\n\nThe undulator in use is selected, but the configuration "
+                                "was NOT changed." % (device, command, exc))
+            return
+        if option.lower() not in after.lower():
+            QMessageBox.warning(self, "Beamline energy configuration",
+                                "%s was sent, but %s is still '%s' (it may need a few seconds). Check it in the "
+                                "field above." % (command, attribute, after))
+
     def _choose(self, option):
         current = self.interlock.selected(self.group_id)
         if option == current:
             return
         text = ("Show %s as the undulator in use?\n\nThis program will then show the functions of %s only and "
-                "refuse commands and set-points for the other one.\n\nThe selection itself sends nothing to the "
-                "beamline." % (option, option)) if option else "Select none? No undulator function will be shown."
+                "refuse commands and set-points for the other one.%s" % (option, option, self._announce(option))
+                ) if option else "Select none? No undulator function will be shown."
         if option:
             text += ("\n\nReminder: the undulator is not controlled by the beamline. Changing the undulator "
                      "in use is done by the control room.")
@@ -81,6 +122,7 @@ class ExclusiveBar(QFrame):
                                 QMessageBox.No) == QMessageBox.Yes:
             self.interlock.select(self.group_id, option)
             self._show()
+            self._change_configuration(option)
             if self.on_change is not None:
                 self.on_change()
             return
