@@ -60,10 +60,10 @@ class Beamline:
         self.optic_axis = OPTIC_AXES.get(optic, "CAP S")
         results = os.path.join(settings["work_folder"] or settings["data_folder"], "assistant_scans")
         os.makedirs(results, exist_ok=True)
-        # the engine and the gateway take their folders from module constants: point them at ours
+        # the engine and the gateway take their folders from module constants: the result files go to ours. NOT the
+        # live folder: it is where the Data viewer (a program of its own) reads the scan in progress, and Data
+        # acquisition runs in this process (ui/acquisition_host.py): moved, the viewer showed no live data (2026-12-03)
         engine.RESULTS = results
-        engine.LIVE_DIR = os.path.join(results, "_live")
-        engine.LIVE_FILE = os.path.join(engine.LIVE_DIR, "live.jsonl")
         gateway_module.ROOT = str(ROOT)
         self.world = world
         if settings["backend"] == "twin":

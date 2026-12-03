@@ -125,6 +125,8 @@
     "poll_s": 0.1,
     "live_image_period_s": 1.0,
     "_live_image_period_s": "During an acquisition Image32 is read every this many seconds and sent to the Data viewer, so that the cut can be seen growing with the integration time (it grows during the acquisition: monitor 2026-11-12).",
+    "live_image_in_raster": false,
+    "_live_image_in_raster": "false: no Image32 read while a point of a SPEM / Focus scan integrates (each read is the whole image, about 3 MB with 800 slices, for a cut seen a second); the cut of every point is still shown when the point ends. true: as the other scans.",
     "write_settle_s": 0.5,
     "mode_switch_settle_s": 5.0,
     "acquire_timeout_s": 3600

@@ -38,7 +38,7 @@ from acquisition import livedata                                          # noqa
 from tango_access.gateway import Gateway                                  # noqa: E402
 
 OUT_DIR = os.path.join(ROOT, "logs", "acquisition_monitor")
-LIVE_DIR = os.path.join(ROOT, "scan_results", "_live")
+LIVE_DIR = os.environ.get("ANTARES_LIVE_DIR") or os.path.join(ROOT, "scan_results", "_live")   # as acquisition/engine.py
 LIVE_FILE = os.path.join(LIVE_DIR, "live.jsonl")
 FRAME_PERIOD_S = 1.0                                    # Image32 is read in 0.01-0.05 s (2026-11-12)
 MBS = "i12-m-cx1/ex/mbs"

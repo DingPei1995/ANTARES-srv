@@ -14,6 +14,25 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 The analyser's detector is no longer changed to make files smaller; every scan starts on the whole detector.
 
+First real SPEM on srv (owner): no live data in the Data viewer, and the scan slower than before.
+
+- **No live data in the Data viewer (fixed):** the Beamtime Assistant pointed Python Control's live folder
+  (`engine.LIVE_DIR`) at `<data folder>/assistant_scans/_live` when it started. Since Data acquisition runs inside
+  the Assistant (2026-12-02), every scan started there wrote its live data into that folder, while the Data viewer
+  (a program of its own) reads `programs/python_control/scan_results/_live`. It was not about the 20 slices: every
+  scan of Data acquisition in the Assistant had it. The Assistant now moves only its result files
+  (`engine.RESULTS`), never the live folder. `ANTARES_LIVE_DIR` (read by the engine, the Data viewer and the
+  acquisition monitor) gives the tests their own live folder. Test: `beamtime_assistant/tests/test_live_folder.py`.
+- **Scan speed, measured from now on:** the scan log gives, after points 1 and 10, every 100 points and at the end,
+  the mean time of a point split into moves, the analyser (against the time set, Frames x NoScans), the image read
+  (with its size), the live frames, saving, and the rest (`engine.PointTiming`). Expected main cause, to confirm with
+  this line: since this morning every point reads the whole detector (800 slices, about 3 MB through Tango from the
+  analyser PC), 40 times the image of 20 slices on the analyser.
+- **Less per point:** SPEM / Focus read no image while a point integrates (each read was the whole image, for a
+  cut seen a second; the final cut of every point is still shown; `analyser.live_image_in_raster`, default false);
+  the image is converted from Tango's lists to one array once (`analyser.as_counts`, counts kept exact) instead of
+  three times (about 50 ms per point at 800 slices).
+
 - **Every analyser scan sets the whole detector first** (`detector_home` of `config/acquisition.json`: StartX
   151, EndX 950, NoSlices 800, all three the angle direction), once, with the analyser settings of its first
   acquisition (each write takes 0.5 s), whatever was left on the analyser; the analyser test run too. A window

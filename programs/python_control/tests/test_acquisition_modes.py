@@ -35,6 +35,7 @@ os.chdir(ROOT)
 import numpy as np                                                    # noqa: E402
 
 from acquisition import engine, mbs_tcp, modes, storage               # noqa: E402
+from acquisition import analyser as analyser_module                   # noqa: E402
 from tango_access import gateway as gateway_module                    # noqa: E402
 from tango_access.backend_route import RoutingBackend                 # noqa: E402
 from tango_access.backend_sim import SimBackend                       # noqa: E402
@@ -466,6 +467,20 @@ def run(tmp):
     status = wait_scan(manager)
     check("direct: SPEM 2 x 2 raster finished, 4 cuts saved", status["state"] == "finished" and len(os.listdir(
         status["data_folder"])) == 2 + 4, status["message"])
+    records = [json.loads(l) for l in open(os.path.join(engine.LIVE_DIR, "live.jsonl"))]
+    timing = [r["line"] for r in records if r.get("type") == "log" and "time per point" in r.get("line", "")]
+    check("SPEM: the scan log says where the time of a point goes (moves, the analyser against the time set, the "
+          "image read and its size, saving)",
+          timing and "mean of 4" in timing[-1] and "moves" in timing[-1] and "analyser" in timing[-1]
+          and "(set " in timing[-1] and "image read" in timing[-1] and "(40 x 60)" in timing[-1]
+          and "saving" in timing[-1], timing)
+    check("SPEM: no image read while a point integrates (only the final cut of every point goes to the viewer)",
+          not [r for r in records if r.get("type") == "frame" and not r.get("final")]
+          and len([r for r in records if r.get("type") == "frame"]) == 4)
+    check("analyser: the image is converted once, its integer counts kept (lists from Tango -> one int array)",
+          getattr(analyser_module.as_counts([[1, 2], [3, 4]]), "dtype", None) is not None
+          and analyser_module.as_counts([[1, 2], [3, 4]]).dtype.kind == "i"
+          and analyser_module.as_counts(None) is None and analyser_module.as_counts([["a"]]) == [["a"]])
 
     # STOP during an acquisition: STOP sent to GenAcqTE.vi
     cfg = base_config("direct", fake, tmp)

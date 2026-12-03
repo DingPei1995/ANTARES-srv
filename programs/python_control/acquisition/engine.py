@@ -35,7 +35,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESULTS = os.path.join(ROOT, "scan_results")
 
 
-LIVE_DIR = os.path.join(RESULTS, "_live")
+# The live folder is where the Data viewer (a program of its own) reads the scan in progress: a program hosting the
+# engine (the Beamtime Assistant) must not move it, or the viewer sees nothing. ANTARES_LIVE_DIR: tests only.
+LIVE_DIR = os.environ.get("ANTARES_LIVE_DIR") or os.path.join(RESULTS, "_live")
 LIVE_FILE = os.path.join(LIVE_DIR, "live.jsonl")
 FRAME_FILE = "frame.npy"                    # the cut being integrated now (full size), in LIVE_DIR
 # ScanManager.setup: the end station as it is (config "setup"): beam and focusing optic, beam without optic (ZP and
@@ -190,6 +192,56 @@ def load_config():
     return modes.apply_mode(config)
 
 
+class PointTiming(object):
+    """Where the time of the points of one scan step goes (the scan log: after points 1 and 10, every 100 points,
+    at the end), to find on the beamline what makes a scan slow: the moves, the analyser itself (from Start to its
+    end, against the time set: Frames x NoScans), the reading of its image (and its size), the live frames read
+    while it integrates, the saving of the point (files, Data viewer), and the rest (DeflX, waits, reads)."""
+    PARTS = (("moves", "moves"), ("analyser", "analyser"), ("image", "image read"), ("frames", "live frames"),
+             ("saving", "saving"))
+
+    def __init__(self):
+        self.start, self.points, self.sums, self.expected, self.shape, self.frames = time.time(), 0, {}, 0.0, None, 0
+
+    def add(self, part, seconds):
+        self.sums[part] = self.sums.get(part, 0.0) + max(0.0, float(seconds))
+
+    def acquired(self, timing):
+        """The "_timing" of an analyser result (analyser.acquire)."""
+        if not timing:
+            return
+        self.add("analyser", timing.get("analyser_s") or 0.0)
+        self.add("image", timing.get("image_s") or 0.0)
+        self.add("frames", timing.get("frames_s") or 0.0)
+        self.frames += int(timing.get("frames") or 0)
+        self.expected += float(timing.get("expected_s") or 0.0)
+        self.shape = timing.get("image_shape") or self.shape
+
+    def due(self):
+        return self.points in (1, 10) or (self.points and self.points % 100 == 0)
+
+    def line(self):
+        n = self.points
+        if not n:
+            return None
+        wall = (time.time() - self.start) / n
+        parts = []
+        for key, label in self.PARTS:
+            if key not in self.sums:
+                continue
+            text = "%s %.3f s" % (label, self.sums[key] / n)
+            if key == "analyser" and self.expected:
+                text += " (set %.3f s)" % (self.expected / n)
+            elif key == "image" and self.shape:
+                text += " (%s)" % " x ".join(str(v) for v in self.shape)
+            elif key == "frames":
+                text += " (%.1f per point)" % (self.frames / float(n))
+            parts.append(text)
+        other = wall - sum(self.sums.values()) / n
+        parts.append("other %.3f s" % max(0.0, other))
+        return "time per point (mean of %d): %.3f s = %s" % (n, wall, ", ".join(parts))
+
+
 SIMULATED = ("simulation", "twin")     # nothing moves: no scan lock (twin: the Beamtime Assistant's digital twin)
 
 
@@ -206,6 +258,7 @@ class ScanContext(object):
         self.nexus = None                               # the .nxs file of the current step (nexus_file.py)
         self.plan = None                                # the generic plan being run (generic.execute)
         self._acquired = False                          # the next point() follows an analyser acquisition
+        self.timing = PointTiming()                     # where the time of the points goes (scan log)
 
     # ---- the storage of one scan step ---------------------------------------
     @property
@@ -225,6 +278,7 @@ class ScanContext(object):
     def begin_scan(self, scan, params):
         """Called by the manager before each scan step."""
         self.scan_id = scan.id
+        self.timing = PointTiming()
         self.store = storage.NoStorage()
         if self.config.get("_mode", {}).get("storage") == "local" and scan.save_result:
             if self.dry:
@@ -278,6 +332,8 @@ class ScanContext(object):
         return self.store
 
     def end_scan(self, state, message):
+        if not self.dry and self.timing.points and not self.timing.due():
+            self.say(self.timing.line())
         try:
             self.store.end(state, message)
         except Exception as exc:                        # the scan is over: report, never raise
@@ -338,6 +394,7 @@ class ScanContext(object):
                     record.setdefault(key + "_read", self.read_positions[axis.name])
         if self.photon_energy is not None:
             record.setdefault("photon_energy", self.photon_energy)
+        saving = time.time()
         if not self.dry:
             try:
                 self.store.point(done, record)
@@ -349,6 +406,11 @@ class ScanContext(object):
                 except Exception as exc:                # noqa: BLE001 (the points before stay in the file)
                     raise ScanError("NeXus file: point %d not written (%s: %s)" % (done, type(exc).__name__, exc))
         self.manager._point(record, done, total)
+        if not self.dry:
+            self.timing.add("saving", time.time() - saving)
+            self.timing.points += 1
+            if self.timing.due():
+                self.say(self.timing.line())
 
     # ---- motion ----------------------------------------------------------
     def _wait_idle(self, device, moving, timeout):
@@ -369,6 +431,14 @@ class ScanContext(object):
         """Move one named axis (config/acquisition.json, "motors") and wait for the end."""
         if value is None:
             return
+        start = time.time()
+        try:
+            return self._move(axis, value)
+        finally:
+            if not self.dry:
+                self.timing.add("moves", time.time() - start)
+
+    def _move(self, axis, value):
         motors = self.config["motors"]
         if axis not in motors["axes"]:
             raise ScanError("Unknown axis '%s'" % axis)
@@ -581,10 +651,14 @@ class ScanContext(object):
         self._acquired = True
         if self.dry:
             return {"spectrum": [], "axis": [], "total": 0.0}
+        # SPEM / Focus (raster view): no frames while a point integrates. Each is a read of the whole image (800 slices:
+        # about 3 MB through Tango) for a cut seen for a second; the cut of every point is shown when it ends.
+        frames = getattr(self.manager, "_view", None) != "raster" or bool(self.config.get("analyser", {}).get("live_image_in_raster"))
         result = self.analyser.acquire(dwell_s, {"photon_energy": self.photon_energy, "x": x, "y": y,
                                                  "positions": dict(self.positions),
                                                  "stop_asked": self.manager._stop.is_set,
-                                                 "on_frame": self.manager._frame})
+                                                 "on_frame": self.manager._frame if frames else None})
+        self.timing.acquired(result.pop("_timing", None))
         if self.manager._stop.is_set():                 # STOP during the acquisition: the analyser was stopped
             raise ScanStopped()
         return result

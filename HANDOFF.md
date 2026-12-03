@@ -8,6 +8,14 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
+**2026-12-03, first real SPEM on srv: two reports.** (1) No live data in the Data viewer: fixed (the Assistant moved
+Python Control's live folder; see CHANGELOG). To check: a SPEM from Data acquisition in the Assistant shows its points
+in the Data viewer. (2) Slower than before: not fixed, measured. Run the same SPEM again and send the scan log lines
+*time per point (mean of N): ...*. If *image read* (800 x ...) or *analyser* well above *(set ...)* is the large part,
+the 800 slices of `detector_home` cost the time, and the owner decides: keep the whole detector, or set fewer slices on
+the analyser for SPEM / Focus (reverses part of the request of 2026-12-03). Also: the Analyser page with *Live* on
+reads the whole image every second, scans included; close it or untick Live during a SPEM.
+
 Owner's requests of 2026-12-02 / 03, done (to test on srv11 / srv12):
 - **SPEM: the file made smaller without touching the analyser** (2026-12-03): field *Slices saved in the file*
   (SPEM, Focus: default 20; Motor scan: default All; All / 400 ... 10): each cut's angle slices are combined when the point is saved
@@ -669,6 +677,8 @@ NOT verified yet (the real tests should check them, with short scans first):
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- 2026-12-03 srv 首次真实 SPEM：(1) Data viewer 看不到实时数据——已修复（与 slices=20 无关：Assistant 把 live 文件夹改到了别处，Data viewer 读不到）。(2) 扫描变慢——尚未定因：扫描日志现在给出每点用时分解（移动、分析器、读图、保存），请再跑一次 SPEM 并上传这几行；很可能是 800 slices 的整幅图像（约 3 MB/点）经 Tango 传输所致。
 
 - **2026-12-03 SPEM 减小文件不再改探测器：** 新增“Slices saved in the file”（SPEM、Focus、Motor scan），保存每个点时把
   cut 的角度 slices 合并（求和）到所选数目，分析器本身的设置不变；2D 文件大小检查按保存的 slices 计算，并提示用这个选项。

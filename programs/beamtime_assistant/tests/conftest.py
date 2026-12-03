@@ -8,6 +8,9 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("MPLBACKEND", "Agg")
+# the live folder of Python Control's scans (read by its Data viewer): the tests' own, never the real one. Set before
+# acquisition/engine.py is imported (it reads it once); the Assistant itself no longer moves it (control/beamline.py)
+os.environ.setdefault("ANTARES_LIVE_DIR", __import__("tempfile").mkdtemp(prefix="bta_tests_live_"))
 
 BIG_ENVELOPE = {"max_step": {"st": 50, "sz": 50, "sn": 50, "srn": 90, "srz": 50, "pix": 300, "piy": 300, "optic": 5}}
 

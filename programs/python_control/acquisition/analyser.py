@@ -231,6 +231,7 @@ class TangoMbsAnalyser(Analyser):
         started = time.time()
         deadline = started + float(self.cfg.get("acquire_timeout_s", 3600))
         seen_busy, last_frame, axes = False, started, None
+        frames, frames_s = 0, 0.0                                # the live frames read during it (timing)
         stop_asked = context.get("stop_asked") or (lambda: False)
         while True:
             if stop_asked():                                     # STOP of the scan: stop the analyser now
@@ -249,12 +250,15 @@ class TangoMbsAnalyser(Analyser):
                         on_frame(self.gateway.read_attribute(self.device, self.attrs["image"])["value"], *axes)
                     except Exception:
                         pass                                     # a missed frame never stops the scan
+                    frames, frames_s = frames + 1, frames_s + time.time() - last_frame
             elif seen_busy or time.time() - started > grace:     # finished, or too short to be seen RUNNING
                 break
             if time.time() > deadline:
                 raise AnalyserError("Acquisition timeout")
             time.sleep(float(self.cfg.get("poll_s", 0.1)))
-        image = self.gateway.read_attribute(self.device, self.attrs["image"])["value"]
+        measured = time.time()
+        image = as_counts(self.gateway.read_attribute(self.device, self.attrs["image"])["value"])
+        read = time.time()
         result = _reduce(image)
         energies, angles = axes or self.axes()
         n = len(result["spectrum"])
@@ -269,6 +273,10 @@ class TangoMbsAnalyser(Analyser):
             except (TypeError, ValueError):
                 pass
         result.update(image=image, energies=energies, angles=angles)
+        shape = getattr(image, "shape", None)
+        result["_timing"] = {"analyser_s": measured - started - frames_s, "image_s": read - measured,
+                             "frames": frames, "frames_s": frames_s, "expected_s": self.expected_s,
+                             "image_shape": list(shape) if shape is not None else None}
         return result
 
     def abort(self):
@@ -276,6 +284,21 @@ class TangoMbsAnalyser(Analyser):
             self.gateway.command(self.device, self.cfg.get("stop_command", "Stop"))
         except Exception:
             pass
+
+
+def as_counts(image):
+    """Image32 as one numpy array, its integer counts kept (the files need them exact), converted ONCE here: the
+    Tango backend gives nested lists (800 x 1000 values with the whole detector), which every user of the point
+    (the spectrum, the slices saved, the files, the Data viewer) would otherwise convert again. Anything else
+    (no numpy, not numbers): as it was."""
+    np = livedata.np
+    if np is None or image is None:
+        return image
+    try:
+        arr = np.asarray(image)
+    except (TypeError, ValueError):
+        return image
+    return arr if arr.dtype.kind in "iuf" and arr.ndim in (1, 2) and arr.size else image
 
 
 def _reduce(image):
