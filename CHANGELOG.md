@@ -1,0 +1,80 @@
+# Changelog
+
+What changed in ANTARES-srv (the programs of the beamline servers srv11 / srv12 and of the analyser PC), newest
+first, one entry per day of work. Each entry says what changed and why; how things work is in README.md and the
+programs' own READMEs, the state of the work and what is still to check on the beamline in HANDOFF.md.
+Before 2026-12-02 the history was kept in HANDOFF.md only; the entries up to then are a summary of it.
+
+The repository has no version number: an entry is named by its date. Upstream copies (ARPES viewer,
+QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named here with their own version.
+
+---
+
+## 2026-12-03
+
+The analyser's detector is no longer changed to make files smaller; every scan starts on the whole detector.
+
+- **Every analyser scan sets the whole detector first** (`detector_home` of `config/acquisition.json`: StartX
+  151, EndX 950, NoSlices 800, all three the angle direction), once, with the analyser settings of its first
+  acquisition (each write takes 0.5 s), whatever was left on the analyser; the analyser test run too. A window
+  the scan's parameters name (API) replaces it; without `detector_home` the window is left as it is.
+- **Slices saved in the file** (SPEM, Focus: default 20; Motor scan: default All): the angle slices of each
+  cut are combined (summed) to this number when a point is saved (`generic.combine_slices`; the angle scale in
+  the file follows, at the centre of each group). The analyser measures with all its slices. Before, the size
+  check of 2D scans told the user to set NoSlices = 20 on the analyser itself.
+- **2D size check:** counts the slices saved, and takes the fixed-mode energy channels from NoSteps (1000 when
+  unknown) instead of EndX − StartX + 1, which is the angle direction.
+- To check on the beamline: the three values of `detector_home`, and NoSteps after a fixed-mode acquisition.
+
+## 2026-12-02
+
+The NeXus files complete; EDC scans readable; the Beamtime Assistant the place of a beamtime.
+
+- **NeXus files: the positions not scanned** (issue "Auto Exp. Log: fine_x / fine_y empty when PIX / PIY are
+  fixed"): every entry now has the beamline's state at the start of the step in COOX's layout
+  (`nexus_file.snapshot`): every motor of `motors.axes`, the piezo stage, the photon energy, the sample
+  temperature, the ring current, the polarisation; `center_ke` with the region settings (the form's
+  `position` / `enabled` no longer). A position the scan sets replaces the one read.
+- **EDC scans:** the EDCs are kept only for scans without a cut (beside a cut they were the cut summed again).
+  A two-axis EDC scan (EDC-based SPEM) keeps them on the grid `pythoncontrol/edc` [x][y][energy] (they were
+  flat, in the order measured, and read by nothing); the motors' read-backs (`x_read` / `y_read`) are no
+  longer written as sensors.
+- **ARPES viewer 1.4.0** (upstream, synced): EDC scans open as `<entry>#edc`, a cut motor × energy for one
+  axis, a map x × y × energy for two; k conversion and the Fermi tools refuse data with no angle or energy
+  axis. Earlier the same day, 1.3.6: windows open where they were last put; *Line at an angle* measured from
+  the vertical.
+- **One-key positions and homing:** a motor in DISABLE (cooling) is waited for (at most 600 s), one in OFF is
+  sent On; an Edit button beside every one-key button (staff); one-key homing for the devices COOX describes.
+  Photon-energy-dependent scans greyed ("Waiting for calibration") until the optics are calibrated against hv.
+- **Beamtime Assistant:** Data storage (the data connection to the Ruche project folder) at the top of its
+  main panel; Data acquisition runs inside it and uses that connection; Current optics (zone plate + OSA /
+  capillary / macro mirror, also used by the anti-collision check); Samples & devices from a sample config of
+  the connected folder; Targets & positions with Go to position.
+- **Documentation** moved to `docs/` (the technical document of both programs, the user guide);
+  `programs/beamtime_advisor` renamed `programs/beamtime_assistant`.
+- **Review of the files unchanged for more than two days:** outdated ones removed (the Chinese copy of
+  ACQUISITION_MODES, Python Control's old handoff, Windows shortcuts and `python_path.txt`, made by
+  `Setup_Python.bat` on each PC), the rest brought up to date. Upstream: only ARPES-viewer and
+  ANTARES-stage-alignment.
+
+## Up to 2026-12-01 (summary of HANDOFF.md)
+
+From the original programs on the servers to Data acquisition tested on srv12.
+
+- **Servers** (up to 2026-11-29): the Python 3.6 + Tk version removed; the original programs (PyQt5) run in the
+  conda environment `antares` (Python 3.12), made by `install.sh`; `check.sh` writes a read-only report;
+  `site/sitecustomize.py` holds the servers' specifics.
+- **Hardware access** (2026-11-30): with the access switch on WRITE every hardware control is open (the
+  Beamtime Assistant's moves and scans still checked and approved); `error_logs/` and `operation_logs/`
+  (one file per day); New value then Go.
+- **Data acquisition** (2026-11-30): one generic scan (`generic.py`), every scan window a form of it; Motor scan
+  on S-Rn / S-Rz keeps the same sample point; before every scan: limits, anti-collision, size of 2D scans,
+  VS.10; a Setup choice (normal / beam without optics / test without beam); Scan sequence; vacuum colours as
+  COOX (Tango quality). Every real scan writes a .nxs file point by point from a background thread to srv5,
+  as the data recorder did (`test_data/` when srv5 cannot be written).
+- **After the scan tests on srv12** (2026-12-01): a motor in DISABLE is waited for instead of failing the scan;
+  the Data viewer one pixel per point with the read-back positions; remaining time and end time shown; the
+  analyser settings of a scan window taken from the analyser; scan ranges centred on the position now; the
+  parameters remembered.
+- **Server tests:** one double-click each (`tools/server_test.sh`, `tests/scan_tests/Test_*.sh`), reports in
+  `reports/`.

@@ -27,6 +27,7 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 | `tools/test_new_scans.sh` | The current server test: the new scans of Data acquisition (Rotation, Motor, SigRay vs MCP) as dry runs on the real positions, and a read-only look at the MCP camera; report in `reports/` |
 | `tools/find_tango_trend.sh` | Read-only test: finds the trend of the Tango Java tools (ATK `Trend`) and opens it on two values; report in `logs/tango_trend_test/` |
 | `environment.yml` | The packages of the environment |
+| `CHANGELOG.md` | What changed, day by day, and why |
 | `HANDOFF.md` | State of the work and the servers' facts, for the next session |
 | `UPSTREAM.md`, `CLAUDE.md` | Where the programs came from and who takes from here; the rules for coding agents |
 

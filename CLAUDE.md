@@ -18,6 +18,9 @@ One repository for the beamline servers srv11 / srv12 and the Windows PC of the 
   configs, e.g. the configurations at different photon energies needed before the photon-energy-dependent scans).
   Change them upstream, then copy (`devtools/sync_upstream.py` of beamtime_assistant; `tools/sync_stage_model.py` of
   python_control). ANTARES-beamtime-advisor and ANTARES-beamtime-assistant are outdated: no downstream any more.
+- **Changelog.** Every change goes into `CHANGELOG.md` (repository root), under the entry of the day (newest
+  first; no version number, an entry is named by its date): what changed and why, in a few lines. HANDOFF.md
+  keeps the state of the work and what is still to check; the changelog is the record of what was done.
 - Owner's rules: after every update merge into `main` and push (this repository only). Every test on the servers is one double-click
   (`tools/server_test.sh`, icon "ANTARES server test"), reports in `reports/`. Numbers in the standard format
   (1234.5), English documentation (a short Chinese summary in README / HANDOFF is fine). See HANDOFF.md.
