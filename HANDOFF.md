@@ -8,6 +8,9 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
+**2026-12-03, Focus Scan:** PI X fixed / PI Y fixed and *Set PI X / PI Y now...* (the piezo axis not scanned, confirmed);
+the scan itself leaves the piezo where it is. To check on srv: the button and a Focus Scan with PI X and with PI Y fast.
+
 **2026-12-03, Targets & positions:** Go to position… confirms in its own box (no agent window), Stop while moving;
 rows now (green, live) / go to (white) / change; ARPES viewer's SPEM button *Cursor → Targets & positions* (answers no
 longer into Motor positions). To check on srv: the box, a real move and Stop, the now row following the motors.
@@ -681,6 +684,8 @@ NOT verified yet (the real tests should check them, with short scans first):
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- 2026-12-03 Focus Scan：Scan limits 增加 PI X fixed / PI Y fixed 和按钮 *Set PI X / PI Y now...*（扫 PI X 时设 PI Y，反之亦然，扫 S-Z 时两者都设；每个轴一个确认框）；数值初始为打开窗口时读到的 piezo 位置；扫描本身不移动 piezo。
 
 - 2026-12-03 Targets & positions：一键 Go to position 改为本窗口内确认框（不再经 agent 窗口），移动中可 Stop；上方三栏 now（绿色、实时读取）/ go to（白色）/ change（无边框）；ARPES viewer 的 SPEM 按钮改为 *Cursor → Targets & positions*，只把计算出的坐标传回 Targets & positions，不再写入 Motor positions。
 

@@ -23,7 +23,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QFr
                              QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
                              QProgressBar, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from acquisition.engine import ScanError
+from acquisition.engine import ScanError, check_axis_value
 from acquisition.scans import ANALYSER
 from runtime import programs
 from tango_access.gateway import ReadOnlyError
@@ -997,6 +997,8 @@ class ScanPage(QWidget):
         body.addWidget(note)
         analyser = bool(schema.get("uses_analyser"))
         self.form = ScanForm(schema, analyser_options(ctx) if analyser else None, detached=(ANALYSER,))
+        if schema["id"] == "focus":
+            self._piezo_button()
         self.run = RunPanel(schema["id"], schema["title"], ctx, self.scope, self._start,
                             also=(TEST_SCAN,) if analyser else (), summary=self._summary, estimate=self.estimate)
         # 0. Start / Pause / Resume / STOP, above everything. On the same line, read only, the name the
@@ -1064,6 +1066,85 @@ class ScanPage(QWidget):
             from PyQt5.QtCore import QTimer
             QTimer.singleShot(0, lambda: [self.request_centre(a, keep_width=not self.fill_tables)
                                           for a in list(self.form.axis_rows)])
+
+    # ---- Focus scan: the piezo axis not scanned, set now ------------------------------------------------------
+    def _piezo_button(self):
+        """Focus Scan, box Scan limits: "Set PI X / PI Y now..." moves the piezo axis NOT scanned (both with S-Z) to
+        its fixed value of the form (owner, 2026-12-03), through the usual set-point write: one confirmation box per
+        axis (current -> new, default No). The fields start with the piezo as read when the window opens; the scan
+        itself never moves the piezo."""
+        box = self.form.boxes.get("Scan limits")
+        if box is None:
+            return
+        line = QHBoxLayout()
+        self.piezo_button = QPushButton("Set PI X / PI Y now...")
+        self.piezo_button.setToolTip("Moves the piezo axis that is not scanned to its fixed value above (scanning "
+                                     "PI X: PI Y; scanning PI Y: PI X; scanning S-Z: both). Asks for confirmation. "
+                                     "The scan itself leaves the piezo where it is.")
+        self.piezo_button.clicked.connect(self.set_fixed_piezo)
+        self.scope.register_control(self.piezo_button, "Focus Scan: PI X / PI Y to their fixed values "
+                                                       "(asks for confirmation)")
+        line.addWidget(self.piezo_button)
+        line.addStretch(1)
+        box.layout().addLayout(line)
+        from PyQt5.QtCore import QTimer
+        QTimer.singleShot(0, self._piezo_now)          # the fields start with the piezo as it is
+        fast = self.form.inputs.get("y_axis")
+        if fast is not None:                            # the field of the piezo axis scanned is not used: greyed
+            fast[1].currentTextChanged.connect(lambda _t: self._grey_scanned_piezo())
+            self._grey_scanned_piezo()
+
+    def _piezo_now(self):
+        """PI X fixed / PI Y fixed: the positions read now, where a field is still empty."""
+        from acquisition.scans import FocusScan
+        axes = self.manager.config["motors"]["axes"]
+        for axis, key in FocusScan.PIEZO_FIELDS:
+            if key not in self.form.inputs or self.form.values().get(key) or axis not in axes:
+                continue
+            try:
+                value = float(self.ctx.gateway.read_attribute(axes[axis]["device"], axes[axis]["attribute"])["value"])
+            except Exception:                           # noqa: BLE001 (not readable: the field stays empty)
+                continue
+            self.form.set_field(key, "%.4g" % value)
+
+    def _grey_scanned_piezo(self):
+        from acquisition.scans import FocusScan
+        fast = self.form.inputs["y_axis"][1].currentText()
+        for axis, key in FocusScan.PIEZO_FIELDS:
+            if key in self.form.inputs:
+                widget = self.form.inputs[key][1]
+                widget.setEnabled(axis != fast)
+                widget.setToolTip("Not used: %s is the fast axis of this scan" % axis if axis == fast else
+                                  "%s: the value Set PI X / PI Y now... moves it to (the piezo as read when the window "
+                                  "opened)" % axis)
+
+    def set_fixed_piezo(self):
+        from acquisition.scans import FocusScan
+        if self.manager.is_busy():
+            QMessageBox.information(self, "A scan is running", "A scan is running: PI X / PI Y were NOT moved.")
+            return []
+        targets = FocusScan.fixed_piezo(self.form.values())
+        if not targets:
+            QMessageBox.information(self, "PI X / PI Y", "No fixed value to set (the piezo axis not scanned has an "
+                                                         "empty field).")
+            return []
+        axes, sent = self.manager.config["motors"]["axes"], []
+        for axis, value in targets.items():
+            try:
+                check_axis_value(self.manager.config, axis, value, "%s fixed" % axis)
+            except ScanError as exc:
+                QMessageBox.warning(self, "PI X / PI Y", "%s\n\nNothing was sent for %s." % (exc, axis))
+                continue
+            spec = axes[axis]
+            try:
+                current = self.ctx.gateway.read_attribute(spec["device"], spec["attribute"])["value"]
+            except Exception:                           # noqa: BLE001 (not readable: the box shows the new value only)
+                current = None
+            if self.scope.write(self, spec["device"], spec["attribute"], value,
+                                "%s: fixed value of the Focus Scan" % axis, current=current,
+                                unit=spec.get("unit", "")):
+                sent.append(axis)
+        return sent
 
     # ---- scan ranges around the position now ------------------------------------------------------------
     def half_range(self, motor):

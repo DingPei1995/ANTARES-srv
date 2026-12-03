@@ -89,6 +89,7 @@ QTreeWidget { background: #ffffff; border: none; border-right: 1px solid %(borde
 QTreeWidget::item { padding: 3px 2px; }
 QTreeWidget::item:selected { background: #dbeafe; color: %(text)s; }
 QLineEdit { background: #ffffff; border: 1px solid #c5ccd6; border-radius: 5px; padding: 4px 6px; }
+QLineEdit:disabled { background: #f3f4f6; color: #a0a7b3; border-color: #e1e4e8; }
 QTabWidget::pane { border: 1px solid %(border)s; background: %(bg)s; border-radius: 6px; }
 QTabBar { font-weight: 600; }
 QTabBar::tab { background: #e5e7eb; border: 1px solid %(border)s; border-bottom: none; padding: 7px 16px;

@@ -592,7 +592,8 @@ class SpemScan(RasterScan):
 class FocusScan(RasterScan):
     id, title, source, in_queue = "focus", "Focus Scan", "view_Align_ZP_OSA", True
     description = ("Find the focus: step the focusing optic along the beam (X, slow) and, at each step, scan the "
-                   "sample across the beam (Y, fast). Zone plate: X = ZP S. Capillary: X = CAP S (CAP-MT-TS).")
+                   "sample across the beam (Y, fast). Zone plate: X = ZP S. Capillary: X = CAP S (CAP-MT-TS). The piezo axis "
+                   "not scanned: Set PI X / PI Y now... (the scan leaves the piezo where it is).")
     OPTICS = {"ZP": "ZP S", "Capillary": "CAP S"}
 
     def _fields(self, config):
@@ -611,7 +612,24 @@ class FocusScan(RasterScan):
              "help": "   |   ".join("%s: slow axis %s" % (k, v) for k, v in optics.items())},
             {"key": "y_axis", "label": "Fast axis (across the beam)", "type": "choice", "choices": y_axes,
              "default": y_axes[0], "group": "Scan limits"},
+            {"key": "pix_fixed", "label": "PI X fixed", "type": "number", "default": None, "group": "Scan limits"},
+            {"key": "piy_fixed", "label": "PI Y fixed", "type": "number", "default": None, "group": "Scan limits"},
         ] + ranges + FIXED_MODE_FIELDS + [RASTER_SAVED_SLICES]
+
+    PIEZO_FIELDS = (("PI X", "pix_fixed"), ("PI Y", "piy_fixed"))
+
+    @classmethod
+    def fixed_piezo(cls, params):
+        """The piezo axes NOT scanned and the values to set them to (owner, 2026-12-03: scanning PI X, PI Y is set to
+        a fixed value, and the other way round; scanning S-Z, both): {axis: value}; an empty value: left out. Used by
+        the window's button "Set PI X / PI Y now..." only: the scan itself does not move the piezo (a default value
+        would take the beam off the point found by the SPEM before)."""
+        out = {}
+        for axis, key in cls.PIEZO_FIELDS:
+            if axis != params.get("y_axis") and params.get(key) not in (None, ""):
+                out[axis] = float(params[key])
+        return out
+
 
     def axis_names(self, config):
         return {"x": {"field": "optic", "map": dict(config.get("focus_optics") or self.OPTICS)},

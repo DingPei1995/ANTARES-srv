@@ -14,6 +14,15 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 The analyser's detector is no longer changed to make files smaller; every scan starts on the whole detector.
 
+Focus Scan (owner): the piezo axis that is not scanned is set to a fixed value.
+
+- *Scan limits* has **PI X fixed** and **PI Y fixed** (filled with the piezo as read when the window opens) and a
+  button **Set PI X / PI Y now...**: scanning PI X it sets PI Y, scanning PI Y it sets PI X, scanning S-Z both,
+  through Python Control's set-point write (one confirmation box per axis, current -> new; nothing while a scan
+  runs; limits checked). The scan itself does not move the piezo: a first version set them before the first point,
+  with 150 as default, and took the beam off the point the fine SPEM had found (seen in the Assistant's twin test).
+  The field of the axis being scanned is greyed (Python Control's style: a disabled text field now looks disabled).
+
 Targets & positions and ARPES viewer (owner): every move started by a person is confirmed where it is started; the
 agent window (the AI assistant is frozen) is not used.
 

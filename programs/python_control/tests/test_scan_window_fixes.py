@@ -271,6 +271,7 @@ def ui_checks():
     check("Focus: ZP S read 54.3 -> from 54.1 to 54.5 (+- scan_half_range 0.2), step 0.04",
           centred == ("54.1", "54.5", "0.04"), centred)
     check("the analyser's DeflX now fills the DeflX field (it was empty)", scans.FROM_ANALYSER.get("deflx") == "defl_x")
+    piezo_checks(cfg)
     image = analyser_mode_check(cfg)
     check("SPEM: the analyser's acquisition mode (Fixed) does not go into the image field (rough / fine)",
           image in ("rough", "fine"), image)
@@ -312,6 +313,88 @@ def centre_check(cfg):
     page.request_centre("x", keep_width=False)
     v = page.form.values()
     return v["x_from"], v["x_to"], v["x_step"]
+
+
+def piezo_checks(cfg):
+    """Focus Scan (owner, 2026-12-03): the piezo axis NOT scanned keeps a fixed value (PI X fixed / PI Y fixed in
+    Scan limits): the scan sets it before its first point, and "Set PI X / PI Y now..." sets it at once through the
+    confirmed set-point write (stand-in page, no beamline)."""
+    from ui import scan_page
+    focus = scans.FocusScan()
+    schema = focus.schema(cfg)
+    keys = [f["key"] for f in schema["fields"]]
+    check("Focus: fields PI X fixed / PI Y fixed, empty by default (the window fills them with the piezo read)",
+          "pix_fixed" in keys and "piy_fixed" in keys
+          and [f["default"] for f in schema["fields"] if f["key"] in ("pix_fixed", "piy_fixed")] == [None, None])
+    targets = [scans.FocusScan.fixed_piezo({"y_axis": y, "pix_fixed": "120", "piy_fixed": "140"})
+               for y in ("PI X", "PI Y", "S-Z")]
+    check("Focus: scanning PI X sets PI Y, scanning PI Y sets PI X, scanning S-Z sets both",
+          targets == [{"PI Y": 140.0}, {"PI X": 120.0}, {"PI X": 120.0, "PI Y": 140.0}], targets)
+    params = focus.clean({"y_axis": "PI X", "y_from": 100, "y_to": 110, "piy_fixed": 140}, cfg)
+    try:
+        params["x_from"], params["x_to"] = 54.0, 54.2
+        focus.check(params, cfg)
+        plan = focus.plan_for(params, cfg, {}) if hasattr(focus, "plan_for") else focus.plan(params, cfg, {})
+        before = dict(plan.before)
+    except Exception as exc:                            # noqa: BLE001
+        before = repr(exc)
+    check("Focus: the scan itself never moves the piezo (it would leave the point found by the SPEM)", before == {},
+          before)
+
+    class Scope(object):
+        def __init__(self):
+            self.writes = []
+
+        def write(self, parent, device, attribute, value, confirm=None, current=None, unit=""):
+            self.writes.append((device, attribute, value, current))
+            return True
+
+    class Manager(object):
+        config = cfg
+        busy = False
+
+        def is_busy(self):
+            return self.busy
+
+    class Gateway(object):
+        @staticmethod
+        def read_attribute(device, attribute):
+            return {"value": 150.0}
+
+    page = type("Page", (), {})()
+    page.form = scan_page.ScanForm(schema)
+    page.manager, page.scope = Manager(), Scope()
+    page.ctx = type("Ctx", (), {"gateway": Gateway()})()
+    page.set_fixed_piezo = scan_page.ScanPage.set_fixed_piezo.__get__(page)
+    page._piezo_now = scan_page.ScanPage._piezo_now.__get__(page)
+    page._piezo_now()
+    v = page.form.values()
+    check("Focus: PI X fixed / PI Y fixed start with the piezo as read (150 here)",
+          (v["pix_fixed"], v["piy_fixed"]) == ("150", "150"), (v["pix_fixed"], v["piy_fixed"]))
+    page.form.inputs["y_axis"][1].setCurrentText("PI Y")
+    page.form.set_field("pix_fixed", "130")
+    sent = page.set_fixed_piezo()
+    from PyQt5.QtWidgets import QMessageBox
+    axis = cfg["motors"]["axes"]["PI X"]
+    page.form.set_field("piy_fixed", "99999")             # outside the limits: refused, nothing sent for PI Y
+    warning, QMessageBox.warning = QMessageBox.warning, staticmethod(lambda *a, **k: None)
+    page.form.inputs["y_axis"][1].setCurrentText("S-Z")
+    sent_both = page.set_fixed_piezo()
+    QMessageBox.warning = warning
+    check("Focus: scanning S-Z, both are set; a value outside the limits is refused, nothing sent for it",
+          sent_both == ["PI X"] and len(page.scope.writes) == 2, (sent_both, page.scope.writes))
+    page.scope.writes = page.scope.writes[:1]
+    page.form.set_field("piy_fixed", "150")
+    check("Focus: 'Set PI X / PI Y now...' (fast axis PI Y) writes PI X = 130 through the confirmed set-point write",
+          sent == ["PI X"] and page.scope.writes == [(axis["device"], axis["attribute"], 130.0, 150.0)],
+          (sent, page.scope.writes))
+    page.manager.busy, page.scope.writes = True, []
+    from PyQt5.QtWidgets import QMessageBox
+    information, QMessageBox.information = QMessageBox.information, staticmethod(lambda *a, **k: None)
+    try:
+        check("Focus: nothing is set while a scan runs", page.set_fixed_piezo() == [] and not page.scope.writes)
+    finally:
+        QMessageBox.information = information
 
 
 def analyser_mode_check(cfg):
