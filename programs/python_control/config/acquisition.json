@@ -398,7 +398,13 @@
     "fallback_folder": "",
     "required": true,
     "queue_points": 20,
-    "flush_timeout_s": 300
+    "flush_timeout_s": 300,
+    "_snapshot": "Read once at the start of each scan step and written into every entry's ANTARES group as the beamline's (COOX) files do, <device with '-' for '/'>/<attribute>, so ARPES viewer and its experiment log find the positions that were NOT scanned: every motor of motors.axes (the piezo stage as i12-m-cx1-ex-pi/x, y, z), the photon energy of the monochromator, the polarisation of the undulator in use (hu60 / hu256), and the devices below (names from data/sim_snapshot.json, the beamline's own reading). A position the scan sets replaces the one read at the start. Unreadable items are left out.",
+    "snapshot": [
+      {"device": "i12-m-c04/op/mono1", "attribute": "energy"},
+      {"device": "i12-m-cx1/ex/tc.2", "attribute": "temperature"},
+      {"device": "ans/ca/machinestatus", "attribute": "current"}
+    ]
   },
   "_ruche_link": "The data connection (acquisition/ruche_link.py): the data kept ONLY on Ruche, in the project folder of the proposal (antares-users/<proposal>/<sample folder>), saved there after each scan by a helper started with su as the proposal account (password typed in Data acquisition > Data storage, never stored); the srv5 spool keeps a file list and the copies fetched for the ARPES viewer (<spool>/<project>/.antares, 0700). required: the scans are refused until connected (beamline servers only: Ruche mounted, not in simulation, not the twin); the launcher greys the measurement cards until then. Project com-antares: no password, the .nxs written straight into antares-soleil/com-antares/<sample> (no srv5 staging), the ARPES viewer opens it there. The ARPES viewer's 'Beamline files' lists the project and fetches the file opened.",
   "ruche_link": {

@@ -26,11 +26,8 @@ from arpes_viewer.loader.scan import AXIS_SLOTS
 #: file's own 4D dataset is put in -- so that is the order an operation sees
 #: it in, whatever the information panel calls the columns.
 #:
-#: Derived from ``loader.scan.AXIS_SLOTS`` rather than written out again:
-#: these two tables and three more scattered copies used to say the same
-#: thing separately, so a new kind could be added to one and missed in the
-#: others. The names are kept because they are what the rest of the program
-#: imports.
+#: Derived from ``loader.scan.AXIS_SLOTS`` rather than written out again.
+#: The names are kept because they are what the rest of the program imports.
 ARRAY_AXES = {kind: slots["array"] for kind, slots in AXIS_SLOTS.items()}
 
 #: The order MemoryData's constructor takes axes in, per kind -- not always

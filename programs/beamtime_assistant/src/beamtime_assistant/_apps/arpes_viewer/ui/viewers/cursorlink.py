@@ -115,12 +115,6 @@ class CursorLink(QObject):
         self.members.remove(member)
         self._pending.discard(member)
 
-    def member_for(self, window):
-        for member in self.members:
-            if member.window is window:
-                return member
-        return None
-
     # -- cursor on / off ------------------------------------------------------
     def _toggled(self, member, on: bool):
         if self._busy:

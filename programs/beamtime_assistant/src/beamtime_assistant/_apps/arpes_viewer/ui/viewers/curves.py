@@ -406,10 +406,6 @@ class CurveWindow(FunctionsMenuMixin, QMainWindow):
         lo, hi = self.region.getRegion()
         return (float(min(lo, hi)), float(max(lo, hi)))
 
-    def set_x_range(self, lo: float, hi: float):
-        self.range_box.setChecked(True)
-        self.region.setRegion((float(lo), float(hi)))
-
     # -- drawing -------------------------------------------------------------
     def shown_channels(self):
         out = []

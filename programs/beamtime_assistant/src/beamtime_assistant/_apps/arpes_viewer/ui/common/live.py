@@ -462,6 +462,14 @@ class Live:
             copy.value4d = copy.value
         return copy
 
+    def _needs_energy_axis(self, name):
+        """Refuse a Fermi-edge operation on a row without an energy axis
+        (``loader.registry.energy_axis_problem``), before any dialog."""
+        from arpes_viewer.loader import registry
+        problem = registry.energy_axis_problem(self.A.load_dataset(self._key(name)).scan)
+        if problem:
+            raise ValueError(f"{name} has no Fermi edge: {problem}")
+
     def _list_scan(self, scan, name: str, source: str = "") -> str:
         """Put a computed scan on the list; returns the row's name."""
         from arpes_viewer.loader.scan import axis_slots
@@ -716,6 +724,7 @@ class Live:
         two fit well, the data cannot decide -- ask the person, once, and
         apply the answer to the rows of the same photon and pass energy."""
         from arpes_viewer.tools.spectra.fermi import edge_candidates
+        self._needs_energy_axis(name)
         workspace, (ident,) = self._workspace(name)
         energy, edc = self._edc(workspace, ident, ranges)
         candidates = edge_candidates(energy, edc, half_window=float(half_window))
@@ -884,6 +893,7 @@ class Live:
         if (points is None) == (not reference):
             raise ValueError("give either points=[(angle, E), ...] on the "
                              "Fermi edge or reference=<a fitted row's name>")
+        self._needs_energy_axis(name)
         key = self._key(name)
         ref_key = self._key(reference) if reference else None
         self.select(self._name(key))

@@ -362,15 +362,12 @@ def cut_points_3d(u, v, normal: np.ndarray, point: np.ndarray) -> np.ndarray:
 
 
 def tile_and_cut(zone: BrillouinZone, b: np.ndarray, normal: np.ndarray,
-                 point: np.ndarray, u_range, v_range, margin: int = 2):
+                 point: np.ndarray, u_range, v_range):
     """The cut polygons of every translated copy of ``zone`` whose cut
     reaches within ``u_range``/``v_range`` (each a ``(lo, hi)`` pair, in the
     plane's own (u, v) coordinates from :func:`plane_basis`) of the plane
     -- i.e. "the same Brillouin zone, repeated" rather than higher-order
     zones, since every copy is the same shape.
-
-    ``margin`` is no longer used and is kept so existing callers still
-    work; see below.
 
     Returns a list of ``(u, v)`` polygons (each closed, as from
     :func:`plane_cut`).

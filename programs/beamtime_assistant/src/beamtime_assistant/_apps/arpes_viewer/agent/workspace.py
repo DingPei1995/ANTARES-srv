@@ -57,6 +57,16 @@ def default_kx_points(scanned: int) -> int:
     return int(max(scanned, min(2 * scanned, 100)))
 
 
+def _refuse_k(ident, scan) -> None:
+    """Refuse a k conversion of data that has no emission angle to convert
+    (``loader.registry.k_conversion_problem``): the result would look
+    plausible and mean nothing."""
+    from arpes_viewer.loader import registry
+    problem = registry.k_conversion_problem(scan)
+    if problem:
+        raise ValueError(f"{ident} cannot be converted to momentum: {problem}")
+
+
 class Workspace:
     """The datasets of one agent session, by id."""
 
@@ -331,8 +341,12 @@ class Workspace:
                    ranges=None, fit_temperature: bool = False) -> dict:
         """Fit the Fermi edge of the EDC averaged over ``ranges`` of the
         other axes."""
+        from arpes_viewer.loader import registry
         from arpes_viewer.tools.spectra.fermi import fit_fermi_edge
 
+        problem = registry.energy_axis_problem(self.get(ident)["scan"])
+        if problem:
+            raise ValueError(f"{ident} has no Fermi edge to fit: {problem}")
         e = self.axis_index(ident, "energy")
         values, (energy,) = self._window(ident, (e,), ranges)
         window = tuple(energy_window) if energy_window else (None, None)
@@ -388,6 +402,7 @@ class Workspace:
         scan = record["scan"]
         if scan.kind != "cut":
             raise ValueError(f"{ident} is a {scan.kind}, not a cut")
+        _refuse_k(ident, scan)
         shifted = float((scan.info or {}).get("fitEF.ef_subtracted", 0.0) or 0.0)
         offset = float(energy_offset_eV) + shifted
         k_axis, energy, values, report = convert_cut(
@@ -423,6 +438,7 @@ class Workspace:
         scan = record["scan"]
         if scan.kind != "map":
             raise ValueError(f"{ident} is a {scan.kind}, not an angle map")
+        _refuse_k(ident, scan)
         shifted = float((scan.info or {}).get("fitEF.ef_subtracted", 0.0) or 0.0)
         offset = float(energy_offset_eV) + shifted
         kx, ky, energy, cube = convert_map(

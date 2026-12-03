@@ -1031,8 +1031,7 @@ class _MemScan:
         self.x = self.y = self.k = self.z = None
 
         # Which slots this kind fills comes from loader.scan.AXIS_SLOTS,
-        # the one table that says so -- this used to be one of five
-        # hand-written copies of it.
+        # the one table that says so.
         slots = axis_slots(kind, "constructor")
         if not slots:
             slots = ("x", "y")             # unknown 2-D-ish kind: best effort
@@ -1942,8 +1941,8 @@ class _InteractiveImageBase(pg.ImageView):
         self.readout_vband = pg.LinearRegionItem(orientation="vertical", movable=False)
         self.readout_hband = pg.LinearRegionItem(orientation="horizontal", movable=False)
         for band in (self.readout_vband, self.readout_hband):
-            # Over the image, translucent: at the old z of -10 the bands sat
-            # *behind* the image and were never seen.
+            # Over the image, translucent: behind it (a negative z) the
+            # bands would never be seen.
             band.setZValue(5)
             band.hide()
         self.readout_vline.setZValue(10)
@@ -4803,7 +4802,7 @@ class FrameWindow(QWidget):
         # Two buttons with two jobs. "Plot tools" draws on this live panel
         # (guide lines, labels); "Figure composer" makes a figure for a
         # paper out of it, in a window of its own with its own "Figure
-        # tools". Both used to be called "Plot tools".
+        # tools".
         self.plot_tools_button = plot_tools_button(self)
         bar.addWidget(self.plot_tools_button)
         self.figure_button = QPushButton("Figure composer...")

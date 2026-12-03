@@ -242,8 +242,7 @@ class ViewerWindow(FunctionsMenuMixin, QMainWindow):
         self.colormap_combo.currentTextChanged.connect(self._on_colormap_control_changed)
         self.flip_cb.toggled.connect(self._on_colormap_control_changed)
 
-        # The view controls on the same row: axis ranges, invert, grid --
-        # what used to be buried in pyqtgraph's right-click menu.
+        # The view controls on the same row: axis ranges, invert, grid.
         bar.addWidget(separator())
         self.view_bar = ViewOptionsBar(self)
         bar.addWidget(self.view_bar)
@@ -320,7 +319,7 @@ class ViewerWindow(FunctionsMenuMixin, QMainWindow):
                         "position": self.slice_label() or "n/a"},
             prefix="slice",
             source_path=getattr(self.data, "path", ""),
-            source_info=dict(getattr(self.data.scan, "info", {})))
+            source_info=slice_source_info(getattr(self.data.scan, "info", {}), suffix))
         self.datasetCreated.emit(data)
         self.statusBar().showMessage(f"Saved slice as {name.strip()}")
         return data
@@ -373,6 +372,11 @@ class ViewerWindow(FunctionsMenuMixin, QMainWindow):
             existing.raise_()
             existing.activateWindow()
             return existing
+        problem = _energy_axis_problem(self)
+        if problem:
+            QMessageBox.information(self, "Fermi-surface correction",
+                                    f"There is no Fermi edge to correct here: {problem}.")
+            return None
         entry = self.exportable_panels()
         if not entry or self.fs_correction_target() is None:
             QMessageBox.warning(self, "Fermi-surface correction",
@@ -502,6 +506,13 @@ class ViewerWindow(FunctionsMenuMixin, QMainWindow):
             existing.raise_()
             existing.activateWindow()
             return existing
+        problem = _energy_axis_problem(self)
+        if problem:
+            QMessageBox.information(self, "Fermi level fitting",
+                                    f"There is no Fermi edge to fit here: {problem}.")
+            if bound:
+                self.close()
+            return None
         try:
             dialog = FermiFitDialog(self)
         except ValueError as exc:
@@ -1447,10 +1458,8 @@ class SpemCutWindow(CutWindow):
             pen=pg.mkPen("#ffd166", width=2, style=Qt.DashLine),
             hoverBrush=pg.mkBrush(255, 255, 255, 50))
         region.setZValue(30)
-        # Only the two lines take the mouse. The shaded band between them
-        # used to take a drag anywhere inside it -- and it sits above the
-        # selection box, so a box corner inside the band could not be
-        # grabbed at all. With the band transparent to the mouse, a drag
+        # Only the two lines take the mouse. The shaded band sits above the
+        # selection box, so with the band transparent to the mouse a drag
         # there reaches the box underneath; the band itself moves by its
         # lines or by the typed from/to.
         region.setMovable(False)
@@ -1695,9 +1704,8 @@ class SpatialScanWindow(ViewerWindow):
                      "_dataset_loader"):
             setattr(cut, name, getattr(self, name, None))
         if not cut.isVisible():
-            # To the right of the map the first time, kept on the screen
-            # (it used to run off a narrow one); after that where the person
-            # last put a SPEM spectrum.
+            # To the right of the map the first time, kept on the screen;
+            # after that where the person last put a SPEM spectrum.
             geometry = self.frameGeometry()
             cut._default_position = QPoint(geometry.right() + 8, geometry.top())
             cut.show()
@@ -4441,7 +4449,7 @@ class ContourWindow(ViewerWindow):
         self.angle_defl, self.angle_slit, self.E, cube = data.angle_cube
         # Read from the file once browsing starts, not once per slice: a
         # constant-energy plane touches every page of the file, so each
-        # tick of the energy slider used to cost a whole-file read
+        # tick of the energy slider would otherwise cost a whole-file read
         # (loader.cubecache).
         self.cube = CubeCache(cube)
         labels = data.scan.labels
@@ -4909,8 +4917,7 @@ class ContourWindow(ViewerWindow):
         self._close_after_conversion = bound
 
         # Keep the boxes on the cursor while the user drags it around. This
-        # holds for a dialog that opened with remembered settings too: it
-        # used to count those as typed and never follow the cursor again.
+        # holds for a dialog that opened with remembered settings too.
         follow = lambda *_: dialog.follow_cursor()
         self.view.readoutMoved.connect(follow)
 
@@ -4987,6 +4994,14 @@ class ContourWindow(ViewerWindow):
         from arpes_viewer.ui.common import jobs
         from arpes_viewer.tools.momentum.kspace import convert_map
 
+        from arpes_viewer.loader import registry
+        problem = registry.k_conversion_problem(self.data.scan)
+        if problem and self.first_axis_is_an_angle():
+            QMessageBox.information(
+                self, "k conversion",
+                f"This map cannot be converted to momentum: {problem}.")
+            self._conversion_over()
+            return None
         if not self.first_axis_is_an_angle():
             role = self.data.scan.info.get("axis0.role", "not an angle")
             QMessageBox.information(
@@ -6185,6 +6200,35 @@ def output_energy(energy, settings: dict, shifted: float):
     return energy - offset - float(ef), float(ef) + offset
 
 
+# What a saved slice's axes are, when they are not a cut's (angle, energy):
+# the panels whose slices must not be handed to k conversion or to the
+# Fermi-edge tools, and why.
+_SLICE_FLAGS = {
+    "ConstE_contour": {"scan.no_energy_axis":
+                       "a constant-energy slice: both of its axes are angles"},
+    "SpatialMap": {"scan.no_angle_axis": "a spatial image: its axes are positions",
+                   "scan.no_energy_axis": "a spatial image: its axes are positions"},
+}
+
+
+def slice_source_info(info, panel: str) -> dict:
+    """The information a slice saved from ``panel`` carries: its source's,
+    plus what its own axes are not (``scan.no_angle_axis`` /
+    ``scan.no_energy_axis``), so the slice is refused by the tools that need
+    an angle or an energy axis."""
+    info = dict(info or {})
+    info.update(_SLICE_FLAGS.get(str(panel), {}))
+    return info
+
+
+def _energy_axis_problem(window):
+    """Why the data of ``window`` has no energy axis for a Fermi edge, or
+    None (``loader.registry.energy_axis_problem``)."""
+    from arpes_viewer.loader import registry
+    data = getattr(window, "data", None)
+    return registry.energy_axis_problem(data.scan) if data is not None else None
+
+
 def cut_k_conversion_blocked(data):
     """Why this cut cannot be converted from angle to momentum, or None.
 
@@ -6196,6 +6240,10 @@ def cut_k_conversion_blocked(data):
     whose axis means nothing. Checked from the metadata the producers leave
     behind rather than guessed from the numbers.
     """
+    from arpes_viewer.loader import registry
+    problem = registry.k_conversion_problem(data.scan)
+    if problem:
+        return problem
     info = dict(getattr(data.scan, "info", {}) or {})
     if any(str(key).startswith("kcut.") for key in info):
         return "this cut is already in momentum"

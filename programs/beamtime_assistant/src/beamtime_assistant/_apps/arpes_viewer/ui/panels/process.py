@@ -896,8 +896,8 @@ class ProcessDialog(QDialog):
         page = QWidget()
         form = QFormLayout(page)
 
-        # 90°: a vertical line, i.e. k -> -k on a cut. The old 0° mirrored
-        # the energy axis, which is not a symmetry of anything.
+        # 90°: a vertical line, i.e. k -> -k on a cut (0° would mirror the
+        # energy axis, which is not a symmetry of anything).
         self.sym_angle = spin(90.0, -180.0, 180.0, 15.0, 2, "°")
         self.sym_angle.setToolTip(
             "Direction of the mirror line, measured from the x axis. "

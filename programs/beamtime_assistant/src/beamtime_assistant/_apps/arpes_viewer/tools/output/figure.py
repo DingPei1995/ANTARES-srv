@@ -677,20 +677,6 @@ class Figure:
         cy = inset.frame[1] + inset.frame[3] / 2
         return box[0] <= cx <= box[0] + box[2] and box[1] <= cy <= box[1] + box[3]
 
-    def host_of(self, inset):
-        """The panel an inset sits on: the one its zoom names, or else the
-        panel whose box holds the inset's centre."""
-        if inset.zoom_of:
-            host = self.panel_by_uid(inset.zoom_of)
-            if host is not None:
-                return host
-        if inset.frame is None:
-            return None
-        for panel in self.main_panels():
-            if panel.frame is not None and self._sits_on(inset, panel, panel.frame):
-                return panel
-        return None
-
     def move_panel(self, panel, frame):
         """Give ``panel`` a new frame; its insets follow, and the page's
         height follows its panels (:meth:`fit_height`)."""

@@ -256,6 +256,13 @@ class ScanContext(object):
                     self.nexus = nexus_file.NexusFile(self.config, folder, paths.get("root_file_name", ""))
                     self.nexus.begin(scan, params, {"setup": self.manager.setup, "backend": self.gateway.backend.name,
                                                     "mode": self.config.get("_mode", {}).get("mode", "")})
+                    try:                                # the positions not scanned, as COOX's files have them
+                        undulator = self._undulator()
+                        self.nexus.set_snapshot(nexus_file.read_snapshot(
+                            self.config, self.gateway, undulator,
+                            self.manager.current_polarisation(undulator) if undulator else None))
+                    except Exception as exc:            # noqa: BLE001 (the data matter more than the positions)
+                        self.say("NeXus file: the beamline's positions were not read (%s)" % exc)
                     self.say("NeXus file (written point by point, in the background): %s   [%s; names from %s]" % (
                         self.nexus.path, where, paths.get("source") or "nothing"))
                     if link.connected:

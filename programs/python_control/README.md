@@ -242,7 +242,13 @@ another one closes the first, and is refused while the first one is scanning.
 not analyser test runs) writes one `<YYYYmmdd_HHMMSS>_<scan>.nxs` (HDF5) in the ANTARES (COOX) layout that ARPES
 viewer's loader reads (2D scans: `scan_data/data_12` [y][x][angle][energy] with `scan_config/trajectory`; 1D:
 `actuator_1_1`, `data_04..09`, `data_11`; photon energy: one `Phd_NNNN` entry per hv; scans without a cut: one
-number per point and sensor), point by point: the file is opened, one point written and closed at every point, so
+number per point and sensor, the motors' read-backs not among them; scans that keep the EDC without the cut: the
+EDCs in `pythoncontrol/edc`, [point][energy] for one axis, [x][y][energy] for two (an EDC-based SPEM), opened by
+ARPES viewer as `<entry>#edc`: a cut motor x energy, or a map x, y, energy, both refused by its k conversion). Every entry also has the beamline's state at the start of the step as COOX writes
+it (`nexus_file.snapshot`): every motor (`ANTARES/<device>/position`, the piezo stage `i12-m-cx1-ex-pi/x, y, z`; a
+position the scan sets replaces the one read), the photon energy, the sample temperature, the ring current, the
+polarisation of the undulator in use, and `center_ke` with the region settings; so ARPES viewer's experiment log
+has PIX / PIY, S-Z, S-T... of every scan, scanned or not. Written point by point: the file is opened, one point written and closed at every point, so
 a scan stopped, failed or cut by a crash keeps every point measured (file attribute `state`). The points are written
 from a background thread (the scan never waits for the disk). WITHOUT the SOLEIL recording chain (nothing is read from or sent to the RecordingManager): the file goes to the
 folder of the data connection (page Data storage, `acquisition/ruche_link.py`): `<project folder on

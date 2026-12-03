@@ -491,12 +491,8 @@ def deflector_angle_to_k(angle_deg: np.ndarray, kinetic_energy_eV) -> np.ndarray
 #: **in the array's own order**, and which slot holds its constructor's.
 #:
 #: This is the one authority for the question "what are this dataset's
-#: axes?". It used to be answered in five places -- ``tools.processing.dataops``'s two
-#: tables, the loader's ``_axis_slots``, ``loader.session.scan_to_dict``, the
-#: launcher's ``_dataset_for_saving`` and ``_MemScan.__init__`` -- which is
-#: four chances for a new kind to be half-supported, and exactly the kind of
-#: duplication that makes adding a fifth axis (photon energy, delay, kz) a
-#: survey of the whole program rather than an edit.
+#: axes?": a new kind, or a new axis (photon energy, delay, kz), is added
+#: here and nowhere else.
 #:
 #: ``array`` is the order the dimensions are stored in; ``constructor`` is
 #: the order :class:`ui.viewers.widgets.MemoryData` takes them in. They differ
@@ -609,7 +605,7 @@ class NxsScan:
     y: Optional[np.ndarray] = None   # spatial y, or analyzer k axis (Map), or Energy (Cut)
     k: Optional[np.ndarray] = None   # analyzer momentum axis (spem_4d, map)
     z: Optional[np.ndarray] = None   # Energy axis
-    kx: Optional[np.ndarray] = None  # converted deflector-angle -> k (map only, see .to_kspace())
+    kx: Optional[np.ndarray] = None
 
     value: Optional[np.ndarray] = None     # main 2D/3D array for this `kind`
     #: spem_4d only: the (y, x, k, E) cube. A :class:`LazyCube` reading from

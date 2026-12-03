@@ -616,6 +616,25 @@ def nexus_checks(tmp):
               status["state"] == "finished" and len(files) == 1 and files[0].endswith("_map_cut.nxs")
               and ok == ("finished", 3, 3, 3, [-1.0, 0.0, 1.0], "i12-m-cx1/ex/mbs/deflx", True, True),
               (files, ok, status["message"]))
+        state = None
+        if files:
+            with h5py.File(os.path.join(folder, files[-1]), "r") as fh:
+                antares = fh["MapCut_0001/ANTARES"]
+                mbs = antares["MBSAcquisition_1"]
+                state = (sorted(k for k in antares["i12-m-cx1-ex-pi"]),
+                         isinstance(antares["i12-m-cx1-ex-sample-mt_sz/position"][()], float),
+                         "energy" in antares["i12-m-c04-op-mono1"],
+                         "temperature" in antares.get("i12-m-cx1-ex-tc.2", {}),
+                         "center_ke" in mbs, "position" in mbs, "edc" in fh["MapCut_0001"].get("pythoncontrol", {}))
+        check("NeXus: the positions not scanned in every entry as COOX writes them (the piezo stage as "
+              "i12-m-cx1-ex-pi/x, y, z; S-Z...), the photon energy, the sample temperature; center_ke with the "
+              "region settings, not the form's 'position'; no EDCs beside a cut (they are data_11)",
+              state == (["x", "y", "z"], True, True, True, True, False, False), state)
+        items = nexus_file.snapshot_items(cfg)
+        check("NeXus snapshot: every motor of motors.axes, the PI stage's X / Y / Z as x / y / z",
+              ("PI X", "i12-m-cx1/ex/pi", "X", "i12-m-cx1-ex-pi", "x") in items
+              and ("S-Z", "i12-m-cx1/ex/sample-mt_sz", "position", "i12-m-cx1-ex-sample-mt_sz", "position") in items
+              and len([i for i in items if i[0]]) == len(cfg["motors"]["axes"]), items)
         manager.start("map_cut", MAP_PARAMS, dry_run=True)
         wait_scan(manager, 60)
         check("NeXus: no file for a dry run", len(os.listdir(folder)) == 1, os.listdir(folder))
@@ -654,6 +673,53 @@ def nexus_checks(tmp):
               "the scales from the analyser's [first, step, n]",
               crash == ("running", (2, 4, 5), 40.0, [90.0, 0.5, 92.0, -1.5, 1.0, 1.5])
               and "2 point(s)" in lines[0] and "setup no_beam_no_optic" in lines[0], (crash, lines))
+        # an EDC scan (no cut kept): its EDCs are its only spectra; a position the scan sets replaces the one read
+        class Motor(object):
+            id, title = "motor_scan", "Motor scan"
+        writer = nexus_file.NexusFile(cfg)
+        writer.begin(Motor(), {}, {})
+        writer.set_snapshot([("S-T", "i12-m-cx1-ex-sample-mt_st", "position", 0.0), (None, "hu60", "polarisation", "LH")])
+        for k in range(1, 4):
+            writer.point(k, {"x": 1.0 + k, "total": 5.0 * k, "spectrum": [1.0, 2.0 * k, 1.0], "axis": [90.0, 90.1, 90.2],
+                             "positions": {"S-T": 1.0 + k}, "read": {"S-T": 1.01 + k}})
+        writer.end("finished", "3 points")
+        with h5py.File(writer.path, "r") as fh:
+            g = fh["MotorScan_0001"]
+            edc = (g["pythoncontrol/edc"].shape, list(g["pythoncontrol/edc_energy"][()]),
+                   float(g["ANTARES/i12-m-cx1-ex-sample-mt_st/position"][()]),
+                   g["ANTARES/hu60/polarisation"][()].decode())
+        check("NeXus: an EDC scan keeps its EDCs (pythoncontrol/edc, edc_energy: ARPES viewer's <entry>#edc); the "
+              "scanned S-T at the entry's first point (read back), the polarisation",
+              edc == ((3, 3), [90.0, 90.1, 90.2], 2.01, "LH"), edc)
+        # an EDC-based SPEM (two motors, no cut kept): the EDCs on the grid [x][y][energy] (ARPES viewer: a map
+        # x, y, energy); the motors' read-backs are not sensors
+        class Axis(object):
+            def __init__(self, name, values):
+                self.name, self._values = name, values
+
+            def values(self, spec=None):
+                return self._values
+
+        class Plan(object):
+            axes = [Axis("PIX", [1.0, 2.0]), Axis("PIY", [5.0, 6.0, 7.0])]
+        writer = nexus_file.NexusFile(cfg)
+        writer.begin(Motor(), {}, {})
+        order = [(1, 2), (0, 0), (1, 0), (0, 2), (0, 1), (1, 1)]          # any order: placed by ix / iy
+        for k, (ix, iy) in enumerate(order, start=1):
+            writer.point(k, {"x": 1.0 + ix, "y": 5.0 + iy, "ix": ix, "iy": iy, "nx": 2, "ny": 3,
+                             "total": 10.0 * ix + iy, "x_read": 1.001 + ix, "y_read": 5.001 + iy,
+                             "spectrum": [float(ix), float(iy), 1.0], "axis": [90.0, 90.1, 90.2]}, Plan())
+        writer.end("finished", "6 points")
+        with h5py.File(writer.path, "r") as fh:
+            g = fh["MotorScan_0001"]
+            grid = g["pythoncontrol/edc"][()]
+            sensors = sorted(str(g["scan_data"][k].attrs.get("long_name", "")) for k in g["scan_data"]
+                             if k.startswith("data_"))
+            spem = (grid.shape, all(grid[i, j, 0] == i and grid[i, j, 1] == j for i in range(2) for j in range(3)),
+                    list(g["scan_data/actuator_1_1"][()]), list(g["scan_data/actuator_2_1"][()]), sensors)
+        check("NeXus: an EDC-based SPEM keeps its EDCs on the grid [x][y][energy], each at its own ix / iy; the "
+              "motors' read-backs are not written as sensors",
+              spem == ((2, 3, 3), True, [5.0, 6.0, 7.0], [1.0, 2.0], ["total"]), spem)
         text = open(session, encoding="utf-8").read()
         check("session record (ANTARES_SCAN_SESSION): every line of the scans, dry runs marked",
               "FINISHED" in text and "STOPPED" in text and "[dry run]" in text and "NeXus file closed" in text,

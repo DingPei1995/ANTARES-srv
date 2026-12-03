@@ -9,7 +9,19 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
 Owner's requests of 2026-12-02, done (to test on srv11 / srv12):
-- ARPES viewer: today's two UI changes of ARPES viewer 1.3.6 in the Assistant's simplified copy (`_apps/`): viewer
+- **NeXus files: the positions not scanned** (issue "Auto Exp. Log: fine_x / fine_y empty when PIX / PIY are
+  fixed"): nexus_file wrote no motor at all. Now every entry has every motor of `motors.axes`, the photon energy,
+  the sample temperature (`i12-m-cx1/ex/tc.2`), the ring current and the polarisation, read at the start of the
+  step (`nexus_file.snapshot`), in COOX's layout; `center_ke` with the region settings (the form's `position` /
+  `enabled` no longer); the EDCs only for scans that keep no cut (beside a cut they were the cut summed again).
+  A two-axis EDC scan (an EDC-based SPEM) keeps its EDCs on the grid `pythoncontrol/edc` [x][y][energy] (they were
+  flat, in the order measured, and read by nothing), and the motors' read-backs (`x_read` / `y_read`) are no longer
+  written as sensors. ARPES viewer 1.4.0 (upstream, synced) opens EDC scans as `<entry>#edc`: a cut motor x energy
+  for one axis, a map x, y, energy for two, and refuses k conversion / Fermi tools on data with no angle or energy
+  axis. To check on the beamline: whether `position`
+  of the motors must have the `offset` taken off as COOX's files (not written: read errors for a missing
+  attribute would show), and the polarisation once an undulator is selected.
+- ARPES viewer: today's two UI changes of ARPES viewer 1.3.6 (now 1.4.0) in the Assistant's simplified copy (`_apps/`): viewer
   windows open where they were last put (`ui/common/placement.py`); Plot tools' *Line at an angle* measured from the
   vertical (the slit on an ANTARES map). The left-out tools stay left out.
 - **Data storage** (the data connection to the Ruche project folder) is at the top of the Assistant's main panel
@@ -649,6 +661,12 @@ NOT verified yet (the real tests should check them, with short scans first):
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- **2026-12-02 NeXus 文件补全位置信息：** 之前 srv 写的 .nxs 不含任何马达位置，所以 Exp Log 中未扫描的 PIX / PIY、S-Z、
+  S-T 等都是空的。现在每个 entry 在扫描开始时按 COOX 的格式写入所有马达、光子能量、样品温度、环流和偏振，以及
+  `center_ke`；不再写表单里的 `position` / `enabled`；EDC 只在不保留 cut 的扫描中保存（ARPES viewer 以 `<entry>#edc`
+  打开：单轴为 motor×E 的 cut，双轴 EDC SPEM 为 x-y-E 的 map，EDC 现按 [x][y][E] 网格保存；读回值 x_read/y_read
+  不再作为传感器写入；ARPES viewer 1.4.0 对没有角度/能量轴的数据拒绝 k 转换和 Fermi 工具）。待在束线上确认：马达位置是否需要像 COOX 那样减去 offset。
 
 - **2026-12-02 旧文件检查：** 检查了内容两天以上没改的 211 个文件。删除：ACQUISITION_MODES_CN.md（改为英文
   ACQUISITION_MODES.md 并更新到现状）、Python Control 的旧中文交接文档（界面规则移到 HANDOFF 第 4 部分）、Windows 的

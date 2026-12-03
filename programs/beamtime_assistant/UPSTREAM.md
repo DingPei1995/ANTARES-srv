@@ -10,7 +10,7 @@ programs/python_control of ANTARES-srv (`src/beamtime_assistant/python_control.p
 | Program | Repository | Commit |
 |---|---|---|
 | ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 8677842 2026-11-29 Add files via upload |
-| ARPES-viewer | DingPei1995/ARPES-viewer | e0826bb 2026-12-02 Merge: 1.3.6 -- viewer windows open where they were last put, the angled guide from the vertical |
+| ARPES-viewer | DingPei1995/ARPES-viewer | 63ec762 2026-12-02 1.4.0: refuse k conversion and Fermi tools on data that is not angle x energy |
 
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;
 stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);

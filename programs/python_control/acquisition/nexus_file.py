@@ -33,10 +33,17 @@ The layout of an entry follows what the scan measures (the loader's case numbers
   Scans without a cut (Total intensity, EDC, MCP, photodiodes)       case 7
       scan_data/actuator_1_1 (fast / only axis), actuator_2_1 (slow); data_01, data_02... one number per point
       (attribute long_name: total, mcp_intensity, a diode...); [slow][fast] for 2D scans
-Every entry also has: title, start_time, end_time, ANTARES/MBSAcquisition_1 (the region settings),
-ANTARES/i12-m-c04-op-mono1/energy (the photon energy when known), pythoncontrol/ (the point records as JSON, the
-EDCs). File attributes: scan, title, state (running / finished / stopped / failed), points_done, setup,
-parameters (JSON), creator.
+Every entry also has: title, start_time, end_time, ANTARES/MBSAcquisition_1 (the region settings, with center_ke:
+the kinetic energy at the centre, which ARPES viewer's k conversion takes), ANTARES/i12-m-c04-op-mono1/energy
+(the photon energy), and the beamline's state at the start of the step as COOX writes it (read_snapshot,
+config nexus_file.snapshot): every motor as ANTARES/<device, '-' for '/'>/position (the piezo stage as
+ANTARES/i12-m-cx1-ex-pi/x, y, z), the sample temperature (i12-m-cx1-ex-tc.2/temperature), the ring current
+(ans-ca-machinestatus/current), the polarisation of the undulator in use (hu60 / hu256 polarisation); a position
+the scan itself sets replaces the one read at the start. pythoncontrol/: the point records as JSON (the read-back
+positions of every point), and, for scans that keep the EDC without the cut, the EDCs (edc_energy, and edc
+[point][energy] against one motor, [x][y][energy] against two, as the sensors), which ARPES viewer opens as
+<entry>#edc: a cut (motor, energy), or a map (x, y, energy) for an EDC-based SPEM. File attributes: scan, title, state (running / finished /
+stopped / failed), points_done, setup, parameters (JSON), creator.
 """
 import json
 import logging
@@ -53,10 +60,73 @@ log = logging.getLogger("antares.nexus")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # numbers of a point record that are not sensors (positions, indices, the outer loop)
 BOOKKEEPING = {"ix", "iy", "x", "y", "nx", "ny", "region", "position", "hv", "photon_energy", "exposure_ms",
-               "S-T", "S-N", "S-Z"}
+               "S-T", "S-N", "S-Z", "x_read", "y_read"}           # x_read / y_read: the positions read back
 ARRAYS = ("image", "spectrum", "axis", "energies", "angles", "series", "cut", "positions")
 PREFIX = {"map_cut": "MapCut", "photon_energy": "Phd", "spem": "SPEM", "focus": "Focus", "motor_scan": "MotorScan",
           "rotation": "Rotation", "beamline_alignment": "Alignment", "sigray_mcp": "SigRay"}
+
+
+# region settings that are the form's, not the analyser's (which sample positions; the row ticked)
+NOT_ANALYSER = {"position", "enabled"}
+
+
+def group_name(device):
+    """The group of a Tango device in an entry's ANTARES group, as COOX names it: i12-m-cx1/ex/sample-mt_sz ->
+    i12-m-cx1-ex-sample-mt_sz."""
+    return str(device).strip().replace("/", "-")
+
+
+def snapshot_items(config):
+    """What read_snapshot reads: [(axis or None, device, attribute, group, name)]. The motors of motors.axes
+    (their attribute 'position', the piezo stage's X / Y / Z as x / y / z, as in COOX's files), then the devices
+    of nexus_file.snapshot."""
+    out, seen = [], set()
+    for axis, spec in sorted(((config.get("motors") or {}).get("axes") or {}).items()):
+        if not isinstance(spec, dict) or not spec.get("device"):
+            continue
+        attribute = spec.get("attribute", "position")
+        key = (spec["device"].lower(), attribute.lower())
+        if key not in seen:
+            seen.add(key)
+            out.append((axis, spec["device"], attribute, group_name(spec["device"]), attribute.lower()))
+    for spec in (config.get("nexus_file") or {}).get("snapshot") or []:
+        if isinstance(spec, dict) and spec.get("device") and spec.get("attribute"):
+            key = (spec["device"].lower(), spec["attribute"].lower())
+            if key not in seen:
+                seen.add(key)
+                out.append((None, spec["device"], spec["attribute"], group_name(spec["device"]),
+                            spec["attribute"].lower()))
+    return out
+
+
+def read_snapshot(config, gateway, undulator=None, polarisation=None):
+    """The beamline's state now, for the entries of a scan step: [(axis or None, group, name, value)]. An item
+    that cannot be read is left out (never raises). `polarisation`: the name read back from `undulator`."""
+    out = []
+    for axis, device, attribute, group, name in snapshot_items(config):
+        try:
+            value = gateway.read_attribute(device, attribute)["value"]
+        except Exception:                               # noqa: BLE001 (a device off: its value is not written)
+            continue
+        if isinstance(value, bool) or value is None:
+            continue
+        if isinstance(value, (int, float)):
+            out.append((axis, group, name, float(value)))
+        elif isinstance(value, str) and value.strip():
+            out.append((axis, group, name, value.strip()))
+    if undulator and polarisation:
+        out.append((None, str(undulator).lower(), "polarisation", str(polarisation)))
+    return out
+
+
+def center_ke(region):
+    """The kinetic energy at the centre of a region: fix_energy (Fixed), the middle of low..high (Swept)."""
+    try:
+        if str(region.get("mode", "")).strip().lower() == "swept":
+            return 0.5 * (float(region["low_energy"]) + float(region["high_energy"]))
+        return float(region["fix_energy"])
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def h5open(path, mode):
@@ -151,6 +221,7 @@ class NexusFile(object):
         self.regions = {}                               # region number -> settings
         self.region_now = None
         self.photon_energy = None
+        self.snapshot = []                              # read_snapshot: the beamline at the start of the step
 
     # ---- names of the actuators ----------------------------------------------------------------------
     def actuator_name(self, axis):
@@ -218,6 +289,13 @@ class NexusFile(object):
         """Until every point handed over so far is in the file (tests, the server test)."""
         self._queue.join()
 
+    def set_snapshot(self, items):
+        """The beamline's state at the start of the step (read_snapshot), for the entries made after this."""
+        self._put(self._set_snapshot, list(items or []))
+
+    def _set_snapshot(self, items):
+        self.snapshot = items
+
     def region(self, number, region):
         self._put(self._region, number, dict(region or {}))
 
@@ -250,10 +328,19 @@ class NexusFile(object):
             else:
                 self._sensor_point(g, entry, record)
             spectrum = record.get("spectrum")
-            if spectrum and np is not None:            # EDCs: beside the ANTARES layout (the loader ignores them)
+            if spectrum and image is None and np is not None:   # an EDC scan: its only spectra (ARPES viewer:
+                # <entry>#edc); with a cut, the EDC is the cut summed over the angle, already in data_11
                 own = g.require_group("pythoncontrol")
                 spec = np.asarray(spectrum, dtype=float).ravel()
-                self._grow(own, "edc", spec, spec.shape, "f8")
+                if record.get("nx") is not None and record.get("ny") is not None:
+                    # two motors: on the grid of the sensors, [x (slow)][y (fast)][energy], NaN where not measured
+                    if "edc" not in own:
+                        own.create_dataset("edc", shape=(int(record["nx"]), int(record["ny"]), spec.size), dtype="f8",
+                                           fillvalue=float("nan"), chunks=(1, 1, spec.size), compression="gzip",
+                                           compression_opts=4)
+                    own["edc"][int(record["ix"]), int(record["iy"])] = spec
+                else:
+                    self._grow(own, "edc", spec, spec.shape, "f8")
                 if record.get("axis") is not None and "edc_energy" not in own:
                     own.create_dataset("edc_energy", data=np.asarray(record["axis"], dtype=float))
             own = g.require_group("pythoncontrol")
@@ -322,12 +409,16 @@ class NexusFile(object):
         antares = g.create_group("ANTARES")
         antares.attrs["NX_class"] = "NXinstrument"
         mbs = antares.create_group("MBSAcquisition_1")
-        for k, v in (self.regions.get(region) or {}).items():
-            if isinstance(v, (int, float, str)) and not isinstance(v, bool) and v != "":
+        settings = self.regions.get(region) or {}
+        for k, v in settings.items():
+            if isinstance(v, (int, float, str)) and not isinstance(v, bool) and v != "" and k not in NOT_ANALYSER:
                 mbs.create_dataset(str(k), data=v)
+        if settings and "center_ke" not in mbs and center_ke(settings) is not None:
+            mbs.create_dataset("center_ke", data=center_ke(settings))
         energy = record.get("hv") if record.get("hv") is not None else self.photon_energy
         if energy is not None:
             antares.create_group("i12-m-c04-op-mono1").create_dataset("energy", data=float(energy))
+        self._write_snapshot(antares, record)
         entry = {"name": name, "kind": kind, "region": region}
         axes = list(plan.axes) if plan is not None else []
         region_spec = (self.regions.get(region) or None)
@@ -339,6 +430,19 @@ class NexusFile(object):
                 entry["axes"].append((a.name, []))
         self.entries[key] = entry
         return entry
+
+    def _write_snapshot(self, antares, record):
+        """The beamline's state into a new entry (COOX's layout): what was read at the start of the step, a
+        position the scan sets (read back, else as set) instead of the one read then. What the entry already
+        has (the photon energy of the scan) is kept."""
+        moved = dict(record.get("positions") or {})
+        moved.update(record.get("read") or {})
+        for axis, group, name, value in self.snapshot:
+            if axis is not None and isinstance(moved.get(axis), (int, float)) and not isinstance(moved[axis], bool):
+                value = float(moved[axis])
+            target = antares.require_group(group)
+            if name not in target:
+                target.create_dataset(name, data=value)
 
     def _scales(self, sd, record, image, n=None):
         """data_04..09: the energy and angle scales (one value, or one per point when n is given)."""

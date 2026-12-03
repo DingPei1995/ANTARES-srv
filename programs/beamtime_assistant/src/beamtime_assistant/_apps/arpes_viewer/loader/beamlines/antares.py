@@ -47,6 +47,7 @@ Nothing here imports Qt.
 """
 from __future__ import annotations
 
+import json
 import re
 import warnings
 from typing import Optional
@@ -237,6 +238,15 @@ def _read_common_info(f: h5py.File, g: str) -> dict:
         value = _read_opt(f, f"{g}/{key}")
         if value is not None:
             info[key] = _scalarize(value)
+
+    # -- the file's own record (ANTARES Python Control: how the scan
+    #    ended, what wrote it, the setup); COOX's files have none
+    for key in ("state", "message", "creator", "setup", "acquisition_mode"):
+        value = f.attrs.get(key)
+        if value is not None:
+            value = _decode(_scalarize(value))
+            if str(value).strip():
+                info[f"File.{key}"] = str(value).strip()
 
     # -- who ran it ----------------------------------------------------
     _read_group_fields(f, f"{g}/User", "User", info)
@@ -431,6 +441,7 @@ _MOTOR_GROUPS = [
     ("i12-m-cx1-op-zp-mt_zz", "ZP_ZT"),
     ("i12-m-cx1-op-cap-mt-ts", "CAP_S"),
     ("i12-m-cx1-op-cap-mt-tx", "CAP_X"),
+    ("i12-m-cx1-op-cap-mt-rz", "CAP_RZ"),
     ("i12-m-cx1-op-osa-mt_os", "OSA_S"),
     ("i12-m-cx1-op-osa-mt_ox", "OSA_X"),
     ("i12-m-cx1-op-osa-mt_oz", "OSA_Z"),
@@ -443,17 +454,28 @@ _MOTOR_GROUPS = [
 def _read_fourd_info(f: h5py.File, g: str) -> dict:
     """Motor positions, offset-corrected. Also the fine piezo stage
     (``i12-m-cx1-ex-pi/{x,y,z}``), which stores x/y/z directly with no
-    separate offset dataset, so it is read as-is."""
+    separate offset dataset, so it is read as-is -- in either letter case
+    (the Tango attributes are X/Y/Z; COOX and ANTARES Python Control write
+    them x/y/z).
+
+    The beamline's COOX files have these only in some entries; the files of
+    ANTARES Python Control (srv11/srv12) have every motor in every entry,
+    read at the start of the scan step, the scanned ones at the entry's
+    first point."""
     out = {}
     for device, label in _MOTOR_GROUPS:
         value = _motor_minus_offset(f, g, device)
         if value is not None:
             out[label] = _scalarize(value)
 
-    for axis in ("x", "y", "z"):
-        value = _read_opt(f, f"{g}/ANTARES/i12-m-cx1-ex-pi/{axis}")
-        if value is not None:
-            out[f"fine_{axis}"] = _scalarize(value)
+    piezo = f.get(f"{g}/ANTARES/i12-m-cx1-ex-pi")
+    if isinstance(piezo, h5py.Group):
+        names = {str(k).casefold(): k for k in piezo.keys()}
+        for axis in ("x", "y", "z"):
+            if axis in names:
+                value = _read_opt(f, f"{g}/ANTARES/i12-m-cx1-ex-pi/{names[axis]}")
+                if value is not None:
+                    out[f"fine_{axis}"] = _scalarize(value)
     return out
 
 
@@ -809,6 +831,12 @@ def _short_name(name: str) -> str:
     return parts[-1] if parts else str(name or "")
 
 
+#: The read-back positions of the scanned motors, which the first files of
+#: ANTARES Python Control (until 2026-12-02) wrote among the sensors: not a
+#: signal (the motors' positions are the actuators), so not listed.
+_READBACKS = ("x_read", "y_read")
+
+
 def _sensor_layout(f: h5py.File, g: str, skip=()):
     """``(shape, actuators, sensors)`` of an entry whose ``scan_data``
     holds one number per scan point for every sensor, else None.
@@ -841,7 +869,11 @@ def _sensor_layout(f: h5py.File, g: str, skip=()):
     sensors = []
     for key in sorted(sensor_keys):
         label = _attr_text(group[key], "long_name", "alias", "name") or key
+        if label in _READBACKS:
+            continue
         sensors.append((key, _short_name(label) if "/" in label else label))
+    if not sensors:
+        return None
     return shape, by_dim, sensors
 
 
@@ -1020,7 +1052,122 @@ def _parse_sensor_scan(f: h5py.File, g: str, sensor: str = None,
     scan.info["scan.no_energy_axis"] = (
         "an image of one sensor against two motors: neither axis is an "
         "energy or an emission angle")
+    scan.info["scan.no_angle_axis"] = scan.info["scan.no_energy_axis"]
     scan.info.update(antares_spatial_orientation(inner_name, outer_name))
+    return scan
+
+
+#: The row of a case-7 entry's EDCs: ``<entry>#edc``.
+EDC_ROW = "edc"
+
+
+def _edc_layout(f: h5py.File, g: str):
+    """``(actuators, energies, grid)`` of the EDCs an ANTARES Python Control
+    scan keeps without the cut, else None (COOX's files have none):
+    ``pythoncontrol/edc`` and ``edc_energy``, one spectrum per point.
+    ``actuators`` as :func:`_sensor_layout` gives them (outer first); one
+    motor: ``edc`` [point][energy]; two: [outer][inner][energy] (or, in the
+    first files, [point][energy] in the order measured, placed on the grid
+    by the points' own ``ix``/``iy`` in ``record_json``). ``grid`` is that
+    shape without the energy. Reads only shapes, the actuators and the
+    energies."""
+    edc = f.get(f"{g}/pythoncontrol/edc")
+    energy = f.get(f"{g}/pythoncontrol/edc_energy")
+    if not isinstance(edc, h5py.Dataset) or not isinstance(energy, h5py.Dataset) \
+            or edc.ndim not in (2, 3) or edc.shape[0] < 1:
+        return None
+    energies = np.asarray(energy[()], dtype=float).reshape(-1)
+    if energies.size != edc.shape[-1] or energies.size < 2:
+        return None
+    layout = _sensor_layout(f, g)
+    if layout is not None and len(layout[0]) == 2:
+        grid = tuple(layout[0])
+        if edc.ndim == 3 and tuple(edc.shape[:2]) != grid:
+            return None
+        return layout[1], energies, grid
+    if edc.ndim != 2:
+        return None
+    actuators = _scan_actuators(f, g, (int(edc.shape[0]),))
+    if actuators is None:
+        return None
+    return actuators, energies, (int(edc.shape[0]),)
+
+
+def _edc_grid(f: h5py.File, g: str, grid: tuple) -> np.ndarray:
+    """The EDCs of a two-motor scan on its grid [outer][inner][energy];
+    points never measured NaN."""
+    edc = f[f"{g}/pythoncontrol/edc"]
+    if edc.ndim == 3:
+        return np.asarray(edc[()], dtype=float)
+    flat = np.asarray(edc[()], dtype=float)
+    out = np.full(tuple(grid) + (flat.shape[1],), np.nan)
+    records = f.get(f"{g}/pythoncontrol/record_json")
+    places = []
+    if isinstance(records, h5py.Dataset):
+        for item in records[()][:flat.shape[0]]:
+            try:
+                record = json.loads(_decode(item))
+                places.append((int(record["ix"]), int(record["iy"])))
+            except (ValueError, KeyError, TypeError):
+                places = []
+                break
+    if len(places) != flat.shape[0]:          # no record: the order measured
+        places = [divmod(n, grid[1]) for n in range(flat.shape[0])]
+    for row, (i, j) in zip(flat, places):
+        if 0 <= i < grid[0] and 0 <= j < grid[1]:
+            out[i, j] = row
+    return out
+
+
+def _ascending(axis, values, dim):
+    axis = np.asarray(axis, dtype=float)
+    order = np.argsort(axis, kind="stable")
+    return axis[order], np.take(values, order, axis=dim)
+
+
+def _parse_edc_scan(f: h5py.File, g: str) -> NxsScan:
+    """The EDCs of a scan that keeps no cut (ANTARES Python Control, "Kept
+    per point: EDC"). Against one motor, a ``cut``: the motor across, the
+    energy up. Against two (an EDC-based SPEM), a ``map`` -- motor, motor,
+    energy -- whose constant-energy picture is the real-space image at that
+    energy. Neither axis of position is an emission angle, so nothing
+    derived from it is converted to momentum (``scan.no_angle_axis``)."""
+    layout = _edc_layout(f, g)
+    if layout is None:
+        raise KeyError(f"{g} has no EDCs against its motors")
+    actuators, energies, grid = layout
+    why = "positions of the sample, not emission angles: EDCs against "
+    if len(grid) == 1:
+        (name, unit, x), = actuators
+        x, values = _ascending(x, np.asarray(f[f"{g}/pythoncontrol/edc"][()], dtype=float), 0)
+        scan = NxsScan(kind="cut", filename_prefix="EDC_")
+        scan.x, scan.y = x, energies
+        scan.value = np.ascontiguousarray(values)
+        scan.labels = {"x": _axis_title(name, unit), "y": f"Energy ({ENERGY_UNIT})"}
+        scan.info["scan.actuator"] = name
+        scan.info["scan.no_angle_axis"] = why + _short_name(name)
+        scan.info["scan.layout"] = (
+            f"the EDCs of a scan of {_short_name(name)} (ANTARES Python "
+            f"Control, pythoncontrol/edc): one spectrum per point")
+        return scan
+    (outer_name, outer_unit, outer), (inner_name, inner_unit, inner) = actuators
+    values = _edc_grid(f, g, grid)
+    outer, values = _ascending(outer, values, 0)
+    inner, values = _ascending(inner, values, 1)
+    scan = NxsScan(kind="map", filename_prefix="EDCMap_")
+    scan.x, scan.k, scan.z = outer, inner, energies
+    scan.value = np.ascontiguousarray(values)
+    scan.labels = {"x": _axis_title(outer_name, outer_unit),
+                   "k": _axis_title(inner_name, inner_unit),
+                   "z": f"Energy ({ENERGY_UNIT})"}
+    scan.info["axis0.role"] = "position"
+    scan.info["scan.actuators"] = f"{outer_name} (first axis), {inner_name} (second)"
+    scan.info["scan.no_angle_axis"] = (why + f"{_short_name(outer_name)} and "
+                                       f"{_short_name(inner_name)}")
+    scan.info["scan.layout"] = (
+        f"an EDC-based spatial scan (ANTARES Python Control, "
+        f"pythoncontrol/edc): one EDC at every point of the "
+        f"{grid[0]} x {grid[1]} grid, as a map of position, position, energy")
     return scan
 
 
@@ -1271,6 +1418,9 @@ def _parse_phd(f: h5py.File, names: "list[str]", progress=None) -> NxsScan:
                         "z": energy_label})
 
     scan.info.update(_read_common_info(f, "/" + frames[0]["entry"]))
+    # the sample's position: the first frame's (the photon energy is what
+    # the scan moves)
+    scan.fourd_info.update(_read_fourd_info(f, "/" + frames[0]["entry"]))
     scan.info.update(notes)
     scan.info["antares.phd_members"] = len(frames)
     scan.info["antares.phd_entries"] = [item["entry"] for item in frames]
@@ -1393,6 +1543,14 @@ def list_datasets(path: str) -> "list[dict]":
                                     "start_time": _first_string(f, f"{g}/start_time")})
                     continue
                 if case == 7:
+                    edc = _edc_layout(f, g)
+                    if edc is not None:         # the spectra first: what an EDC scan is for
+                        out.append({
+                            "entry": f"{name}#{EDC_ROW}",
+                            "kind": KIND_LABELS["cut" if len(edc[2]) == 1 else "map"],
+                            "title": _first_string(f, f"{g}/title")
+                            or "EDCs against " + ", ".join(_short_name(a[0]) for a in edc[0]),
+                            "start_time": _first_string(f, f"{g}/start_time")})
                     for entry, label, title in _sensor_rows(f, g):
                         out.append({
                             "entry": entry, "kind": label,
@@ -1588,6 +1746,8 @@ def load_soleil_nxs(path: str, entry: Optional[str] = None,
             scan = _parse_case34(f, g, ("data_04", "data_05", "data_06"), ("data_07", "data_08", "data_09"), "data_11")
         elif case == 6:
             scan = _parse_phd_frame(f, g)
+        elif case == 7 and sensor == EDC_ROW:
+            scan = _parse_edc_scan(f, g)
         elif case == 7:
             scan = _parse_sensor_scan(f, g, sensor)
         else:

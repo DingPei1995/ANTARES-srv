@@ -148,11 +148,8 @@ class MemoryBudget:
         return int(getattr(value, "nbytes", 0) or 0)
 
     # The budget *owns a reference* to what it caches, like any other
-    # holder: it takes one in put() and gives it back when the entry goes.
-    # It used to hand its one object to every caller without counting them,
-    # so the first viewer to close released the only reference and closed
-    # the file -- and the budget went on handing out the dead object, which
-    # failed on the next read with "identifier is not of specified type".
+    # holder: it takes one in put() and gives it back when the entry goes,
+    # so a viewer closing cannot close the file under the cached object.
     @staticmethod
     def _retain(data):
         retain = getattr(data, "retain", None)

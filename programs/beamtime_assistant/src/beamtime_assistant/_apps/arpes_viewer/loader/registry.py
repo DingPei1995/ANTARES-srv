@@ -49,7 +49,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 __all__ = ["Loader", "LoadOptions", "AXIS_ROLES", "register", "loaders",
-           "get_loader", "detect", "load", "list_entries", "apply_options"]
+           "get_loader", "detect", "load", "list_entries", "apply_options",
+           "role_is_angle", "k_conversion_problem", "energy_axis_problem"]
 
 
 #: What the first axis of a 3-D "map" can actually be. The key is what gets
@@ -336,6 +337,67 @@ def role_is_angle(scan) -> bool:
     role = (getattr(scan, "info", {}) or {}).get("axis0.role", "angle")
     _label, _unit, convertible = AXIS_ROLES.get(str(role), AXIS_ROLES["other"])
     return bool(convertible)
+
+
+def _flag(info: dict, key: str) -> str:
+    """The text of a metadata flag that says an axis is missing ("" if the
+    dataset does not say so). A flag is a reason, written by the reader."""
+    value = (info or {}).get(key)
+    if value is None or value is False:
+        return ""
+    if isinstance(value, bytes):
+        value = value.decode("utf-8", "replace")
+    text = str(value).strip()
+    return "" if text.lower() in ("", "0", "false", "no") else text
+
+
+# Units a cut's first axis is in when it is a position or a detector pixel
+# (a transmission-mode spectrum, a line scan), never an emission angle.
+_NOT_ANGLE_UNITS = {"mm", "µm", "μm", "um", "nm", "px", "pixel", "pixels"}
+
+
+def _unit_of(label: str) -> str:
+    """The unit in an axis label's last parentheses ("X (mm)" -> "mm")."""
+    label = label.strip()
+    if label.endswith(")") and "(" in label:
+        return label[label.rfind("(") + 1:-1].strip().lower()
+    return ""
+
+
+def k_conversion_problem(scan) -> "str | None":
+    """Why ``scan`` must not be converted from angle to momentum, or None.
+
+    Two flags, set by a reader on a dataset that is not an angle-resolved
+    measurement and kept by everything derived from it: ``scan.no_angle_axis``
+    (no axis is an emission angle: an image against two motors, EDCs against
+    a motor) and ``scan.no_energy_axis``. A map whose first axis is not an
+    angle (``axis0.role``) is refused as well. Anything that says nothing is
+    an angle-resolved measurement, as every file read before these flags."""
+    info = getattr(scan, "info", {}) or {}
+    for key in ("scan.no_angle_axis", "scan.no_energy_axis"):
+        reason = _flag(info, key)
+        if reason:
+            return (reason if reason.lower() not in ("1", "true", "yes")
+                    else "this dataset has no emission-angle axis")
+    if getattr(scan, "kind", "") == "cut":
+        unit = _unit_of(str((getattr(scan, "labels", {}) or {}).get("x", "")))
+        if unit in _NOT_ANGLE_UNITS:
+            return (f"this cut's first axis is in {unit}, a position, not an "
+                    f"emission angle")
+    if getattr(scan, "kind", "") == "map" and not role_is_angle(scan):
+        return (f"this map's first axis is “{info.get('axis0.role')}”, not "
+                f"an emission angle")
+    return None
+
+
+def energy_axis_problem(scan) -> "str | None":
+    """Why ``scan`` has no energy axis for a Fermi edge, or None: its reader
+    said so (``scan.no_energy_axis``)."""
+    reason = _flag(getattr(scan, "info", {}) or {}, "scan.no_energy_axis")
+    if not reason:
+        return None
+    return (reason if reason.lower() not in ("1", "true", "yes")
+            else "this dataset has no energy axis")
 
 
 _INSTALLED = False

@@ -1169,7 +1169,6 @@ class FigureCanvas(QWidget):
         self._scale = 1.0
         self._origin = (0.0, 0.0)
         self._rect = None              # where the page sits: x, y, w, h (px)
-        self._picking = None           # a callback while a point is picked
         self._drag = None              # what the mouse is doing
         self._guides = []              # snapping guides: ("v"/"h", mm)
         self._draft = None             # the shape or box being drawn
@@ -1424,27 +1423,6 @@ class FigureCanvas(QWidget):
                 return ("panel", index)
         return None
 
-    def _locate(self, pos):
-        """Which panel was clicked, and where in its data."""
-        if self._rect is None:
-            return None
-        mm_x, mm_y = self.to_mm(pos)
-        _w, _h, rects = self.figure.layout()
-        for rect in reversed(rects):
-            if (rect["x"] <= mm_x <= rect["x"] + rect["w"]
-                    and rect["y"] <= mm_y <= rect["y"] + rect["h"]):
-                panel = self.figure.panels[rect["index"]]
-                (x0, x1), (y0, y1) = self.figure.panel_ranges(panel)
-                fx = (mm_x - rect["x"]) / rect["w"]
-                fy = 1.0 - (mm_y - rect["y"]) / rect["h"]
-                if panel.invert_x:
-                    fx = 1.0 - fx
-                if panel.invert_y:
-                    fy = 1.0 - fy
-                return rect["index"], x0 + fx * (x1 - x0), y0 + fy * (y1 - y0)
-        return None
-
-    # -- snapping ------------------------------------------------------------
     def _snap_value(self, value):
         return round(value * 2.0) / 2.0 if self.snap else value
 
@@ -1518,17 +1496,6 @@ class FigureCanvas(QWidget):
         return (left, top, max(right - left, 2.0), max(bottom - top, 2.0))
 
     # -- the mouse -------------------------------------------------------------
-    def start_point_picking(self, callback):
-        """The next click reports ``(panel index, x, y)`` in data
-        coordinates -- how an annotation gets placed where it is wanted
-        rather than typed in blind."""
-        self._picking = callback
-        self.setCursor(Qt.CrossCursor)
-
-    def stop_point_picking(self):
-        self._picking = None
-        self.setCursor(Qt.ArrowCursor if self.tool == "select" else Qt.CrossCursor)
-
     def _begin_change(self):
         """Before the first change of a gesture: an undo step, and a page
         laid out by hand from here on."""
@@ -1547,14 +1514,6 @@ class FigureCanvas(QWidget):
                 self.menuRequested.emit("page", -1, event.globalPos())
             return
         if event.button() != Qt.LeftButton:
-            return
-        if self._picking is not None:
-            found = self._locate(event.pos())
-            if found is None:
-                return
-            callback, self._picking = self._picking, None
-            self.stop_point_picking()
-            callback(*found)
             return
         x, y = self.to_mm(event.pos())
         if self.tool == "select":
@@ -2397,17 +2356,6 @@ class FigureToolsDialog(QDialog):
         self.figure.fit_grid(self.figure.cols)
         self.window_.canvas.selected = min(index, len(self.figure.panels) - 1)
         self.sync()
-
-    def _move(self, delta):
-        index = self.panel_combo.currentIndex()
-        target = index + delta
-        if not (0 <= index < len(self.figure.panels)) or not (0 <= target < len(self.figure.panels)):
-            return
-        panels = self.figure.panels
-        panels[index], panels[target] = panels[target], panels[index]
-        self.window_.canvas.selected = target
-        self.sync()
-        self.panel_combo.setCurrentIndex(target)
 
     def _sync_figure(self):
         style = self.figure.style
@@ -3887,11 +3835,6 @@ class FigureWindow(QMainWindow):
         self.tools_button.setChecked(True)
         self.side.setVisible(True)
         return self._tools
-
-    def pick_point(self, message, callback):
-        self.hint.setText(message)
-        self.canvas.start_point_picking(
-            lambda index, x, y: (self.hint.setText(""), callback(index, x, y)))
 
     # -- undo ----------------------------------------------------------------
     def _snapshot(self):
