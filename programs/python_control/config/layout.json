@@ -148,6 +148,11 @@
         "label": "Beamline energy configuration"
       },
       "change_command": "ChangeConfiguration",
+      "change_arguments": {
+        "_comment": "The DevShort argument of ChangeConfiguration for each undulator (see its description in Jive: Test device, ChangeConfiguration). null = not known yet: nothing is sent.",
+        "HU60": null,
+        "HU256": null
+      },
       "options": {
         "HU60": {
           "devices": [

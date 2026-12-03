@@ -12,6 +12,15 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-03
 
+**Fix of the fix: ChangeConfiguration needs a DevShort argument.** On srv12 the command was refused ("needs an
+argument of type DevShort"). The argument of each undulator is now in `config/layout.json`
+(`exclusive / undulator / change_arguments`), still `null` (not known yet): until it is filled in, nothing is sent and
+the program says so, with the Tango description of the argument (`in_desc`, added to `command_infos` of the Tango
+backend). With a number, `ChangeConfiguration(<number>)` is sent and the configuration read back.
+Motor positions that could not be closed (srv11, Beamtime Assistant and the main panel on two desktops, Vacuum opened
+from the main panel): not reproduced in simulation (Motor positions, then Vacuum, then closing Motor positions
+works); `logs/app.log` of that time is needed.
+
 **Fix: selecting the undulator in use now changes the beamline energy configuration.** Choosing HU60 / HU256 in the
 Undulator panel only wrote `config/state.json`; `i12-m-c00/ex/beamlineenergy` kept its old `currentConfiguration`.
 Now (`ExclusiveBar` of `ui/panels.py`, `change_command` of the group in `config/layout.json`) the confirmation says so,

@@ -398,7 +398,7 @@ class TangoBackend(object):
     def command_infos(self, device):
         self._command_info(device, "state")
         return {key: {"name": c.cmd_name, "in_type": self._type_name(c.in_type),
-                      "out_type": self._type_name(c.out_type)}
+                      "out_type": self._type_name(c.out_type), "in_desc": str(c.in_type_desc or "")}
                 for key, c in self._commands[device.lower()].items()}
 
     # ---- acting (two locks: Gateway, then _guard here) -------------------

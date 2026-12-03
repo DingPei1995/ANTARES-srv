@@ -68,45 +68,76 @@ class ExclusiveBar(QFrame):
                            "Nothing selected: no undulator function is shown.")
 
     def _configuration(self):
-        """(device, command) of the beamline energy configuration, or None."""
-        info = self.interlock.groups[self.group_id].get("info")
-        command = self.interlock.groups[self.group_id].get("change_command")
-        return (info["device"], info["attribute"], command) if info and command else None
+        """(device, attribute, command, {option: argument}) of the beamline energy configuration, or None."""
+        group = self.interlock.groups[self.group_id]
+        info, command = group.get("info"), group.get("change_command")
+        if not (info and command):
+            return None
+        arguments = {k: v for k, v in (group.get("change_arguments") or {}).items() if not k.startswith("_")}
+        return info["device"], info["attribute"], command, arguments
 
     def _announce(self, option):
-        if self._configuration() is None:
+        spec = self._configuration()
+        if spec is None:
             return "\n\nThe selection itself sends nothing to the beamline."
-        device, _, command = self._configuration()
-        return ("\n\nIf the beamline energy configuration is not %s yet, %s/%s is sent to change it." %
-                (option, device, command))
+        device, _, command, arguments = spec
+        if arguments.get(option) is None:
+            return ("\n\nThe beamline energy configuration is NOT changed: the argument of %s/%s for %s is not "
+                    "known yet (config/layout.json, change_arguments)." % (device, command, option))
+        return ("\n\nIf the beamline energy configuration is not %s yet, %s/%s(%s) is sent to change it." %
+                (option, device, command, arguments[option]))
+
+    def _command_description(self, device, command):
+        """The Tango description of the command's argument (the numbers of the configurations), or ""."""
+        try:
+            infos = self.ctx.gateway.backend.command_infos(device)
+        except Exception:
+            return ""
+        for info in infos.values():
+            if str(info.get("name", "")).lower() == command.lower():
+                return info.get("in_desc", "")
+        return ""
 
     def _change_configuration(self, option):
-        """Selecting the undulator in use also switches the beamline energy configuration: send the command
-        ChangeConfiguration when currentConfiguration is not the option yet, then read it back."""
+        """Selecting the undulator in use also switches the beamline energy configuration: send
+        ChangeConfiguration(<argument of the option>) when currentConfiguration is not the option yet, then read
+        it back. The DevShort argument of each option is in config/layout.json (change_arguments)."""
         spec = self._configuration()
         if spec is None or not option:
             return
-        device, attribute, command = spec
+        device, attribute, command, arguments = spec
         gateway = self.ctx.gateway
+        title = "Beamline energy configuration"
         try:
             now = str(gateway.read_attribute(device, attribute))
-            if option.lower() in now.lower():
-                return
-            gateway.command(device, command)
+        except Exception:
+            now = None
+        if now is not None and option.lower() in now.lower():
+            return
+        argument = arguments.get(option)
+        if argument is None:
+            desc = self._command_description(device, command)
+            QMessageBox.warning(self, title, "The undulator in use is %s, but the beamline energy configuration is "
+                                "'%s' and was NOT changed: the argument of %s/%s for %s is not known yet.\n\n"
+                                "%sSet it in config/layout.json (exclusive / undulator / change_arguments), or change "
+                                "the configuration in the COOX / ATK panel." % (
+                                    option, now if now is not None else "unreadable", device, command, option,
+                                    ("Tango description of the argument: %s\n\n" % desc) if desc else ""))
+            return
+        try:
+            gateway.command(device, command, argument)
             after = str(gateway.read_attribute(device, attribute))
         except ReadOnlyError as exc:
-            QMessageBox.warning(self, "Beamline energy configuration", "%s\n\nThe undulator in use is selected, "
-                                "but the configuration was NOT changed." % exc)
+            QMessageBox.warning(self, title, "%s\n\nThe undulator in use is selected, but the configuration was "
+                                "NOT changed." % exc)
             return
         except Exception as exc:
-            QMessageBox.warning(self, "Beamline energy configuration",
-                                "%s/%s failed: %s\n\nThe undulator in use is selected, but the configuration "
-                                "was NOT changed." % (device, command, exc))
+            QMessageBox.warning(self, title, "%s/%s(%s) failed: %s\n\nThe undulator in use is selected, but the "
+                                "configuration was NOT changed." % (device, command, argument, exc))
             return
         if option.lower() not in after.lower():
-            QMessageBox.warning(self, "Beamline energy configuration",
-                                "%s was sent, but %s is still '%s' (it may need a few seconds). Check it in the "
-                                "field above." % (command, attribute, after))
+            QMessageBox.warning(self, title, "%s(%s) was sent, but %s is '%s' (it may need a few seconds). Check it "
+                                "in the field above." % (command, argument, attribute, after))
 
     def _choose(self, option):
         current = self.interlock.selected(self.group_id)
