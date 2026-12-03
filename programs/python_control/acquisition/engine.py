@@ -27,7 +27,7 @@ import time
 
 from tango_access.gateway import ReadOnlyError
 
-from . import livedata, modes, nexus_file, preflight, ruche_link, scan_lock, scanserver, storage
+from . import beam_watch, livedata, modes, nexus_file, preflight, ruche_link, scan_lock, scanserver, storage
 from .analyser import AnalyserError, make_analyser, region_mode
 
 log = logging.getLogger("antares.scan")
@@ -176,6 +176,11 @@ class ScanStopped(Exception):
     pass
 
 
+class ScanRewind(Exception):
+    """The beam is back after a loss: the scan loop goes back a few points (generic._Runner); raised by
+    ScanContext.checkpoint only inside a loop that can go back."""
+
+
 class ScanError(Exception):
     pass
 
@@ -261,6 +266,8 @@ class ScanContext(object):
         self.plan = None                                # the generic plan being run (generic.execute)
         self._acquired = False                          # the next point() follows an analyser acquisition
         self.timing = PointTiming()                     # where the time of the points goes (scan log)
+        self.step_points = 0                            # points of the current step recorded (beam loss: going back)
+        self.rewind_ok = False                          # inside a loop that can go back (generic._Runner)
 
     # ---- the storage of one scan step ---------------------------------------
     @property
@@ -280,6 +287,7 @@ class ScanContext(object):
     def begin_scan(self, scan, params):
         """Called by the manager before each scan step."""
         self.scan_id = scan.id
+        self.step_points = 0
         self.timing = PointTiming()
         self.store = storage.NoStorage()
         if self.config.get("_mode", {}).get("storage") == "local" and scan.save_result:
@@ -370,10 +378,41 @@ class ScanContext(object):
         self.manager._log(text)
 
     def checkpoint(self):
-        """Call between steps: honours Stop and Pause."""
+        """Call between steps: honours Stop and Pause (and, after a beam loss, going back a few points)."""
         self.manager._wait_if_paused()
         if self.manager._stop.is_set():
             raise ScanStopped()
+        if self.rewind_ok and self.manager._rewind is not None:
+            raise ScanRewind()
+
+    def take_rewind(self):
+        """After a beam loss: the number of points of this step to keep (the others are measured again), or None."""
+        with self.manager._lock:
+            keep, self.manager._rewind = self.manager._rewind, None
+        return keep
+
+    def forget(self, drop):
+        """The last `drop` points of this step are measured again: out of the data (local storage, NeXus file,
+        the result, the Data viewer)."""
+        drop = min(int(drop), self.step_points)
+        if drop <= 0:
+            return 0
+        keep = self.step_points - drop
+        self.step_points = keep
+        manager = self.manager
+        del manager.points[len(manager.points) - min(drop, len(manager.points)):]
+        try:
+            self.store.rewind(keep)
+        except Exception as exc:                        # noqa: BLE001 (the data of the points measured again follow)
+            self.say("local data: the points measured again could not be removed (%s)" % exc)
+        if self.nexus is not None:
+            self.nexus.drop(drop)
+        done = getattr(manager, "_offset", 0) + keep
+        with manager._lock:
+            manager._status.update(done=done)
+        manager.live.write("rewind", {"drop": drop, "_done": done})
+        self.say("BEAM: going back %d point(s): measured again from point %d" % (drop, keep + 1))
+        return drop
 
     def _act(self, text):
         self.actions += 1
@@ -397,6 +436,7 @@ class ScanContext(object):
         if self.photon_energy is not None:
             record.setdefault("photon_energy", self.photon_energy)
         saving = time.time()
+        self.step_points = done
         if not self.dry:
             try:
                 self.store.point(done, record)
@@ -787,6 +827,14 @@ class ScanManager(object):
         self._data_seen = False             # the first cut / point of the scan has been announced ("data" event)
         self.sync_thread = None             # the move of the last NeXus file to Ruche (ruche_link.after_scan)
         self.setup = SETUPS[0] if self.config.get("setup") not in SETUPS else self.config["setup"]
+        # after a beam loss: close VS.10, pause, open again and go on when the beam is back (beam_watch.py). The
+        # Data acquisition window's check box "Restart the scan after a beam loss" (off at every start).
+        self.beam_restart = False
+        self._beam = None                   # the BeamWatch of the scan running
+        self._ctx = None                    # the ScanContext of the scan running
+        self._rewind = None                 # after a beam loss: the points of the step to keep (ScanContext)
+        self._lost_at = None                # points of the step recorded when the beam was lost
+        self._paused_by_user = False
 
     # ---- the setup of the end station: normal, or a test without beam and without focusing optic -----------
     def set_setup(self, name):
@@ -1049,6 +1097,7 @@ class ScanManager(object):
 
     def pause(self):
         if self.is_busy():
+            self._paused_by_user = True
             self._resume.clear()
             self._set(state="paused")
             self.live.write("status", {"state": "paused"})
@@ -1056,6 +1105,12 @@ class ScanManager(object):
 
     def resume(self):
         if self.is_busy():
+            self._paused_by_user = False
+            if self._lost_at is not None:               # Resume by hand during a beam loss
+                if self._beam is not None:
+                    self._beam.resumed_by_hand()
+                self._log("Resume by hand during the beam loss: the last points are measured again")
+                self._set_rewind()
             self._resume.set()
             self._set(state="running")
             self.live.write("status", {"state": "running"})
@@ -1129,9 +1184,15 @@ class ScanManager(object):
         elif not self._quiet:                           # the viewer's live folder belongs to this scan now
             livedata.claim(LIVE_DIR, {"by": "Data acquisition", "scan": plan[0][0].id if single else "custom",
                                       "started": time.strftime("%Y-%m-%d %H:%M:%S")})
+        self._ctx, self._rewind, self._lost_at, self._paused_by_user = ctx, None, None, False
+        self._beam = beam_watch.BeamWatch(self, self.config).start() if self.beam_watch_wanted(plan, dry) else None
         try:
             self._run_plan(ctx, plan, dry, single)
         finally:
+            if self._beam is not None:
+                self._beam.stop()
+                self._beam = None
+            self._ctx, self._lost_at = None, None
             if dry and self._actions is not None:
                 try:
                     self._actions.close()
@@ -1250,6 +1311,54 @@ class ScanManager(object):
             self._log("2D cuts not saved: %s" % exc)
             return None
         return os.path.basename(path)
+
+    # ---- beam loss (beam_watch.py): called by the watch thread ----------------------------------------------
+    def beam_watch_wanted(self, plan, dry):
+        """The beam is watched for this scan: the check box is ticked, a real scan, the beam measured."""
+        return (self.beam_restart and not dry and not self.no_beam()
+                and any(getattr(scan, "needs_beam", False) for scan, _p, _c in plan))
+
+    def beam_is_down(self):
+        return self._lost_at is not None
+
+    def _beam_lost(self, why):
+        """The beam is lost: VS.10 closed first, then the scan paused (after the point being measured)."""
+        ctx = self._ctx
+        self._lost_at = ctx.step_points if ctx is not None else 0
+        spec = beam_watch.config_of(self.config)
+        self._log("BEAM DOWN (%s) after point %d" % (why, self._lost_at))
+        if spec["close_shutter"]:
+            cfg = self.shutter_config()
+            try:
+                self.gateway.command(cfg["device"], spec["shutter_close_command"])
+                self._log("BEAM DOWN: %s %s sent" % (cfg["label"], spec["shutter_close_command"]))
+            except Exception as exc:                    # noqa: BLE001 (read-only, refused: said, the scan pauses)
+                self._log("BEAM DOWN: %s NOT closed: %s" % (cfg["label"], " ".join(str(exc).split())[:200]))
+        self._resume.clear()
+        self._set(state="paused", message="BEAM DOWN: paused, goes on by itself when the beam is back")
+        self.live.write("status", {"state": "paused"})
+
+    def _set_rewind(self):
+        if self._lost_at is None:
+            return
+        back = int(beam_watch.config_of(self.config)["rewind_points"])
+        with self._lock:
+            self._rewind = max(0, self._lost_at - back)
+        self._lost_at = None
+
+    def _beam_back(self):
+        """Front end and VS.10 open again: go back a few points and resume (unless paused by hand before)."""
+        if self._lost_at is None:                       # resumed by hand meanwhile
+            return
+        self._set_rewind()
+        if self._paused_by_user:
+            self._log("beam back: the scan was paused by hand before: it stays paused (Resume)")
+            self._set(message="beam back; paused by hand")
+            return
+        self._log("beam back: the scan goes on")
+        self._resume.set()
+        self._set(state="running", message="")
+        self.live.write("status", {"state": "running"})
 
     def _wait_if_paused(self):
         while not self._resume.wait(0.2):

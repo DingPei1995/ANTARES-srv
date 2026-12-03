@@ -168,6 +168,25 @@ def main():
             print("select %s: %s/%s(%s) would be sent, then currentConfiguration read back"
                   % (option, device, group.get("change_command"), arguments[option]))
 
+    print("\n=== Front end (beam loss watch, config/acquisition.json beam_loss: down_states to confirm)")
+    try:
+        with open(os.path.join("config", "acquisition.json"), "r", encoding="utf-8") as fh:
+            beam = json.load(fh).get("beam_loss") or {}
+        fe = (beam.get("front_end") or {}).get("device", "tdl-i12-m/vi/tdl.1")
+        print("beam_loss: %s" % json.dumps(beam))
+        state, status = gw.read_state(fe)
+        print("%s state: %s" % (fe, state))
+        print("status:\n    " + "\n    ".join(str(status).splitlines()))
+        for name in gw.list_attributes(fe):
+            try:
+                print("    %s = %s" % (name, short(gw.read_attribute(fe, name)["value"], 200)))
+            except Exception as exc:                            # noqa: BLE001
+                print("    %s NOT READ: %s" % (name, short(exc, 120)))
+        print("(during a beam loss the state should be one of %s; if not, tell Claude what it was)"
+              % (beam.get("front_end") or {}).get("down_states"))
+    except Exception as exc:                                    # noqa: BLE001
+        print("front end NOT READ: %s" % short(exc))
+
     print("\n=== CANDIDATES (lines of the descriptions and properties that name an undulator or a number)")
     found = False
     for text in texts:

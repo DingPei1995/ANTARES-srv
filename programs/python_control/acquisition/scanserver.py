@@ -99,7 +99,7 @@ def run_line(ctx, scan_id, values, integration_s, on_point):
     last_frame = 0.0
     analyser = ctx.config.get("analyser", {})
     while True:
-        if ctx.manager._stop.is_set():
+        if ctx.manager._stop.is_set() or ctx.manager.beam_is_down():     # beam loss: the line is measured again
             try:
                 ctx.gateway.command(device, cmds["abort"])
             except Exception as exc:

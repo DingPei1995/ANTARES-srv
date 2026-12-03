@@ -916,6 +916,10 @@ class ViewerWindow(QMainWindow):
                 "" if record.get("saved") else
                 "      (read-only monitor: nothing saved here)" if record.get("scan") == "monitor"
                 else "      (test run: not saved)"))
+        elif kind == "rewind":                          # beam loss: these points are measured again
+            self._rewind(int(record.get("drop") or 0))
+            if record.get("_done") is not None:
+                self.progress.setValue(int(record["_done"]))
         elif kind == "end":
             text = self.header.text().replace("RUNNING", str(record.get("state", "")).upper())
             if record.get("result_file"):
@@ -932,6 +936,19 @@ class ViewerWindow(QMainWindow):
                     self.progress.setMaximum(int(done))
                 self.progress.setValue(int(done))
             self._add(record)
+
+    def _rewind(self, drop):
+        """After a beam loss the scan goes back: its last `drop` points leave the pictures (measured again)."""
+        if drop <= 0 or not self.points:
+            return
+        keep, view, last = self.points[:max(0, len(self.points) - drop)], self.view, self.last.isChecked()
+        self._clear()
+        self._set_view(view)
+        for record in keep:
+            self._add(record)
+        if self.view == "raster" and keep:
+            self._raster_tick()
+        self.last.setChecked(last)
 
     # ---- saved results -------------------------------------------------------
     def _open(self):

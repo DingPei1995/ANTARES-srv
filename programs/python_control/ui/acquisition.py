@@ -844,6 +844,9 @@ class AcquisitionWindow(BaseWindow):
         body.addWidget(sub)
         body.addWidget(self._mode_banner())
         body.addWidget(self._setup_row())
+        beam_row = self._beam_row()
+        if beam_row is not None:
+            body.addWidget(beam_row)
         body.addWidget(self._data_row())
         from widgets.flow_layout import FlowLayout
         from .windows import panel_card
@@ -965,6 +968,54 @@ class AcquisitionWindow(BaseWindow):
         self.setup_note.setObjectName("warn" if no_optic else "muted")
         self.setup_note.style().unpolish(self.setup_note)
         self.setup_note.style().polish(self.setup_note)
+
+    # ---- beam loss: restart the scan when the beam is back (acquisition/beam_watch.py) --------------------------
+    def _beam_row(self):
+        """The check box "Restart the scan after a beam loss": off at every start; ticked, a real scan measuring the
+        beam watches the front end (closes VS.10 and pauses at a beam loss, opens again, goes back and goes on)."""
+        from acquisition import beam_watch
+        spec = beam_watch.config_of(self.ctx.scans.config)
+        if not spec.get("enabled", True):
+            return None
+        frame = QFrame()
+        frame.setObjectName("card")
+        row = QHBoxLayout(frame)
+        row.setContentsMargins(14, 6, 14, 6)
+        self.beam_restart = QCheckBox("Restart the scan after a beam loss")
+        self.beam_restart.setChecked(bool(self.ctx.scans.beam_restart))
+        fe = spec["front_end"]
+        self.beam_restart.setToolTip(
+            "Ticked: during a scan measuring the beam (analyser or MCP), the front end %s is read every %g s.\n"
+            "Beam loss = the front end goes to %s (closed by the machine; closed by hand is NOT a beam loss):\n"
+            "  %s is closed at once and the scan is paused.\n"
+            "Beam back: the front end is opened (%s), then %s, the scan goes back %d points (they are measured\n"
+            "again) and goes on. If something does not open, the scan stays paused: open by hand, then Resume.\n"
+            "Not ticked: nothing is watched (as before). Off at every start of the program; greyed out during a scan.\n"
+            "Config: 'beam_loss' in config/acquisition.json%s." % (
+                fe["device"], float(spec["poll_s"]), "/".join(fe["down_states"]), self.ctx.scans.shutter_config()["label"],
+                fe["open_command"], self.ctx.scans.shutter_config()["label"], int(spec["rewind_points"]),
+                "" if spec.get("verified") else " (NOT VERIFIED on the beamline yet)"))
+        self.beam_restart.toggled.connect(self._beam_restart_toggled)
+        row.addWidget(self.beam_restart)
+        self.beam_note = label("", "muted")
+        self.beam_note.setWordWrap(True)
+        row.addWidget(self.beam_note, 1)
+        self._beam_restart_toggled(self.beam_restart.isChecked())
+        return frame
+
+    def _beam_restart_toggled(self, on):
+        from acquisition import beam_watch
+        self.ctx.scans.beam_restart = bool(on)
+        if hasattr(self, "beam_note"):
+            back = int(beam_watch.config_of(self.ctx.scans.config)["rewind_points"])
+            self.beam_note.setText(
+                "Beam loss: VS.10 closed, scan paused; when the beam is back the front end and VS.10 are opened, the "
+                "scan goes back %d points (measured again) and goes on." % back
+                if on else "Not ticked: a beam loss is not watched (the scan goes on, as before).")
+        try:
+            self.ctx.gateway.log_action("Data acquisition: restart the scan after a beam loss %s" % ("ON" if on else "OFF"))
+        except Exception:                               # noqa: BLE001
+            pass
 
     # ---- the data connection: its state; set in the Beamtime Assistant (or, started alone, by the button) ----
     def _data_row(self):

@@ -12,6 +12,15 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-03
 
+**Restart the scan after a beam loss** (owner). A check box in the Data acquisition window, "Restart the scan after
+a beam loss", off at every start (not ticked: as before). Ticked, during a real scan measuring the beam
+(`acquisition/beam_watch.py`) the front end (TDL) is read every second; DISABLE (closed by the machine, not by hand)
+closes VS.10 at once and pauses the scan; when the front end leaves DISABLE it is opened, then VS.10, and the scan goes
+back 2 points (the point being measured and the two before are measured again and replace the old ones: local data,
+NeXus file, result, Data viewer; a SPEM goes back across its lines; a ScanServer line is aborted and measured again
+from there) and goes on. Not opened: stays paused (open by hand, Resume). Config `beam_loss` (acquisition.json),
+verified = false: the front end's state at a beam loss is in the server test report now. Test `test_beam_loss.py`.
+
 **Data viewer drawn as ARPES viewer, Go to the cursor, STOP; inputs locked during a scan; SPEM lighter; server test
 of the beamline energy configuration** (owner).
 - The constant-energy map was transposed against ARPES viewer's contour: now the scanned value (DeflX, hv, the motor)

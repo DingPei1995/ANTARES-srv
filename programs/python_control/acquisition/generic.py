@@ -451,23 +451,68 @@ class _Runner(object):
                     continue
                 self.loop(item, number, region)
             return
-        for ix, iy, x, y in _points(plan.axes, None):  # INSIDE: at every point each region
-            if plan.axes:
-                self.set_axis(plan.axes[0], x)
-            for number, region in regions:
-                self.start_region(number, region, always=False)
-                record = self.base_record(item, ix, iy, x, y, number)
-                self.measure(region, ix, iy, x, y, record)
+        points, per = list(_points(plan.axes, None)), max(1, len(regions))
+        self._loop(points, per, lambda point, first: self._inside_point(item, regions, point))
+
+    def _inside_point(self, item, regions, point):      # INSIDE: at every point each region
+        ix, iy, x, y = point
+        if self.plan.axes:
+            self.set_axis(self.plan.axes[0], x)
+        for number, region in regions:
+            self.start_region(number, region, always=False)
+            record = self.base_record(item, ix, iy, x, y, number)
+            self.measure(region, ix, iy, x, y, record)
 
     def loop(self, item, number, region):
         plan = self.plan
-        for ix, iy, x, y in _points(plan.axes, region):
-            if plan.axes and (iy in (0, None) or not plan.two_d):
+
+        def one(point, first):
+            ix, iy, x, y = point
+            if plan.axes and (first or iy in (0, None) or not plan.two_d):
                 self.set_axis(plan.axes[0], x)
             if plan.two_d:
                 self.set_axis(plan.axes[1], y)
             record = self.base_record(item, ix, iy, x, y, number if not plan.two_d else None, region)
             self.measure(region, ix, iy, x, y, record)
+        self._loop(list(_points(plan.axes, region)), 1, one)
+
+    # ---- after a beam loss (beam_watch.py): the loop goes back a few points ------------------------------------
+    def _loop(self, points, per, one):
+        """one(point, first) for every point; `per` records per point. After a beam loss the loop goes back to the
+        point the scan manager asks (ScanContext.take_rewind) and measures again from there; `first` is True for
+        the first point measured after going back (the slow axis of a 2D scan is set again)."""
+        from .engine import ScanRewind
+        ctx, start, i, first = self.ctx, self.ctx.step_points, 0, True
+        while i < len(points):
+            back = self._go_back(start, per)
+            if back is not None:
+                i, first = back, True
+                continue
+            ctx.rewind_ok = True
+            try:
+                one(points[i], first)
+            except ScanRewind:
+                continue                                # _go_back at the top of the loop
+            finally:
+                ctx.rewind_ok = False
+            i, first = i + 1, False
+
+    def _go_back(self, start, per=1):
+        """The point index (in this loop) to measure again from, after a beam loss; None: nothing asked."""
+        ctx = self.ctx
+        keep = ctx.take_rewind()
+        if keep is None:
+            return None
+        if keep < start:
+            ctx.say("BEAM: %d point(s) of the loop before (another region or position) taken around the beam loss "
+                    "are NOT measured again; this loop starts again from its first point" % (start - keep))
+            keep = start
+        keep = start + (keep - start) // per * per
+        drop = ctx.forget(ctx.step_points - keep)
+        if drop:
+            del self.points[len(self.points) - min(drop, len(self.points)):]
+        self.done = ctx.step_points
+        return (keep - start) // per
 
     def scanserver_line(self, item, number, region):
         """Map/Cut on the beamline: the ScanServer steps DeflX (scanserver.py), as COOX."""
@@ -475,16 +520,24 @@ class _Runner(object):
         if not (ctx.points_by_scanserver and len(plan.axes) == 1 and plan.axes[0].name == "DeflX"):
             return False
         from .scans import _image_point, region_seconds
-        values = plan.axes[0].values(region)
-        start = self.done
+        values = list(plan.axes[0].values(region))
+        start, k = ctx.step_points, 0
+        while k < len(values):
+            base = start + k
 
-        def on_point(k, value, image, energies, angles):
-            record = dict(item.get("record") or {}, region=number, x=value, x_label=plan.axes[0].label,
-                          by="scanserver")
-            record.update(_image_point(image, energies, angles))
-            ctx.point(record, start + k + 1, self.total)
-        self.done += ctx.scanserver_line(values, region_seconds(region), on_point)
-        ctx.checkpoint()
+            def on_point(j, value, image, energies, angles, base=base):
+                record = dict(item.get("record") or {}, region=number, x=value, x_label=plan.axes[0].label,
+                              by="scanserver")
+                record.update(_image_point(image, energies, angles))
+                ctx.point(record, base + j + 1, self.total)
+            got = ctx.scanserver_line(values[k:], region_seconds(region), on_point)
+            self.done = base + got
+            ctx.checkpoint()                            # a beam loss aborts the line: paused here until it is back
+            back = self._go_back(start)
+            if back is not None:
+                k = back
+                continue
+            k = len(values)
         return True
 
 

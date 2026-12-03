@@ -631,7 +631,12 @@ BLOCKS = [
           "stages) are messages to Data acquisition, which asks and runs the step \"Go to position\" with the checks "
           "of every scan (limits, anti-collision, read-only switch, scan lock); the viewer itself never moves "
           "anything. While a scan runs every input of the Data acquisition windows is greyed out "
-          "(`ui/scan_input_lock.py`); only STOP, Pause / Resume and the emergency buttons stay."),
+          "(`ui/scan_input_lock.py`); only STOP, Pause / Resume and the emergency buttons stay. With the check box "
+          "\"Restart the scan after a beam loss\" ticked (off at every start), `acquisition/beam_watch.py` reads the "
+          "front end during a scan measuring the beam: DISABLE (closed by the machine) closes VS.10 and pauses; when it "
+          "leaves DISABLE the front end and VS.10 are opened and the scan goes back two points (`ScanRewind` in the "
+          "loops of `generic._Runner`; `ScanContext.forget` takes the points out of the local data, the NeXus file "
+          "(`NexusFile.drop`), the result and the Data viewer) and goes on."),
     ("shot", "24_acquisition_map_cut.png", 0.95, "Figure 13 - Map/Cut scan window: run bar, the analyser now, the analyser settings of the scan, the sample positions (Rough switch per row) and the energy regions."),
     ("shot", "30_viewer_map.png", 0.95, "Figure 14 - Data viewer: the 2D cut of one point on the right, the constant-energy map on the left, progress and log below."),
 

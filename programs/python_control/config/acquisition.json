@@ -459,6 +459,21 @@
     "open_states": ["OPEN"],
     "wait_s": 20.0
   },
+  "_beam_loss": "Restart the scan after a beam loss (acquisition/beam_watch.py), only when the check box of the Data acquisition window is ticked (off at every start): during a real scan measuring the beam the front end is read every poll_s; it goes to down_states (closed by the machine, not by hand) -> VS.10 closed (shutter_close_command), scan paused; it leaves down_states for back_settle_s -> front end open_command (open_attempts tries of open_wait_s, open_retry_s between), VS.10 opened, the scan goes back rewind_points points (the point being measured and the rewind_points before it are measured again, replacing them in the data) and goes on. Something not opened: stays paused (open by hand, Resume). enabled = false hides the check box. verified = false: the state of the front end at a beam loss (DISABLE) is not yet confirmed (server test).",
+  "beam_loss": {
+    "enabled": true,
+    "verified": false,
+    "front_end": {"device": "tdl-i12-m/vi/tdl.1", "label": "Front end (TDL)", "open_command": "Open",
+                  "open_states": ["OPEN"], "down_states": ["DISABLE"]},
+    "close_shutter": true,
+    "shutter_close_command": "Close",
+    "rewind_points": 2,
+    "poll_s": 1.0,
+    "back_settle_s": 5.0,
+    "open_attempts": 3,
+    "open_wait_s": 30.0,
+    "open_retry_s": 20.0
+  },
   "_mcp": "SigRay vs MCP (capillary alignment, scans.py SigRayMcpScan, as SigRay_hv_MCP.moml): the MCP is seen by the CX0 camera (LimaDetector, screen view_Align_MCP). The camera runs (start_command if it is not in running_states); at every point the scan waits for two new frames (frame_attribute) and sums image_attribute (or the ROI of the scan window). NOT VERIFIED: that 'image' of this Lima device can be read this way; COOX read the MCP through the Salsa configuration KnifeMCP_PIXZ (its sensor is not in the sequence).",
   "mcp": {
     "verified": false,

@@ -4,7 +4,8 @@ One repository for the beamline servers srv11 / srv12 and the Windows PC of the 
 
 - `programs/python_control/`: ANTARES Python Control, **edited here** (its own README; `config/site.json` chooses the
   place: analyser_pc / srv / development). Its tests: `cd programs/python_control && QT_QPA_PLATFORM=offscreen python
-  tests/test_ui_panels.py` (also test_acquisition_modes, test_presets_interlock, test_catalog, test_viewer, test_scan_window_fixes).
+  tests/test_ui_panels.py` (also test_acquisition_modes, test_presets_interlock, test_catalog, test_viewer, test_scan_window_fixes,
+  test_goto_and_lock, test_beam_loss).
 - `programs/beamtime_assistant/`: the Beamtime Assistant, **edited here**; its own `CLAUDE.md` applies inside it (never
   edit its `_vendor/` or `_apps/`). It uses Python Control where it is (no copy since 2026-12-01: no sync after a
   change of Python Control); `python -m pytest` there.

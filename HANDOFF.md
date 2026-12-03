@@ -9,6 +9,9 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
 **2026-12-03 evening, to check on srv tomorrow (one double-click: "ANTARES server test"):**
+- *Restart the scan after a beam loss* (check box in Data acquisition, off by default): NOT tried on the beamline.
+  The report shows the front end's state now; at the next beam loss note its state (expected DISABLE; if it is
+  another, change `beam_loss.front_end.down_states`). Then a test with the box ticked during a real beam loss.
 - *Beamline energy configuration*: the server test is now `tools/test_beamline_energy.sh` (read only): it reads the
   command descriptions and properties of `i12-m-c00/ex/beamlineenergy` to find which `ChangeConfiguration` number is
   HU60 / HU256. Then fill `change_arguments` (config/layout.json, still null: nothing is sent until then) and try a

@@ -310,6 +310,36 @@ class NexusFile(object):
         light = {k: v for k, v in record.items() if k != "image"}
         self._put(self._point, index, light, image, plan)
 
+    def drop(self, count):
+        """After a beam loss: the last `count` points are measured again; they leave the file first (in order with
+        the points handed over before)."""
+        self._put(self._drop, int(count))
+
+    def _drop(self, count):
+        """Every growing dataset (one row per point) of the entry of each point dropped loses its last row; an
+        entry left without points is removed. Fixed grids (SPEM [y][x]...) are written over when measured again."""
+        import h5py
+        order = getattr(self, "_order", [])
+        with h5open(self.path, "a") as fh:
+            for _ in range(min(count, len(order))):
+                key = order.pop()
+                entry = self.entries.get(key)
+                if entry is None or entry["name"] not in fh:
+                    continue
+                g = fh[entry["name"]]
+                n = entry.get("n", 1)
+                growing = []
+                g.visititems(lambda name, obj: growing.append(obj) if isinstance(obj, h5py.Dataset)
+                             and obj.maxshape and obj.maxshape[0] is None and obj.shape[0] == n else None)
+                for data in growing:
+                    data.resize((n - 1,) + data.shape[1:])
+                entry["n"] = n - 1
+                if entry["n"] <= 0:
+                    del fh[entry["name"]]
+                    del self.entries[key]
+                self.count = max(0, self.count - 1)
+            fh.attrs["points_done"] = self.count
+
     def _point(self, index, record, image, plan):
         import h5py
         np = livedata.np
@@ -317,6 +347,10 @@ class NexusFile(object):
             self.photon_energy = record["photon_energy"]
         with h5open(self.path, "a") as fh:
             entry = self._entry(fh, record, image, plan)
+            entry["n"] = entry.get("n", 0) + 1          # the points of this entry, in order (beam loss: _drop)
+            if not hasattr(self, "_order"):
+                self._order = []
+            self._order.append(next(k for k, e in self.entries.items() if e is entry))
             kind = entry["kind"]
             g = fh[entry["name"]]
             if kind == "spem":

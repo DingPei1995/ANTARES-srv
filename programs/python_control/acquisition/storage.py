@@ -73,6 +73,10 @@ class NoStorage(object):
     def point(self, index, record):
         pass
 
+    def rewind(self, keep):
+        """After a beam loss: the points after `keep` are measured again (removed now)."""
+        pass
+
     def end(self, state, message):
         pass
 
@@ -147,6 +151,30 @@ class LocalStorage(NoStorage):
         self._meta["points"] = self._count
         if self._count % 20 == 1:
             self._write_meta()
+
+    def rewind(self, keep):
+        """After a beam loss: the points after `keep` are measured again: their lines and cuts are removed."""
+        path = os.path.join(self.where, "points.jsonl")
+        lines = []
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as fh:
+                lines = [l for l in fh if l.strip()]
+        kept = [l for l in lines if int(json.loads(l).get("index", 0)) <= keep]
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.writelines(kept)
+        for line in lines:
+            index = int(json.loads(line).get("index", 0))
+            if index <= keep:
+                continue
+            name = "cut_%05d" % index
+            if self._h5 is not None:
+                if name in self._h5["entry/cuts"]:
+                    del self._h5["entry/cuts"][name]
+            elif os.path.exists(os.path.join(self.where, name + ".npy")):
+                os.remove(os.path.join(self.where, name + ".npy"))
+        self._count = len(kept)
+        self._meta["points"] = self._count
+        self._write_meta()
 
     def end(self, state, message):
         self._meta.update(state=state, message=message, finished=time.strftime("%Y-%m-%d %H:%M:%S"),
