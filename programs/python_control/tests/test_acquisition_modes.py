@@ -285,6 +285,7 @@ def base_config(mode, fake=None, tmp=None):
     config["energy_dependent_scans"] = {"available": True}     # the engine as once calibrated (greyed until then)
     if fake is not None:
         config["direct"]["ports"] = {"command": fake.ports[0], "data": fake.ports[1], "live": fake.ports[2]}
+        config.pop("detector_home", None)               # the fake GenAcqTE.vi keeps its own small detector
     if tmp is not None:
         config["local_storage"]["folder"] = os.path.join(tmp, "local_data")
         config["a1soft"]["folder"] = os.path.join(tmp, "A1Soft")
@@ -654,6 +655,18 @@ def nexus_checks(tmp):
               status["state"] == "stopped" and stopped[0] == "stopped" and stopped[1] == len(manager.points) >= 3
               and stopped[2] == stopped[1], (stopped, len(manager.points)))
 
+        # SPEM with fewer slices saved: the file holds the combined cuts, their angle scale follows
+        manager.start("spem", {"mode": "fine", "x_from": 140, "x_to": 150, "x_step": 10, "y_from": 140, "y_to": 150,
+                               "y_step": 10, "step_time_ms": 20, "fix_energy": 95.0, "n_scans": 1,
+                               "saved_slices": "10"})
+        status = wait_scan(manager, 60)
+        path = sorted(os.path.join(folder, f) for f in os.listdir(folder))[-1]
+        with h5py.File(path, "r") as fh:
+            g = fh[[k for k in fh if k.startswith("Spem") or "data_12" in fh[k].get("scan_data", {})][0]]
+            sd = g["scan_data"]
+            saved = (sd["data_12"].shape, float(sd["data_08"][0, 0]) if sd["data_08"].ndim == 2 else None)
+        check("NeXus: a SPEM saving 10 slices holds cuts of 10 slices (the analyser measured them all)",
+              status["state"] == "finished" and saved[0][:3] == (2, 2, 10), (status["message"], saved))
         # a crash: points written, the file never closed by the scan
         class Step(object):
             id, title = "map_cut", "Map/Cut Scan"
@@ -1077,17 +1090,25 @@ def preflight_checks(tmp):
     grid = {"x_axis": "PI X", "x_from": 0, "x_to": 300, "x_step": 10, "y_axis": "PI Y", "y_from": 0, "y_to": 300,
             "y_step": 10, "regions": REGION}
     status, refused = start("motor_scan", grid, dry=True)
-    check("2D scan keeping the cuts: too large with 800 slices, the message asks to combine the slices to 20",
-          status is None and "Combine the slices to 20" in refused and "NOT started" in refused, refused)
-    gw.write_attribute("i12-m-cx1/ex/mbs", "NoSlices", 20)
-    status, refused = start("motor_scan", grid, dry=True)
-    check("... with 20 slices it starts (dry run); with Total intensity no limit", status is not None
+    check("2D scan keeping the cuts: too large with 800 slices, the message asks to save 20 slices in the file",
+          status is None and '"Slices saved in the file" = 20' in refused and "analyser unchanged" in refused
+          and "NOT started" in refused, refused)
+    status, refused = start("motor_scan", dict(grid, saved_slices="20"), dry=True)
+    check("... with 20 slices saved it starts (dry run), the analyser's slices unchanged; with Total intensity no "
+          "limit", status is not None and gw.read_attribute("i12-m-cx1/ex/mbs", "NoSlices")["value"] == 800
           and status["state"] == "finished" and start("motor_scan", dict(grid, keep="Total intensity"), dry=True)[0]
           is not None, refused)
     status, refused = start("motor_scan", {"x_axis": "DeflX", "x_from": -1, "x_to": 1, "x_step": 1,
                                            "regions": REGION, "keep": "Total intensity"})
     check("motor scan on DeflX (no motion): runs, no anti-collision needed", status and status["state"] == "finished"
           and len(manager.points) == 3, refused)
+    status, refused = start("motor_scan", {"x_axis": "DeflX", "x_from": -1, "x_to": 1, "x_step": 1,
+                                           "regions": REGION + [dict(REGION[0], fix_energy=90.0)],
+                                           "keep": "Total intensity"}, dry=True)
+    sent = [line for line in (status or {}).get("log", []) if "configure analyser" in line]
+    check("a scan sets the whole detector once, before its first acquisition (StartX 151, EndX 950, NoSlices 800)",
+          status and len(sent) >= 2 and "detector StartX 151, EndX 950, NoSlices 800" in sent[0]
+          and not any("detector" in line for line in sent[1:]), (refused, sent[:3]))
     status, refused = start("motor_scan", {"x_axis": "S-Rn", "x_from": 120, "x_to": 110, "x_step": 5, "y_axis": "S-T",
                                            "y_from": 1, "y_to": 2, "y_step": 1, "regions": REGION}, dry=True)
     check("keeping the sample point: the other axis of a 2D scan cannot be a stage translation",
@@ -1179,6 +1200,35 @@ def preflight_checks(tmp):
     check("every scan window gives a generic plan (one loop, one set of checks); no Rotation scan of its own",
           all(isinstance(p, generic.Plan) for p in plans.values()) and "rotation" not in manager.scans
           and not hasattr(scans_module, "RotationScan"), {k: type(v).__name__ for k, v in plans.items()})
+
+    # SPEM / Focus: the whole detector set before the scan (config detector_home); the slices saved in the file
+    # combined when a point is saved, the analyser left as it is
+    home = {"first_x": 151, "last_x": 950, "slices": 800}
+    fewer = manager.scans["spem"].plan(manager.scans["spem"].clean({"saved_slices": "20"}, cfg), cfg, {})
+    check("every analyser scan sets the whole detector first (151..950, 800 slices); the slices saved as asked "
+          "(SPEM default 20, Motor scan All); a window the parameters name (API) instead",
+          all(plans[k].detector == home for k in ("spem", "focus", "map_cut", "photon_energy", "motor_scan"))
+          and plans["spem"].saved_slices == 20 and fewer.saved_slices == 20 and plans["motor_scan"].saved_slices is None and fewer.detector == home
+          and manager.scans["map_cut"].detector({"slices": 20}, cfg) == dict(home, slices=20),
+          {k: plans[k].detector for k in ("spem", "map_cut", "motor_scan")})
+    import numpy as np
+    cut = np.arange(800 * 3, dtype=float).reshape(800, 3)
+    even, even_angles = generic.combine_slices(cut, [-18.6, 0.045, 800], 20)
+    odd, odd_angles = generic.combine_slices(np.ones((800, 3)), [-18.6, 0.045, 800], 30)
+    same, _ = generic.combine_slices(cut[:10], [0.0, 1.0, 10], 20)
+    check("combine slices: 800 -> 20 summed in groups of 40 (counts kept), the angle at the centre of each group; "
+          "800 -> 30 even (groups of 26 / 27 scaled to the mean); fewer slices than asked: unchanged",
+          even.shape == (20, 3) and even.sum() == cut.sum() and abs(even_angles[0] - (-18.6 + 0.045 * 19.5)) < 1e-9
+          and abs(even_angles[1] - 1.8) < 1e-9 and even_angles[2] == 20
+          and odd.shape == (30, 3) and np.allclose(odd, 800 / 30.0) and same.shape == (10, 3),
+          (even.shape, even_angles, odd.shape, float(odd.min()), float(odd.max())))
+    try:
+        manager.scans["spem"].plan(manager.scans["spem"].clean({"saved_slices": "0"}, cfg), cfg, {})
+        refused = None
+    except engine.ScanError as exc:
+        refused = str(exc)
+    check("Slices saved in the file: only the listed numbers", refused is not None and "Slices saved" in refused,
+          refused)
 
     # SigRay vs MCP: PI X x PI Z, the MCP intensity (sum of the camera image or of a ROI), at 2 photon energies
     import numpy as np

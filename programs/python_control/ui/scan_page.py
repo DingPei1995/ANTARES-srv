@@ -1224,7 +1224,8 @@ class ScanPage(QWidget):
             text = "\n".join(warnings) + "\n\n" + text
         text += "\n" + data_destination(self.manager)
         if self.schema.get("uses_analyser"):
-            text += "\nDetector window, slices, DeflY: as they are now on the analyser (Analyser page)."
+            text += ("\nDetector window: set to the whole detector before the scan (config detector_home); "
+                     "DeflY as it is now on the analyser.")
         return text
 
     # ---- the box "Analyser Setting": what the scan sends ---------------------

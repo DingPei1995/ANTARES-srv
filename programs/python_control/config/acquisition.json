@@ -418,7 +418,7 @@
     "enabled": true,
     "optic": "ZP"
   },
-  "_max_2d_file_mb": "A 2D scan keeping the cut (E vs K) of every point is refused above this size (points x slices x energy channels x 4 bytes); the message advises to combine the slices to 20.",
+  "_max_2d_file_mb": "A 2D scan keeping the cut (E vs K) of every point is refused above this size (points x slices x energy channels x 4 bytes); the message advises to save fewer slices (\"Slices saved in the file\", the analyser unchanged).",
   "max_2d_file_mb": 2000,
   "_beam_shutter": "Before a scan measuring with the analyser or the MCP (not the photodiodes of the beamline alignment) the Start of the scan windows reads the state of this valve; when it is not open it asks whether to open it (Open command, through the Gateway), to start anyway, or to cancel. The scan log also notes it (API, dry runs).",
   "beam_shutter": {
@@ -450,6 +450,12 @@
     "raster_max_energies": 200,
     "save_cuts": true,
     "_comment": "2D cuts sent to the Data viewer (acquisition/livedata.py). Each point's cut is kept binned to at most max_angles x max_energies (raster scans: raster_max_*), written as .npy in scan_results/_live/; the cut being integrated is sent at full size. save_cuts: the binned cuts of a saved result go to <result>.npz next to its .json (the real data is the NeXus file of the server)."
+  },
+  "_detector_home": "The analyser's detector window set before every analyser scan (once, with the settings of its first acquisition) (MBS StartX, EndX, NoSlices: 800 channels, 800 slices), so the points are measured on the whole detector whatever was left on it; the file is made smaller by \"Slices saved in the file\" (the slices combined when a point is saved), not by the analyser's settings. Values given by the beamline staff 2026-12-03, to check on the analyser. Remove the block to leave the window as it is.",
+  "detector_home": {
+    "first_x": 151,
+    "last_x": 950,
+    "slices": 800
   },
   "spem": {
     "rough": {

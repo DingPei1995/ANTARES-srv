@@ -325,7 +325,7 @@ connection and *Show in the Beamtime Assistant* brings the main panel to the fro
   and moves are sent, each one confirmed and logged by Python Control); read only otherwise. On the digital twin,
   Python Control's simulated devices: nothing leaves the PC and the scans can be tried.
 - Before every scan Python Control checks, on the positions read then, the limits, the anti-collision (with the
-  Current optics) and the size of 2D scans (combine the slices to 20). One scan at a time between srv11 and srv12.
+  Current optics) and the size of 2D scans (save fewer slices: "Slices saved in the file"). One scan at a time between srv11 and srv12.
 - The AI agent has no path to these windows: the scans are started by the person.
 - How each window works: Python Control's `README.md`, section *Data acquisition*.
 - **On the beamline servers** (ANTARES-srv) `configs/assistant.json` gets `"python_control": {"launch": [...]}`:

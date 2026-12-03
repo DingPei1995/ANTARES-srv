@@ -560,9 +560,14 @@ class ScanContext(object):
         mode = "swept %g..%g eV step %g" % (region.get("low_energy") or 0, region.get("high_energy") or 0,
                                            region.get("energy_step") or 0) if kind == "swept" \
             else "%s at %g eV" % (kind, region.get("fix_energy") or 0)
-        if self._act("configure analyser: %s, pass energy %s, lens %s, step time %s ms x %s scans" % (
+        window = {k: v for k, v in (detector or {}).items() if v is not None}
+        names = (("first_x", "StartX"), ("last_x", "EndX"), ("first_y", "StartY"), ("last_y", "EndY"),
+                 ("slices", "NoSlices"))
+        window_text = ", detector %s" % ", ".join("%s %s" % (n, window[k]) for k, n in names if k in window) \
+            if window else ""
+        if self._act("configure analyser: %s, pass energy %s, lens %s, step time %s ms x %s scans%s" % (
                 mode, region.get("pass_energy"), region.get("lens_mode"), region.get("step_time_ms"),
-                region.get("n_scans"))):
+                region.get("n_scans"), window_text)):
             self.analyser.configure(region, detector)
 
     def set_deflector_x(self, value):

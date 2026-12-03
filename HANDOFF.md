@@ -8,7 +8,14 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
-Owner's requests of 2026-12-02, done (to test on srv11 / srv12):
+Owner's requests of 2026-12-02 / 03, done (to test on srv11 / srv12):
+- **SPEM: the file made smaller without touching the analyser** (2026-12-03): field *Slices saved in the file*
+  (SPEM, Focus: default 20; Motor scan: default All; All / 400 ... 10): each cut's angle slices are combined when the point is saved
+  (`generic.combine_slices`, summed; the angle scale follows); the 2D size check counts the slices saved and
+  advises this field instead of changing NoSlices on the analyser. **Before every analyser scan the detector
+  window is set to the whole detector** (once, with the analyser settings of its first acquisition) (`detector_home`: StartX 151, EndX 950,
+  NoSlices 800). To check on the beamline: these three values (given from memory) and that StartX / EndX are
+  the energy direction, NoSlices the angle one, as the size check assumes.
 - **NeXus files: the positions not scanned** (issue "Auto Exp. Log: fine_x / fine_y empty when PIX / PIY are
   fixed"): nexus_file wrote no motor at all. Now every entry has every motor of `motors.axes`, the photon energy,
   the sample temperature (`i12-m-cx1/ex/tc.2`), the ring current and the polarisation, read at the start of the
@@ -661,6 +668,10 @@ NOT verified yet (the real tests should check them, with short scans first):
 - Work on a `claude/...` branch, then merge into main when the user asks.
 
 ## 中文摘要
+
+- **2026-12-03 SPEM 减小文件不再改探测器：** 新增“Slices saved in the file”（SPEM、Focus、Motor scan），保存每个点时把
+  cut 的角度 slices 合并（求和）到所选数目，分析器本身的设置不变；2D 文件大小检查按保存的 slices 计算，并提示用这个选项。
+  每次分析器扫描前（只写一次）把探测器窗口归位（`detector_home`：StartX 151、EndX 950、NoSlices 800）。待在束线上确认这三个数值。
 
 - **2026-12-02 NeXus 文件补全位置信息：** 之前 srv 写的 .nxs 不含任何马达位置，所以 Exp Log 中未扫描的 PIX / PIY、S-Z、
   S-T 等都是空的。现在每个 entry 在扫描开始时按 COOX 的格式写入所有马达、光子能量、样品温度、环流和偏振，以及

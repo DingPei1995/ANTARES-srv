@@ -26,8 +26,9 @@ Same sample point during a rotation (S-Rn or S-Rz scans)
 
 File size of 2D scans (config "max_2d_file_mb")
     A 2D scan keeping the cut of every point: points x slices x energy channels x 4 bytes. Above the limit
-    the scan is refused with the advice to combine the slices to 20 (row Detector, Slices = 20) or to keep
-    only the EDC / the total intensity.
+    the scan is refused with the advice to save fewer slices (field "Slices saved in the file": the slices of
+    each cut are combined when it is saved, the analyser is not changed) or to keep only the EDC / the total
+    intensity.
 """
 import math
 
@@ -222,8 +223,8 @@ def check_size(config, points, regions, slices, width, keeps_image=True):
     if mb <= limit:
         return mb
     combined = points * max(1, len(regions)) * COMBINED_SLICES * channels * 4 / 1e6
-    advice = ("Combine the slices to %d (row Detector of this window: Slices = %d; then about %.0f MB)"
-              % (COMBINED_SLICES, COMBINED_SLICES, combined)) if used_slices > COMBINED_SLICES and \
+    advice = ("Save fewer slices (field \"Slices saved in the file\" = %d: the slices of each cut combined when "
+              "it is saved, the analyser unchanged; then about %.0f MB)" % (COMBINED_SLICES, combined)) if used_slices > COMBINED_SLICES and \
         combined <= limit else "Reduce the number of points"
     raise PreflightError("2D scan too large: %d points x %d slices x %d energy channels = about %.0f MB of cuts, "
                          "more than %.0f MB (max_2d_file_mb).\n%s, or keep only the EDC / the total intensity."

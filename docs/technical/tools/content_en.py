@@ -569,7 +569,7 @@ BLOCKS = [
         "QuickAlignment's model (`stage_model/`, the newest calibration in `config/stage_alignment/`). The optic is "
         "the **global optic in use** (`config/current_optics.py`, set in the Beamtime Assistant): zone plate + OSA, "
         "capillary, or none (macro mirror).",
-        "**Size** of 2D scans keeping cuts: refused above `max_2d_file_mb` with the advice to combine the slices to 20.",
+        "**Size** of 2D scans keeping cuts: refused above `max_2d_file_mb` with the advice to save fewer slices (*Slices saved in the file*: combined when saved, the analyser unchanged). Every analyser scan first sets the whole detector (`detector_home`).",
         "**VS.10 (CX0)** asked before an analyser or MCP scan (open / start anyway / cancel), not in the test setup.",
         "**The data connection** on the servers: no real scan without it (section 10.6).",
         "**One scan at a time** across srv11, srv12 and the Assistant (section 10.7).",

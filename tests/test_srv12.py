@@ -335,7 +335,7 @@ def test_new_scans_and_vacuum_colours_checks(tmp_path):
     assert "READ ONLY: True" in text and "exit code: 0" in text
     for part in ("=== 1.", "=== 2.", "=== 3.", "=== 4.", "=== 5.", "=== 6."):
         assert part in text
-    assert "computed to keep the sample point" in text and "Combine the slices to 20" in text
+    assert "computed to keep the sample point" in text and '"Slices saved in the file" = 20' in text
     assert "Motor scan on S-Rn (keep the sample point), dry run" in text and "REFUSED" not in text.split("=== 4.")[0]
     assert "i12-m-cx1/op/cap-mt-rz" in text
     assert "SigRay vs MCP" in text and "dry run: finished" in text and "[dry run] start the MCP camera" in text
@@ -455,9 +455,9 @@ def test_nexus_files_open_in_arpes_viewer(tmp_path):
     r = json.loads(out.strip().splitlines()[-1])
     assert r["map_cut"]["kind"] == "map" and r["map_cut"]["shape"] == [3, 90, 120]
     assert r["photon_energy"]["kind"] == "kz_map" and r["photon_energy"]["shape"][0] == 3
-    assert r["spem"]["kind"] == "spem_4d" and r["spem"]["shape"] == [2, 3, 90, 120]
+    assert r["spem"]["kind"] == "spem_4d" and r["spem"]["shape"] == [2, 3, 20, 120]   # 20 slices saved (default)
     assert r["spem"]["labels"]["x"] == "PIX (\u00b5m)" and r["spem"]["labels"]["y"] == "PIY (\u00b5m)"
-    assert r["focus"]["kind"] == "spem_4d" and r["focus"]["shape"] == [3, 2, 90, 120]
+    assert r["focus"]["kind"] == "spem_4d" and r["focus"]["shape"] == [3, 2, 20, 120]
     assert r["motor_scan"]["kind"] == "mdc" and r["beamline_alignment"]["kind"] == "mdc"
     assert r["sigray_mcp"]["kind"] == "cut" and r["sigray_mcp"]["shape"] == [2, 3]
     assert r["spem_stopped"]["state"] == "stopped" and r["spem_stopped"]["kind"] == "spem_4d"

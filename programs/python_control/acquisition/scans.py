@@ -75,6 +75,40 @@ FIXED_MODE_FIELDS = [
     {"key": "n_scans", "label": "Nb scans", "type": "int", "default": 1, "group": ANALYSER},
     DEFLX_FIXED,
 ]
+# The slices of each cut saved in the file (2D scans keeping the cuts): combined when the point is saved, so
+# the file is smaller; the analyser's own detector settings are not changed for it. "All": as measured.
+SAVED_SLICES_CHOICES = ["All", "400", "200", "100", "80", "50", "40", "20", "10"]
+SAVED_SLICES = {"key": "saved_slices", "label": "Slices saved in the file", "type": "choice",
+                "choices": SAVED_SLICES_CHOICES, "default": "All", "group": ANALYSER,
+                "help": "The angle slices of each cut are combined (summed) to this number when the point is "
+                        "saved, to keep the file small; the analyser itself measures as it is set."}
+
+# SPEM / Focus: thousands of points, so 20 slices by default (the practice of COOX's SPEM images: about 260 MB for
+# 4000 points instead of 10 GB); All can still be chosen for a small image.
+RASTER_SAVED_SLICES = dict(SAVED_SLICES, default="20")
+
+
+def saved_slices(params):
+    """The number of slices to save (None: all), from the field "Slices saved in the file"."""
+    value = str(params.get("saved_slices") or "All").strip()
+    if value.lower() in ("", "all", "none"):
+        return None
+    try:
+        number = int(float(value))
+    except ValueError:
+        raise ScanError("Slices saved in the file: a whole number, or All (got %s)" % value)
+    if number < 1:
+        raise ScanError("Slices saved in the file: at least 1 (got %s)" % value)
+    return number
+
+
+def detector_home(config):
+    """The detector window set before every analyser scan (config "detector_home": StartX, EndX, NoSlices), so
+    every point is measured on the whole detector, whatever was left on the analyser; {} when not configured."""
+    home = config.get("detector_home") or {}
+    return {k: home[k] for k in ("first_x", "last_x", "first_y", "last_y", "slices") if home.get(k) is not None}
+
+
 # The analyser settings of the forms that the window fills from the analyser as it is now (block "analyser",
 # "attributes" of config/acquisition.json) when it opens: form key -> key of "attributes".
 FROM_ANALYSER = {"deflx": "defl_x", "mode": "acquisition", "lens_mode": "lens_mode", "pass_energy": "pass_energy",
@@ -283,10 +317,14 @@ class Scan(object):
         return generic.execute(ctx, self.plan_for(params, ctx.config, now))
 
     @staticmethod
-    def detector(params):
-        """The detector window and the slices are set directly on the analyser (row "Detector" of the
-        scan windows): a scan leaves them as they are, unless its parameters name them (API)."""
-        return {k: params.get(k) for k in ("first_x", "last_x", "first_y", "last_y", "slices")}
+    def detector(params, config=None):
+        """The detector window set before the scan, with the analyser settings: the whole detector
+        (config "detector_home"), whatever was left on the analyser, so every scan measures on the same window;
+        a value the scan's parameters name (API) instead of it. Without detector_home: left as it is."""
+        window = dict(detector_home(config or {}))
+        window.update({k: params.get(k) for k in ("first_x", "last_x", "first_y", "last_y", "slices")
+                       if params.get(k) is not None})
+        return window
 
     @staticmethod
     def check_regions(regions):
@@ -389,7 +427,7 @@ class MapCutScan(Scan):
                  for p_index, position, regions in self._positions(params)]
         deflx = generic.Axis("DeflX", lambda region: frange(region["deflx_from"], region["deflx_to"],
                                                             region["deflx_step"]))
-        return generic.Plan(self.id, [deflx], regions=[], detector=self.detector(params), region_loop="outside",
+        return generic.Plan(self.id, [deflx], regions=[], detector=self.detector(params, config), region_loop="outside",
                             outer=outer)
 
 
@@ -434,7 +472,7 @@ class PhotonEnergyScan(Scan):
         """hv x the regions INSIDE (at every energy each region; set once with one region), as PhD.moml."""
         regions = list(enumerate([r for r in params["regions"] if r["enabled"]], 1))
         hv = frange(params["hv_start"], params["hv_end"], params["hv_step"])
-        return generic.Plan(self.id, [generic.Axis("hv", hv)], regions=regions, detector=self.detector(params),
+        return generic.Plan(self.id, [generic.Axis("hv", hv)], regions=regions, detector=self.detector(params, config),
                             deflx=params["deflx"], warn_energies=hv)
 
 
@@ -495,7 +533,8 @@ class RasterScan(Scan):
         axes = [generic.Axis(x_axis, frange(params["x_from"], params["x_to"], params["x_step"]), x_axis),
                 generic.Axis(y_axis, frange(params["y_from"], params["y_to"], params["y_step"]), y_axis)]
         return generic.Plan(self.id, axes, regions=[(1, region)], keep=generic.TOTAL_AND_CUT,
-                            detector=self.detector(params), region_loop="outside", before=self.before_moves(params),
+                            detector=self.detector(params, config), saved_slices=saved_slices(params),
+                            region_loop="outside", before=self.before_moves(params),
                             deflx=params.get("deflx"), optic=params.get("optic"), acquire_xy=True,
                             says=["X (slow) = %s, Y (fast) = %s" % (x_axis, y_axis)],
                             size_regions=[{"mode": "Fixed", "fix_energy": params.get("fix_energy")}])
@@ -537,7 +576,7 @@ class SpemScan(RasterScan):
             if field["key"] in sets[first] and sets[first][field["key"]] is not None:
                 field = dict(field, default=sets[first][field["key"]])
             fields.append(field)
-        return fields + FIXED_MODE_FIELDS
+        return fields + FIXED_MODE_FIELDS + [RASTER_SAVED_SLICES]
 
     def axis_names(self, config):
         modes = self.modes(config)
@@ -572,7 +611,7 @@ class FocusScan(RasterScan):
              "help": "   |   ".join("%s: slow axis %s" % (k, v) for k, v in optics.items())},
             {"key": "y_axis", "label": "Fast axis (across the beam)", "type": "choice", "choices": y_axes,
              "default": y_axes[0], "group": "Scan limits"},
-        ] + ranges + FIXED_MODE_FIELDS
+        ] + ranges + FIXED_MODE_FIELDS + [RASTER_SAVED_SLICES]
 
     def axis_names(self, config):
         return {"x": {"field": "optic", "map": dict(config.get("focus_optics") or self.OPTICS)},
@@ -692,7 +731,7 @@ class AnalyserTest(Scan):
         return 1
 
     def run(self, ctx, params):
-        ctx.configure(params)
+        ctx.configure(params, detector_home(ctx.config))      # the whole detector, as before every scan
         result = ctx.acquire(dwell_s=(params["step_time_ms"] or 0) / 1000.0)
         ctx.point(dict({"x": 0.0, "x_label": "test run", "total": result["total"], "spectrum": result["spectrum"],
                         "axis": result["axis"], "show_spectrum": True}, **cut_of(result)), 1, 1)
@@ -714,7 +753,7 @@ class MotorScan(Scan):
                    "(azimuth / rotation scan, AzimuthalMBS) keeps the sample point on the beam and in focus: S-T, S-N, "
                    "S-Z follow the angle (QuickAlignment, newest calibration of the optic in use). Before the start: "
                    "limits and anti-collision (the extremes of translations, every angle of a rotation); a 2D scan "
-                   "keeping the cuts is limited in size (combine the slices to 20).")
+                   "keeping the cuts is limited in size (save fewer slices: Slices saved in the file).")
     tables = [{"key": "regions", "label": "Energy regions (a 2D scan uses one region)", "max_rows": 4,
                "columns": REGION_COLUMNS, "group": ANALYSER, "default_rows": [{"enabled": True, "fix_energy": 95.0}]}]
 
@@ -727,7 +766,7 @@ class MotorScan(Scan):
                  {"key": "y_axis", "label": "Y axis (fast; none = 1D scan)", "type": "choice",
                   "choices": ["none"] + axes, "default": "none", "group": "Axes"}] + rng +
                 [{"key": "keep", "label": "Kept per point", "type": "choice", "choices": KEEP_CHOICES,
-                  "default": "E vs K (image)", "group": ANALYSER},
+                  "default": "E vs K (image)", "group": ANALYSER}, SAVED_SLICES,
                  {"key": "keep_point", "label": "S-Rn / S-Rz axis: keep the same sample point on the beam "
                   "(S-T, S-N, S-Z follow the angle; QuickAlignment)", "type": "bool", "default": True,
                   "group": "Axes"},
@@ -814,7 +853,7 @@ class MotorScan(Scan):
         # NeXus names: those of AzimuthalMBS (config recording.names.rotation) when an S-Rn / S-Rz axis is scanned
         scan_id = "rotation" if any(a.name in generic.ROTATIONS for a in axes) else self.id
         return generic.Plan(scan_id, axes, regions=regions[:1] if self.two_d(params) else regions,
-                            keep=params["keep"], detector=self.detector(params),
+                            keep=params["keep"], detector=self.detector(params, config), saved_slices=saved_slices(params),
                             region_loop="outside" if self.two_d(params) else "inside", tracking=tracking,
                             optic=params["optic"], deflx=params.get("deflx"), acquire_xy=self.two_d(params),
                             says=["same sample point kept: %s" % tracking.stage.describe()] if tracking else [])

@@ -282,8 +282,14 @@ when a check fails** (`acquisition/preflight.py`):
   into the beam and focus it first).
 - **Limits** of every axis the scan moves to (rotation: also the S-T / S-N / S-Z computed for each angle).
 - **Size of 2D scans** keeping the cut of every point (SPEM, Focus, a 2D Motor scan with E vs K): points x slices
-  x energy channels x 4 bytes, read on the analyser now; above `max_2d_file_mb` (2000 MB) the scan is refused
-  with the advice to **combine the slices to 20** (row Detector, Slices = 20), or to keep only the EDC / total.
+  x energy channels x 4 bytes (the slices saved, see below); above `max_2d_file_mb` (2000 MB) the scan is refused
+  with the advice to **save 20 slices** (field *Slices saved in the file* = 20), or to keep only the EDC / total.
+- **Slices saved in the file** (SPEM, Focus, Motor scan): the angle slices of each cut are combined (summed) to
+  this number when a point is saved; the analyser measures as it is set, nothing of its detector is changed for
+  it. *All*: as measured. Default 20 for SPEM and Focus (thousands of points), All for the Motor scan. The angle scale in the file follows (the centre of each group).
+- **Every analyser scan sets the whole detector first** (`detector_home` of `config/acquisition.json`: StartX
+  151, EndX 950, NoSlices 800), once, with the analyser settings of its first acquisition, whatever was left on
+  the analyser (also the analyser test run).
 
 The analyser scan windows have the same layout, from top to bottom:
 

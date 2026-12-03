@@ -52,6 +52,33 @@ def keep_fields(result, keep):
     return out
 
 
+def combine_slices(image, angles, n):
+    """The cut [slice][energy] with its slices (angle rows) combined to n, as saved in the file: the analyser
+    itself is left as it is. Adjacent slices are summed (counts kept); when n does not divide the slices, the
+    groups differ by one slice and each is scaled to the mean group size, so that no row is brighter for being
+    wider. angles [first, step, n] -> the centres of the groups. Fewer slices than n: unchanged."""
+    import numpy as np
+    arr = np.asarray(image)
+    rows = arr.shape[0] if arr.ndim == 2 else 0
+    n = int(n or 0)
+    if rows == 0 or n < 1 or n >= rows:
+        return image, angles
+    if rows % n == 0:
+        group = rows // n
+        out = arr.reshape(n, group, arr.shape[1]).sum(axis=1)
+    else:
+        edges = np.round(np.linspace(0, rows, n + 1)).astype(int)
+        sums = np.add.reduceat(arr.astype(float), edges[:-1], axis=0)
+        out = sums / np.diff(edges)[:, None] * (float(rows) / n)
+    new_angles = angles
+    if angles is not None and len(angles) == 3 and angles[1] is not None:
+        first, step = float(angles[0]), float(angles[1])
+        edges = np.round(np.linspace(0, rows, n + 1))
+        centres = first + step * ((edges[:-1] + edges[1:] - 1) / 2.0)
+        new_angles = [float(centres[0]), step * rows / float(n), n]
+    return out, new_angles
+
+
 def axis_label(axis):
     if axis in ROTATIONS:
         return "%s (deg)" % axis
@@ -77,7 +104,7 @@ class Plan(object):
     def __init__(self, scan_id, axes=(), sensor="mbs", regions=(), keep="E vs K (image)", detector=None,
                  region_loop="inside", outer=None, before=None, deflx=None, tracking=None, optic=None,
                  recording="standard", warn_energies=None, says=(), mcp=None, roi=None, attributes=None,
-                 dwell_s=None, acquire_xy=False, post=None, size_regions=None):
+                 dwell_s=None, acquire_xy=False, post=None, size_regions=None, saved_slices=None):
         self.scan_id, self.axes, self.sensor = scan_id, list(axes), sensor
         self.regions = list(regions)            # [(region number, region dict), ...]
         self.keep, self.detector, self.region_loop = keep, detector, region_loop
@@ -88,6 +115,7 @@ class Plan(object):
         self.mcp, self.roi, self.attributes, self.dwell_s = mcp, roi, attributes, dwell_s
         self.acquire_xy, self.post = acquire_xy, post
         self.size_regions = size_regions        # regions for the size estimate of a 2D scan (default: regions)
+        self.saved_slices = saved_slices        # the slices of each cut combined to this many before saving
 
     @property
     def two_d(self):
@@ -201,6 +229,7 @@ class _Runner(object):
         self.done, self.total = 0, plan.count()
         self.points = []
         self.configured = None
+        self.detector_set = False
         self.current = dict(plan.tracking.now) if plan.tracking else {}
         self.exposure = None
 
@@ -231,6 +260,9 @@ class _Runner(object):
             dwell = (region["step_time_ms"] or 0) / 1000.0
             result = ctx.acquire(dwell_s=dwell, x=x, y=y) if plan.acquire_xy else ctx.acquire(dwell_s=dwell)
             record.update(keep_fields(result, plan.keep))
+            if plan.saved_slices and record.get("image") is not None:
+                record["image"], record["angles"] = combine_slices(record["image"], record.get("angles"),
+                                                                   plan.saved_slices)
         elif plan.sensor == "mcp":
             value = self.mcp_intensity(self.exposure)
             record.update(total=value if value is not None else 0.0, mcp_intensity=value)
@@ -276,7 +308,9 @@ class _Runner(object):
     def start_region(self, number, region, always=True):
         ctx = self.ctx
         if always or self.configured != number:
-            ctx.configure(region, self.plan.detector)
+            # the detector window once, before the first acquisition of the scan (each write takes 0.5 s)
+            ctx.configure(region, None if self.detector_set else self.plan.detector)
+            self.detector_set = True
             self.configured = number
             if always and self.plan.deflx is not None:  # SPEM / Focus: DeflX after the analyser settings
                 ctx.set_deflector_x(self.plan.deflx)
@@ -480,7 +514,16 @@ def check(gateway, config, plan, now):
                 notes.append("anti-collision: %d stage state(s) checked, no contact (%s)" % (n, stage.describe()))
     if plan.sensor == "mbs" and plan.two_d and plan.keep in ("E vs K (image)", TOTAL_AND_CUT):
         slices, width = preflight.detector_now(gateway, config)
+        window = plan.detector or {}
+        if window.get("slices"):                        # the detector window the scan sets (SPEM, Focus)
+            slices = int(window["slices"])
+        if window.get("first_x") is not None and window.get("last_x") is not None:
+            width = abs(int(window["last_x"]) - int(window["first_x"])) + 1
+        measured = slices
+        if plan.saved_slices and (slices is None or int(plan.saved_slices) < slices):
+            slices = int(plan.saved_slices)
         points = _grid_size(plan.axes, None) * len(plan.outer_items())
         mb = preflight.check_size(config, points, plan.size_regions or [r for _, r in plan.regions], slices, width)
-        notes.append("2D scan: about %.0f MB of cuts (%d points, %s slices)" % (mb, points, slices or "?"))
+        notes.append("2D scan: about %.0f MB of cuts (%d points, %s slices saved%s)" % (
+            mb, points, slices or "?", " of %s measured" % measured if measured and measured != slices else ""))
     return notes
