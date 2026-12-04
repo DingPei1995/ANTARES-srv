@@ -71,6 +71,8 @@ def targets_window(assistant, optic: str, motors=None, actions=None, read_now=No
     dock.setWidget(holder)
     qa.addDockWidget(QtCore.Qt.BottomDockWidgetArea, dock)
     qa.viewer_dock = dock
+    # the read-out of Bring target onto the beam / Correct SN holds for the target it was computed for
+    qa.stage.target_combo.currentTextChanged.connect(lambda _t: qa.stage.goto_label.hide())
     qa.stage.refresh_targets()
     try:
         qa.stage.show_start_positions()

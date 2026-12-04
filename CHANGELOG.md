@@ -12,6 +12,14 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-04
 
+**Switching target or sample configuration no longer leaves the old target's positions on show (Beamtime Assistant).**
+Checked: loading another sample configuration rebuilds Targets & positions and the layout/targets of the stage
+session, so the combo boxes and the start-position table follow. What stayed stale: (1) the answer of *Targets and next
+positions* (`last`, its text, `fresh`) after a new configuration or another target, so ARPES viewer's reveal or the
+agent could still show the previous target's positions; now dropped (`PositionsWindow.clear_answer`, `target_changed`);
+(2) the green read-out of *Bring target onto the beam* in Stage & Optics when the Target box was switched to another
+device, or the optic's configuration changed: now hidden. Test: `tests/test_target_switch.py`.
+
 **The undulator in use switches the beamline energy configuration (numbers found).** The server test on srv12
 (reports `beamline_energy_srv12_2026-12-04_*.txt`) gave the device's six configurations (1 LOW ENERGY, 2 HIGH ENERGY,
 3-6 the same with ZP1/OSA1, ZP2/OSA2) and MemorizedConfigurationNumber 2 while the configuration is "HU60 (HIGH

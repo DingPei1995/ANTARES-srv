@@ -522,6 +522,7 @@ class MainPanel(QtWidgets.QMainWindow):
             self.a.stage.adopt(self.a.stage.session.layout, record, model)
             if self.targets is not None:
                 self.targets._on_record(record)
+                self.targets.stage.goto_label.hide()        # computed with the old configuration
         else:
             self.a.stage.start(self.plate_key, model)
         self.a.journal.add("optic", optic=name, before=old, by="person")
@@ -583,7 +584,7 @@ class MainPanel(QtWidgets.QMainWindow):
         # Targets & positions opens on this configuration from now on (Samples and devices done takes it over again,
         # with the SN set by eye and the answer about the heights)
         self.a.stage.adopt(qa.editor.layout_model, qa.stage.record, model)
-        self.positions.refresh_targets()
+        self.positions.refresh_targets(new_configuration=True)
         if self.targets is not None:
             self.targets_window(rebuild=True)
         self.a.journal.add("sample_configuration", path=path, label=self.config_label, plate=plate.name,
@@ -595,7 +596,7 @@ class MainPanel(QtWidgets.QMainWindow):
     def _samples_done(self):
         """Samples and devices done: the targets of the plate; Samples & devices closed, Targets & positions shown."""
         self.placed = True
-        self.positions.refresh_targets()
+        self.positions.refresh_targets(new_configuration=True)
         n = len(self.a.stage.session.layout.samples)
         self.targets_window(rebuild=True)
         self.open_positions()

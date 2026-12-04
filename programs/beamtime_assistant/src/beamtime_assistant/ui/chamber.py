@@ -306,7 +306,7 @@ class PositionsWindow(QtWidgets.QWidget):
         self.target = QtWidgets.QComboBox()
         self.target.addItems(assistant.stage.target_names())
         self.setAttribute(QtCore.Qt.WA_QuitOnClose, False)    # the main panel ends the program
-        self.target.currentTextChanged.connect(lambda _t: self.show_target())
+        self.target.currentTextChanged.connect(lambda _t: self.target_changed())
         b_first = QtWidgets.QPushButton("First position…")
         b_first.setToolTip("SN and the optic first, then ST / SZ (piezo centred), then a PIX × PIY SPEM: SN from H "
                            "if the heights are accurate (as answered at Samples and devices done), else the SN set "
@@ -361,8 +361,27 @@ class PositionsWindow(QtWidgets.QWidget):
             sn = "SN by eye: asked at First position…"
         self.about.setText(f"{sample.name}: H = {sample.height:.3f} mm; {sn}.")
 
-    def refresh_targets(self):
-        """The targets of the plate as marked in Samples & devices."""
+    def clear_answer(self, why: str = ""):
+        """The computed positions belong to another target or sample configuration: forget them (they are neither
+        shown in Targets & positions any more nor taken from `last`)."""
+        self.last, self.fresh = None, False
+        self.result.clear()
+        if why:
+            self.status.setText(why)
+
+    def target_changed(self):
+        name = self.target.currentText()
+        last = self.last or {}
+        if last.get("target") and last.get("target") != name:   # the start plan of the previous target
+            self.clear_answer(f"Target {name}: the positions of {last['target']} are dropped; press First position… "
+                              "again.")
+        self.show_target()
+
+    def refresh_targets(self, new_configuration: bool = False):
+        """The targets of the plate as marked in Samples & devices. A new sample configuration: the answers
+        computed for the old one are dropped."""
+        if new_configuration:
+            self.clear_answer("New sample configuration: the earlier positions are dropped.")
         current = self.target.currentText()
         self.target.blockSignals(True)
         self.target.clear()
