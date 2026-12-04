@@ -118,6 +118,7 @@ class ExclusiveBar(QFrame):
         except Exception:
             now = None
         if now is not None and option.lower() in now.lower():
+            self._undulator_note(option, now)
             return
         argument = arguments.get(option)
         if argument is None:
@@ -146,6 +147,27 @@ class ExclusiveBar(QFrame):
         if option.lower() not in after.lower():
             QMessageBox.warning(self, title, "%s(%s) was sent, but %s is '%s' (it may need a few seconds). Check it "
                                 "in the field above." % (command, argument, attribute, after))
+            return
+        self._undulator_note(option, after)
+
+    def _undulator_note(self, option, configuration):
+        """The configuration is switched by the beamline; the undulator itself by the control room: when its device
+        is not ready (DISABLE: 'Undulator Locked by the Control Room'), say so."""
+        name = (self.interlock.groups[self.group_id].get("undulator_devices") or {}).get(option)
+        if not name:
+            return
+        try:
+            state, status = self.ctx.gateway.read_state(name)
+        except Exception:                               # noqa: BLE001 (not read: nothing to say)
+            return
+        if str(state).upper() in ("ON", "STANDBY", "MOVING", "RUNNING"):
+            return
+        lines = [l.strip(" -") for l in str(status).splitlines() if l.strip(" -") and "WARNING" not in l]
+        QMessageBox.information(self, "Beamline energy configuration",
+                                "The beamline energy configuration is now '%s'.\n\nThe undulator itself is operated "
+                                "by the control room: %s is %s%s.\nCall the control room to give you %s." % (
+                                    configuration, name, state, (" (%s)" % "; ".join(lines[-2:])) if lines else "",
+                                    option))
 
     def _choose(self, option):
         current = self.interlock.selected(self.group_id)

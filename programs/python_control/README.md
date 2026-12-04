@@ -281,8 +281,9 @@ when a check fails** (`acquisition/preflight.py`):
 - **Restart the scan after a beam loss** (`beam_loss`, `acquisition/beam_watch.py`): a check box of the Data
   acquisition window, **off at every start** (not ticked: nothing is watched, as before). Ticked, a real scan
   measuring the beam reads the front end (TDL) every second. It goes to DISABLE (closed by the machine; closed by hand
-  is not a beam loss): VS.10 is closed at once and the scan pauses. The front end leaves DISABLE (beam back): the
-  front end is opened, then VS.10, the scan goes back 2 points (the point being measured and the two before it are
+  is not a beam loss) or the ring current (its attribute `current`) falls below 200 mA (0 at a beam loss): VS.10 is
+  closed at once and the scan pauses. Beam back (not DISABLE and the current above 200 mA for 5 s): the front end is
+  opened if it is not open, then VS.10, the scan goes back 2 points (the point being measured and the two before it are
   measured again; they replace the old ones in the NeXus file, the local data, the result and the Data viewer) and
   goes on. Something does not open: the scan stays paused (open by hand, Resume: it goes back too). A scan paused by
   hand before stays paused. NOT VERIFIED on the beamline: the state of the front end at a beam loss.

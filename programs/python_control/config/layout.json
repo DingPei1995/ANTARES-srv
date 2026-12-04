@@ -153,6 +153,11 @@
         "HU60": 2,
         "HU256": 1
       },
+      "_undulator_devices": "The undulator itself is operated by the control room; the beamline switches only the configuration. After the switch the state of this device is read: not ON / STANDBY / MOVING (e.g. DISABLE, 'Undulator Locked by the Control Room'), a message says to ask the control room.",
+      "undulator_devices": {
+        "HU60": "ans-c12/ei/m-hu60.1_energy",
+        "HU256": "ans-c12/ei/m-hu256.1_energy"
+      },
       "options": {
         "HU60": {
           "devices": [

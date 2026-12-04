@@ -459,12 +459,13 @@
     "open_states": ["OPEN"],
     "wait_s": 20.0
   },
-  "_beam_loss": "Restart the scan after a beam loss (acquisition/beam_watch.py), only when the check box of the Data acquisition window is ticked (off at every start): during a real scan measuring the beam the front end is read every poll_s; it goes to down_states (closed by the machine, not by hand) -> VS.10 closed (shutter_close_command), scan paused; it leaves down_states for back_settle_s -> front end open_command (open_attempts tries of open_wait_s, open_retry_s between), VS.10 opened, the scan goes back rewind_points points (the point being measured and the rewind_points before it are measured again, replacing them in the data) and goes on. Something not opened: stays paused (open by hand, Resume). enabled = false hides the check box. verified = false: the state of the front end at a beam loss (DISABLE) is not yet confirmed (server test).",
+  "_beam_loss": "Restart the scan after a beam loss (acquisition/beam_watch.py), only when the check box of the Data acquisition window is ticked (off at every start): during a real scan measuring the beam the front end is read every poll_s; it goes to down_states (closed by the machine, not by hand) or its current_attribute (the ring current, mA; 0 at a beam loss) falls below current_min_mA -> VS.10 closed (shutter_close_command), scan paused; it is out of down_states with the current above current_min_mA for back_settle_s -> front end open_command (if not open) (open_attempts tries of open_wait_s, open_retry_s between), VS.10 opened, the scan goes back rewind_points points (the point being measured and the rewind_points before it are measured again, replacing them in the data) and goes on. Something not opened: stays paused (open by hand, Resume). enabled = false hides the check box. verified = false: the state of the front end at a beam loss (DISABLE) is not yet confirmed (server test).",
   "beam_loss": {
     "enabled": true,
     "verified": false,
     "front_end": {"device": "tdl-i12-m/vi/tdl.1", "label": "Front end (TDL)", "open_command": "Open",
-                  "open_states": ["OPEN"], "down_states": ["DISABLE"]},
+                  "open_states": ["OPEN"], "down_states": ["DISABLE"],
+                  "current_attribute": "current", "current_min_mA": 200.0},
     "close_shutter": true,
     "shutter_close_command": "Close",
     "rewind_points": 2,

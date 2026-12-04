@@ -65,13 +65,15 @@ def setup(tick=True):
     manager = engine.ScanManager(gw, config())
     manager.beam_restart = tick
     backend._state[TDL], backend._state[VS10] = "OPEN", "OPEN"
+    backend._written[(TDL, "current")] = 450.0          # the ring current read on the front end (mA)
     engine.LIVE_DIR = os.path.join(TMP, "live")
     engine.RESULTS = os.path.join(TMP, "results")
     return backend, gw, manager
 
 
-def lose_beam_at(manager, backend, point, state="DISABLE"):
-    """When point `point` is recorded, the front end goes to `state` (and the scan waits a little for the watch)."""
+def lose_beam_at(manager, backend, point, state="DISABLE", current=None):
+    """When point `point` is recorded, the front end goes to `state` (or, with `current`, only the ring current
+    changes), and the scan waits a little for the watch."""
     original = manager._point
     fired = []
 
@@ -79,7 +81,10 @@ def lose_beam_at(manager, backend, point, state="DISABLE"):
         original(record, done, total)
         if done == point and not fired:
             fired.append(True)
-            backend._state[TDL] = state
+            if current is not None:
+                backend._written[(TDL, "current")] = current
+            else:
+                backend._state[TDL] = state
             time.sleep(0.6)
     manager._point = hooked
     return fired
@@ -153,6 +158,28 @@ def main():
     rewinds = [r for r in records if r.get("type") == "rewind"]
     check("Data viewer: told to drop the 2 points measured again", len(rewinds) == 1 and rewinds[0]["drop"] == 2,
           rewinds)
+
+    # ---- the ring current falls to 0 (the front end still OPEN): a beam loss too; back above 200 mA: goes on
+    backend, gw, manager = setup()
+    lose_beam_at(manager, backend, 4, current=0.0)
+    commands = []
+    original_command = backend.command
+    backend.command = lambda d, n, a=None: (commands.append((d, n)), original_command(d, n, a))[1]
+    manager.start("map_cut", MAP)
+    paused = wait(lambda: manager.status()["state"] == "paused", 10)
+    closed = wait(lambda: backend.read_state(VS10)[0] == "CLOSE", 5)
+    check("ring current 0 mA (front end still OPEN): a beam loss, VS.10 closed, scan paused", paused and closed,
+          (manager.status()["state"], backend.read_state(VS10)))
+    backend._written[(TDL, "current")] = 150.0
+    time.sleep(1.0)
+    check("current back to 150 mA only (below 200): still waiting", manager.status()["state"] == "paused",
+          manager.status()["state"])
+    backend._written[(TDL, "current")] = 450.0
+    status = wait_scan(manager)
+    xs = [p.get("x") for p in manager.points]
+    check("current above 200 mA: the front end already OPEN is not commanded, VS.10 opened, back 2 points, finished",
+          status["state"] == "finished" and xs == DEFLX and (TDL, "Open") not in commands
+          and (VS10, "Open") in commands and "already OPEN" in log_text(manager), (status["state"], xs, commands))
 
     # ---- closed by hand (CLOSE) is not a beam loss
     backend, gw, manager = setup()

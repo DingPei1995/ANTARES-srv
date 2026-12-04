@@ -18,6 +18,14 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 ENERGY)" (coupling: 1 = MONO + UNDULATOR, in use): numbered from 1. `change_arguments` in config/layout.json is now
 HU256 = 1, HU60 = 2 (it was null: nothing was sent). After ChangeConfiguration the Undulator panel waits up to 5 s for
 currentConfiguration to follow before it warns, and reads the value itself (not the reading's whole record).
+The undulator itself is operated by the control room, the configuration by the beamline (owner): after the switch
+(or when the configuration was already right) the undulator's energy device (`undulator_devices`) is read; not ready
+(DISABLE, "Undulator Locked by the Control Room") -> a message: call the control room.
+
+**Beam loss also from the ring current** (owner: at a beam loss the current is 0). The beam watch (check box
+"Restart the scan after a beam loss") reads the front end's `current` too: below `current_min_mA` (200) is a beam
+loss as well as the front end DISABLE; the beam is back when neither holds for 5 s; a front end still OPEN is not
+commanded again (only VS.10 is opened). `test_beam_loss.py`: 20 checks.
 
 ## 2026-12-03
 
