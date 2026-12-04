@@ -434,8 +434,9 @@ def run(tmp):
               status["message"])
         check("direct %s: analyser driven over TCP (3 x START, GET_IMAGE)" % fmt,
               fake.actions.count("START") == 3 and "GET_IMAGE" in fake.actions, fake.actions)
-        check("direct %s: settings sent with the TCP names (acqMode, lensMode, centreKe, deflX)" % fmt,
-              {"acqMode", "lensMode", "centreKe", "deflX", "frames", "numScans"} <= set(k for k, _ in fake.sets))
+        check("direct %s: only the changed setting is sent (deflX; the mode, lens, energy, frames the fake already had are not)" % fmt,
+              {"deflX"} <= set(k for k, _ in fake.sets)
+              and not ({"acqMode", "lensMode", "centreKe", "frames", "numScans"} & set(k for k, _ in fake.sets)))
         ok = folder and os.path.isdir(folder)
         meta = json.load(open(os.path.join(folder, "scan.json"))) if ok else {}
         lines = [json.loads(l) for l in open(os.path.join(folder, "points.jsonl"))] if ok else []
@@ -598,6 +599,7 @@ def run(tmp):
     analyser_page_checks(tmp)
     snapshot_checks(tmp)
     livedata_checks()
+    write_only_changes_checks()
     dry_run_checks(tmp)
     preflight_checks(tmp)
     nexus_checks(tmp)
@@ -789,6 +791,47 @@ def _read_live(live_dir):
             if line.strip():
                 records.append(json.loads(line))
     return records
+
+
+def write_only_changes_checks():
+    """The analyser settings: only those that differ from the analyser are written (the MBS program flashes at every write)."""
+    class Gw(object):
+        def __init__(self):
+            self.values, self.writes = {}, []
+
+        def read_attribute(self, device, name):
+            if name not in self.values:
+                raise KeyError(name)
+            return {"value": self.values[name]}
+
+        def write_attribute(self, device, name, value):
+            self.writes.append(name)
+            self.values[name] = value
+
+        def read_state(self, device):
+            return "STANDBY", ""
+
+    cfg = {"device": "d", "attributes": {"acquisition": "Acq", "lens_mode": "Lens", "pass_energy": "PE",
+                                         "center_ke": "CKE", "step_time": "Frames", "n_scans": "NoScans",
+                                         "first_x": "StartX", "last_x": "EndX", "first_y": "StartY", "last_y": "EndY",
+                                         "slices": "NoSlices"},
+           "write_settle_s": 0.0, "mode_switch_settle_s": 0.0, "acquisition_values": {"fixed": "Fixed"}}
+    gw = Gw()
+    an = analyser_module.TangoMbsAnalyser(gw, cfg)
+    region = {"mode": "Fixed", "fix_energy": 94.95, "lens_mode": "L4", "pass_energy": "PE050", "step_time_ms": 20,
+              "n_scans": 1}
+    window = {"first_x": 252, "last_x": 1234, "first_y": 151, "last_y": 950, "slices": 800}
+    an.configure(region, window)
+    first = list(gw.writes)
+    gw.writes[:] = []
+    gw.values["CKE"] = 94.94999695                       # float32 read-back of the same setting
+    an.configure(region, window)
+    check("analyser settings: nothing readable yet -> all 11 written; the same again -> nothing written",
+          len(first) == 11 and gw.writes == [], (first, gw.writes))
+    gw.writes[:] = []
+    an.configure(dict(region, pass_energy="PE100"), dict(window, first_y=100))
+    check("analyser settings: only what changed is written (pass energy, StartY)",
+          sorted(gw.writes) == ["PE", "StartY"], gw.writes)
 
 
 def livedata_checks():

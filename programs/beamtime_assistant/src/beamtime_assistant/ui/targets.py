@@ -73,6 +73,7 @@ def targets_window(assistant, optic: str, motors=None, actions=None, read_now=No
     dock.setWidget(holder)
     qa.addDockWidget(QtCore.Qt.BottomDockWidgetArea, dock)
     qa.viewer_dock = dock
+    adjust_piezo_buttons(qa, assistant)
     # the read-out of Bring target onto the beam / Correct SN holds for the target it was computed for
     qa.stage.target_combo.currentTextChanged.connect(lambda _t: qa.stage.goto_label.hide())
     qa.stage.refresh_targets()
@@ -84,6 +85,73 @@ def targets_window(assistant, optic: str, motors=None, actions=None, read_now=No
     qa.statusBar().showMessage("Stage & Optics: the targets of the plate (Bring target onto the beam); Rotate "
                                "sample; From a previous scan… reads the positions of an earlier scan.")
     return qa
+
+
+def _button(qa, text):
+    return next((b for b in qa.stage.findChildren(QtWidgets.QPushButton) if b.text() == text), None)
+
+
+def adjust_piezo_buttons(qa, assistant):
+    """Two buttons of Stage & Optics that left something undone (owner, 2026-12-04):
+
+    * *Centre the piezo*: the sample was seen on the beam with PIX / PIY off the centre, so the plate drawing's position
+      of it is not exact. After the move, asks whether to correct it in memory (the sample's x and the plate offset, as
+      "found on the beam"; the sample configuration file is not touched);
+    * *Fine tunings by ZPS/CPS*: ST / SN / SZ were computed with the piezo where it was seen; the result now has the
+      piezo at its centre (PIX = PIY = 150 µm), the same point on the analyzer focus."""
+    from .._vendor.quickalignment.alignment.rotation import recentre_piezo
+    stage = qa.stage
+    centre, fine = _button(qa, "Centre the piezo"), _button(qa, "Fine tunings by ZPS/CPS")
+
+    def pi():
+        return stage.config().pi_center
+
+    def centred():
+        seen = stage.motors.value()
+        label = stage.target_combo.currentText()
+        sample = stage._target_sample()
+        p = stage.centre_piezo()
+        if p is None or sample is None:
+            return p
+        answer = QtWidgets.QMessageBox.question(
+            qa, "Correct the sample position?",
+            f"{label} was seen on the beam with PIX = {seen.pix:.2f}, PIY = {seen.piy:.2f} µm: its position in the "
+            "drawing is not exact.\n\nCorrect it in memory (the sample's x with its devices, and the plate offset, as "
+            "\"found on the beam\"; H kept)? The sample configuration file is not changed.",
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.Yes)
+        if answer != QtWidgets.QMessageBox.Yes:
+            return p
+        try:
+            r = assistant.stage.found_on_beam(label, {k: getattr(seen, k) for k in ("st", "sz", "sn", "srn", "srz",
+                                                                                    "pix", "piy")}, apply=True)
+        except Exception as exc:                         # noqa: BLE001 (shown, nothing corrected)
+            QtWidgets.QMessageBox.warning(qa, "Correct the sample position", f"Nothing corrected: {exc}")
+            return p
+        stage.layoutCorrected.emit(label)
+        stage.refresh_targets()
+        stage.goto_label.setText(stage.goto_label.text() + f"<br><span style='color:#207020'>Corrected in memory: "
+                                 f"{r.get('applied', label + ' corrected')}</span>")
+        return p
+
+    def fine_tuned():
+        out = stage.bring_found_to_focal_plane()
+        if out is None:
+            return out
+        new, optic = out
+        c = pi()
+        if abs(new.pix - c) < 1e-6 and abs(new.piy - c) < 1e-6:
+            return out
+        p = recentre_piezo(stage.model(), new, optic, stage.calibration())
+        if stage._go_to(p.same_point, "The piezo-centred position cannot be reached", optic=optic):
+            stage.goto_label.setText(stage.goto_label.text() + f"<br>Piezo centred ({c:g} / {c:g} µm), the same point "
+                                     f"on the focus: ST = {p.same_point.st:.4f}, SZ = {p.same_point.sz:.4f}, SN = {p.same_point.sn:.4f}.")
+            return p.same_point, optic
+        return out
+
+    for button, action in ((centre, centred), (fine, fine_tuned)):
+        if button is not None:
+            button.clicked.disconnect()
+            button.clicked.connect(lambda *_, a=action: a())
 
 
 HINT = "First position… (Targets and next positions) and a move to be made by hand put their positions into Stage & Optics."

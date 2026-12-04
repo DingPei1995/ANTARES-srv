@@ -128,6 +128,7 @@
     "live_image_in_raster": false,
     "_live_image_in_raster": "false: no Image32 read while a point of a SPEM / Focus scan integrates (each read is the whole image, about 3 MB with 800 slices, for a cut seen a second); the cut of every point is still shown when the point ends. true: as the other scans.",
     "write_settle_s": 0.5,
+    "write_only_changes": true,
     "mode_switch_settle_s": 5.0,
     "acquire_timeout_s": 3600
   },

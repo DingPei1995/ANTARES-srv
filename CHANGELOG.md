@@ -12,6 +12,23 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-04
 
+**MBS analyser: only settings that differ from the analyser are written.** The MBS LabVIEW program flashed three times at
+the start of every scan: `TangoMbsAnalyser.configure` (also the direct TCP variant) wrote every setting (mode, lens,
+pass energy, energy, step time, Nb scans and the five `detector_home` values) every time, ~11-13 writes, 0.5 s apart.
+`_write` now reads the setting first (the attribute that is written, not the read-back) and skips it when it is already
+right (numbers within 1e-4, text without case); an attribute that cannot be read is written; the 5 s settle after a
+mode change only when the mode was written. `analyser.write_only_changes` (config/acquisition.json, default true;
+false = write everything as before). Not tried on the beamline: if the window still flashes, note which values
+differed (scan log) and tell; the cause may then be the detector window itself. Test: `write_only_changes_checks`.
+
+**Targets & positions: *Centre the piezo* corrects the sample in memory; *Fine tunings by ZPS/CPS* ends with the piezo centred.**
+A sample that must be centred with the piezo was not where the drawing put it: after the move, *Centre the piezo* asks
+whether to correct it as "found on the beam" (the sample's x with its devices, the plate offset; H kept), in memory only,
+never the sample configuration file. *Fine tunings* kept the PIX / PIY at which the sample was seen (ST / SN / SZ computed
+with the piezo off centre); its result now has PIX = PIY = 150 µm with the same point on the analyzer focus. The other
+buttons already centre the piezo (Bring target onto the beam, Correct SN, Rotate sample). Wrapped in
+`ui/targets.py` (`adjust_piezo_buttons`; QuickAlignment itself is unchanged). Test: `tests/test_target_switch.py`.
+
 **Positions no longer pushed from ARPES viewer; "From a previous scan…" instead.** Beamtime Assistant: ARPES viewer's
 *Cursor → Targets & positions*, *Line → SRn* and *Cursor → lens axis* buttons and the workbench requests behind them
 (goto / direction / axis) are removed (`viewer_side.py`, `ui/chamber.py`); ARPES viewer itself is untouched. Python

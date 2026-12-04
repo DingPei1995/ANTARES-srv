@@ -152,11 +152,31 @@ class TangoMbsAnalyser(Analyser):
                                                                        if status else ""))
 
     # ---- writing ---------------------------------------------------------
+    def _already(self, key, value):
+        """True when the setting `key` (the attribute that is written, not a read-back) already has this value on the
+        analyser. Every write makes the MBS LabVIEW program redraw (owner, 2026-12-04: its window flashed three times at
+        the start of every scan), so a setting that is already right is not written again. An attribute that cannot
+        be read, or a value that cannot be compared, is written."""
+        try:
+            now = self.gateway.read_attribute(self.device, self.attrs[key])["value"]
+        except Exception:                                           # noqa: BLE001 (not readable: write it)
+            return False
+        if now is None or isinstance(now, (list, tuple)):
+            return False
+        try:
+            return abs(float(now) - float(value)) <= 1e-4
+        except (TypeError, ValueError):
+            return str(now).strip().lower() == str(value).strip().lower()
+
     def _write(self, key, value):
+        """Writes a setting unless the analyser has it already; True if it was written."""
         if value is None or value == "":
-            return
+            return False
+        if self.cfg.get("write_only_changes", True) and self._already(key, value):
+            return False
         self.gateway.write_attribute(self.device, self.attrs[key], value)
         time.sleep(float(self.cfg.get("write_settle_s", 0.5)))      # the sequences wait 0.5 s between writes
+        return True
 
     @staticmethod
     def _whole(value, what, minimum=1):
@@ -185,8 +205,8 @@ class TangoMbsAnalyser(Analyser):
         frames = self._whole(region.get("step_time_ms"), "Step time (ms)")
         scans = self._whole(region.get("n_scans"), "Nb scans")
         modes = self.cfg.get("acquisition_values", {})
-        self._write("acquisition", modes.get(mode))
-        if self._mode is not None and self._mode != mode:
+        wrote = self._write("acquisition", modes.get(mode))
+        if wrote and self._mode is not None and self._mode != mode:
             time.sleep(float(self.cfg.get("mode_switch_settle_s", 5.0)))  # 5 s after a mode change
         self._mode = mode
         self._write("lens_mode", lens)
