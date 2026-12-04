@@ -9,6 +9,8 @@ HomingPanel        one-key homing that follows those instructions, with its "Edi
 
 edit_values()      the small window of the "Edit" buttons: one number per line, saved in the configuration file
 """
+import time
+
 from PyQt5.QtCore import QObject, Qt, pyqtSignal
 from PyQt5.QtWidgets import (QButtonGroup, QDialog, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
                              QLineEdit, QMessageBox, QPushButton, QRadioButton, QVBoxLayout)
@@ -108,8 +110,11 @@ class ExclusiveBar(QFrame):
         device, attribute, command, arguments = spec
         gateway = self.ctx.gateway
         title = "Beamline energy configuration"
+        def read():
+            value = gateway.read_attribute(device, attribute)
+            return str(value.get("value") if isinstance(value, dict) else value)
         try:
-            now = str(gateway.read_attribute(device, attribute))
+            now = read()
         except Exception:
             now = None
         if now is not None and option.lower() in now.lower():
@@ -126,7 +131,10 @@ class ExclusiveBar(QFrame):
             return
         try:
             gateway.command(device, command, argument)
-            after = str(gateway.read_attribute(device, attribute))
+            after, end = read(), time.time() + 5.0      # the device takes a moment to switch
+            while option.lower() not in after.lower() and time.time() < end:
+                time.sleep(0.3)
+                after = read()
         except ReadOnlyError as exc:
             QMessageBox.warning(self, title, "%s\n\nThe undulator in use is selected, but the configuration was "
                                 "NOT changed." % exc)

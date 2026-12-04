@@ -149,9 +149,9 @@
       },
       "change_command": "ChangeConfiguration",
       "change_arguments": {
-        "_comment": "The DevShort argument of ChangeConfiguration for each undulator (see its description in Jive: Test device, ChangeConfiguration). null = not known yet: nothing is sent.",
-        "HU60": null,
-        "HU256": null
+        "_comment": "The DevShort argument of ChangeConfiguration for each undulator. srv12 2026-12-04 (server test): the device lists six configurations, 1 LOW ENERGY, 2 HIGH ENERGY, 3 LOW ENERGY + ZP1/OSA1, 4 HIGH ENERGY + ZP1/OSA1, 5 LOW ENERGY + ZP2/OSA2, 6 HIGH ENERGY + ZP2/OSA2 (numbered from 1: MemorizedConfigurationNumber 2 while currentConfiguration is 'HU60 (HIGH ENERGY)'; MemorizedCouplingModeNumber 1 = MONO + UNDULATOR, the coupling in use; EnergyBounds 7-230 eV / 90-1000 eV). HU256 = LOW ENERGY = 1, HU60 = HIGH ENERGY = 2. null = nothing is sent.",
+        "HU60": 2,
+        "HU256": 1
       },
       "options": {
         "HU60": {

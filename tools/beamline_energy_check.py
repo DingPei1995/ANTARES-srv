@@ -3,7 +3,7 @@
 Run by tools/test_beamline_energy.sh, in programs/python_control with site/ on the path. Selecting the undulator in
 use in Python Control should switch i12-m-c00/ex/beamlineenergy to that configuration with its command
 ChangeConfiguration, which takes a DevShort (the number of a configuration): which number is HU60 and which HU256 is
-not known yet (config/layout.json, exclusive / undulator / change_arguments, still null). This test reads, without
+in config/layout.json (exclusive / undulator / change_arguments: HU256 1, HU60 2, from srv12 2026-12-04). This test reads, without
 sending anything:
 
 - the device: state, status, currentConfiguration, currentCoupling, energy, every attribute;
@@ -196,7 +196,7 @@ def main():
     if not found:
         print("    none found: the numbers must be read in COOX (the HU60 / HU256 buttons of the energy bar) or "
               "asked to the control room")
-    print("\nNext: give the two numbers to Claude (or put them in config/layout.json, change_arguments).")
+    print("\nThe numbers in use: change_arguments above (1 = LOW ENERGY = HU256, 2 = HIGH ENERGY = HU60).")
 
 
 if __name__ == "__main__":

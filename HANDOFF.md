@@ -8,6 +8,12 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
+**2026-12-04:** `ChangeConfiguration` numbers from the srv12 report: HU256 = 1 (LOW ENERGY), HU60 = 2 (HIGH ENERGY),
+now in `change_arguments`. To check: select HU256 in the Undulator panel and back to HU60, see currentConfiguration
+follow (HU256's energy device was DISABLE, "Locked by the Control Room", on 12-03 and 12-04: the configuration may
+change while the undulator itself does not move until the control room unlocks it). The front end in the report:
+OPEN, frontEndStateValue 50; its state at a beam loss is still to be seen.
+
 **2026-12-03 evening, to check on srv tomorrow (one double-click: "ANTARES server test"):**
 - *Restart the scan after a beam loss* (check box in Data acquisition, off by default): NOT tried on the beamline.
   The report shows the front end's state now; at the next beam loss note its state (expected DISABLE; if it is

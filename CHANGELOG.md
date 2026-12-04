@@ -10,6 +10,15 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-04
+
+**The undulator in use switches the beamline energy configuration (numbers found).** The server test on srv12
+(reports `beamline_energy_srv12_2026-12-04_*.txt`) gave the device's six configurations (1 LOW ENERGY, 2 HIGH ENERGY,
+3-6 the same with ZP1/OSA1, ZP2/OSA2) and MemorizedConfigurationNumber 2 while the configuration is "HU60 (HIGH
+ENERGY)" (coupling: 1 = MONO + UNDULATOR, in use): numbered from 1. `change_arguments` in config/layout.json is now
+HU256 = 1, HU60 = 2 (it was null: nothing was sent). After ChangeConfiguration the Undulator panel waits up to 5 s for
+currentConfiguration to follow before it warns, and reads the value itself (not the reading's whole record).
+
 ## 2026-12-03
 
 **Restart the scan after a beam loss** (owner). A check box in the Data acquisition window, "Restart the scan after
