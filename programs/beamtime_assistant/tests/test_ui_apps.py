@@ -89,27 +89,6 @@ def test_samples_tab_only_and_done(make_assistant, tmp_path):
     assert (tmp_path / "data" / "plate_session.json").exists()
 
 
-def test_drawn_line_of_a_map_window():
-    import types
-    from beamtime_assistant import viewer_side
-    from beamtime_assistant.viewer_app import APPS
-    import sys
-    sys.path.insert(0, APPS)
-    try:
-        from arpes_viewer.ui.viewers.plot_tools import Guide
-    finally:
-        sys.path.remove(APPS)
-    window = types.SimpleNamespace(view=types.SimpleNamespace(_plot_guides=[]))
-    assert viewer_side.drawn_line(window) is None
-    # ARPES viewer 1.3.6: the angle of a guide is from the vertical (the slit): 60° from it = 30° from the x axis
-    window.view._plot_guides = [Guide(kind="text"), Guide(kind="angled", x=1.0, y=2.0, angle=60.0)]
-    p1, p2 = viewer_side.drawn_line(window)
-    assert p1 == (1.0, 2.0) and abs(p2[0] - 1.0 - 3 ** 0.5 / 2) < 1e-12 and abs(p2[1] - 2.5) < 1e-12
-    window.view._plot_guides.append(Guide(kind="vertical", x=-3.0))
-    p1, p2 = viewer_side.drawn_line(window)
-    assert abs(p2[0] - p1[0]) < 1e-12 and abs(p2[1] - p1[1] - 1.0) < 1e-12
-
-
 def test_workbench_link_answers_with_its_token():
     import json
     import os
@@ -190,47 +169,37 @@ def test_main_chamber_on_the_file_backend(make_assistant):
     panel.close()
 
 
-def test_dock_answers_arpes_viewer_buttons(twin_l2):
-    """ARPES viewer's buttons (viewer_side.py) -> the Beamtime Assistant's window: the next positions, computed from
-    the file and sent to Targets & positions only (since 2026-12-03 not into the set-point fields of Main Chamber
-    Positions, from where a Set moved a motor); then the twin's own window moves the twin there."""
+def test_previous_scans_are_offered_to_targets_and_positions_and_arpes_viewer_sends_nothing(twin_l2, monkeypatch):
+    """ARPES viewer sends no positions any more (2026-12-04): its goto / direction / axis requests are unknown.
+    Targets & positions offers the earlier scans of the data folder ("From a previous scan…"): the one chosen puts
+    the stage positions of the file into the fields, nothing moves; then the twin's own window moves the twin."""
+    import dataclasses
     import time
     from beamtime_assistant.ui.main_panel import MainPanel
+    from beamtime_assistant.ui import move_measure
     q = app()
     a = twin_l2
     for step in ("setup_demo", "start", "go_to_target", "spem_rough", "correct_and_go", "spem_fine", "map"):
         a.exp.run(step)
     panel = MainPanel(a, confirm=False, guard=None)
-    chamber, dock = panel.chamber, panel.positions
-    spem, cube = a.data.latest("spem"), a.data.latest("map")
-    from widgets.controls import SetEntry
-    r = dock.handle({"action": "goto", "path": spem.path, "x": 210.0, "y": 60.0})
-    assert r["html"] and "Targets & positions" in r["summary"] and "nothing moved" in r["summary"]
-    assert dock.last["from"] == "SPEM"
-    assert not [e for w in chamber.ctx.windows.values() if w is not None for e in w.findChildren(SetEntry)
-                if e.edit.text()]                    # nothing written into Motor positions' set-point fields
-    assert dock.last["target_positions"]["pix"] == 150.0
-    # the answer goes into Targets & positions: QuickAlignment's Stage & Optics motor fields, the strip below
-    t = panel.targets
-    assert t is not None and t.isVisible() and t.tabs.currentWidget() is t.stage
-    tp = dock.last["target_positions"]
+    dock = panel.positions
+    spem = a.data.latest("spem")
+    for action in ("goto", "direction", "axis"):
+        with pytest.raises(ValueError):
+            dock.handle({"action": action, "path": spem.path, "x": 0, "y": 0})
+    t = panel.targets_window()
+    candidates = move_measure.previous_scans(a.data)
+    assert candidates and all({"st", "sz", "sn", "srn", "srz"} <= set(c["positions"]) for c in candidates)
+    assert any("spem" in c["title"] for c in candidates)
+    picked = [c for c in candidates if "spem" in c["title"]][0]
+    monkeypatch.setattr(move_measure, "choose_scan", lambda parent, cands: picked)   # the person's choice
+    t.stage.motors.set_value(dataclasses.replace(t.stage.motors.value(), st=0.0, srn=0.0))
+    t.previous_stage_button.click()
     m = t.stage.motors.value()
-    assert all(abs(getattr(m, k) - float(v)) < 1e-3 for k, v in tp.items() if hasattr(m, k))
-    assert "SPEM" in t.viewer_status.text() and t.viewer_answer.toPlainText()
-    r = dock.handle({"action": "direction", "path": cube.path, "p1": [0.0, 0.0], "p2": [5.0, 0.0], "across": False})
-    assert abs(abs(dock.last["delta_srn"]) - 90.0) < 1e-3
-    # a map's angle is computed in Rotate sample (the file's positions as its current position); Go to shows it
-    t = panel.targets
-    q.processEvents()
-    assert t.tabs.currentWidget() is t.rotation and t.goto.kind == "rotation" and "map direction" in t.goto.text
-    assert abs(t.rotation.new_srn.value() - dock.last["srn"]) < 1e-3
-    assert abs(t.goto.positions["srn"] - dock.last["srn"]) < 1e-3
-    file_srn = dock.last_file_motors["srn"]
-    assert abs(t.rotation.measured.value().srn - file_srn) < 1e-3
-    r = dock.handle({"action": "axis", "path": cube.path, "cursor": [3.0, -2.0]})
-    assert dock.last["from"] == "map point"
-    with pytest.raises(ValueError):
-        dock.handle({"action": "goto", "path": "", "x": 0, "y": 0})
+    assert abs(m.st - picked["positions"]["st"]) < 1e-3 and abs(m.srn - picked["positions"]["srn"]) < 1e-3
+    t.previous_rotation_button.click()
+    assert abs(t.rotation.measured.value().srz - picked["positions"]["srz"]) < 1e-3
+    dock.first_position(known=True)                     # the positions the twin's window moves to
     from beamtime_assistant.twin.app import TwinWindow
     twin = TwinWindow(a, dock)
     assert all(b.isEnabled() for b in twin.buttons) and twin.values["srn"].text() != "–"

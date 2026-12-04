@@ -12,6 +12,18 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-04
 
+**Positions no longer pushed from ARPES viewer; "From a previous scan…" instead.** Beamtime Assistant: ARPES viewer's
+*Cursor → Targets & positions*, *Line → SRn* and *Cursor → lens axis* buttons and the workbench requests behind them
+(goto / direction / axis) are removed (`viewer_side.py`, `ui/chamber.py`); ARPES viewer itself is untouched. Python
+Control's Data viewer keeps its own *Go to cursor…* (owner's choice). Instead: Targets & positions (Stage & Optics and
+Rotate sample) has **From a previous scan…** beside *Read the motors now*: a list of the earlier scans of the data
+folder with the stage positions (ST, SZ, SN, SRn, SRz); the one chosen goes into the fields, nothing moves
+(`ui/move_measure.py`). Every Data acquisition scan window has **From a previous scan...** too (`ui/scan_page.py`): it
+lists the saved scans of the same kind (the same form) and the one chosen gives its analyser settings and scan ranges to
+the form (a range only where the same motor was scanned); nothing is sent to the beamline. `stage/navigate.py`
+(spem_goto etc.) stays as a library; the user guide marks sections 6-7 outdated and `twin/screenshots.py` needs
+rewriting for steps 4-6.
+
 **Switching target or sample configuration no longer leaves the old target's positions on show (Beamtime Assistant).**
 Checked: loading another sample configuration rebuilds Targets & positions and the layout/targets of the stage
 session, so the combo boxes and the start-position table follow. What stayed stale: (1) the answer of *Targets and next

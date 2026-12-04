@@ -1,4 +1,7 @@
-"""The screenshots of the user guide (ANTARES-srv docs/beamtime_assistant/images), taken on the digital twin, offscreen, with ARPES viewer (the
+"""NOTE (2026-12-04): the ARPES viewer buttons used by steps 4-6 (Go to the cursor, Line -> SRn) are removed: those
+steps need rewriting before this script is run again.
+
+The screenshots of the user guide (ANTARES-srv docs/beamtime_assistant/images), taken on the digital twin, offscreen, with ARPES viewer (the
 bundled experimental version) started through its agent bridge as the program does:
 
     QT_QPA_PLATFORM=offscreen python src/beamtime_assistant/twin/screenshots.py

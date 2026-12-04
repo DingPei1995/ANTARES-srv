@@ -6,9 +6,11 @@ devices (the same layout object as the Assistant's stage session), with its seco
 * "Rotate sample": a rotation keeping the target on the beam.
 
 The strip at the bottom sends the positions found here to the motors: Go to position… (safety checks, approved in
-the agent window; ui/move_measure.py). ARPES viewer's buttons Cursor → Targets & positions (SPEM), Line -> SRn and Cursor -> lens
-axis (map) are answered here (ui/chamber.py `PositionsWindow.handle`, without a window of its own): the next positions go into the motor fields of Stage && Optics (schematic and anti-collision updated) and
-the answer is shown in the strip "From ARPES viewer" at the bottom.
+the agent window; ui/move_measure.py). Both tabs have "Read the motors now" and "From a previous scan…" (a list of the
+earlier scans of the data folder with their stage positions; the one chosen goes into the fields, nothing moves).
+Nothing is sent here from ARPES viewer any more (2026-12-04). The answers of First position… and of a move to make by
+hand go into the motor fields of Stage && Optics (schematic and anti-collision updated) and are shown in the strip at
+the bottom (`show_answer`).
 
 Left out: the Samples tab (the plate is shown in Samples & devices), the quick rotation without pre-setup, New /
 Open / Save / Change plate (the plate is the sample configuration's). The optic is the global one (Current optics
@@ -47,8 +49,8 @@ def targets_window(assistant, optic: str, motors=None, actions=None, read_now=No
     hide_tools(qa, KEPT_TOOLS)                          # Configuration… only
     qa.stage.optic_type.setEnabled(False)
     qa.stage.optic_type.setToolTip("The optic in use: Current optics in the Beamtime Assistant's main panel")
-    # the answers to ARPES viewer's buttons
-    dock = QtWidgets.QDockWidget("From ARPES viewer · go to position", qa)
+    # the answers of First position… and of a move to make by hand
+    dock = QtWidgets.QDockWidget("Answers · go to position", qa)
     dock.setObjectName("arpes_viewer_answers")
     dock.setFeatures(QtWidgets.QDockWidget.NoDockWidgetFeatures)
     holder = QtWidgets.QWidget()
@@ -63,9 +65,9 @@ def targets_window(assistant, optic: str, motors=None, actions=None, read_now=No
     box.addWidget(qa.viewer_status)
     box.addWidget(qa.viewer_answer)
     if actions is not None:
-        from .move_measure import action_bar, add_read_buttons
+        from .move_measure import action_bar, add_read_buttons, previous_scans
         read_now = read_now or assistant.exp.positions
-        add_read_buttons(qa, read_now)
+        add_read_buttons(qa, read_now, lambda: previous_scans(assistant.data))
         box.addWidget(action_bar(qa, actions, read_now))
         box.addWidget(qa.move_status)
     dock.setWidget(holder)
@@ -80,60 +82,35 @@ def targets_window(assistant, optic: str, motors=None, actions=None, read_now=No
         pass
     qa.tabs.setCurrentWidget(qa.stage)
     qa.statusBar().showMessage("Stage & Optics: the targets of the plate (Bring target onto the beam); Rotate "
-                               "sample. ARPES viewer's buttons put the next positions here.")
+                               "sample; From a previous scan… reads the positions of an earlier scan.")
     return qa
 
 
-HINT = ("Ask from ARPES viewer's windows: Cursor → Targets & positions (SPEM) puts the positions into Stage & Optics; Line → SRn and "
-        "Cursor → lens axis (map) are computed in Rotate sample (the file's positions as the current position).")
-ROTATIONS = ("map direction", "map point")
+HINT = "First position… (Targets and next positions) and a move to be made by hand put their positions into Stage & Optics."
 
 
 def show_answer(qa, result: dict | None, html: str, status: str, base: dict | None = None):
-    """ARPES viewer's request answered, the window to the front:
-    * a SPEM's Cursor -> Targets & positions (and First position, a move by hand): the positions into Stage && Optics;
-    * a map's Line -> SRn or Cursor -> lens axis: an angle, computed in Rotate sample - its current position the
-      positions of the file (`base`, where the map was measured), its wanted SRn / SRz the answer's (Cursor -> lens
-      axis: the usual way, SRn kept and SRz only), then Compute new position.
-    The Go to panel then shows that result; the answer itself in the strip."""
+    """A computed answer (First position…, or a move to make by hand), the window to the front: its positions into
+    Stage && Optics; the Go to panel then shows them; the answer itself in the strip."""
     import dataclasses
     from .._vendor.quickalignment.core.stage import MotorPositions
     names = {f.name for f in dataclasses.fields(MotorPositions)}
     result = result or {}
     what = result.get("from", "")
-    where = f"{what} ({result.get('file')})" if result.get("file") else what
-    if what in ROTATIONS:
-        angles = result.get("srz_only") if what == "map point" and result.get("srz_only") else result
-        rot = qa.rotation
-        start = {k: float(v) for k, v in (base or {}).items() if k in names and v is not None}
-        if start:
-            rot.measured.set_value(dataclasses.replace(rot.measured.value(), **start))
-        if (base or {}).get("optic") is not None:
-            rot.measured_optic.setValue(float(base["optic"]))
-        rot.new_srn.setValue(float(angles.get("srn", rot.measured.value().srn)))
-        rot.new_srz.setValue(float(angles.get("srz", rot.measured.value().srz)))
+    positions = result.get("target_positions") or {}
+    values = {k: float(v) for k, v in positions.items() if k in names and v is not None}
+    if values:
+        qa.stage.motors.set_value(dataclasses.replace(qa.stage.motors.value(), **values))
+    if positions.get("optic") is not None:
+        qa.stage.optic_pos.setValue(float(positions["optic"]))
+    if values:
         try:
-            rot.compute()
-        except Exception as exc:                        # noqa: BLE001 (shown, the fields stay)
-            status = f"{status} — Rotate sample could not compute: {exc}"
+            qa.stage.update_view()
+        except Exception:                               # noqa: BLE001 (a value out of the model: shown as is)
+            pass
         if getattr(qa, "goto", None) is not None:
-            qa.goto.from_rotation(f"Rotate sample, from ARPES viewer: {where}")
-        qa.tabs.setCurrentWidget(rot)
-    else:
-        positions = result.get("target_positions") or {}
-        values = {k: float(v) for k, v in positions.items() if k in names and v is not None}
-        if values:
-            qa.stage.motors.set_value(dataclasses.replace(qa.stage.motors.value(), **values))
-        if positions.get("optic") is not None:
-            qa.stage.optic_pos.setValue(float(positions["optic"]))
-        if values:
-            try:
-                qa.stage.update_view()
-            except Exception:                           # noqa: BLE001 (a value out of the model: shown as is)
-                pass
-            if getattr(qa, "goto", None) is not None:
-                qa.goto.set_source("stage", f"Stage & Optics, from ARPES viewer: {where}")
-        qa.tabs.setCurrentWidget(qa.stage)
+            qa.goto.set_source("stage", f"Stage & Optics: {what}")
+    qa.tabs.setCurrentWidget(qa.stage)
     qa.viewer_status.setText(status or HINT)
     if html:
         qa.viewer_answer.setHtml(html)

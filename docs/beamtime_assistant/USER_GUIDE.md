@@ -171,8 +171,9 @@ Three windows are used for the rest of the beamtime, each opened from its card o
   the core-level check, EDC / MDC fits, kz, the Brillouin zone overlay. Not here: smoothing, second derivative,
   curvature, stack plots, detector corrections, background subtraction, the 3-D views, the figure composer, the
   crystal and band tools (set in `configs/assistant.json`, section 11).
-- Its windows carry the **Beamtime Assistant's buttons** (in brown, on a row of their own at the top): *Go to the red
-  target* in a SPEM window (section 6), *Line → SRn* and *Cursor → lens axis* in a map window (section 7).
+- Since 2026-12-04 its windows carry **no buttons of the Beamtime Assistant** (the cursor / line buttons that sent
+  positions to Targets & positions are removed): the positions of an earlier scan are read in Targets & positions
+  itself, with **From a previous scan…** (section 5).
 - **No auto-saved copies**: a dataset computed here (a k conversion, a fit …) stays in the list until ARPES viewer
   closes; use **Save** to keep it.
 - **Closing ARPES viewer** asks first (computed datasets not saved are lost) and closes its windows; the main panel and the other windows stay open, and its card starts it again.
@@ -208,15 +209,15 @@ devices done*.
 
 ![Targets & positions](images/04_first_position.png)
 
-The Beamtime Assistant's buttons in ARPES viewer's windows (sections 6 and 7) are answered here; the strip at the
-bottom shows the answer. The positions are computed from the file's data and come only here (not into Motor
-positions): nothing moves until **Go to position…**.
+ARPES viewer sends nothing here any more (2026-12-04). The strip at the bottom shows the answer of **First
+position…** and of a move to make by hand; nothing moves until **Go to position…**.
 
-- **Cursor → Targets & positions** (SPEM): the positions go into the motor fields of *Stage && Optics*;
-- **Line → SRn** and **Cursor → lens axis** (map): an angle, computed in **Rotate sample** — its *1. Current
-  position* is the positions of the file (where the map was measured), its *2. Wanted angles* the answer's SRn /
-  SRz (Cursor → lens axis: the usual way, SRn kept, SRz only), then *Compute new position*. Check or change it
-  there (Correct SN, steps 4 and 5) as for any rotation.
+**From a previous scan…** (in both tabs, beside *Read the motors now*): a list of the earlier scans of the data folder
+that have the stage positions (ST, SZ, SN, SRn, SRz), newest first; the one you choose puts the positions where the
+stage was when it was measured into the fields (Stage && Optics: its motor and optic fields; Rotate sample: *1.
+Current position*). Nothing moves. In Data acquisition every scan window has **From a previous scan...** too: the
+saved scans of the same kind (the same form), the one chosen gives its analyser settings and scan ranges to the form
+(the ranges only where it scanned the same motor).
 
 **Read the motors now** (in both tabs): the positions read from the motors into that tab's current position
 (Stage && Optics: its motor, optic and photon-energy fields; Rotate sample: *1. Current position*).
@@ -236,6 +237,10 @@ nothing moves until you press **Move** there (Enter = Cancel). While it moves, *
 started in Data acquisition itself.
 
 ## 6. SPEM → Targets & positions
+
+> **Outdated (2026-12-04):** the *Cursor → Targets & positions*, *Line → SRn* and *Cursor → lens axis* buttons of this
+> section and the next are removed. Read the positions of the SPEM / map scan with **From a previous scan…**
+> (section 5) and use Stage & Optics / Rotate sample as for any other positions. The screenshots show the old buttons.
 
 Open the SPEM in ARPES viewer, put the **cursor** of the spatial map on the point you want and press **Cursor →
 Targets & positions ▶** (*Cursor → Targets & positions*), on the *Beamtime Assistant* row at the top of the window.

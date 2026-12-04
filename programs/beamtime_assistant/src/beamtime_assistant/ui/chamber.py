@@ -440,8 +440,6 @@ class PositionsWindow(QtWidgets.QWidget):
             else:
                 w = self.reveal()
             return {"summary": f"{w.windowTitle()} shown."}
-        if action in ("goto", "direction", "axis"):
-            return self.compute(action, request)
         raise ValueError(f"unknown request {action!r}")
 
     def status_reply(self) -> dict:
@@ -453,37 +451,6 @@ class PositionsWindow(QtWidgets.QWidget):
                 "mcp_file": write_settings_file() or SETTINGS_FILE,
                 "options": [{"key": k, "label": label, "on": on} for k, label, on, _t in OPTIONS],
                 "prompt": prompt(self.a)}
-
-    def compute(self, what: str, request: dict) -> dict:
-        """The next positions from a SPEM's cursor (goto), a line drawn on a map (direction) or a map's cursor
-        (axis), computed from the file's data; shown in Targets & positions (nothing is moved)."""
-        from .results import result_html
-        path = request.get("path")
-        if not path or not os.path.exists(path):
-            raise ValueError("This window's data have no file (a computed dataset?): open the measured file.")
-        d = dataset_module.read(path)
-        self.last_file_motors = dict(d.motors or {})        # where it was measured (Rotate sample's start)
-        self.chamber.show_file(d.motors, path)
-        stage = self.a.stage
-        if what == "goto":
-            r = nav.spem_goto(stage, d, float(request["x"]), float(request["y"]))
-        elif what == "direction":
-            r = nav.map_direction(stage, d, tuple(request["p1"]), tuple(request["p2"]),
-                                  across=bool(request.get("across")))
-        else:
-            r = nav.map_point_to_centre(stage, d, *map(float, request["cursor"]))
-        self.last = r
-        # into Targets & positions only (owner, 2026-12-03): no longer into the set-point fields of Motor positions,
-        # from where one Set moved the motor without the safety checks; Go to position… there moves them
-        html = result_html(r)
-        summary = (f"From {os.path.basename(path)}. Sent to Targets & positions; nothing moved (Go to position… "
-                   "there moves the motors).")
-        self.result.setHtml(f"<i>{summary}</i><br>" + html)
-        self.status.setText(f"ARPES viewer asked: {r.get('from', what)} ({os.path.basename(path)})")
-        self.fresh = True                                   # new positions: into Stage & Optics when shown
-        self.reveal()
-        self.a.journal.add("navigation", **{k: v for k, v in r.items() if k in ("from", "file", "target_positions")})
-        return {"html": html, "summary": summary}
 
     def first_position(self, known=None, sn_by_eye=None):
         """The first positions of the target. SN from H if the heights are accurate (asked at Samples and devices

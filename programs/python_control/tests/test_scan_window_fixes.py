@@ -252,6 +252,31 @@ def ui_checks():
     check("the line of the point being measured shows the positions read back",
           scan_page.RunPanel.point_text({"x": 150.0, "x_label": "PI X", "x_read": 150.012, "y": 140.0,
                                          "y_label": "PI Y"}) == "PI X 150 (read 150.012),  PI Y 140")
+    # ---- "From the last scan": the analyser settings and the ranges of the same motor, into the form only
+    old = {"scan": "focus", "parameters": {"x_axis": "CAP S", "y_axis": "PI X", "x_from": "54.1", "x_to": "54.5",
+                                           "y_from": "100", "y_to": "200", "lens_mode": "L4Ang0d8",
+                                           "pass_energy": "PE050", "n_scans": "3", "_x_axis": "CAP S"}}
+    folder = os.path.join(TMP, "last_results")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "20261204_101010_focus.json"), "w") as fh:
+        json.dump(old, fh)
+    with open(os.path.join(folder, "20261204_111111_spem.json"), "w") as fh:
+        json.dump({"scan": "spem", "parameters": {"x_from": "1"}}, fh)
+    cands = scan_page.previous_scans("focus", folder)
+    params = cands[0]["parameters"] if cands else {}
+    check("previous scans: only those of the same kind (focus, not spem) are offered, with a readable line",
+          len(cands) == 1 and cands[0]["name"] == "20261204_101010_focus.json" and "CAP S / PI X" in cands[0]["title"]
+          and params["x_from"] == "54.1", cands)
+    form = scan_page.ScanForm(focus)
+    form.inputs["optic"][1].setCurrentText("Capillary")
+    form.inputs["y_axis"][1].setCurrentText("PI Y")
+    filled, left = form.apply_last_scan(params)
+    got = form.values()
+    check("From a previous scan: the slow axis (same motor) takes its range, the fast one (PI Y, was PI X) does not",
+          got["x_from"] == "54.1" and got["x_to"] == "54.5" and got["y_from"] != "100"
+          and got["y_axis"] == "PI Y" and left and "x_from" in filled and "y_from" not in filled, (got, left))
+    check("previous scans: no result folder, no candidate", scan_page.previous_scans("focus", os.path.join(TMP, "none"))
+          == [])
     # ---- Map/Cut: the sample position of a region offers only the rows that exist
     form = scan_page.ScanForm(scans.MapCutScan().schema(cfg))
     regions = form.tables["regions"][1]

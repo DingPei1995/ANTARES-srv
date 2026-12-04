@@ -348,11 +348,56 @@ class GotoPanel(QtWidgets.QWidget):
             change.setStyleSheet(ROWS[2][1] + (" color: #b00000; font-weight: bold;" if moved else " color: #777;"))
 
 
+PREVIOUS = "From a previous scan…"
 READ_NOW = "Read the motors now"
 
 
-def add_read_buttons(qa, read_now):
-    """A "Read the motors now" button in each tab: the positions read from the motors into that tab's current
+def previous_scans(data, limit: int = 30) -> list[dict]:
+    """The earlier scans of the data folder with the positions of the stage (the same format as the fields of Stage &
+    Optics and Rotate sample: ST, SZ, SN, SRn, SRz), newest first: [{"title", "positions"}]."""
+    out = []
+    for row in data.listing(limit * 3):
+        try:
+            d = data.read(data.resolve(row["file"]))
+        except Exception:                               # noqa: BLE001 (an unreadable file is not offered)
+            continue
+        m = d.motors or {}
+        if not all(isinstance(m.get(k), (int, float)) for k in ("st", "sz", "sn", "srn", "srz")):
+            continue
+        pos = {k: float(m[k]) for k in MOTORS + ("optic", "hv") if isinstance(m.get(k), (int, float))}
+        shown = "  ".join(f"{k.upper()} {pos[k]:.3f}" for k in ("st", "sz", "sn", "srn", "srz") if k in pos)
+        out.append({"title": f"{row['modified']}  {row['kind']}  {row['file']}\n      {shown}", "positions": pos})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def choose_scan(parent, candidates):
+    """The candidate (of previous_scans) the person picks from the list, or None."""
+    dialog = QtWidgets.QDialog(parent)
+    dialog.setWindowTitle("From a previous scan")
+    layout = QtWidgets.QVBoxLayout(dialog)
+    layout.addWidget(QtWidgets.QLabel("Earlier scans with the stage positions (newest first). The positions where the "
+                                      "stage was when it was measured go into the fields; nothing moves."))
+    box = QtWidgets.QListWidget()
+    for c in candidates:
+        box.addItem(c["title"])
+    box.setCurrentRow(0)
+    box.itemDoubleClicked.connect(lambda _i: dialog.accept())
+    layout.addWidget(box)
+    buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    layout.addWidget(buttons)
+    dialog.resize(720, 420)
+    if dialog.exec_() != QtWidgets.QDialog.Accepted or box.currentRow() < 0:
+        return None
+    return candidates[box.currentRow()]
+
+
+def add_read_buttons(qa, read_now, previous=None, choose=None):
+    """A "Read the motors now" and a "From a previous scan..." button in each tab: the positions read from the motors,
+    or those of a scan the person chooses (`previous()` -> candidates; `choose(candidates)`), into that tab's current
     position (Stage && Optics: its motor and optic fields; Rotate sample: 1. Current position)."""
     def read():
         try:
@@ -361,8 +406,20 @@ def add_read_buttons(qa, read_now):
             QtWidgets.QMessageBox.warning(qa, READ_NOW, f"The motors could not be read: {exc}")
             return None
 
-    def to_stage():
-        now = read()
+    def earlier():
+        try:
+            candidates = previous() if previous is not None else []
+        except Exception as exc:                        # noqa: BLE001
+            QtWidgets.QMessageBox.warning(qa, PREVIOUS, f"The scans could not be read: {exc}")
+            return None
+        if not candidates:
+            QtWidgets.QMessageBox.information(qa, PREVIOUS, "No earlier scan with the stage positions in the data "
+                                                            "folder.")
+            return None
+        picked = (choose or (lambda c: choose_scan(qa, c)))(candidates)
+        return None if picked is None else dict(picked["positions"])
+
+    def fill_stage(now, source):
         if not now:
             return
         qa.stage.motors.set_value(dataclasses.replace(qa.stage.motors.value(),
@@ -376,10 +433,9 @@ def add_read_buttons(qa, read_now):
         except Exception:                               # noqa: BLE001
             pass
         if getattr(qa, "goto", None) is not None:
-            qa.goto.set_source("stage", "Stage & Optics (the motors as read now)")
+            qa.goto.set_source("stage", source)
 
-    def to_rotation():
-        now = read()
+    def fill_rotation(now):
         if not now:
             return
         rot = qa.rotation
@@ -388,15 +444,29 @@ def add_read_buttons(qa, read_now):
         if now.get("optic") is not None:
             rot.measured_optic.setValue(float(now["optic"]))
 
-    stage_button = QtWidgets.QPushButton(READ_NOW)
-    stage_button.setToolTip("The stage, the optic and the photon energy as read from the beamline now, into the fields")
-    stage_button.clicked.connect(to_stage)
-    qa.stage.motors.parentWidget().layout().addWidget(stage_button)
-    rotation_button = QtWidgets.QPushButton(READ_NOW)
-    rotation_button.setToolTip("The stage and the optic as read from the beamline now, into 1. Current position")
-    rotation_button.clicked.connect(to_rotation)
-    qa.rotation.measured.parentWidget().layout().addWidget(rotation_button)
+    def button(text, tip, action):
+        b = QtWidgets.QPushButton(text)
+        b.setToolTip(tip)
+        b.clicked.connect(lambda *_: action())
+        return b
+
+    stage_button = button(READ_NOW, "The stage, the optic and the photon energy as read from the beamline now, into "
+                          "the fields", lambda: fill_stage(read(), "Stage & Optics (the motors as read now)"))
+    stage_prev = button(PREVIOUS, "Choose an earlier scan: the positions of the stage when it was measured go into "
+                        "the fields (nothing moves)",
+                        lambda: fill_stage(earlier(), "Stage & Optics (positions of a previous scan)"))
+    rotation_button = button(READ_NOW, "The stage and the optic as read from the beamline now, into 1. Current "
+                             "position", lambda: fill_rotation(read()))
+    rotation_prev = button(PREVIOUS, "Choose an earlier scan: its stage positions go into 1. Current position "
+                           "(nothing moves)", lambda: fill_rotation(earlier()))
+    for tab, buttons in ((qa.stage.motors, (stage_button, stage_prev)),
+                         (qa.rotation.measured, (rotation_button, rotation_prev))):
+        row = QtWidgets.QHBoxLayout()
+        for b in buttons:
+            row.addWidget(b)
+        tab.parentWidget().layout().addLayout(row)
     qa.read_stage_button, qa.read_rotation_button = stage_button, rotation_button
+    qa.previous_stage_button, qa.previous_rotation_button = stage_prev, rotation_prev
 
 
 def action_bar(qa, actions: MoveMeasure, read_now=None):

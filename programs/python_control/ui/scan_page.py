@@ -155,6 +155,37 @@ def remember(scan_id, values):
         pass
 
 
+def previous_scans(scan_id, results_dir=None, limit=40):
+    """The saved scans of the same kind as `scan_id` (the same data format: the same form), newest first:
+    [{"name": result file, "title": text for the list, "parameters": {...}}]."""
+    from acquisition import engine
+    folder = results_dir or engine.RESULTS
+    try:
+        names = sorted((n for n in os.listdir(folder) if n.endswith(".json")), reverse=True)   # YYYYmmdd_HHMMSS_<scan>
+    except OSError:
+        return []
+    out = []
+    for name in names:
+        try:
+            with open(os.path.join(folder, name), "r", encoding="utf-8") as fh:
+                content = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(content, dict) or content.get("scan") != scan_id:
+            continue
+        params = content.get("parameters")
+        if not isinstance(params, dict) or not params:
+            continue
+        when = str(content.get("started") or "")[:19] or name[:15]
+        axes = " / ".join(str(params[k]) for k in ("x_axis", "y_axis") if params.get(k) and str(params[k]) != "None")
+        analyser = " ".join(str(params[k]) for k in ("lens_mode", "pass_energy") if params.get(k))
+        title = "  ".join(t for t in (when, axes, analyser, "(%s)" % content.get("state", "")) if t)
+        out.append({"name": name, "title": title, "parameters": params})
+        if len(out) >= limit:
+            break
+    return out
+
+
 def poll_fast(poller, on, period=0.5):
     """While a scan runs the read-backs of the windows (motors, analyser) are read every `period` s, and at once
     after every point, so that they show the point being measured."""
@@ -850,6 +881,32 @@ class ScanForm(QWidget):
         elif widget.item(row, col) is not None:
             widget.item(row, col).setText(str(value))
 
+    def apply_last_scan(self, parameters):
+        """The settings of an earlier scan into this form (nothing is sent anywhere): the analyser settings and every
+        field of the same name; the from / to / step of an axis only when that axis is the motor this form scans now.
+        Returns (keys filled, axis lines left alone)."""
+        specs = self.schema.get("axis_names") or {}
+        now = self.axis_names()
+        taken, left, skipped_axes = {}, [], set()
+        for axis, spec in specs.items():
+            before = parameters.get(spec.get("field"))
+            if before is None:
+                continue
+            before = before if spec.get("map") is None else spec["map"].get(before, before)
+            if (before or "").strip().lower() != (now.get(axis) or "").strip().lower():
+                left.append("%s (%s was %s)" % (now.get(axis) or axis.upper(), axis.upper(), before))
+                skipped_axes.add(axis)
+        for key, value in parameters.items():
+            if key.startswith("_") or key not in self.inputs and key not in self.tables:
+                continue
+            if key in self.inputs and key[:2] in ("x_", "y_") and key[0] in skipped_axes:
+                continue                                # another motor: its range is not this one's
+            if key in [s_.get("field") for s_ in specs.values()] and skipped_axes:
+                continue                                # keep the motors of this form
+            taken[key] = value
+        self.set_values(taken)
+        return sorted(taken), left
+
     def set_field(self, key, value):
         if key in self.inputs:
             self.inputs[key][1].setText(str(value))
@@ -1036,6 +1093,8 @@ class ScanPage(QWidget):
         # 2. what the scan will send to the analyser (filled by the user), and the test run
         if ANALYSER in self.form.boxes:
             body.addWidget(self._analyser_box(self.form.boxes[ANALYSER]))
+        # 2b. the settings of the scan made before (analyser, ranges): into the form only
+        body.addLayout(self._last_scan_row())
         # 3. the stage as it is now, then the stage / range part of the form
         left = QVBoxLayout()
         self.monitors = []
@@ -1072,6 +1131,57 @@ class ScanPage(QWidget):
             from PyQt5.QtCore import QTimer
             QTimer.singleShot(0, lambda: [self.request_centre(a, keep_width=not self.fill_tables)
                                           for a in list(self.form.axis_rows)])
+
+    # ---- the settings of a previous scan ------------------------------------------------------------------------
+    def _last_scan_row(self):
+        row = QHBoxLayout()
+        self.last_scan_button = QPushButton("From a previous scan...")
+        self.last_scan_button.setToolTip("Lists the saved scans of this kind (the same settings as this form); the one "
+                                         "you choose gives its analyser settings and scan ranges to this form (the "
+                                         "ranges only where it scanned the same motor). Nothing is sent to the "
+                                         "beamline and nothing moves.")
+        self.last_scan_button.clicked.connect(lambda _=False: self.read_previous_scan())
+        self.last_scan_note = label("", "muted")
+        row.addWidget(self.last_scan_button)
+        row.addWidget(self.last_scan_note, 1)
+        return row
+
+    def choose_previous_scan(self, candidates):
+        """The candidate the person picks (a dict of previous_scans), or None."""
+        from PyQt5.QtWidgets import QDialog, QDialogButtonBox, QListWidget
+        dialog = QDialog(self)
+        dialog.setWindowTitle("From a previous scan: %s" % self.schema["title"])
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Saved scans of this kind, newest first. Choose one:"))
+        box = QListWidget()
+        for candidate in candidates:
+            box.addItem(candidate["title"])
+        box.setCurrentRow(0)
+        box.itemDoubleClicked.connect(lambda _item: dialog.accept())
+        layout.addWidget(box)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.resize(640, 360)
+        if dialog.exec_() != QDialog.Accepted or box.currentRow() < 0:
+            return None
+        return candidates[box.currentRow()]
+
+    def read_previous_scan(self, results_dir=None, choose=None):
+        candidates = previous_scans(self.schema["id"], results_dir)
+        if not candidates:
+            self.last_scan_note.setText("No saved scan of this kind yet.")
+            return False
+        picked = (choose or self.choose_previous_scan)(candidates)
+        if picked is None:
+            return False
+        filled, left = self.form.apply_last_scan(picked["parameters"])
+        text = "%s: %d settings read" % (picked["name"], len(filled))
+        if left:
+            text += "; ranges of %s not read (another motor)" % ", ".join(left)
+        self.last_scan_note.setText(text + ".")
+        return True
 
     # ---- Focus scan: the piezo axis not scanned, set now ------------------------------------------------------
     def _piezo_button(self):
