@@ -109,7 +109,8 @@ class TangoMbsAnalyser(Analyser):
         self.device, self.attrs = cfg["device"], cfg["attributes"]
         self.readbacks = cfg.get("readbacks", {})
         self._mode = None
-        self._warmup = False                            # the next acquisition is first run once and discarded
+        self._warmup = False                            # the next acquisition is the first one after Fixed -> Swept
+        self._last = None                               # (region, detector) of the last configure
         self.expected_s = None
 
     def describe(self):
@@ -213,6 +214,7 @@ class TangoMbsAnalyser(Analyser):
         if wrote and self._mode is not None and self._mode != mode:
             time.sleep(float(self.cfg.get("mode_switch_settle_s", 5.0)))  # 5 s after a mode change
         self._mode = mode
+        self._last = (region, detector)
         self._write("lens_mode", lens)
         self._write("pass_energy", pass_energy)
         if swept:
@@ -256,18 +258,32 @@ class TangoMbsAnalyser(Analyser):
         return energies, angles
 
     def acquire(self, dwell_s=None, context=None):
-        """One acquisition. The first one after the analyser went from Fixed to Swept produces no data (Tango and
-        MBS LabVIEW alike, COOX too; owner, 2026-12-05): it is run once and thrown away, the real one follows
-        (config analyser.swept_warmup, default true)."""
+        """One acquisition. The first Start after the analyser went from Fixed to Swept can give no data (Tango and
+        MBS LabVIEW alike, COOX too; owner, 2026-12-05). It is started as usual; if nothing comes back (the analyser
+        never ran, or the image is empty) the settings are checked against the analyser (what differs is written
+        again) and the acquisition is started once more (config analyser.swept_warmup, default true). No scan is
+        wasted: a first Start that gives data is the real one."""
         context = context or {}
-        if self._warmup:
-            self._warmup = False
-            self._require_idle("a new acquisition")
-            self._run(dict(context, on_frame=None), warmup=True)
-        return self._run(context)
+        first, self._warmup = self._warmup, False
+        result = self._run(context)
+        if first and self._no_data(result) and not (context.get("stop_asked") or (lambda: False))():
+            if context.get("log"):
+                context["log"]("Analyser: no data after the first Start (Fixed -> Swept): checking the settings, "
+                               "starting again")
+            if self._last is not None:
+                self.configure(*self._last)             # only the settings that differ are written
+            result = self._run(context)
+        result.pop("_ran", None)
+        return result
 
-    def _run(self, context, warmup=False):
-        """Start, wait until the analyser has finished, read the image (not in the warm-up: None)."""
+    @staticmethod
+    def _no_data(result):
+        image = result.get("image")
+        empty = image is None or getattr(image, "size", len(image) if hasattr(image, "__len__") else 1) == 0
+        return not result.get("_ran") or empty or not result.get("total")
+
+    def _run(self, context):
+        """Start, wait until the analyser has finished, read the image."""
         self._require_idle("a new acquisition")
         busy = set(self.cfg.get("busy_states", ["RUNNING"]))
         grace = float(self.cfg.get("start_grace_s", 2.0))
@@ -303,8 +319,6 @@ class TangoMbsAnalyser(Analyser):
                 raise AnalyserError("Acquisition timeout")
             time.sleep(float(self.cfg.get("poll_s", 0.1)))
         measured = time.time()
-        if warmup:
-            return None
         image = as_counts(self.gateway.read_attribute(self.device, self.attrs["image"])["value"])
         read = time.time()
         result = _reduce(image)
@@ -320,7 +334,7 @@ class TangoMbsAnalyser(Analyser):
                     result["axis"] = [low + i * (high - low) / (n - 1) for i in range(n)]
             except (TypeError, ValueError):
                 pass
-        result.update(image=image, energies=energies, angles=angles)
+        result.update(image=image, energies=energies, angles=angles, _ran=seen_busy)
         shape = getattr(image, "shape", None)
         result["_timing"] = {"analyser_s": measured - started - frames_s, "image_s": read - measured,
                              "frames": frames, "frames_s": frames_s, "expected_s": self.expected_s,

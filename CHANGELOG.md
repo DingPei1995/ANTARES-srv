@@ -12,11 +12,12 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-05
 
-**Analyser Fixed -> Swept: the first Start is run twice.** The first Start after the analyser went from Fixed to Swept
-produces no data (Tango / MBS LabVIEW; COOX has it too). `TangoMbsAnalyser` (and the direct variant) now runs that
-first acquisition once, throws it away and then makes the real one (`analyser.swept_warmup` in config/acquisition.json,
-default true; false = as before). The previous mode is the one set before in this session, else read from the analyser.
-Costs one extra acquisition per change to Swept. Test: `swept_warmup_checks`.
+**Analyser Fixed -> Swept: no data from the first Start -> check and start again.** The first Start after the analyser
+went from Fixed to Swept can produce no data (Tango / MBS LabVIEW; COOX has it too). It is started as usual and is the
+real acquisition when data come back (no scan wasted). If the analyser never ran or the image is empty, the settings are
+compared with the analyser (what differs is written again) and the acquisition is started once more; the scan log says
+so. Only the first acquisition after the change; `analyser.swept_warmup` in config/acquisition.json (default true;
+false = off). Test: `swept_warmup_checks`.
 
 **Scan windows.** Focus Scan: *Set PI X / PI Y now...* sits directly under the PI X / PI Y fields (it was below the
 ranges). Every *Dry run* / *Dry-run list* button is removed (the setting `show_dry_run` too; the API / MCP dry run stays).

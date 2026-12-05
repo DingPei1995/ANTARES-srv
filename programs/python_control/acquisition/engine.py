@@ -745,7 +745,7 @@ class ScanContext(object):
         frames = getattr(self.manager, "_view", None) != "raster" or bool(self.config.get("analyser", {}).get("live_image_in_raster"))
         result = self.analyser.acquire(dwell_s, {"photon_energy": self.photon_energy, "x": x, "y": y,
                                                  "positions": dict(self.positions),
-                                                 "stop_asked": self.manager._stop.is_set,
+                                                 "stop_asked": self.manager._stop.is_set, "log": self.say,
                                                  "on_frame": self.manager._frame if frames else None})
         self.timing.acquired(result.pop("_timing", None))
         if self.manager._stop.is_set():                 # STOP during the acquisition: the analyser was stopped
