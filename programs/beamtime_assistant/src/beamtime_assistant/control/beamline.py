@@ -27,6 +27,7 @@ from ..settings import ROOT, resolve
 
 python_control.ensure()                                 # Python Control itself (programs/python_control), no copy
 from acquisition import engine                                          # noqa: E402
+from acquisition.motion import Motion, MotionError, Stopped             # noqa: E402
 from tango_access import gateway as gateway_module                      # noqa: E402
 from tango_access.gateway import Gateway, ReadOnlyError                 # noqa: E402
 
@@ -146,6 +147,16 @@ class Beamline:
         lim = spec.get("limits")
         return (float(min(lim)), float(max(lim))) if lim else None
 
+    def tolerance(self, axis: str, default: float = 1e-4) -> float:
+        """What counts as 'already there' for an axis (its read position within this of the target): the axis's own
+        `tolerance` in Python Control's config/acquisition.json (motors.axes.<axis>), else `default`. The rotations
+        S-Rn / S-Rz do not come back to the value written, the motor is only so accurate."""
+        spec = self.config["motors"]["axes"].get(axis) or {}
+        try:
+            return float(spec.get("tolerance", default))
+        except (TypeError, ValueError):
+            return default
+
     # ------------------------------------------------------------------ acting
     def _check_allowed(self):
         ok, why = self.can_act()
@@ -162,12 +173,28 @@ class Beamline:
         done = []
         try:
             motors = self.config["motors"]
+            twin = self.backend_name == "twin"
+            # an axis in DISABLE (cooling after a rotation) is waited for before the write, one that went OFF is
+            # switched ON, a write refused for that reason is tried again: as the scans of Python Control
+            motion = Motion(self.gateway, dict(motors, **({"poll_s": 0.005, "start_delay_s": 0.01} if twin else {})),
+                            say=lambda text: self.gateway.log_action("move: " + text), stopped=self._stop.is_set)
             for axis, value in steps:
                 if self._stop.is_set():
                     return {"state": "stopped", "done": done}
                 spec = self._axis_spec(axis)
                 engine.check_axis_value(self.config, axis, value)
-                self.gateway.write_attribute(spec["device"], spec["attribute"], float(value))
+                now = self.read_axis(axis)
+                if now is not None and abs(now - float(value)) <= self.tolerance(axis, 0.0):
+                    done.append((axis, float(value)))           # in place within the motor's accuracy: no write
+                    if on_step:
+                        on_step(axis, float(value))
+                    continue
+                try:
+                    motion.write(axis, spec["device"], spec["attribute"], float(value))
+                except Stopped:
+                    return {"state": "stopped", "done": done}
+                except MotionError as exc:
+                    raise RuntimeError(str(exc))
                 timeout = float(motors.get("move_timeout_s", 300))
                 deadline = time.time() + timeout
                 time.sleep(0.02 if self.backend_name == "twin" else 0.1)

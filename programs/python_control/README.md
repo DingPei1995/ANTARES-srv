@@ -374,8 +374,8 @@ panel of the `apps` folder a second time only brings the running one to the fron
 
 The Scienta analyser, cameras and fluorescence detector were removed.
 
-- **Dry run** (button "Dry run", test phase only) lists every action and sends nothing; it works in
-  read-only mode. The list is in `scan_results/_dry_run/actions.txt` ("Dry-run list").
+- **Dry run**: no button in the windows any more (2026-12-05); the API / MCP `scan_dry_run` lists every action and
+  sends nothing (read-only mode too), the list is in `scan_results/_dry_run/actions.txt`.
 - Every scan, Map/Cut included, is stepped by this program and written in its own NeXus file (owner,
   2026-12-01: independent of COOX). The ScanServer `i12-m-c00/ex/scan.1` can still make the Map/Cut points if
   `scanserver.scans.map_cut.points_by` is set to `scanserver` (never verified on the beamline); its state is

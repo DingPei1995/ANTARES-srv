@@ -224,6 +224,23 @@ class ViewerWindow(QMainWindow):
         caption.setWordWrap(True)
         return caption
 
+    def _aspect_box(self, view):
+        """"Fix axis ratio 1:1" of the left image (map / raster): the two checkboxes follow each other."""
+        box = QCheckBox("Fix axis ratio 1:1")
+        box.setToolTip("A unit of the horizontal axis as long on the screen as a unit of the vertical axis (the "
+                       "picture keeps its true shape). Off: the picture fills the window.")
+        boxes = self.__dict__.setdefault("aspect_boxes", [])
+        boxes.append(box)
+
+        def toggled(on):
+            for other in boxes:
+                if other.isChecked() != on:
+                    other.setChecked(on)
+            for image in (self.map, self.raster):
+                image.set_equal_aspect(on)
+        box.toggled.connect(toggled)
+        return box
+
     def _left_panel(self):
         left = QWidget()
         box = QVBoxLayout(left)
@@ -275,6 +292,7 @@ class ViewerWindow(QMainWindow):
         controls.addWidget(self.group)
         self.map_goto = self._goto_button()
         controls.addWidget(self.map_goto)
+        controls.addWidget(self._aspect_box(self.map))
         map_box.addLayout(controls)
         self.stack.addWidget(map_page)
         raster_page = QWidget()                         # raster view
@@ -287,6 +305,7 @@ class ViewerWindow(QMainWindow):
         raster_row.addWidget(LevelBar(self.raster), 1)
         self.raster_goto = self._goto_button()
         raster_row.addWidget(self.raster_goto)
+        raster_row.addWidget(self._aspect_box(self.raster))
         raster_box.addLayout(raster_row)
         self.stack.addWidget(raster_page)
         box.addWidget(self.stack, 1)

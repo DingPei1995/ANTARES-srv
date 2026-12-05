@@ -28,7 +28,6 @@ DEFAULTS = {
     "log_read_errors": True,        # failed reads go to logs/tango_read_errors.log
     "release_connections_after_s": 60,   # Tango connections of devices no open window shows are dropped after this
     "staff_password": "",           # Homing (staff only): empty = a simple "are you staff?" question
-    "show_dry_run": False,          # Data acquisition: the "Dry run" button (test phase only; always shown in simulation)
 }
 
 

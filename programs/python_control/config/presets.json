@@ -168,11 +168,13 @@
       },
       "SRz": {
         "device": "i12-m-cx1/ex/sample-mt_srz",
-        "attribute": "position"
+        "attribute": "position",
+        "tolerance": 0.05
       },
       "SRn": {
         "device": "i12-m-cx1/ex/sample-mt_srn",
-        "attribute": "position"
+        "attribute": "position",
+        "tolerance": 0.05
       },
       "SZ": {
         "device": "i12-m-cx1/ex/sample-mt_sz",
@@ -183,6 +185,16 @@
         "device": "i12-m-cx1/ex/sample-mt_st",
         "attribute": "position",
         "unit": "mm"
+      },
+      "PIX": {
+        "device": "i12-m-cx1/ex/pi",
+        "attribute": "X",
+        "unit": "um"
+      },
+      "PIY": {
+        "device": "i12-m-cx1/ex/pi",
+        "attribute": "Y",
+        "unit": "um"
       }
     },
     "order": [
@@ -190,10 +202,12 @@
       "SRz",
       "SRn",
       "SZ",
-      "ST"
+      "ST",
+      "PIX",
+      "PIY"
     ],
     "order_verified": true,
-    "order_source": "COOX sequence GoToRemoveSample.moml: SN first (the sample moves back from the optic), then SRz, SRn, SZ, ST",
+    "order_source": "COOX sequence GoToRemoveSample.moml: SN first (the sample moves back from the optic), then SRz, SRn, SZ, ST; the piezo PIX / PIY last, back to 150 / 150 um (owner, 2026-12-05)",
     "stop": {
       "device": "i12-m-cx1/ex/sample-statecomposer",
       "command": "StopAll"
@@ -209,11 +223,25 @@
           "SRz": 0,
           "SRn": 120,
           "SZ": 39,
-          "ST": -1
+          "ST": -1,
+          "PIX": 150,
+          "PIY": 150
         },
-        "values_source": "owner, 2026-12-02 (the COOX sequence had SN 65, SZ 40.45, ST 5)",
+        "values_source": "owner, 2026-12-02 (the COOX sequence had SN 65, SZ 40.45, ST 5); PIX = PIY = 150 um added 2026-12-05",
         "verified": false
       }
-    ]
+    ],
+    "shutter_when": {
+      "_comment": "At the end of a preset of this group: when the axis is above this value (SN > 50: the sample stage is at the transfer position) VS.10 is closed (command sent unless it is closed already). Owner, 2026-12-05. Remove the entry to switch it off.",
+      "axis": "SN",
+      "above": 50,
+      "device": "i12-m-cx0/vi/vs.10",
+      "label": "VS.10 (CX0)",
+      "command": "Close",
+      "closed_states": [
+        "CLOSE",
+        "CLOSED"
+      ]
+    }
   }
 }

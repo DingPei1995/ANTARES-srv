@@ -130,6 +130,7 @@ class ImageView(QWidget):
         self.title = ""
         self.markers = {"x": None, "y": None}
         self.inverted = (False, False)                  # (horizontal, vertical) axis drawn reversed
+        self.equal_aspect = False                       # one axis unit is as long on the screen in x as in y
         self.hover = ""
         self.describe = None                            # describe(ix, iy) -> text of the point of a pixel, or None
         self._image, self._range = None, (0.0, 1.0)
@@ -261,8 +262,25 @@ class ImageView(QWidget):
         a, b = first - step / 2.0, first + (n - 0.5) * step
         return (min(a, b), max(a, b))
 
+    def set_equal_aspect(self, on):
+        """Fix the axis ratio 1:1: the picture keeps the shape of its axis ranges (a unit of x as long as a unit
+        of y on the screen) and is centred in the free space. Off: the picture fills the space."""
+        if bool(on) != self.equal_aspect:
+            self.equal_aspect = bool(on)
+            self.update()
+
     def _area(self):
-        return QRectF(self.rect()).adjusted(58, 24 if self.title else 10, -12, -42)
+        area = QRectF(self.rect()).adjusted(58, 24 if self.title else 10, -12, -42)
+        if self.equal_aspect and self.data is not None and area.width() > 1 and area.height() > 1:
+            x0, x1 = self._extent(self.x_axis)
+            y0, y1 = self._extent(self.y_axis)
+            span_x, span_y = abs(x1 - x0), abs(y1 - y0)
+            if span_x > 0 and span_y > 0:
+                scale = min(area.width() / span_x, area.height() / span_y)
+                width, height = span_x * scale, span_y * scale
+                area = QRectF(area.left() + (area.width() - width) / 2.0,
+                              area.top() + (area.height() - height) / 2.0, width, height)
+        return area
 
     def _to_axis(self, pos):
         area = self._area()
@@ -362,7 +380,7 @@ class ImageView(QWidget):
         p.drawText(QRectF(area.left(), area.bottom() + 6 + fm.height(), area.width(), fm.height() + 2),
                    Qt.AlignHCenter, self.labels[0])
         p.save()
-        p.translate(12, area.center().y())
+        p.translate(max(12.0, area.left() - 46.0), area.center().y())
         p.rotate(-90)
         p.drawText(QRectF(-area.height() / 2.0, -fm.height() + 4, area.height(), fm.height() + 2), Qt.AlignHCenter,
                    self.labels[1])

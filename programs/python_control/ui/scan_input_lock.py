@@ -91,7 +91,7 @@ class ScanInputLock(QObject):
         self.refresh_pages()
 
     def refresh_pages(self):
-        """The pages set their own buttons again (Start, Dry run ... from the scan state)."""
+        """The pages set their own buttons again (Start ... from the scan state)."""
         scans = getattr(self.ctx, "scans", None)
         if scans is None:
             return

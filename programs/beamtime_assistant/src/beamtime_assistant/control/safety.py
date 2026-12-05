@@ -46,7 +46,16 @@ def plan_move(current: dict, target: dict, stage, beamline, settings: dict, tol:
     """The steps from `current` to `target` (dicts of st, sz, sn, srn, srz, pix, piy, optic; missing = unchanged)."""
     plan = MovePlan(start=dict(current), target=dict(target))
     want = {k: float(v) for k, v in target.items() if v is not None and (k in MOTOR_TO_AXIS or k == "optic")}
-    changes = {k: v for k, v in want.items() if current.get(k) is None or abs(v - float(current[k])) > tol}
+    def there(key, value):
+        """Already at the target within the accuracy of its motor (the rotations are only so accurate: they stay
+        a little off the value written, and moving them again for that is useless)."""
+        if current.get(key) is None:
+            return False
+        axis = beamline.optic_axis if key == "optic" else MOTOR_TO_AXIS[key]
+        accuracy = getattr(beamline, "tolerance", lambda *_: 0.0)(axis, 0.0)
+        return abs(value - float(current[key])) <= max(tol, accuracy)
+
+    changes = {k: v for k, v in want.items() if not there(k, v)}
     if not changes:
         return plan
     optic_sign = getattr(stage.optics, "optic_sign", 1) or 1

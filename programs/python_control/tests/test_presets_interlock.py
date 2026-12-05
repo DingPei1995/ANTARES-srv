@@ -264,7 +264,8 @@ def main():
     check("one-key groups: PREVAC and the main chamber (no ZP / OSA)", sorted(pm.groups()) == ["chamber", "prevac"])
     plan = pm.plan("chamber", "remove_sample")
     check("Go To Remove Sample: SN first, values of the owner", [(s["axis"], s["target"]) for s in plan["steps"]] ==
-          [("SN", 62.0), ("SRz", 0.0), ("SRn", 120.0), ("SZ", 39.0), ("ST", -1.0)], plan["steps"])
+          [("SN", 62.0), ("SRz", 0.0), ("SRn", 120.0), ("SZ", 39.0), ("ST", -1.0), ("PIX", 150.0),
+                                                                                      ("PIY", 150.0)], plan["steps"])
     gw.set_read_only(True)
     check("read-only: preset refused", raises(ReadOnlyError, lambda: pm.start("prevac", "sas_transfer")))
     gw.set_read_only(False)
@@ -294,6 +295,13 @@ def main():
     check("one-key position: a DISABLE axis is waited for, the list finishes",
           st["state"] == "done" and any("DISABLE" in line for line in st["log"]) and
           (rd("sn"), rd("srz"), rd("srn"), rd("sz"), rd("st")) == (62.0, 0.0, 120.0, 39.0, -1.0), st["log"])
+    pi = lambda a: gw.read_attribute("i12-m-cx1/ex/pi", a)["value"]  # noqa: E731
+    check("Go To Remove Sample: PIX and PIY back to 150 / 150", (pi("X"), pi("Y")) == (150.0, 150.0), (pi("X"), pi("Y")))
+    check("Go To Remove Sample: SN > 50 -> VS.10 closed (asked in the log)",
+          any("closing VS.10" in line or "already closed" in line for line in st["log"]), st["log"])
+    check("a rotation within 0.05 deg of its target is skipped, a larger difference is moved",
+          [s["skip"] for s in pm.plan("chamber", "remove_sample", current={"SRz": 0.04, "SRn": 119.9})["steps"]
+           if s["axis"] in ("SRz", "SRn")] == [True, False])
     # the Edit button: new values saved in a copy of config/presets.json
     import shutil
     from acquisition import presets as presets_module
@@ -303,7 +311,7 @@ def main():
     pm2.save_targets("chamber", "remove_sample", {"SZ": 39.5})
     saved = json.load(open(copy, encoding="utf-8"))["chamber"]["presets"][0]
     check("Edit: target saved in the file, other values kept, marked not verified",
-          saved["targets"] == {"SN": 62, "SRz": 0, "SRn": 120, "SZ": 39.5, "ST": -1} and not saved["verified"]
+          saved["targets"] == {"SN": 62, "SRz": 0, "SRn": 120, "SZ": 39.5, "ST": -1, "PIX": 150, "PIY": 150} and not saved["verified"]
           and PresetManager(gw, path=copy).plan("chamber", "remove_sample")["steps"][3]["target"] == 39.5, saved)
     check("Edit: a value that is not a number is refused",
           raises(PresetError, lambda: pm2.save_targets("chamber", "remove_sample", {"SZ": "abc"})))

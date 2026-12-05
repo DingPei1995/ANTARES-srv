@@ -129,6 +129,8 @@
     "_live_image_in_raster": "false: no Image32 read while a point of a SPEM / Focus scan integrates (each read is the whole image, about 3 MB with 800 slices, for a cut seen a second); the cut of every point is still shown when the point ends. true: as the other scans.",
     "write_settle_s": 0.5,
     "write_only_changes": true,
+    "_swept_warmup": "true: the first Start after the analyser went from Fixed to Swept produces no data (Tango / MBS LabVIEW; COOX too), so it is run once and thrown away, then the real acquisition follows. false: no extra run.",
+    "swept_warmup": true,
     "mode_switch_settle_s": 5.0,
     "acquire_timeout_s": 3600
   },
@@ -266,11 +268,15 @@
       },
       "S-Rn": {
         "device": "i12-m-cx1/ex/sample-mt_srn",
-        "attribute": "position"
+        "attribute": "position",
+        "tolerance": 0.05,
+        "_tolerance": "degrees: a rotation is already 'there' within the accuracy of its motor (Go to position, Map/Cut: no write, no wait for DISABLE; owner, 2026-12-05)"
       },
       "S-Rz": {
         "device": "i12-m-cx1/ex/sample-mt_srz",
-        "attribute": "position"
+        "attribute": "position",
+        "tolerance": 0.05,
+        "_tolerance": "degrees: a rotation is already 'there' within the accuracy of its motor (Go to position, Map/Cut: no write, no wait for DISABLE; owner, 2026-12-05)"
       },
       "PI X": {
         "device": "i12-m-cx1/ex/pi",

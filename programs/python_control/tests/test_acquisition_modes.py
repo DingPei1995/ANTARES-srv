@@ -600,6 +600,7 @@ def run(tmp):
     snapshot_checks(tmp)
     livedata_checks()
     write_only_changes_checks()
+    swept_warmup_checks()
     dry_run_checks(tmp)
     preflight_checks(tmp)
     nexus_checks(tmp)
@@ -832,6 +833,48 @@ def write_only_changes_checks():
     an.configure(dict(region, pass_energy="PE100"), dict(window, first_y=100))
     check("analyser settings: only what changed is written (pass energy, StartY)",
           sorted(gw.writes) == ["PE", "StartY"], gw.writes)
+
+
+def swept_warmup_checks():
+    """The first Start after Fixed -> Swept gives no data: it is run once and thrown away (2026-12-05)."""
+    class Gw(object):
+        def __init__(self):
+            self.values, self.starts = {"Acq": "Fixed"}, 0
+
+        def read_attribute(self, device, name):
+            return {"value": self.values.get(name, [[1, 2], [3, 4]] if name == "Img" else [] if name.endswith("List")
+                                             else 1.0)}
+
+        def write_attribute(self, device, name, value):
+            self.values[name] = value
+
+        def read_state(self, device):
+            return "STANDBY", ""
+
+        def command(self, device, command):
+            self.starts += 1
+
+    cfg = {"device": "d", "attributes": {"acquisition": "Acq", "image": "Img", "start_ke": "A", "end_ke": "B",
+                                         "step_size": "C", "step_time": "F", "n_scans": "N", "center_ke": "K"},
+           "write_settle_s": 0.0, "mode_switch_settle_s": 0.0, "start_grace_s": 0.0, "poll_s": 0.0,
+           "start_command": "Start", "acquisition_values": {"fixed": "Fixed", "swept": "Swept"}}
+    swept = {"mode": "Swept", "low_energy": 1.0, "high_energy": 2.0, "energy_step": 0.1, "step_time_ms": 10, "n_scans": 1}
+    gw = Gw()
+    an = analyser_module.TangoMbsAnalyser(gw, cfg)
+    an.configure(swept)
+    an.acquire()
+    first = gw.starts
+    gw.starts = 0
+    an.configure(swept)
+    an.acquire()
+    check("analyser Fixed -> Swept: the first Start is run twice (the first one thrown away), the next once",
+          first == 2 and gw.starts == 1, (first, gw.starts))
+    cfg["swept_warmup"] = False
+    gw2 = Gw()
+    an2 = analyser_module.TangoMbsAnalyser(gw2, cfg)
+    an2.configure(swept)
+    an2.acquire()
+    check("analyser.swept_warmup false: one Start only", gw2.starts == 1, gw2.starts)
 
 
 def livedata_checks():

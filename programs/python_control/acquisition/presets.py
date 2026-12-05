@@ -112,7 +112,8 @@ class PresetManager(Runner):
                 except Exception as exc:
                     problem = errors.short(exc)
             target = float(targets[axis])
-            skip = isinstance(value, (int, float)) and abs(float(value) - target) <= tolerance
+            skip = isinstance(value, (int, float)) and abs(float(value) - target) <= float(
+                spec.get("tolerance", tolerance))          # a rotation: within the accuracy of its motor
             steps.append({"axis": axis, "device": spec["device"], "attribute": spec["attribute"],
                           "unit": spec.get("unit", ""), "current": value, "target": target, "skip": skip,
                           "problem": problem})
@@ -188,6 +189,24 @@ class PresetManager(Runner):
                     self._say("STOP COMMAND FAILED: %s" % errors.short(exc))
         return self.status()
 
+    def _shutter_when(self, group_id, motion):
+        """End of a preset: the axis of group.shutter_when above its value (SN > 50: the sample stage is at the
+        transfer position) -> the shutter (VS.10) is closed, unless it is closed already."""
+        rule = self.group(group_id).get("shutter_when")
+        if not rule:
+            return
+        spec = self.group(group_id)["axes"][rule["axis"]]
+        value = float(self.gateway.read_attribute(spec["device"], spec["attribute"])["value"])
+        if value <= float(rule["above"]):
+            return
+        label = rule.get("label", rule["device"])
+        state = motion.state(rule["device"])
+        if state in {s.upper() for s in rule.get("closed_states", ["CLOSE", "CLOSED"])}:
+            self._say("%s: %s is %s, already closed" % (rule["axis"], label, state))
+            return
+        self._say("%s = %g (> %g, transfer position): closing %s" % (rule["axis"], value, rule["above"], label))
+        self.gateway.command(rule["device"], rule.get("command", "Close"))
+
     def _run(self, plan):
         motion = self.new_motion(self.motion)
         try:
@@ -202,6 +221,7 @@ class PresetManager(Runner):
                 end = motion.wait_end(step["axis"], step["device"])
                 self._say("%s done%s" % (step["axis"], " (now %s: the next move waits for it)" % end
                                          if end in motion._set("wait_states") else ""))
+            self._shutter_when(plan["group"], motion)
             self._say("Finished: %s" % plan["label"], state="done")
             self.gateway.log_action("PRESET done %s/%s" % (plan["group"], plan["preset"]))
         except Exception as exc:                        # noqa: BLE001

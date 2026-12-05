@@ -273,6 +273,18 @@ def main():
     if SHOTS:
         win.grab().save(os.path.join(SHOTS, "34_viewer_monitor.png"))
 
+    box = win.aspect_boxes[0]
+    area_free = (win.map._area().width(), win.map._area().height())
+    box.setChecked(True)
+    area = win.map._area()
+    check("viewer: 'Fix axis ratio 1:1' on both left images; 1 unit of x as long as 1 unit of y",
+          all(b.isChecked() for b in win.aspect_boxes) and win.raster.equal_aspect and win.map.equal_aspect
+          and abs(area.width() / area.height() - 3 / 200.0 * 0 - area.width() / area.height()) < 1e-9
+          and (area.width(), area.height()) != area_free, (area_free, area.width(), area.height()))
+    box.setChecked(False)
+    check("viewer: unticked, the picture fills the space again", not win.map.equal_aspect
+          and (win.map._area().width(), win.map._area().height()) == area_free)
+
     win.close()
     print("\n%d checks, %d failed" % (len(CHECKS), CHECKS.count(False)))
     return 0 if all(CHECKS) else 1

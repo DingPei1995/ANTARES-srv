@@ -3,7 +3,7 @@
 Pieces of the Data acquisition program.
 
 RunPanel     the control bar: Start / Pause / Resume / STOP and one line of state. Start first shows
-             the settings and asks whether they are complete. "Dry run" only in the test phase.
+             the settings and asks whether they are complete.
              Data, progress and log are shown by the Data viewer, a separate program (ui/viewer.py)
              that opens with the scan window and closes with it
 AnalyserStrip  one read-only line with the analyser state and main settings, and a button to the
@@ -199,16 +199,9 @@ def poll_fast(poller, on, period=0.5):
         poller.period, poller._normal_period = poller._normal_period, None
 
 
-def show_dry_run(ctx):
-    """The button "Dry run" belongs to the test phase: shown with the simulation backend, or when
-    config/settings.json says "show_dry_run": true."""
-    return ctx.gateway.backend.name == "simulation" or bool(ctx.settings.get("show_dry_run"))
-
-
 class RunPanel(QFrame):
     """The control bar of a scan (or of the scan list): Start, Pause, Resume, STOP, and one line of
-    state. The progress and the log of the scan are shown by the Data viewer, not here.
-    "Dry run" is only present in the test phase (show_dry_run)."""
+    state. The progress and the log of the scan are shown by the Data viewer, not here."""
 
     def __init__(self, scan_id, title, ctx, scope, launch, also=(), summary=None, beam_scans=None, viewer=None,
                  estimate=None):
@@ -254,24 +247,12 @@ class RunPanel(QFrame):
         self.state.setTextInteractionFlags(Qt.TextSelectableByMouse)
         row.addWidget(self.state, 1)
         self.row = row
-        self.dry = self.dry_list = None
-        if show_dry_run(ctx):                           # test phase only
-            self.dry = QPushButton("Dry run")
-            self.dry.setToolTip("Test: lists every action this scan would do. Nothing is sent, and the Data viewer "
-                                "keeps showing the last real scan.")
-            self.dry.clicked.connect(lambda: self._launch(True))
-            row.addWidget(self.dry)
-            self.dry_list = QPushButton("Dry-run list")
-            self.dry_list.setToolTip("Opens the list of every action of the last dry run "
-                                     "(scan_results/_dry_run/actions.txt)")
-            self.dry_list.clicked.connect(self._open_dry_list)
-            row.addWidget(self.dry_list)
         self.viewer = QPushButton("Data viewer")
         self.viewer.setToolTip("Brings the Data viewer of this window to the front (data, progress and log of "
                                "the scan). It is a separate program with its own memory.")
         self.viewer.clicked.connect(lambda: open_viewer(self, ctx, self.viewer_bind))
         row.addWidget(self.viewer)
-        mark_safe(self.viewer, self.dry_list)           # they only show something
+        mark_safe(self.viewer)                          # it only shows something
         # second line: before the start the number of points and the time; during the scan the point being
         # measured (positions read back after the move), the time left and any wait (motor DISABLE)
         self.point_line = label("", "muted")
@@ -285,16 +266,6 @@ class RunPanel(QFrame):
         self._estimate_timer.start(1500)
         ctx.bridge.event.connect(self._on_event)
         self.show_status(self.manager.status())
-
-    def _open_dry_list(self):
-        path = self.manager.dry_run_list()
-        if not path:
-            QMessageBox.information(self, "Dry-run list", "No dry run has been made yet.")
-            return
-        try:
-            os.startfile(path)                          # the text editor of Windows
-        except (AttributeError, OSError) as exc:
-            QMessageBox.information(self, "Dry-run list", "The list is in\n%s\n(%s)" % (path, exc))
 
     def add(self, widget):
         """One more widget in the bar, after STOP and before the state line (e.g. the output name)."""
@@ -420,9 +391,6 @@ class RunPanel(QFrame):
     def show_status(self, status):
         mine = status["scan"] in self.scan_ids
         busy = status["state"] in ("running", "paused", "stopping")
-        if self.dry is not None:
-            self.dry.setEnabled(not busy)
-            self.dry_list.setEnabled(not (busy and status.get("dry_run")) and self.manager.dry_run_list() is not None)
         self.start.setEnabled(not busy and not self.ctx.gateway.read_only)
         self.pause.setEnabled(busy and mine and status["state"] == "running")
         self.resume.setEnabled(busy and mine and status["state"] == "paused")
@@ -527,6 +495,7 @@ class ScanForm(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         boxes, forms = {}, {}
+        self.grids = forms                              # group -> the grid of its plain fields
 
         def box_of(name):
             if name not in boxes:
@@ -541,7 +510,9 @@ class ScanForm(QWidget):
                 order.append(name)
         for table in schema["tables"]:                  # tables first inside their box
             box = box_of(table.get("group") or "Parameters")
-            box.layout().addWidget(label(table["label"], "muted"))
+            caption = label(table["label"], "muted")
+            caption.setWordWrap(True)                   # a long text must not make the window wide
+            box.layout().addWidget(caption)
             widget = QTableWidget(0, len(table["columns"]))
             widget.setHorizontalHeaderLabels([c["label"] for c in table["columns"]])
             few = len(table["columns"]) <= 7                # e.g. the sample positions: the columns fill the width
@@ -612,8 +583,11 @@ class ScanForm(QWidget):
                 holder = QHBoxLayout()
                 holder.addWidget(widget)
                 if field.get("help"):
-                    holder.addWidget(label(field["help"], "muted"))
-                holder.addStretch(1)
+                    help_text = label(field["help"], "muted")
+                    help_text.setWordWrap(True)         # a long help text must not make the window wide
+                    holder.addWidget(help_text, 1)
+                else:
+                    holder.addStretch(1)
                 grid.addLayout(holder, row, col + 1, 1, 5)
                 cell += 3
             else:
@@ -1053,8 +1027,7 @@ class ScanPage(QWidget):
         sub.setWordWrap(True)
         body.addWidget(sub)
         note = QLabel("Rebuilt from the COOX screen %s as a Python step scan (order of the Passerelle sequence where "
-                      "it was available); not yet run on the beamline. Use Dry run first: it lists every action and "
-                      "sends nothing." % schema["coox_screen"])
+                      "it was available); not yet run on the beamline. Check the settings before the start." % schema["coox_screen"])
         note.setObjectName("note")
         note.setWordWrap(True)
         body.addWidget(note)
@@ -1202,7 +1175,11 @@ class ScanPage(QWidget):
                                                        "(asks for confirmation)")
         line.addWidget(self.piezo_button)
         line.addStretch(1)
-        box.layout().addLayout(line)
+        grid = self.form.grids.get("Scan limits")
+        if grid is not None:                            # right under the PI X / PI Y fields, not below the ranges
+            grid.addLayout(line, grid.rowCount(), 0, 1, 6)
+        else:
+            box.layout().addLayout(line)
         from PyQt5.QtCore import QTimer
         QTimer.singleShot(0, self._piezo_now)          # the fields start with the piezo as it is
         fast = self.form.inputs.get("y_axis")

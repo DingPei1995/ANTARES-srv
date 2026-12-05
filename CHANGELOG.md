@@ -10,6 +10,30 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-05
+
+**Analyser Fixed -> Swept: the first Start is run twice.** The first Start after the analyser went from Fixed to Swept
+produces no data (Tango / MBS LabVIEW; COOX has it too). `TangoMbsAnalyser` (and the direct variant) now runs that
+first acquisition once, throws it away and then makes the real one (`analyser.swept_warmup` in config/acquisition.json,
+default true; false = as before). The previous mode is the one set before in this session, else read from the analyser.
+Costs one extra acquisition per change to Swept. Test: `swept_warmup_checks`.
+
+**Scan windows.** Focus Scan: *Set PI X / PI Y now...* sits directly under the PI X / PI Y fields (it was below the
+ranges). Every *Dry run* / *Dry-run list* button is removed (the setting `show_dry_run` too; the API / MCP dry run stays).
+Map/Cut Scan (and the others) are no longer wide: long help texts of the forms wrap (Map/Cut asked for 1783 px, now 1067).
+
+**Data viewer: Fix axis ratio 1:1** (left image, map and raster): one unit of x as long as one unit of y on the screen.
+
+**Go to position / one-key positions.** Rotations S-Rn / S-Rz count as "there" within 0.05 deg (`tolerance` of the axes in
+config/acquisition.json and presets.json); before, 1e-4 made them move again for nothing. Beamtime Assistant's move now
+uses Python Control's `Motion`: an axis in DISABLE (cooling after a rotation) is waited for before the write, OFF is
+switched ON, a refused write is retried (it failed at once before).
+
+**Go To Remove Sample (sample to transfer):** PIX and PIY go back to 150 / 150 um (last moves); at the end, when SN > 50
+VS.10 is closed (`chamber.shutter_when` in presets.json). Not yet tried on the beamline (verified stays false).
+
+---
+
 ## 2026-12-04
 
 **MBS analyser: only settings that differ from the analyser are written.** The MBS LabVIEW program flashed three times at

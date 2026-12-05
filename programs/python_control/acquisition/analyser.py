@@ -109,6 +109,7 @@ class TangoMbsAnalyser(Analyser):
         self.device, self.attrs = cfg["device"], cfg["attributes"]
         self.readbacks = cfg.get("readbacks", {})
         self._mode = None
+        self._warmup = False                            # the next acquisition is first run once and discarded
         self.expected_s = None
 
     def describe(self):
@@ -205,7 +206,10 @@ class TangoMbsAnalyser(Analyser):
         frames = self._whole(region.get("step_time_ms"), "Step time (ms)")
         scans = self._whole(region.get("n_scans"), "Nb scans")
         modes = self.cfg.get("acquisition_values", {})
+        before = self._mode or self._mode_now(modes)
         wrote = self._write("acquisition", modes.get(mode))
+        if swept and before != "swept" and self.cfg.get("swept_warmup", True):
+            self._warmup = True                         # the first Start after Fixed gives no data (2026-12-05)
         if wrote and self._mode is not None and self._mode != mode:
             time.sleep(float(self.cfg.get("mode_switch_settle_s", 5.0)))  # 5 s after a mode change
         self._mode = mode
@@ -227,6 +231,17 @@ class TangoMbsAnalyser(Analyser):
             scans = self._read("n_scans")
         self.expected_s = float(frames) * float(scans) / 1000.0 if frames and scans else None
 
+    def _mode_now(self, modes):
+        """'fixed' / 'swept' as the analyser has it now (its Acquisition attribute), None when it cannot be read."""
+        try:
+            now = str(self.gateway.read_attribute(self.device, self.attrs["acquisition"])["value"]).strip().lower()
+        except Exception:                                           # noqa: BLE001 (not readable)
+            return None
+        for name, text in (modes or {}).items():
+            if text and str(text).strip().lower() == now:
+                return name
+        return None
+
     def set_deflector_x(self, value):
         self._require_idle("a new DeflX")
         self._write("defl_x", value)
@@ -241,8 +256,19 @@ class TangoMbsAnalyser(Analyser):
         return energies, angles
 
     def acquire(self, dwell_s=None, context=None):
-        self._require_idle("a new acquisition")
+        """One acquisition. The first one after the analyser went from Fixed to Swept produces no data (Tango and
+        MBS LabVIEW alike, COOX too; owner, 2026-12-05): it is run once and thrown away, the real one follows
+        (config analyser.swept_warmup, default true)."""
         context = context or {}
+        if self._warmup:
+            self._warmup = False
+            self._require_idle("a new acquisition")
+            self._run(dict(context, on_frame=None), warmup=True)
+        return self._run(context)
+
+    def _run(self, context, warmup=False):
+        """Start, wait until the analyser has finished, read the image (not in the warm-up: None)."""
+        self._require_idle("a new acquisition")
         busy = set(self.cfg.get("busy_states", ["RUNNING"]))
         grace = float(self.cfg.get("start_grace_s", 2.0))
         period = float(self.cfg.get("live_image_period_s", 1.0))
@@ -277,6 +303,8 @@ class TangoMbsAnalyser(Analyser):
                 raise AnalyserError("Acquisition timeout")
             time.sleep(float(self.cfg.get("poll_s", 0.1)))
         measured = time.time()
+        if warmup:
+            return None
         image = as_counts(self.gateway.read_attribute(self.device, self.attrs["image"])["value"])
         read = time.time()
         result = _reduce(image)
