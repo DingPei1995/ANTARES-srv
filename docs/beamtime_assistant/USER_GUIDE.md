@@ -1,6 +1,7 @@
 # ANTARES Beamtime Assistant — user guide
 
-*Version 0.6, 2 December 2026. The screenshots were taken on the digital twin (`twin/screenshots.py`) on 2 December 2026.*
+*Version 0.7, 7 December 2026. The screenshots were taken on the digital twin (`twin/screenshots.py`) and in Python
+Control's simulation (`tests/test_ui_panels.py --shots`, `tests/test_viewer.py --shots`) on 7 December 2026.*
 
 The Beamtime Assistant puts together, for a nano-ARPES beamtime at ANTARES, the parts of three programs you
 already know:
@@ -13,7 +14,7 @@ already know:
 | look at SPEM images, maps, cuts | ARPES viewer (experimental version) | ARPES viewer |
 | read the stage, the optics, the undulator and the beamline optics | Motor positions, Undulator, Beamline optics | ANTARES Python Control |
 | prepare and follow the measurements: analyser, Motor scan (any 1-2 axes; S-Rn / S-Rz keeping the same sample point), Map/Cut, Photon energy, SPEM, Focus, Beamline alignment, SigRay vs MCP (capillary alignment), scan sequence, Data viewer | Data acquisition | ANTARES Python Control |
-| get the next motor positions from what you see | the Beamtime Assistant's buttons in ARPES viewer's windows, answered in Targets & positions | the assistant |
+| go to what you see on an image | the Data viewer's *Go to …* (Data acquisition), *Read the motors now* / *From a previous scan…* in Targets & positions | ANTARES Python Control, the assistant |
 | start and find everything | the main panel | the assistant |
 | let a local model or an AI app run the routine loop (optional) | the main panel's **AI assistant**, the agent window | the assistant |
 
@@ -25,8 +26,8 @@ The AI agent never acts without your approval (section 9).
 
 Contents: [Start: the main panel](#1-start-the-main-panel) · [Data storage and Current optics](#2-data-storage-and-current-optics) ·
 [Samples and devices](#3-samples-and-devices) · [The beamtime screens](#4-the-beamtime-screens) ·
-[Targets & positions](#5-targets-and-positions) · [SPEM → Go to](#6-spem-go-to) ·
-[Map → rotation](#7-map-rotation) · [Undulator and beamline optics](#8-undulator-and-beamline-optics) ·
+[Targets & positions](#5-targets-and-positions) ·
+[Example: finding a sample, step by step](#6-example-finding-a-sample-step-by-step) · [Undulator and beamline optics](#8-undulator-and-beamline-optics) ·
 [Data acquisition](#8b-data-acquisition) ·
 [The AI assistant and the agent](#9-the-ai-assistant-and-the-agent-optional) ·
 [Example: the routine with a local model](#91-example-the-routine-of-a-target-with-a-small-local-model) ·
@@ -207,10 +208,11 @@ tunings by ZPS/CPS*, and the rotations that keep a target on the beam. Its *Conf
 calibration configuration; the optic is the Current optics (locked here). It opens by itself after *Samples and
 devices done*.
 
-![Targets & positions](images/04_first_position.png)
+![Targets & positions: FlakeA brought onto the beam, the Go to strip at the bottom](images/04_first_position.png)
 
 ARPES viewer sends nothing here any more (2026-12-04). The strip at the bottom shows the answer of **First
-position…** and of a move to make by hand; nothing moves until **Go to position…**.
+position…** and of a move to make by hand; nothing moves until **Go to position…**. A whole search with these
+buttons: section 6.
 
 **From a previous scan…** (in both tabs, beside *Read the motors now*): a list of the earlier scans of the data folder
 that have the stage positions (ST, SZ, SN, SRn, SRz), newest first; the one you choose puts the positions where the
@@ -227,7 +229,7 @@ the optic: *now* (green: the motors, read every second), *go to* (white, in bold
 in bold red), and above them which result that is — the **last
 operation of the tabs above**: the motor fields of *Stage && Optics* as last changed (Bring target onto the beam,
 Centre the piezo, Correct SN, Fine tunings, typed, *Send to Stage && Optics tab*, a SPEM answer, Read the motors
-now), or the new position *Rotate sample* computed last (a map answer, Compute new position, steps 4 and 5).
+now), or the new position *Rotate sample* computed last (Compute new position, steps 4 and 5).
 **Go to position…** sends these positions to the motors. The move is planned by the Beamtime
 Assistant's safety checks — a safe order of the axes (away from the analyser and the optic first), the limits, the
 anti-collision model after every step — and shown in a **confirmation box** (the steps in their order, now → go to):
@@ -236,63 +238,90 @@ nothing moves until you press **Move** there (Enter = Cancel). While it moves, *
 (the access switch on READ), and in manual mode the positions are only shown, to be set by hand. Measurements are
 started in Data acquisition itself.
 
-## 6. SPEM → Targets & positions
+## 6. Example: finding a sample, step by step
 
-> **Outdated (2026-12-04):** the *Cursor → Targets & positions*, *Line → SRn* and *Cursor → lens axis* buttons of this
-> section and the next are removed. Read the positions of the SPEM / map scan with **From a previous scan…**
-> (section 5) and use Stage & Optics / Rotate sample as for any other positions. The screenshots show the old buttons.
+A whole search, from the plate photo to a rotated sample, with the windows as they are. Only the program's own
+buttons are used; every move is checked (limits, anti-collision) and confirmed before anything is sent. Values are
+examples (zone plate; with the capillary read CAP S where ZP S is written).
 
-Open the SPEM in ARPES viewer, put the **cursor** of the spatial map on the point you want and press **Cursor →
-Targets & positions ▶** (*Cursor → Targets & positions*), on the *Beamtime Assistant* row at the top of the window.
+**Step 1 — The sample / device configuration (on another computer, before the beamtime).** In QuickAlignment
+(ANTARES-stage-alignment), on an office PC: the plate photo, the samples and their devices, their heights H. Save it
+as a sample configuration (`.json`) into the project folder (any subfolder): the Beamtime Assistant only reads it.
 
-![Cursor → Targets & positions in ARPES viewer's SPEM window](images/05_viewer_spem_goto.png)
+**Step 2 — Samples & devices: the sample height, or Set SN by eye.** In the Beamtime Assistant, connect the project
+(Data storage), press **Samples & devices** and choose the configuration (section 3).
 
-The answer opens beside the window, in Targets & positions (the motor fields of Stage && Optics; nothing moves until
-Go to position… there). It puts that point **on the beam
-at PIX = PIY = 150 µm, in focus**:
+![The sample configuration, with Set SN by eye](images/02_samples.png)
 
-- from a coarse image (S-T × S-Z, piezo at the centre): that ST / SZ, and the optic position for focus on the
-  surface the beam then lands on;
-- from a piezo image (PI X × PI Y): QuickAlignment's *Centre the piezo* — SN kept, ST / SZ take over the piezo
-  offset, the point slides along the beam and the optic refocuses on it (recommended); or ST / SN / SZ all move
-  and the optic stays (shown below it).
+- H known exactly (e.g. a wafer of known thickness): nothing to do, SN is computed from H.
+- H not known: at SRn 120°, SRz 0°, drive the top surface of the sample onto the camera reference line, choose the
+  sample, type the SN read there and press **Set SN by eye**.
 
-![The next positions, beside the SPEM window](images/06_viewer_next_positions.png)
+Then **Samples and devices done ▶** (*Yes* if the heights are accurate, *No* to use the SN set by eye). Targets &
+positions opens.
 
-The usual sequence: a coarse SPEM finds the sample (the plate is rarely exactly where the configuration says: it
-can sit 0–2 mm off in SZ), **Go to**, then a piezo SPEM, **Go to** the feature you want:
+**Step 3 — Targets & positions: bring the beam to the device, Go to position.** In **Stage & Optics**: **Read the
+motors now**, choose the sample / device in the target list and press **Bring target onto the beam** (ST, SZ with the
+piezo centred, PIX = PIY = 150 µm; the optic refocused; if the target is too far from the analyser focus, **Correct
+SN**). The **Go to** strip at the bottom shows *now / go to / change*: press **Go to position…**, read the steps in
+the confirmation box and press **Move**.
 
-![Go to on a piezo SPEM](images/08_viewer_fine_spem_goto.png)
+![Bring target onto the beam, then Go to position…](images/04_first_position.png)
 
-![Go to from the piezo SPEM, in Targets & positions](images/09_positions_fine_spem.png)
+**Step 4 — Data acquisition, SPEM: a 300 × 300 µm PIX / PIY scan at this rough position.** The plate is rarely
+exactly where the configuration says (it can sit 0–2 mm off), so look around with the piezo. **Data acquisition** →
+**SPEM**: *Image* **fine** (piezo: X (slow) = PI X, Y (fast) = PI Y), PI X from 0 to 300 µm, PI Y from 0 to 300 µm,
+a step of e.g. 10 µm; the analyser settings in fixed mode (an energy where the sample shines, e.g. a core level or
+the valence band). **Start**. The Data viewer opens with the first data.
 
-## 7. Map → rotation
+![SPEM in Data acquisition](../python_control/screenshots/22_acquisition_spem.png)
 
-**A direction along (or across) the slit.** Open the map in ARPES viewer. With **Plot tools** (its top row) draw
-a **Line at an angle** — or a vertical / horizontal line — along the high-symmetry direction you want, e.g. Γ-K
-through two spots of the constant-energy contour (drag the line to adjust it). Then press **Line → SRn** (on the
-*Beamtime Assistant* row at the top) and choose *Turn the line along the slit* or *Turn the line across the
-slit*. The line selected in Plot tools is used, else the last one drawn. No k conversion is needed.
+(If nothing shows in 300 × 300 µm, take a *rough* SPEM with the sample stage, S-T × S-Z over a few mm, then come
+back to step 3 with the position found.)
 
-![A line drawn with Plot tools on the map](images/10_viewer_map_line.png)
+**Step 5 — The sample found: Data viewer → Go to, then centre the piezo.** In the **Data viewer**, click the pixel of
+the sample on the SPEM image: the button under the image becomes **Go to PI X …, PI Y …** — press it; Data
+acquisition asks first, checks and moves the piezo there. Then in Targets & positions, Stage & Optics: **Read the
+motors now** (the fields now hold the PIX / PIY where the sample is) and **Centre the piezo**: ST / SZ that put the
+same point on the beam with the piezo back at 150 / 150 µm (SN kept, the optic refocused). Answer *Yes* to correct
+the sample position in memory (the configuration file is not changed: the next targets of the plate are then better
+placed). **Go to position…** → **Move**.
 
-![Plot tools](images/11_viewer_plot_tools.png)
+![The SPEM in the Data viewer: click the sample, Go to PI X, PI Y](../python_control/screenshots/32_viewer_spem.png)
 
-The answer gives the SRn (of the turns 180° apart, the one inside the usable SRn range), and the positions after
-the turn that keep the measured point on the beam: *SN kept* (how the stage is run) or *SN corrected* (onto the
-analyser focus); the recommended one is written into the set-point fields.
+**Step 6 — Focus scan on an edge of the sample, Data viewer → go to the best focus.** **Data acquisition** → **Focus
+Scan**: the focusing optic (ZP or Capillary), the fast axis across the edge (S-Z for a horizontal edge; the piezo
+axis that is not scanned is set with **Set PI X / PI Y now…**), ZP S (slow) over e.g. ±150 µm around now, the fast
+axis over e.g. ±0.5 mm across the edge. **Start**. In the Data viewer, click the point where the edge is sharpest:
+the button becomes **Go to ZP S …** (only the optic moves) — press it.
 
-![Line → SRn](images/12_viewer_line_to_srn.png)
+![Focus Scan](../python_control/screenshots/23_acquisition_focus.png)
 
-![The turn, in Targets & positions](images/13_positions_rotation.png)
+**Step 7 — SPEM fine scan.** SPEM again, *fine*, on the sample only: a smaller PI X / PI Y range around it with a
+finer step (e.g. 2 µm), now in focus. Choose the point to measure on it and bring it there as in step 5 (Data
+viewer → Go to, Read the motors now, Centre the piezo, Go to position…).
 
-**A point to the lens axis.** Switch on the map's readout cursor, put it on the point (Γ, or a K / M point) and
-press **Cursor → lens axis**. First answer, the usual way: **SRz only** (SRn kept), with the deflector angle at
-which the point then sits on the lens axis. Second: SRn and SRz that bring the point exactly to the lens axis —
-the stage has no tilt about the horizontal axis, so a point away from the slit needs SRn as well.
+**Step 8 — Map on the sample; the rotation from the constant-energy contour.** **Data acquisition** → **Map/Cut**: a
+deflector map (DeflX) at the point. In the Data viewer (or in ARPES viewer, with *Quick add…*) look at the map at
+constant energy (e.g. at E_F): from the symmetry of the equal-energy contour (the high-symmetry directions, e.g. the
+mirror lines or the Γ-K direction of a 6-fold contour) read the angle by which the sample must turn in plane so that
+the wanted direction lies along (or across) the slit. That angle is the change of **SRn**.
 
-After a rotation, take a piezo SPEM again and **Go to** the feature: the turn keeps the point within the
-accuracy of the calibration (tens of µm), the SPEM tells exactly.
+![Map/Cut](images/18_map_cut.png)
+
+![A map in the Data viewer: the constant-energy image](../python_control/screenshots/30_viewer_map.png)
+
+**Step 9 — Rotate sample: the new coordinates, Go to position.** Targets & positions → **Rotate sample**: *1. Current
+position* with **Read the motors now** (the sample point on the beam, in focus, piezo centred); *2. Wanted angles*:
+SRn = the SRn now + the angle of step 8 (SRz as wanted); **Compute new position**. *3. New position* gives ST / SZ /
+SN and the optic that keep the same sample point on the beam (*SN kept*, or tick *Correct SN* when it says the point
+is too far from the analyser focus). **Go to position…** → **Move**.
+
+![Rotate sample: wanted SRn, Compute new position](images/13_positions_rotation.png)
+
+After the turn the point is on the beam within the accuracy of the calibration (tens of µm): take a fine SPEM again
+and, if the sample is seen off the piezo centre, use step 5 (or *4. Sample seen off the piezo centre* in Rotate
+sample); a map then checks that the chosen direction lies along the slit.
 
 ## 8. Undulator and beamline optics
 
@@ -520,7 +549,8 @@ heights and the optic slightly off, crystals turned in-plane) — plus a **Digit
 
 ![The digital twin](images/16_twin_window.png)
 
-It shows the last next positions (from a button of ARPES viewer's windows): **Move there**
+It shows the last next positions (First position…; its text still names ARPES viewer's buttons, removed on
+2026-12-04: the twin is frozen since 2026-12-02): **Move there**
 moves the twin to them; **Coarse SPEM**, **Piezo SPEM** and **Map** move and measure there; the new file opens in
 ARPES viewer. The twin's plate photo and sample configuration are in `<data folder>/twin/`: choose
 `twin/plate_session.json` in Samples & devices. It is the place to learn the procedure. (The twin's Data acquisition
@@ -556,10 +586,6 @@ uses Python Control's simulated devices, not the twin's stage.)
 - **ARPES viewer was closed by mistake**: its card in the main panel starts it again. **The main panel was closed by
   mistake**: start the Beamtime Assistant again, connect the project and choose the same sample configuration in
   Samples & devices (the SN set by eye comes back).
-- **"Not connected to the Beamtime Assistant"** or **"did not answer"** in ARPES viewer: it was not started by
-  the Beamtime Assistant's main panel, or the main panel was closed; start the Beamtime Assistant again.
-- **"This window's data have no file"**: the buttons work on measured files; open the file itself, not a
-  computed dataset.
 - **Readings `-----`**: the file does not record that device (only the stage, the piezo, the optic and the photon
   energy are recorded in the assistant's files; NeXus files of COOX carry more).
 - **A position is refused or flagged**: read the red lines under the result (out of range, collision with the

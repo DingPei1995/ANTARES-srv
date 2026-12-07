@@ -10,6 +10,22 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-07
+
+**User guide: screenshots of the real windows only; an example of finding a sample.** The guide
+(`docs/beamtime_assistant/USER_GUIDE.md`, version 0.7) still showed ARPES viewer's Beamtime Assistant buttons removed on
+2026-12-04 (05, 06, 08-12 `_viewer_*` / `_positions_fine_spem` images): they are deleted, and sections 6 (SPEM → Go to)
+and 7 (Map → rotation) are replaced by **section 6, Example: finding a sample, step by step** (the configuration made
+in QuickAlignment on another PC; Samples & devices with Set SN by eye; Bring target onto the beam and Go to position;
+a 300 × 300 µm PIX / PIY SPEM; Data viewer Go to + Read the motors now + Centre the piezo; a focus scan on an edge and
+Go to the best focus; a fine SPEM; a map and the SRn from the symmetry of the constant-energy contour; Rotate sample
+and Go to position). `twin/screenshots.py` now presses the windows' own buttons (Read the motors now, Bring target
+onto the beam, Rotate sample → Compute new position) instead of the removed ones; all guide images and Python
+Control's `docs/python_control/screenshots` were taken again (the example uses its SPEM, Focus and Data viewer
+pictures). The twin itself is unchanged (its window still names the old buttons: frozen).
+
+---
+
 ## 2026-12-05
 
 **Analyser Fixed -> Swept: no data from the first Start -> check and start again.** The first Start after the analyser
