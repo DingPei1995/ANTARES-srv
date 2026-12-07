@@ -8,6 +8,10 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
+**2026-12-07, card Data format (Data acquisition):** to check on srv: open it, *Read now* (tc.2 temperature, ring
+current read), add the sample temperature *At every point*, Save, run a short Map and see `data_13` in the file (and
+in ARPES viewer as a sensor channel); then *Default*. Not yet seen: the time a per-point read costs on the real
+system (scan log "recorded").
 **2026-12-07:** beam down seen on srv12 (DISABLE, current 0: `beam_loss.verified` true; the restart after a real loss
 still untried). Tango library in `programs/python_control/data/tango_lib/`; offline `python tools/lib/tango_lib.py
 [find|device|check]`. Next double-click "ANTARES server test" = the Tango scan again (fixed: 14 devices lost their

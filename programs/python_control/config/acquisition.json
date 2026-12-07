@@ -446,6 +446,8 @@
     "queue_points": 20,
     "flush_timeout_s": 300,
     "_snapshot": "Read once at the start of each scan step and written into every entry's ANTARES group as the beamline's (COOX) files do, <device with '-' for '/'>/<attribute>, so ARPES viewer and its experiment log find the positions that were NOT scanned: every motor of motors.axes (the piezo stage as i12-m-cx1-ex-pi/x, y, z), the photon energy of the monochromator, the polarisation of the undulator in use (hu60 / hu256), and the devices below (names from data/sim_snapshot.json, the beamline's own reading). A position the scan sets replaces the one read at the start. Unreadable items are left out.",
+    "_per_point": "Read at EVERY point (as the SOLEIL ScanServer recorded its sensors), written as scan_data/data_NN (data_13 on in the entries with a cut; after the sensors otherwise) with long_name = the Tango attribute, e.g. {\"device\": \"i12-m-cx1/ex/tc.2\", \"attribute\": \"temperature\"}. Empty: nothing more than before. Both lists are the DEFAULT of the card Data format of Data acquisition (acquisition/data_format.py), where a person can change them (kept in ~/.antares_data_format.json).",
+    "per_point": [],
     "snapshot": [
       {"device": "i12-m-c04/op/mono1", "attribute": "energy"},
       {"device": "i12-m-cx1/ex/tc.2", "attribute": "temperature"},

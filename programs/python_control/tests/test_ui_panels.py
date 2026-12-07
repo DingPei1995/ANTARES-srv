@@ -458,9 +458,9 @@ def main():
     pump(0.5)
     titles = [acq.titles_by_key[k] for k in acq.keys]
     check("windows in order: Analyser, SPEM, Focus, Map/Cut, Photon energy, Scan sequence, Beamline alignment "
-          "(then the Data viewer); Motor scan and SigRay; Data storage (no card) last", titles == [
+          "(then the Data viewer), Data format; Motor scan and SigRay; Data storage (no card) last", titles == [
               "Analyser (GenAcqTE.vi)", "SPEM", "Focus Scan", "Map/Cut Scan", "Photon Energy Scan",
-              "Scan sequence (combine scans)", "Beamline Alignment", "Motor scan",
+              "Scan sequence (combine scans)", "Beamline Alignment", "Data format", "Motor scan",
               "SigRay vs MCP (capillary alignment)", "Data storage"], titles)
     order = [e[0] for e in acq.entries]
     check("no Data storage card (set in the Beamtime Assistant); the Data viewer card before the staff cards; "
@@ -511,9 +511,10 @@ def main():
         check("window %-22s opens from its button, reads %2d values, releases them when closed" % (
             key.strip("@"), reading), window in [] or (poller.counts()[0] == 0 and "acq:" + key not in ctx.windows
                                                        and (reading > 0 or key == "@custom"
-                                                            or (key in ("@recording", "sigray_mcp") and reading == 0))),
+                                                            or (key in ("@recording", "sigray_mcp", "@format") and reading == 0))),
               (reading, poller.counts()))       # Data storage: nothing of Tango read until the SOLEIL part is asked;
-    #                                             SigRay: its only reading was the RecordingManager's file name
+    #                                             SigRay: its only reading was the RecordingManager's file name;
+    #                                             Data format: reads only when "Read now" is pressed
     spem_page = acq.ensure_page("spem")
     spem_page.form.set_field("x_from", "-3")
     ctx.windows["acq:spem"].close()
@@ -662,8 +663,8 @@ def main():
     pump(0.4)
     locked = sorted(k for k, card in acq.cards.items() if not card.isEnabled())
     open_ = sorted(k for k, card in acq.cards.items() if card.isEnabled())
-    check("scan running: only Map/Cut and the settings (Analyser, Data viewer) can be opened",
-          open_ == sorted(["map_cut", "@analyser", "@viewer"])
+    check("scan running: only Map/Cut and the settings (Analyser, Data viewer, Data format) can be opened",
+          open_ == sorted(["map_cut", "@analyser", "@viewer", "@format"])
           and locked == sorted(["motor_scan", "photon_energy", "spem", "focus", "beamline_alignment",
                                 "sigray_mcp", "@custom"]), (open_, locked))
     refused_window = acq.open_key("spem")

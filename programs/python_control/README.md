@@ -248,7 +248,14 @@ ARPES viewer as `<entry>#edc`: a cut motor x energy, or a map x, y, energy, both
 it (`nexus_file.snapshot`): every motor (`ANTARES/<device>/position`, the piezo stage `i12-m-cx1-ex-pi/x, y, z`; a
 position the scan sets replaces the one read), the photon energy, the sample temperature, the ring current, the
 polarisation of the undulator in use, and `center_ke` with the region settings; so ARPES viewer's experiment log
-has PIX / PIY, S-Z, S-T... of every scan, scanned or not. Written point by point: the file is opened, one point written and closed at every point, so
+has PIX / PIY, S-Z, S-T... of every scan, scanned or not. **Card Data format** (`acquisition/data_format.py`,
+`ui/data_format_page.py`): the person edits the attributes read at the start (besides the motors, always written)
+and adds attributes read at EVERY point (as the SOLEIL ScanServer recorded its sensors; e.g. the sample temperature):
+one value per point as `scan_data/data_NN` (from `data_13` in the entries with a cut, after the sensors otherwise;
+`long_name` = the Tango attribute; SPEM on the grid [y][x]), also in the point records; a photon-energy entry has it
+in its ANTARES group. Default: `nexus_file.snapshot` / `nexus_file.per_point` (empty: as before); the choice is
+kept in `~/.antares_data_format.json` (shared by srv11 / srv12), *Default* removes it; the file attribute
+`data_format` records what applied. Written point by point: the file is opened, one point written and closed at every point, so
 a scan stopped, failed or cut by a crash keeps every point measured (file attribute `state`). The points are written
 from a background thread (the scan never waits for the disk). WITHOUT the SOLEIL recording chain (nothing is read from or sent to the RecordingManager): the file goes to the
 folder of the data connection (page Data storage, `acquisition/ruche_link.py`): `<project folder on

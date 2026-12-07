@@ -12,6 +12,19 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-07
 
+**Data acquisition: new card "Data format": choose what the NeXus file records about the beamline, also at every
+point.** Owner: the SOLEIL ScanServer could record the state of any device at every data point (e.g. the temperature
+of each point), not only at the start; the person should choose what is recorded; the default stays as now. The
+window has two tables of Tango attributes: *At the start of each scan step* (default `nexus_file.snapshot`: photon
+energy, sample temperature, ring current; every motor is always written) and *At every point* (default
+`nexus_file.per_point`, empty: files as before). Values read at every point go to `scan_data/data_NN` (one per point,
+on the grid of the scan; `data_13` on in entries with a cut, after the sensors otherwise; `long_name` = the
+attribute), into the point records, and for a photon-energy entry into its ANTARES group. *Save* keeps the choice
+in `~/.antares_data_format.json` (shared by srv11 / srv12), *Default* removes it, *Read now* checks the names; greyed
+out during a scan. The reads are timed in the scan log ("recorded"). Code: `acquisition/data_format.py`,
+`ui/data_format_page.py`, `nexus_file.py`, `engine.py`. New: `docs/python_control/NEXUS_FILE_SIZE.md`, for the
+users, why the new files are much smaller than the old COOX ones (compression, slices saved, nothing written twice).
+
 **`tools/` keeps only the test to click.** Owner: archive the finished tests so that none is started by mistake.
 `tools/` now holds only `test_pi_timing.sh`; the finished tests (beam down, Tango scan, beamline energy, one-key, new
 scans, vacuum colours, Trend) are in `tools/archive/` (README with what each read), the helpers still used (the PI

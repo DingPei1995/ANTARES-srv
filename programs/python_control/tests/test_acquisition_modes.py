@@ -604,6 +604,7 @@ def run(tmp):
     dry_run_checks(tmp)
     preflight_checks(tmp)
     nexus_checks(tmp)
+    data_format_checks(tmp)
 
 
 def nexus_checks(tmp):
@@ -783,6 +784,129 @@ def nexus_checks(tmp):
         os.environ.pop("ANTARES_NEXUS_DIR", None)
         os.environ.pop("ANTARES_NEXUS_FALLBACK", None)
         os.environ.pop("ANTARES_SCAN_SESSION", None)
+
+
+def data_format_checks(tmp):
+    """acquisition/data_format.py and the window Data format: the default is the config (nothing read at every
+    point); a saved choice reads attributes at every point (scan_data/data_NN, long_name = the attribute) and changes
+    the start snapshot; Default goes back."""
+    import h5py
+    from acquisition import data_format, nexus_file
+    cfg = base_config("tango", None, tmp)
+    folder = os.path.join(tmp, "test_data_format")
+    os.environ["ANTARES_NEXUS_DIR"] = folder
+    os.environ["ANTARES_DATA_FORMAT_FILE"] = os.path.join(tmp, "data_format.json")
+    tc, ring = "i12-m-cx1/ex/tc.2/temperature", "ans/ca/machinestatus/current"
+    try:
+        check("Data format: by default the config's lists, nothing read at every point",
+              data_format.is_default(cfg) and data_format.current(cfg)["per_point"] == []
+              and [data_format.name_of(i) for i in data_format.current(cfg)["snapshot"]][1] == tc,
+              data_format.current(cfg))
+        check("Data format: a Tango attribute is domain/family/member/attribute",
+              data_format.parse(" i12-m-cx1/ex/tc.2/temperature ") == ("i12-m-cx1/ex/tc.2", "temperature")
+              and all(_raises(data_format.parse, bad) for bad in ("tc.2/temperature", "a/b/c/d/e", "")), "")
+        data_format.save({"snapshot": [{"device": "i12-m-c04/op/mono1", "attribute": "energy"}],
+                          "per_point": [{"device": "i12-m-cx1/ex/tc.2", "attribute": "temperature"},
+                                        {"device": "ans/ca/machinestatus", "attribute": "current"},
+                                        {"device": "i12-m-cx1/ex/nothing", "attribute": "here"}]})
+        gw = gateway_module.Gateway(SimBackend(None, snapshot=False), read_only=False, allow_unlock=True,
+                                    log_read_errors=False)
+        manager = engine.ScanManager(gw, cfg)
+        manager.start("map_cut", MAP_PARAMS)
+        status = wait_scan(manager, 60)
+        path = sorted(os.path.join(folder, f) for f in os.listdir(folder))[-1]
+        with h5py.File(path, "r") as fh:
+            sd, antares = fh["MapCut_0001/scan_data"], fh["MapCut_0001/ANTARES"]
+            names = {str(sd[k].attrs.get("long_name", "")): k for k in sd if k.startswith("data_1") and k > "data_12"}
+            got = (sorted(names), sd[names.get(tc, "data_11")].shape, bool(np.isfinite(sd[names[tc]][()]).all()),
+                   "i12-m-cx1-ex-tc.2" in antares,
+                   "i12-m-c04-op-mono1" in antares, json.loads(fh.attrs["data_format"])["per_point"][0]["attribute"],
+                   json.loads(fh["MapCut_0001/pythoncontrol/record_json"][0])["recorded"].get(tc) is not None)
+        log_text = "\n".join(manager.status()["log"])
+        check("Data format saved: a Map reads tc.2, the ring current and any attribute typed at every point as "
+              "data_13.. (one per point, long_name the attribute), in the point records too; the start snapshot "
+              "without the temperature; the choice in the file's attributes; the scan log says what is read",
+              status["state"] == "finished" and got == (sorted([tc, ring, "i12-m-cx1/ex/nothing/here"]), (3,), True,
+                                                        False, True, "temperature", True)
+              and "read at every point (Data format)" in log_text, (got, status["message"]))
+        manager.start("spem", {"mode": "fine", "x_from": 140, "x_to": 160, "x_step": 10, "y_from": 140, "y_to": 150,
+                               "y_step": 10, "step_time_ms": 20, "fix_energy": 95.0, "n_scans": 1,
+                               "saved_slices": "10"})
+        status = wait_scan(manager, 60)
+        path = sorted(os.path.join(folder, f) for f in os.listdir(folder))[-1]
+        with h5py.File(path, "r") as fh:
+            g = fh[[k for k in fh if "data_12" in fh[k].get("scan_data", {})][0]]
+            sd = g["scan_data"]
+            temp = [k for k in sd if str(sd[k].attrs.get("long_name", "")) == tc]
+            spem = (sd["data_12"].shape[:2], sd[temp[0]].shape if temp else None,
+                    bool(np.isfinite(sd[temp[0]][()]).all()) if temp else None)
+        check("Data format: a SPEM has the temperature of every point on its grid [y][x], as data_12",
+              status["state"] == "finished" and spem == ((2, 3), (2, 3), True), (spem, status["message"]))
+
+        class Step(object):
+            id, title = "photon_energy", "Photon energy"
+        writer = nexus_file.NexusFile(cfg)
+        writer.begin(Step(), {}, {})
+        writer.point(1, {"x": 60.0, "image": np.ones((4, 5), dtype=np.int32), "recorded": {tc: 21.5}})
+        writer.point(2, {"x": 61.0, "image": np.ones((4, 5), dtype=np.int32), "recorded": {tc: 22.5}})
+        writer.end("finished", "")
+        with h5py.File(writer.path, "r") as fh:
+            phd = [float(fh[e]["ANTARES/i12-m-cx1-ex-tc.2/temperature"][()]) for e in sorted(fh)]
+
+        class Motor(object):
+            id, title = "motor_scan", "Motor scan"
+        writer = nexus_file.NexusFile(cfg)
+        writer.begin(Motor(), {}, {})
+        for k in range(1, 4):
+            writer.point(k, {"x": float(k), "total": 5.0 * k, "recorded": {tc: 20.0 + k, ring: "off"}})
+        writer.end("finished", "")
+        with h5py.File(writer.path, "r") as fh:
+            sd = fh["MotorScan_0001/scan_data"]
+            sensor = {str(sd[k].attrs["long_name"]): (k, [float(v) for v in sd[k][()]]) for k in sd if k.startswith("data_")}
+        check("Data format: a photon-energy entry has the value of its point in its ANTARES group; a sensor scan "
+              "after its sensors (data_02..), a text value as NaN",
+              phd == [21.5, 22.5] and sensor["total"][0] == "data_01" and sensor[tc] == ("data_02", [21.0, 22.0, 23.0])
+              and sensor[ring][0] == "data_03" and all(np.isnan(sensor[ring][1])), (phd, sensor))
+
+        from PyQt5.QtWidgets import QApplication
+        from ui.data_format_page import DataFormatPage
+        app = QApplication.instance() or QApplication([])
+
+        class Ctx(object):
+            pass
+        ctx = Ctx()
+        ctx.scans, ctx.gateway = manager, gw
+        page = DataFormatPage(ctx)
+        shown = (page.tables["per_point"].rowCount(), page.tables["snapshot"].rowCount())
+        page.read_now()
+        value = page.tables["per_point"].item(0, 2).text()
+        page.default()
+        after = (page.tables["per_point"].rowCount(), page.tables["snapshot"].rowCount(), data_format.is_default(cfg),
+                 os.path.exists(os.environ["ANTARES_DATA_FORMAT_FILE"]))
+        page.pickers["per_point"].setCurrentIndex(0)    # the first suggestion: the sample temperature
+        page.add("per_point")
+        page.pickers["per_point"].setEditText("not/an/attribute")
+        page.tables["per_point"].setRowCount(page.tables["per_point"].rowCount())
+        saved = page.save() and data_format.current(cfg)["per_point"]
+        page.default()
+        app.processEvents()
+        check("window Data format: shows the saved choice, Read now fills the values, Default removes the choice, "
+              "a suggestion added and saved",
+              shown == (3, 1) and value and "NOT READ" not in value and after == (0, 3, True, False)
+              and [data_format.name_of(i) for i in saved] == [tc] and data_format.is_default(cfg),
+              (shown, value, after, saved))
+    finally:
+        data_format.reset()
+        os.environ.pop("ANTARES_NEXUS_DIR", None)
+        os.environ.pop("ANTARES_DATA_FORMAT_FILE", None)
+
+
+def _raises(function, *args):
+    try:
+        function(*args)
+    except ValueError:
+        return True
+    return False
 
 
 def _read_live(live_dir):

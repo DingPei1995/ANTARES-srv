@@ -6,7 +6,8 @@ own Gateway, poller and scan engine. Nothing is shared with the main panel.
 Its launcher window has push buttons; each opens its own window:
     1 Analyser (GenAcqTE.vi, ui/analyser_page.py)   2 SPEM   3 Focus Scan   4 Map/Cut Scan   5 Photon Energy Scan
     6 Scan sequence (combine the scans above, run one after the other)   7 Beamline Alignment
-    8 Data viewer (starts the viewer program, ui/viewer.py)
+    8 Data viewer (starts the viewer program, ui/viewer.py)   9 Data format (what the NeXus file records about the
+    beamline: at the start of each scan step and at every point; ui/data_format_page.py)
     staff mode only (the header's "Staff mode"): 10 Motor scan (any 1-2 axes, S-Rn / S-Rz keeping the sample point)
     11 SigRay vs MCP
 The data connection (Data storage: the project folder on Ruche) is not a card of this launcher: it is set at the top
@@ -822,7 +823,10 @@ class AcquisitionWindow(BaseWindow):
                          scan("beamline_alignment"),
                          ("@viewer", "Data viewer", "Curves, images and spectra of the running scan and of saved "
                           "results. A separate program with its own memory: large data cannot slow the control "
-                          "windows down. It also opens by itself when a scan has its first data.")]
+                          "windows down. It also opens by itself when a scan has its first data."),
+                         ("@format", "Data format", "What the NeXus file records about the beamline: at the start "
+                          "of each scan (as COOX's files) and at every point (e.g. the sample temperature along a "
+                          "scan). Default: the configuration; edit and Save for the next scans.")]
         self.entries += [scan(sid) for sid in STAFF_ONLY]   # last, and only in staff mode
         # the windows of this program; Data storage (the data connection) has no card: the Beamtime Assistant
         # shows it, or, started alone, the button of the data line
@@ -856,7 +860,8 @@ class AcquisitionWindow(BaseWindow):
         for key, title, text in self.entries:
             facts = "analyser measurement" if key in EXCLUSIVE else (
                 "Tango only" if key == "beamline_alignment" else ("separate program" if key == "@viewer" else (
-                    "compare with LabVIEW" if key == "@analyser" else "")))
+                    "compare with LabVIEW" if key == "@analyser" else (
+                        "settings of the files" if key == "@format" else ""))))
             if key in STAFF_ONLY:
                 facts = "staff only" + (" · " + facts if facts else "")
             waiting = (self.schemas.get(key) or {}).get("waiting")
@@ -1110,7 +1115,7 @@ class AcquisitionWindow(BaseWindow):
         if not busy and not self.beamline_scan and not getattr(self, "other_scan", None) \
                 and not getattr(self, "data_locked", False):
             return None
-        keep = {"@analyser", "@recording", "@viewer"}
+        keep = {"@analyser", "@recording", "@viewer", "@format"}
         if busy:
             scan = status.get("scan")
             if scan in TAB_ORDER:
@@ -1137,7 +1142,7 @@ class AcquisitionWindow(BaseWindow):
         for key, card in getattr(self, "cards", {}).items():
             locked = keep is not None and key not in keep
             card.setEnabled(not locked)
-            card.setToolTip("Locked: %s. Only %s the settings (Analyser, Data viewer) can be opened "
+            card.setToolTip("Locked: %s. Only %s the settings (Analyser, Data viewer, Data format) can be opened "
                             "until then." % (why, "its window and" if busy else "") if locked else "")
         self.locked_reason = why if keep is not None else ""
 
@@ -1152,6 +1157,9 @@ class AcquisitionWindow(BaseWindow):
                 return QueuePage(self.ctx, self)
             if key == "@recording":
                 return RecordingPage(self.ctx, window)
+            if key == "@format":
+                from .data_format_page import DataFormatPage
+                return DataFormatPage(self.ctx, window)
             if key == "@analyser":
                 from .analyser_page import AnalyserPage
                 return AnalyserPage(self.ctx, window)
@@ -1241,7 +1249,7 @@ class AcquisitionWindow(BaseWindow):
         # raises the window already open (AppContext.open_window, unique)
         return self.ctx.open_window("acq:" + key, lambda parent: make_window(
             self.ctx, title, self._factory(key), parent, width=1460, height=900,
-            emergency=key not in ("@recording", "@analyser")), self)
+            emergency=key not in ("@recording", "@analyser", "@format")), self)
 
     # ---- messages from the other programs (runtime/single_instance.py) -----------------------------------------
     def message(self, text):
@@ -1299,7 +1307,7 @@ class AcquisitionWindow(BaseWindow):
         """The window asked on the command line (--open): spem, focus, map_cut, photon_energy, sequence, analyser,
         recording, beamline_alignment, motor_scan, sigray_mcp. Staff-only windows open too (the tests)."""
         key = {"analyser": "@analyser", "sequence": "@custom", "custom": "@custom", "recording": "@recording",
-               "viewer": "@viewer"}.get(name, name)
+               "viewer": "@viewer", "format": "@format", "data_format": "@format"}.get(name, name)
         if key not in self.keys + ["@viewer"]:
             self.statusBar().showMessage("--open %s: unknown window (%s)" % (name, ", ".join(self.keys)), 15000)
             return None

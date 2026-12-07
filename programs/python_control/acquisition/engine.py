@@ -27,7 +27,7 @@ import time
 
 from tango_access.gateway import ReadOnlyError
 
-from . import beam_watch, livedata, modes, nexus_file, preflight, ruche_link, scan_lock, scanserver, storage
+from . import beam_watch, data_format, livedata, modes, nexus_file, preflight, ruche_link, scan_lock, scanserver, storage
 from .analyser import AnalyserError, make_analyser, region_mode
 
 log = logging.getLogger("antares.scan")
@@ -203,7 +203,7 @@ class PointTiming(object):
     end, against the time set: Frames x NoScans), the reading of its image (and its size), the live frames read
     while it integrates, the saving of the point (files, Data viewer), and the rest (DeflX, waits, reads)."""
     PARTS = (("moves", "moves"), ("analyser", "analyser"), ("image", "image read"), ("frames", "live frames"),
-             ("saving", "saving"))
+             ("recorded", "recorded"), ("saving", "saving"))
 
     def __init__(self):
         self.start, self.points, self.sums, self.expected, self.shape, self.frames = time.time(), 0, {}, 0.0, None, 0
@@ -268,6 +268,7 @@ class ScanContext(object):
         self.timing = PointTiming()                     # where the time of the points goes (scan log)
         self.step_points = 0                            # points of the current step recorded (beam loss: going back)
         self.rewind_ok = False                          # inside a loop that can go back (generic._Runner)
+        self.recorded = []                              # Data format: the attributes read at every point
 
     # ---- the storage of one scan step ---------------------------------------
     @property
@@ -298,6 +299,10 @@ class ScanContext(object):
                 self.store.begin(scan, params)
                 self.say("data saved on this PC: %s" % self.store.where)
         self.nexus, self.plan = None, None
+        fmt = data_format.current(self.config)          # the card Data format (the config's lists by default)
+        self.recorded = fmt["per_point"] if scan.save_result else []
+        if self.recorded:
+            self.say("read at every point (Data format): %s" % ", ".join(data_format.name_of(i) for i in self.recorded))
         if scan.save_result and nexus_file.enabled(self.config):
             if self.dry:
                 link = ruche_link.current()
@@ -319,12 +324,13 @@ class ScanContext(object):
                         paths = {"root_file_name": "", "source": "no data connection"}
                     self.nexus = nexus_file.NexusFile(self.config, folder, paths.get("root_file_name", ""))
                     self.nexus.begin(scan, params, {"setup": self.manager.setup, "backend": self.gateway.backend.name,
-                                                    "mode": self.config.get("_mode", {}).get("mode", "")})
+                                                    "mode": self.config.get("_mode", {}).get("mode", ""),
+                                                    "data_format": fmt})
                     try:                                # the positions not scanned, as COOX's files have them
                         undulator = self._undulator()
                         self.nexus.set_snapshot(nexus_file.read_snapshot(
                             self.config, self.gateway, undulator,
-                            self.manager.current_polarisation(undulator) if undulator else None))
+                            self.manager.current_polarisation(undulator) if undulator else None, fmt["snapshot"]))
                     except Exception as exc:            # noqa: BLE001 (the data matter more than the positions)
                         self.say("NeXus file: the beamline's positions were not read (%s)" % exc)
                     self.say("NeXus file (written point by point, in the background): %s   [%s; names from %s]" % (
@@ -435,6 +441,10 @@ class ScanContext(object):
                     record.setdefault(key + "_read", self.read_positions[axis.name])
         if self.photon_energy is not None:
             record.setdefault("photon_energy", self.photon_energy)
+        if getattr(self, "recorded", None) and not self.dry:     # Data format: read at every point
+            reading = time.time()
+            record.setdefault("recorded", data_format.read_point(self.gateway, self.recorded))
+            self.timing.add("recorded", time.time() - reading)
         saving = time.time()
         self.step_points = done
         if not self.dry:

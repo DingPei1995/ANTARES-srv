@@ -593,7 +593,10 @@ BLOCKS = [
           "point appended and closed at every point, from a background writer thread (the scan never waits for the "
           "disk), so a scan stopped, failed or crashed keeps its points (attribute `state`). The file name is "
           "`<prefix>_<YYYY-MM-DD_HH-MM-SS>.nxs`, in the folder of the data connection. The SOLEIL data recorder "
-          "(RecordingManager, TangoRecorder) is not used."),
+          "(RecordingManager, TangoRecorder) is not used. What it records about the beamline is set in the card **Data "
+          "format** (`acquisition/data_format.py`): attributes read once at the start of each step (every motor "
+          "always, plus a list; default `nexus_file.snapshot`) and attributes read at every point (default none), "
+          "written as `scan_data/data_NN` with one value per point, as the SOLEIL ScanServer recorded its sensors."),
     ("h2", "The data connection (Data storage)"),
     ("p", "`acquisition/ruche_link.py` keeps the data **only** in the project folder on Ruche. A proposal's folder "
           "is readable and writable by the proposal account only: at *Connect* the password goes once into the "

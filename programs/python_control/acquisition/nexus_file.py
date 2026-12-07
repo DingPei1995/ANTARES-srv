@@ -39,7 +39,10 @@ the kinetic energy at the centre, which ARPES viewer's k conversion takes), ANTA
 config nexus_file.snapshot): every motor as ANTARES/<device, '-' for '/'>/position (the piezo stage as
 ANTARES/i12-m-cx1-ex-pi/x, y, z), the sample temperature (i12-m-cx1-ex-tc.2/temperature), the ring current
 (ans-ca-machinestatus/current), the polarisation of the undulator in use (hu60 / hu256 polarisation); a position
-the scan itself sets replaces the one read at the start. pythoncontrol/: the point records as JSON (the read-back
+the scan itself sets replaces the one read at the start. The attributes read at EVERY point (card Data format,
+acquisition/data_format.py; none by default): scan_data/data_NN, one value per point on the grid of the scan
+(from data_13 in the entries with a cut, after the sensors otherwise; long_name = the Tango attribute; NaN when not
+read); a photon-energy entry (one point) has them in its ANTARES group. pythoncontrol/: the point records as JSON (the read-back
 positions of every point), and, for scans that keep the EDC without the cut, the EDCs (edc_energy, and edc
 [point][energy] against one motor, [x][y][energy] against two, as the sensors), which ARPES viewer opens as
 <entry>#edc: a cut (motor, energy), or a map (x, y, energy) for an EDC-based SPEM. File attributes: scan, title, state (running / finished /
@@ -76,10 +79,10 @@ def group_name(device):
     return str(device).strip().replace("/", "-")
 
 
-def snapshot_items(config):
+def snapshot_items(config, extra=None):
     """What read_snapshot reads: [(axis or None, device, attribute, group, name)]. The motors of motors.axes
     (their attribute 'position', the piezo stage's X / Y / Z as x / y / z, as in COOX's files), then the devices
-    of nexus_file.snapshot."""
+    of `extra` (the card Data format, acquisition/data_format.py), else of nexus_file.snapshot."""
     out, seen = [], set()
     for axis, spec in sorted(((config.get("motors") or {}).get("axes") or {}).items()):
         if not isinstance(spec, dict) or not spec.get("device"):
@@ -89,7 +92,7 @@ def snapshot_items(config):
         if key not in seen:
             seen.add(key)
             out.append((axis, spec["device"], attribute, group_name(spec["device"]), attribute.lower()))
-    for spec in (config.get("nexus_file") or {}).get("snapshot") or []:
+    for spec in ((config.get("nexus_file") or {}).get("snapshot") or []) if extra is None else extra:
         if isinstance(spec, dict) and spec.get("device") and spec.get("attribute"):
             key = (spec["device"].lower(), spec["attribute"].lower())
             if key not in seen:
@@ -99,11 +102,12 @@ def snapshot_items(config):
     return out
 
 
-def read_snapshot(config, gateway, undulator=None, polarisation=None):
+def read_snapshot(config, gateway, undulator=None, polarisation=None, extra=None):
     """The beamline's state now, for the entries of a scan step: [(axis or None, group, name, value)]. An item
-    that cannot be read is left out (never raises). `polarisation`: the name read back from `undulator`."""
+    that cannot be read is left out (never raises). `polarisation`: the name read back from `undulator`; `extra`:
+    the attributes besides the motors (snapshot_items)."""
     out = []
-    for axis, device, attribute, group, name in snapshot_items(config):
+    for axis, device, attribute, group, name in snapshot_items(config, extra):
         try:
             value = gateway.read_attribute(device, attribute)["value"]
         except Exception:                               # noqa: BLE001 (a device off: its value is not written)
@@ -222,6 +226,8 @@ class NexusFile(object):
         self.region_now = None
         self.photon_energy = None
         self.snapshot = []                              # read_snapshot: the beamline at the start of the step
+        # the first data_NN of the values read at every point (Data format "per_point"), in the entries with a cut
+        self.recorded_from = 13
 
     # ---- names of the actuators ----------------------------------------------------------------------
     def actuator_name(self, axis):
@@ -255,6 +261,7 @@ class NexusFile(object):
                              "message": "", "points_done": 0, "setup": info.get("setup", ""),
                              "acquisition_mode": info.get("mode", ""), "backend": info.get("backend", ""),
                              "start_time": _now(), "end_time": "",
+                             "data_format": json.dumps(info.get("data_format") or {}),
                              "parameters": json.dumps({k: _jsonable(v) for k, v in params.items()
                                                        if not k.startswith("_")})})
         self._thread = threading.Thread(target=self._work, name="nexus-writer", daemon=True)
@@ -361,6 +368,8 @@ class NexusFile(object):
                 self._phd_point(g, entry, record, image)
             else:
                 self._sensor_point(g, entry, record)
+            if record.get("recorded"):
+                self._recorded_point(g, entry, record, kind)
             spectrum = record.get("spectrum")
             if spectrum and image is None and np is not None:   # an EDC scan: its only spectra (ARPES viewer:
                 # <entry>#edc); with a cut, the EDC is the cut summed over the angle, already in data_11
@@ -571,6 +580,46 @@ class NexusFile(object):
         self._grow(sd, "actuator_1_1", float(x), attrs={"long_name": self.actuator_name(axis)})
         for name, dataset in entry["sensors"].items():
             self._grow(sd, dataset, sensors.get(name, float("nan")), attrs={"long_name": name})
+
+    # the values read at every point (Data format "per_point", acquisition/data_format.py)
+    def _recorded_point(self, g, entry, record, kind):
+        recorded = record["recorded"]
+
+        def number(value):
+            return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else float("nan")
+        if kind == "phd":                               # one point per entry: in its ANTARES group, as the snapshot
+            antares = g.require_group("ANTARES")
+            for name, value in recorded.items():
+                device, attribute = name.rsplit("/", 1)
+                target = antares.require_group(group_name(device))
+                if attribute.lower() in target:
+                    del target[attribute.lower()]
+                if value is not None:
+                    target.create_dataset(attribute.lower(), data=value if isinstance(value, str) else number(value))
+            return
+        sd = g.require_group("scan_data")
+        if "recorded" not in entry:                     # data_NN of each attribute, at the first point of the entry
+            k = self.recorded_from if kind in ("spem", "map") else len(entry.get("sensors") or {}) + 1
+            entry["recorded"] = {}
+            for name in recorded:
+                while "data_%02d" % k in sd or "data_%02d" % k in entry["recorded"].values():
+                    k += 1
+                entry["recorded"][name] = "data_%02d" % k
+                k += 1
+        grid = record.get("nx") is not None and record.get("ny") is not None
+        for name, dataset in entry["recorded"].items():
+            value = number(recorded.get(name))
+            if grid:
+                nx, ny, ix, iy = int(record["nx"]), int(record["ny"]), int(record["ix"]), int(record["iy"])
+                spem = kind == "spem"                   # SPEM cubes are [y][x]; the sensors' grids [x][y]
+                if dataset not in sd:
+                    sd.create_dataset(dataset, shape=(ny, nx) if spem else (nx, ny), dtype="f8",
+                                      fillvalue=float("nan"))
+                    sd[dataset].attrs["long_name"] = name
+                    sd[dataset].attrs["recorded"] = "every point (Data format)"
+                sd[dataset][(iy, ix) if spem else (ix, iy)] = value
+            else:
+                self._grow(sd, dataset, value, attrs={"long_name": name, "recorded": "every point (Data format)"})
 
 
 def summary(path):
