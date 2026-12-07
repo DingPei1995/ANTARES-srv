@@ -7,7 +7,8 @@ One repository for the beamline servers srv11 / srv12 and the Windows PC of the 
   tests/test_ui_panels.py` (also test_acquisition_modes, test_presets_interlock, test_catalog, test_viewer, test_scan_window_fixes,
   test_goto_and_lock, test_beam_loss).
 - `programs/beamtime_assistant/`: the Beamtime Assistant, **edited here**; its own `CLAUDE.md` applies inside it (never
-  edit its `_vendor/` or `_apps/`). It uses Python Control where it is (no copy since 2026-12-01: no sync after a
+  edit its `_vendor/` or `_apps/`). Its digital twin is frozen: its loop tests are not run unless the owner asks
+  (see its CLAUDE.md). It uses Python Control where it is (no copy since 2026-12-01: no sync after a
   change of Python Control); `python -m pytest` there.
 - `docs/`: the documentation of both programs (since 2026-12-02): `docs/technical/` the technical document (built from
   `docs/technical/tools/content_en.py` with `python build_pdf.py en`; update it when the architecture of either program

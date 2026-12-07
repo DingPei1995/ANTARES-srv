@@ -55,4 +55,7 @@ is read only with agent control off unless configs/assistant.json says otherwise
 
 ## Tests
 
-`python -m pytest` from the repository root (the twin runs the whole loop; about 2 minutes).
+The digital twin is FROZEN (owner, 2026-12-07): it is updated only when the owner asks. Do not run its loop tests
+(`tests/test_routine.py`, `tests/test_loop.py`, `tests/test_twin_and_agent_update.py`: the twin's simulated scans,
+many minutes in a cloud container) unless the owner asks for twin work. After a change, run the test files it
+concerns, e.g. `python -m pytest tests/test_ui_apps.py tests/test_vendor.py` (windows, copies; about 1.5 min).
