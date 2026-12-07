@@ -12,6 +12,22 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-07
 
+**Beam down seen on srv12; Tango library: first snapshot, fix for units in Latin-1; the piezo stage has no
+"moving".** The reports of 12:48 (`reports/beam_down_srv12_...`, `reports/tango_lib_srv12_...`): at the beam down the
+front end is DISABLE ("Front End Locked by Machine Operator", frontEndStateValue 20), its `current` -0.02 mA and the
+machine's 0.0 mA, so both criteria of the beam watch see it: `beam_loss.verified` true with a `_checked` note (the
+Open after a real loss is still untried). The Tango library (366 devices, 25 s) is kept in
+`programs/python_control/data/tango_lib/`. Its check listed names as missing that exist: on 14 devices (GalilAxis with
+a degree unit, the monochromator, thermocouples) `attribute_list_query` failed on a unit in Latin-1 (byte 0xb0) and
+dropped the whole list; the scan now lists names first and reads each configuration on its own (a bad one is kept as
+`config_error`), and `check` says NOT LISTED for such a snapshot instead of MISSING; patterns of `layout.json` exclude
+are no longer taken as device names; one Starter per host. The icon "ANTARES server test" now runs the scan alone
+(again, for those 14 devices). Found in the library: `i12-m-cx1/ex/pi` (PI X / PI Y) is a TangoParser over the
+analogue output card `i12-m-cx1/ex/mao.1` (SingleShotAO, X um x 0.0333 = volts, no ramp): its state is always ON,
+never MOVING, and Xmao / Ymao are the voltages read back, not a sensor. A SPEM step on the piezo therefore waits only
+the 50 ms before the state read; nothing in the scan waits for the piezo itself (open question to the owner: a settle
+time for the PI axes).
+
 **Beam down today: a double-click report of the beam-loss settings, and the Tango library.** Owner: the beam is down
 today; read the instrument and report what the beam watch (*Restart the scan after a beam loss*) must know; and scan
 the Tango database (Jive / Astor) into a library so the uncertain names and values can be looked up and parameters

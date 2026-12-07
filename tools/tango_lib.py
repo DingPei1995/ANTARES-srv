@@ -157,7 +157,8 @@ def references(config, where=""):
         elif isinstance(node, list):
             for i, value in enumerate(node):
                 walk(value, "%s[%d]" % (path, i))
-        elif isinstance(node, str) and DEVICE_RE.match(node):
+        elif isinstance(node, str) and DEVICE_RE.match(node) and ".exclude" not in path and \
+                not path.endswith(".pattern"):                  # patterns of devices left out: not names
             out.append((node, None, "device", path))
     walk(config, where)
     return out
@@ -217,7 +218,10 @@ def check(lib, config_dir=None):
                                                                      and cmd["in_desc"] != "Uninitialised" else "",
                                                                      cmd.get("out_type")))
             elif kind != "any":
-                if not info.get("attributes") and not info.get("commands"):
+                if kind == "attribute" and info.get("attributes_error"):
+                    lines.append("NOT LISTED attribute %s/%s (%s): this snapshot lost the device's attribute list "
+                                 "(%s); scan again" % (dev, name, where, _short(info["attributes_error"], 80)))
+                elif not info.get("attributes") and not info.get("commands"):
                     lines.append("NOT READ %s %s/%s (%s): nothing of this device read (not answering, or nothing listed)" % (
                         kind, dev, name, where))
                 else:

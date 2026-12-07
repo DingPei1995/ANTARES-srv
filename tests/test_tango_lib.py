@@ -66,6 +66,14 @@ class FakeProxy(object):
     def status(self):
         return "fine"
 
+    def get_attribute_list(self):
+        return list(self.attrs.get(self.name, {}))
+
+    def get_attribute_config(self, attr):
+        if attr == "broken":                    # a unit in Latin-1 (srv12 2026-12-07): only this one is lost
+            raise UnicodeDecodeError("utf-8", b"\xb0", 0, 1, "invalid start byte")
+        return [c for c in self.attribute_list_query() if c.name == attr][0]
+
     def attribute_list_query(self):
         return [O(name=a, data_type="DevDouble", data_format="SCALAR", writable="READ_WRITE", unit="um",
                   label=a, description="", min_value="0", max_value="300", display_unit="", format="%6.2f",
@@ -92,6 +100,7 @@ def test_scan_and_lookups(tmp_path):
     assert pi["attributes"]["image"]["value"]["shape"] == [20, 20] and pi["attributes"]["image"]["value"]["max"] == 399
     tdl = lib["devices"]["tdl-i12-m/vi/tdl.1"]
     assert tdl["state"] == "DISABLE" and "hardware does not answer" in tdl["attributes"]["broken"]["error"]
+    assert "config_error" in tdl["attributes"]["broken"] and tdl["attributes"]["current"]["unit"] == "um"
     assert "attributes" not in lib["devices"]["i12-m-c99/ex/off"]              # not exported: database only
     assert lib["starters"]["antares-srv12"]["StoppedServers"] == ["Motor/off"]
     path = str(tmp_path / "tango_lib_srv12_2026-12-07_120000.json.gz")
@@ -111,10 +120,12 @@ def test_check_configs(tmp_path):
                                                              "current_attribute": "current"}},
               "motors": {"axes": {"PI X": {"device": "i12-m-cx1/ex/pi", "attribute": "X"},
                                   "PI W": {"device": "i12-m-cx1/ex/pi", "attribute": "W"}}},
-              "gone": {"device": "i12-m-c77/ex/none", "attribute": "position"}}
+              "gone": {"device": "i12-m-c77/ex/none", "attribute": "position"},
+              "exclude": [{"pattern": "i12-m-c66/ex/left_out"}]}
     (tmp_path / "acquisition.json").write_text(json.dumps(config))
     text = "\n".join(tango_lib.check(lib, str(tmp_path)))
     assert "NOT VERIFIED section: beam_loss" in text
     assert "ok command tdl-i12-m/vi/tdl.1 Open" in text and "ok attribute tdl-i12-m/vi/tdl.1/current" in text
     assert "MISSING attribute i12-m-cx1/ex/pi/W" in text and "ok attribute i12-m-cx1/ex/pi/X" in text
     assert "MISSING device i12-m-c77/ex/none" in text and "2 missing" in text.splitlines()[0]
+    assert "left_out" not in text

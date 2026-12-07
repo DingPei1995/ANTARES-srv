@@ -21,8 +21,9 @@ thread reads the state of the front end (TDL, tdl-i12-m/vi/tdl.1) every poll_s s
 - STOP during a beam loss stops the scan as usual.
 
 Nothing is sent in read-only mode (the Gateway refuses: the log says so; the scan stays paused).
-verified = false: the state of the front end at a beam loss (DISABLE) is to be confirmed on the beamline (the
-server test reports it).
+Seen on srv12 2026-12-07 at a beam down (tools/test_beam_down.sh): front end DISABLE ("Front End Locked by Machine
+Operator", frontEndStateValue 20), current about 0 mA: both criteria see it (beam_loss.verified true). Not yet tried:
+the Open after a real beam loss.
 """
 import threading
 import time

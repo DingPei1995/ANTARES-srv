@@ -8,15 +8,13 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
-**2026-12-07 (beam down), one double-click "ANTARES server test" (read only), upload ALL its files from reports/:**
-- `beam_down_<server>_<time>.txt`: the front end's state and the ring current at the beam down; its *PROPOSED change*
-  goes into `config/acquisition.json` beam_loss on main (down_states, verified). If it says the two currents
-  DISAGREE, the front end's `current` is not the ring current: say which attribute is. The piezo section tells
-  whether `i12-m-cx1/ex/pi` ever shows MOVING (if not, a SPEM step on PI X / PI Y does not wait for the piezo: add a
-  settle time / on-target check).
-- `tango_lib_<server>_<time>.txt` + `.json.gz`: the Tango library (Jive / Astor view). Move the `.json.gz` into
-  `programs/python_control/data/tango_lib/`; then `python tools/tango_lib.py check` lists every MISSING name of the
-  configs offline. The scan may take up to ~25 min (a time limit stops it cleanly).
+**2026-12-07:** beam down seen on srv12 (DISABLE, current 0: `beam_loss.verified` true; the restart after a real loss
+still untried). Tango library in `programs/python_control/data/tango_lib/`; offline `python tools/tango_lib.py
+[find|device|check]`. Next double-click "ANTARES server test" = the Tango scan again (fixed: 14 devices lost their
+attribute list to a Latin-1 unit); upload the .txt and .json.gz, move the .json.gz to data/tango_lib/.
+**Open question (owner):** PI X / PI Y are an analogue output (`i12-m-cx1/ex/mao.1`), never MOVING, Xmao / Ymao are
+the command read back: a SPEM step on the piezo does not wait for the piezo. Add a settle time per PI step (and a
+longer one after the line return of the fast axis)?
 
 **2026-12-04:** `ChangeConfiguration` numbers from the srv12 report: HU256 = 1 (LOW ENERGY), HU60 = 2 (HIGH ENERGY),
 now in `change_arguments`. To check: select HU256 in the Undulator panel and back to HU60, see currentConfiguration

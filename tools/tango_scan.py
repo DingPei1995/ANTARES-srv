@@ -133,13 +133,13 @@ def scan(db, make_proxy, patterns=PATTERNS, max_seconds=1500.0, timeout_ms=1500,
             entry.update(host=getattr(srv, "host", None), mode=getattr(srv, "mode", None),
                          level=getattr(srv, "level", None))
             if entry["host"]:
-                hosts.add(entry["host"])
+                hosts.add(str(entry["host"]).split(".")[0])
         except Exception as exc:                                # noqa: BLE001
             entry["error"] = _err(exc)
     for host in sorted(hosts):                                  # Astor: the Starter of each host
         starter = {}
         try:
-            proxy = make_proxy("tango/admin/%s" % host.split(".")[0])
+            proxy = make_proxy("tango/admin/%s" % host)
             proxy.set_timeout_millis(timeout_ms)
             for attr in ("HostState", "RunningServers", "StoppedServers"):
                 try:
@@ -151,6 +151,15 @@ def scan(db, make_proxy, patterns=PATTERNS, max_seconds=1500.0, timeout_ms=1500,
         lib["starters"][host] = starter
     lib["meta"]["seconds"] = round(time.time() - start, 1)
     return lib
+
+
+def _config(conf):
+    return {"type": str(getattr(conf, "data_type", "")), "format": str(getattr(conf, "data_format", "")),
+            "writable": str(getattr(conf, "writable", "")), "unit": getattr(conf, "unit", ""),
+            "label": getattr(conf, "label", ""), "description": getattr(conf, "description", ""),
+            "min_value": getattr(conf, "min_value", ""), "max_value": getattr(conf, "max_value", ""),
+            "display_unit": getattr(conf, "display_unit", ""), "format_str": getattr(conf, "format", ""),
+            "max_dim": [getattr(conf, "max_dim_x", None), getattr(conf, "max_dim_y", None)]}
 
 
 def read_device(info, name, make_proxy, timeout_ms, values=True):
@@ -168,17 +177,17 @@ def read_device(info, name, make_proxy, timeout_ms, values=True):
         info["error"] = _err(exc)
         return
     attrs = info["attributes"] = {}
-    try:
-        for conf in proxy.attribute_list_query():
-            attrs[conf.name] = {
-                "type": str(getattr(conf, "data_type", "")), "format": str(getattr(conf, "data_format", "")),
-                "writable": str(getattr(conf, "writable", "")), "unit": getattr(conf, "unit", ""),
-                "label": getattr(conf, "label", ""), "description": getattr(conf, "description", ""),
-                "min_value": getattr(conf, "min_value", ""), "max_value": getattr(conf, "max_value", ""),
-                "display_unit": getattr(conf, "display_unit", ""), "format_str": getattr(conf, "format", ""),
-                "max_dim": [getattr(conf, "max_dim_x", None), getattr(conf, "max_dim_y", None)]}
-    except Exception as exc:                                    # noqa: BLE001
+    try:                                                        # names first: one bad configuration (a unit in
+        names = list(proxy.get_attribute_list())                # Latin-1, e.g. a degree sign, srv12 2026-12-07)
+    except Exception as exc:                                    # noqa: BLE001  must not lose the whole list
         info["attributes_error"] = _err(exc)
+        names = []
+    for attr in names:
+        entry = attrs[attr] = {}
+        try:
+            entry.update(_config(proxy.get_attribute_config(attr)))
+        except Exception as exc:                                # noqa: BLE001
+            entry["config_error"] = _err(exc)
     for attr, entry in attrs.items():
         if not values or attr.lower() in ("state", "status"):
             continue
@@ -186,7 +195,7 @@ def read_device(info, name, make_proxy, timeout_ms, values=True):
             read = proxy.read_attribute(attr)
             entry["value"] = plain(read.value)
             entry["quality"] = str(getattr(read, "quality", ""))
-            if getattr(read, "w_value", None) is not None and "WRITE" in entry["writable"].upper():
+            if getattr(read, "w_value", None) is not None and "WRITE" in entry.get("writable", "").upper():
                 entry["w_value"] = plain(read.w_value)
         except Exception as exc:                                # noqa: BLE001
             entry["error"] = _err(exc)
@@ -259,6 +268,12 @@ class _Sim(object):
                                  writable="READ_WRITE" if a.get("editable") else "READ", unit="", label=a["name"],
                                  description="", min_value="", max_value="", display_unit="", format="",
                                  max_dim_x=1, max_dim_y=0) for a in sim.data["devices"][name]["attrs"]]
+
+            def get_attribute_list(self):
+                return [c.name for c in self.attribute_list_query()]
+
+            def get_attribute_config(self, attr):
+                return [c for c in self.attribute_list_query() if c.name == attr][0]
 
             def read_attribute(self, attr):
                 if name.startswith("tango/admin/"):
