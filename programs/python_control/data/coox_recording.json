@@ -1,0 +1,953 @@
+{
+ "source": "recording_config_srv12_2026-12-07_160019.txt",
+ "configurations": [
+  "default",
+  "default_2"
+ ],
+ "contexts": {
+  "default": "at the start of a scan (COOX: Pre Acquisition)",
+  "post_acq": "at the end of a scan (COOX: Post Acquisition)",
+  "mbsdata": "with every analyser frame (COOX: the data of each point)"
+ },
+ "items": [
+  {
+   "context": "default",
+   "device": "ans-c12/ei/m-hu60.1",
+   "attribute": "gap",
+   "nexus": "gap",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "ans-c12/ei/m-hu60.1",
+   "attribute": "phase",
+   "nexus": "phase",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "ans/ca/machinestatus",
+   "attribute": "current",
+   "nexus": "current",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "ans/ca/machinestatus",
+   "attribute": "lifetime",
+   "nexus": "life_time",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "ans/ca/machinestatus",
+   "attribute": "functionMode",
+   "nexus": "function_mode",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c02/op/mir1-mt_rz.1",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c02/op/mir1-mt_rz.1",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c02/op/mir1-mt_rz.2",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c02/op/mir1-mt_rz.2",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/fent_v.1-mt_ec",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/fent_v.1-mt_ec",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/fent_v.1-mt_tx.1",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/fent_v.1-mt_tx.1",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1",
+   "attribute": "currentBehaviour",
+   "nexus": "current_behaviour",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1",
+   "attribute": "currentConstraint",
+   "nexus": "current_constraint",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1",
+   "attribute": "currentResolutionCriterion",
+   "nexus": "current_resolution_criterion",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1",
+   "attribute": "currentSlotName",
+   "nexus": "current_slot_name",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1",
+   "attribute": "encoderConstraint",
+   "nexus": "encoder_constraint",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1",
+   "attribute": "energy",
+   "nexus": "energy",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1",
+   "attribute": "exitSlitAperture",
+   "nexus": "exit_slit_aperture",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1",
+   "attribute": "realConstraint",
+   "nexus": "real_constraint",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1",
+   "attribute": "resolution",
+   "nexus": "resolution",
+   "from": "device schema"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-c04/op/mono1",
+   "attribute": "energy",
+   "nexus": "hv",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1-mt_rx.1",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1-mt_rx.1",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1-mt_rx.2",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1-mt_rx.2",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1-mt_tx.1",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c04/op/mono1-mt_tx.1",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c08/op/wolt-mt_rz.1",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c08/op/wolt-mt_rz.1",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c08/op/wolt-mt_tz.1",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c08/op/wolt-mt_tz.1",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c08/op/wolt-mt_tz.2",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-c08/op/wolt-mt_tz.2",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "Frames",
+   "nexus": "frames",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "PASSENERGY",
+   "nexus": "passenergy",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "LensMode",
+   "nexus": "lens_mode",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "NoScans",
+   "nexus": "no_scans",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "ActScans",
+   "nexus": "act_scans",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "StartKE",
+   "nexus": "start_ke",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "StepSize",
+   "nexus": "step_size",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "EndKE",
+   "nexus": "end_ke",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "CenterKE",
+   "nexus": "center_ke",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "Width",
+   "nexus": "width",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "DeflX",
+   "nexus": "defl_x",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "DeflY",
+   "nexus": "defl_y",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "StartX",
+   "nexus": "start_x",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "EndX",
+   "nexus": "end_x",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "StartY",
+   "nexus": "start_y",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "EndY",
+   "nexus": "end_y",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "NoSlices",
+   "nexus": "no_slices",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "MaxCount",
+   "nexus": "max_count",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "EScaleMin",
+   "nexus": "EScale_Min",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "EScaleMax",
+   "nexus": "EScale_Max",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "EScaleMult",
+   "nexus": "EScale_Mult",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "NoESteps",
+   "nexus": "ENo_Steps",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "Acquisition",
+   "nexus": "Acqui_mode",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "SoftBinY",
+   "nexus": "SoftBin_Y",
+   "from": "device schema"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "Image32",
+   "nexus": "Image32_$(mbs_region)",
+   "from": "device schema"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "EScaleMin",
+   "nexus": "Escale_Min_$(mbs_region)",
+   "from": "device schema"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "EScaleMax",
+   "nexus": "Escale_Max_$(mbs_region)",
+   "from": "device schema"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "EScaleMult",
+   "nexus": "Escale_Mult_$(mbs_region)",
+   "from": "device schema"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "XScaleMin",
+   "nexus": "Xscale_Min_$(mbs_region)",
+   "from": "device schema"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "XScaleMax",
+   "nexus": "Xscale_Max_$(mbs_region)",
+   "from": "device schema"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/mbs",
+   "attribute": "XScaleMult",
+   "nexus": "Xscale_Mult_$(mbs_region)",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/pi",
+   "attribute": "Xmao",
+   "nexus": "PI_X",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/pi",
+   "attribute": "Ymao",
+   "nexus": "PI_Y",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/pi",
+   "attribute": "Zmao",
+   "nexus": "PI_Z",
+   "from": "device schema"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/pi",
+   "attribute": "Xmao",
+   "nexus": "PI-X",
+   "from": "device schema"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/pi",
+   "attribute": "Ymao",
+   "nexus": "PI-Y",
+   "from": "device schema"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/pi",
+   "attribute": "Zmao",
+   "nexus": "PI-Z",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/sample-mt_sn",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/sample-mt_sn",
+   "attribute": "position",
+   "nexus": "position",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/sample-mt_srn",
+   "attribute": "position",
+   "nexus": "Phi",
+   "from": "device schema"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/sample-mt_srz",
+   "attribute": "position",
+   "nexus": "Theta",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/sample-mt_st",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/sample-mt_st",
+   "attribute": "position",
+   "nexus": "position",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/sample-mt_sz",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/sample-mt_sz",
+   "attribute": "position",
+   "nexus": "position",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/tc.1",
+   "attribute": "temperature",
+   "nexus": "temperature",
+   "from": "class schema VacuumThermocouple"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/ex/tc.2",
+   "attribute": "temperature",
+   "nexus": "temperature",
+   "from": "class schema VacuumThermocouple"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/cap-mt-rz",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/cap-mt-rz",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/cap-mt-ts",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/cap-mt-ts",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/cap-mt-tx",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/cap-mt-tx",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/cap_rx",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema ANC350Axis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/cap_rx",
+   "attribute": "position",
+   "nexus": "value",
+   "from": "class schema ANC350Axis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/osa-mt_os",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/osa-mt_os",
+   "attribute": "position",
+   "nexus": "position",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/osa-mt_ox",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/osa-mt_ox",
+   "attribute": "position",
+   "nexus": "position",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/osa-mt_oz",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/osa-mt_oz",
+   "attribute": "position",
+   "nexus": "position",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/pin-mt_ps",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/pin-mt_ps",
+   "attribute": "position",
+   "nexus": "position",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/pin-mt_px",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/pin-mt_px",
+   "attribute": "position",
+   "nexus": "position",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/pin-mt_pz",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/pin-mt_pz",
+   "attribute": "position",
+   "nexus": "position",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/zp-mt_zs",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/zp-mt_zs",
+   "attribute": "position",
+   "nexus": "position",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/zp-mt_zx",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/zp-mt_zx",
+   "attribute": "position",
+   "nexus": "position",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/zp-mt_zz",
+   "attribute": "offset",
+   "nexus": "offset",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "i12-m-cx1/op/zp-mt_zz",
+   "attribute": "position",
+   "nexus": "position",
+   "from": "class schema PowerPMACAxis"
+  },
+  {
+   "context": "default",
+   "device": "ans-c12/ei/m-hu256.2",
+   "attribute": "currentBX1",
+   "nexus": "current_bx1",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "ans-c12/ei/m-hu256.2",
+   "attribute": "currentBX2",
+   "nexus": "current_bx2",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "ans-c12/ei/m-hu256.2",
+   "attribute": "currentBZP",
+   "nexus": "current_bzp",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "storage/management/projectmanager.1",
+   "attribute": "muName",
+   "nexus": "name",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "storage/management/projectmanager.1",
+   "attribute": "muRole",
+   "nexus": "role",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "storage/management/projectmanager.1",
+   "attribute": "muAffiliation",
+   "nexus": "affiliation",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "storage/management/projectmanager.1",
+   "attribute": "muMail",
+   "nexus": "mail",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "storage/management/projectmanager.1",
+   "attribute": "currentProject",
+   "nexus": "experiment_identifier",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "storage/management/projectmanager.1",
+   "attribute": "projectTitle",
+   "nexus": "title",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "storage/management/recordingmanager.1",
+   "attribute": "startTime",
+   "nexus": "start_time",
+   "from": "device schema"
+  },
+  {
+   "context": "default",
+   "device": "storage/management/recordingmanager.1",
+   "attribute": "runCycle",
+   "nexus": "run_cycle",
+   "from": "device schema"
+  },
+  {
+   "context": "post_acq",
+   "device": "i12-m-c02/op/mir1-mt_rz.1",
+   "attribute": "position",
+   "nexus": "value_$(post)",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "post_acq",
+   "device": "i12-m-c02/op/mir1-mt_rz.2",
+   "attribute": "position",
+   "nexus": "value_$(post)",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "post_acq",
+   "device": "i12-m-c04/op/fent_v.1-mt_ec",
+   "attribute": "position",
+   "nexus": "value_$(post)",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "post_acq",
+   "device": "i12-m-c04/op/fent_v.1-mt_tx.1",
+   "attribute": "position",
+   "nexus": "value_$(post)",
+   "from": "class schema GalilAxis"
+  },
+  {
+   "context": "post_acq",
+   "device": "i12-m-c04/op/mono1",
+   "attribute": "energy",
+   "nexus": "energy_$(post)",
+   "from": "device schema"
+  },
+  {
+   "context": "post_acq",
+   "device": "i12-m-cx1/dt/dtc-mca_xmap.1",
+   "attribute": "eventsInRun00",
+   "nexus": "events_in_run00",
+   "from": "device schema"
+  },
+  {
+   "context": "post_acq",
+   "device": "i12-m-cx1/dt/dtc-mca_xmap.1",
+   "attribute": "inputCountRate00",
+   "nexus": "input_count_rate00",
+   "from": "device schema"
+  },
+  {
+   "context": "post_acq",
+   "device": "i12-m-cx1/dt/dtc-mca_xmap.1",
+   "attribute": "liveTime00",
+   "nexus": "liveTime00",
+   "from": "device schema"
+  },
+  {
+   "context": "post_acq",
+   "device": "i12-m-cx1/dt/dtc-mca_xmap.1",
+   "attribute": "outputCountRate00",
+   "nexus": "output_count_rate00",
+   "from": "device schema"
+  },
+  {
+   "context": "post_acq",
+   "device": "i12-m-cx1/dt/dtc-mca_xmap.1",
+   "attribute": "realTime00",
+   "nexus": "real_time00",
+   "from": "device schema"
+  },
+  {
+   "context": "post_acq",
+   "device": "i12-m-cx1/dt/dtc-mca_xmap.1",
+   "attribute": "triggerLiveTime00",
+   "nexus": "trigger_live_time00",
+   "from": "device schema"
+  },
+  {
+   "context": "post_acq",
+   "device": "storage/management/recordingmanager.1",
+   "attribute": "elapsedTime",
+   "nexus": "duration",
+   "from": "device schema"
+  },
+  {
+   "context": "post_acq",
+   "device": "storage/management/recordingmanager.1",
+   "attribute": "currentTime",
+   "nexus": "end_time",
+   "from": "device schema"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/mbsacquisition-analyzer",
+   "attribute": "XProj",
+   "nexus": "Xproj_$(mbs_region)",
+   "from": "device schema (@record)"
+  },
+  {
+   "context": "mbsdata",
+   "device": "i12-m-cx1/ex/mbsacquisition-analyzer",
+   "attribute": "YProj",
+   "nexus": "Yproj_$(mbs_region)",
+   "from": "device schema (@record)"
+  }
+ ],
+ "devices_without_schema": []
+}

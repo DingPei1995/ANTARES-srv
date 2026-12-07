@@ -13,11 +13,23 @@
    "seconds": 76.5
   }
  ],
+ "python_control:test_acquisition_modes": [
+  {
+   "date": "2026-12-07 15:07",
+   "host": "vm",
+   "seconds": 78.8
+  }
+ ],
  "srv:pytest tests": [
   {
    "date": "2026-12-07",
    "host": "cloud (measured before the wrapper)",
    "seconds": 65.2
+  },
+  {
+   "date": "2026-12-07 15:09",
+   "host": "vm",
+   "seconds": 68.3
   }
  ]
 }

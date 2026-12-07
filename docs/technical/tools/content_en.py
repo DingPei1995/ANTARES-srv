@@ -601,7 +601,9 @@ BLOCKS = [
           "group when the start list lacks it, so readers of one value (Experiment info, the experiment log) are "
           "unchanged. Attributes are added from the usual list or from *Browse...*, a tree domain / family / member "
           "of every device (Tango database live, else the Tango library of `data/tango_lib/`), whose attributes are "
-          "read only when a device is opened. ARPES viewer (1.4.0, `loader/beamlines/antares.py`) reads them into "
+          "read only when a device is opened; *COOX's list* adds the SOLEIL recording chain's own list "
+          "(`data/coox_recording.json`: RecordingManager.1's device lists and the TangoRecorder's schemas, read on "
+          "srv12; its frame context `mbsdata` becomes the at-every-point list). ARPES viewer (1.4.0, `loader/beamlines/antares.py`) reads them into "
           "`scan.per_point`: rows `PerPoint.*` and a *Per-point values* table (CSV) in Experiment info; the "
           "experiment log's T /K gives first..last."),
     ("h2", "The data connection (Data storage)"),

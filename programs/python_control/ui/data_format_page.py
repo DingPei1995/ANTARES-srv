@@ -4,7 +4,8 @@ The window "Data format" of Data acquisition: what the NeXus file of a scan reco
 (acquisition/data_format.py). Two tables of Tango attributes:
     At the start of each scan step   (the snapshot, as COOX's files; every motor is always written too)
     At every point                   (e.g. the sample temperature along a SPEM; empty by default)
-The list of each table offers the usual attributes; "Browse..." shows every device of the Tango database grouped
+The list of each table offers the usual attributes and COOX's recording list ("COOX's list" adds it all: what the
+SOLEIL recording chain writes at the start of a scan, or with every analyser frame); "Browse..." shows every device of the Tango database grouped
 as in Jive (domain / family / member, opened one level at a time) and the attributes of a device when it is opened:
 live from the database, else from the Tango library (data/tango_lib/, made by the server test tango_scan). Save keeps the choice
 for the next scans (~/.antares_data_format.json, shared by srv11 / srv12); Default goes back
@@ -32,6 +33,14 @@ SECTIONS = (
      "read fails). Use it for what changes during a scan: the sample temperature, the ring current... Each line "
      "costs one Tango read per point (a few ms; 'recorded' in the scan log's time per point)."),
 )
+
+
+COOX_TIPS = {
+    "snapshot": "Adds what COOX records at the start of a scan (its RecordingManager's list 'default' with the "
+                "TangoRecorder's schemas: undulators, machine, mirrors, monochromator, slits, every motor and its "
+                "offset, thermocouples, project): about 100 values",
+    "per_point": "Adds what COOX records with every analyser frame: the photon energy (hv), PI X / Y / Z, Phi, Theta",
+}
 
 
 class DataFormatPage(QWidget):
@@ -98,6 +107,10 @@ class DataFormatPage(QWidget):
                               "and its attributes")
             browse.clicked.connect(lambda _=False, k=key: self.browse(k))
             row.addWidget(browse)
+            coox = QPushButton("COOX's list")
+            coox.setToolTip(COOX_TIPS[key])
+            coox.clicked.connect(lambda _=False, k=key: self.add_coox(k))
+            row.addWidget(coox)
             remove = QPushButton("Remove selected")
             remove.clicked.connect(lambda _=False, k=key: self.remove(k))
             row.addWidget(remove)
@@ -192,6 +205,16 @@ class DataFormatPage(QWidget):
         self._row(key, text, name)
         self._state(changed=True)
         return True
+
+    def add_coox(self, key):
+        """COOX's recording list for this table (data_format.coox_list). The number added."""
+        items = data_format.coox_list(key)
+        added = sum(1 for item in items if self.add_name(key, data_format.name_of(item), item.get("label", "")))
+        self._log("COOX's list: %d added (%d already there)" % (added, len(items) - added))
+        if not items:
+            QMessageBox.information(self, "COOX's list", "COOX's recording list is not available here "
+                                    "(data/coox_recording.json).")
+        return added
 
     def browse(self, key="per_point"):
         dialog = TangoBrowser(self, self.ctx.gateway, key)

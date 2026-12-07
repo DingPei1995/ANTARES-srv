@@ -912,6 +912,23 @@ def data_format_checks(tmp):
               browser_ok == ((True, "i12-m-cx1", "ex", "tc.2", True, True, "i12-m-cx1/ex/tc.2/current")),
               browser_ok)
         page.default()
+        before_coox = {k: page.tables[k].rowCount() for k in data_format.FIELDS}
+        added = {k: page.add_coox(k) for k in data_format.FIELDS}
+        names = {k: [page.tables[k].item(r, 1).text() for r in range(page.tables[k].rowCount())]
+                 for k in data_format.FIELDS}
+        again = page.add_coox("per_point")
+        offered = {t for t, _d, _a in data_format.suggestions(cfg, with_library=False)}
+        check("COOX's list (its RecordingManager list + TangoRecorder schemas, server test 2026-12-07): about 80 "
+              "values at the start (undulators, machine, mono, slits, every motor and offset), with every frame hv, "
+              "PI X / Y / Z, Phi, Theta; single values only, no repeat; offered in the list too",
+              added["snapshot"] > 60 and added["snapshot"] + before_coox["snapshot"] == len(names["snapshot"])
+              and "ans-c12/ei/m-hu60.1/gap" in names["snapshot"] and "i12-m-cx1/op/zp-mt_zx/offset" in names["snapshot"]
+              and "i12-m-cx1/ex/mbs/PASSENERGY" not in names["snapshot"]
+              and names["per_point"] == ["i12-m-c04/op/mono1/energy", "i12-m-cx1/ex/pi/Xmao", "i12-m-cx1/ex/pi/Ymao",
+                                         "i12-m-cx1/ex/pi/Zmao", "i12-m-cx1/ex/sample-mt_srn/position",
+                                         "i12-m-cx1/ex/sample-mt_srz/position"]
+              and again == 0 and "COOX m-hu60.1 gap" in offered, (added, names["per_point"], again))
+        page.default()
         app.processEvents()
         check("window Data format: shows the saved choice, Read now fills the values, Default removes the choice, "
               "a suggestion added and saved",

@@ -6,6 +6,7 @@ Server tests whose reports were read and acted on (see CHANGELOG.md and `reports
 
 | file | what it read | done |
 |---|---|---|
+| `test_recording_config.sh` (`recording_config_test.py`) | RecordingManager's recording lists and the TangoRecorder's schemas (-> `tools/lib/coox_recording.py`, Data format's "COOX's list"), the whole database as a Tango library | srv12 2026-12-07 |
 | `test_pi_timing.sh` (uses `../lib/pi_timing_test.py`) | PI X / PI Y settle after a write (can be run again WITH BEAM) | srv12 2026-12-07 |
 | `test_beam_down.sh` (`beam_down_check.py`) | front end and ring current at a beam down | srv12 2026-12-07 |
 | `tango_scan.sh` (uses `../lib/tango_scan.py`) | the Tango library (Jive / Astor) | srv12 2026-12-07 |

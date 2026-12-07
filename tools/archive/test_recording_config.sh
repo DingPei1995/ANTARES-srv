@@ -1,13 +1,12 @@
 #!/bin/bash -l
 # Server test (2026-12-07): the recording configurations of COOX's RecordingManager and the whole Tango database -
-# READ ONLY (nothing written, no command that changes anything). Double-click this file, or the desktop icon "ANTARES
-# server test" (tools/lib/server_test.sh) runs it. tools/lib/recording_config_test.py reads the RecordingManager
+# READ ONLY (nothing written, no command that changes anything). Done (srv12 2026-12-07, archived); can be run again by hand. tools/archive/recording_config_test.py reads the RecordingManager
 # (storage/management/recordingmanager.1) in full: properties, attributes, commands, the answers of its read-only
 # commands (its recording configurations and schemas), the other storage/* devices, the files they name, every
 # domain of the database, and makes the Tango library of the WHOLE database (as Jive) for the window Data format.
 # Output: reports/recording_config_<server>_<time>.txt (the report) and reports/tango_lib_all_<server>_<time>.json.gz
 # (the library): upload BOTH. About 5 to 25 minutes.
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
 STAMP="$(hostname -s)_$(date +%F_%H%M%S)"
@@ -24,7 +23,7 @@ PY="${ANTARES_PYTHON:-$HOME/miniforge3/envs/antares/bin/python}"
     else
         (cd "$REPO/programs/python_control" && env -u ANTARES_ACCESS -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
             PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 QT_QPA_PLATFORM=offscreen \
-            timeout 1800 "$PY" -u "$REPO/tools/lib/recording_config_test.py" --out "$LIB" "$@" 2>&1)
+            timeout 1800 "$PY" -u "$REPO/tools/archive/recording_config_test.py" --out "$LIB" "$@" 2>&1)
         echo "exit code: $?"
     fi
     echo

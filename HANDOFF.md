@@ -12,11 +12,10 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 current read), add the sample temperature *At every point*, Save, run a short Map and see `data_13` in the file (and
 in ARPES viewer as a sensor channel); then *Default*. Not yet seen: the time a per-point read costs on the real
 system (scan log "recorded"). *Browse...*: the tree of every device (live database); check it opens quickly on srv.
-**Next double-click "ANTARES server test" = `tools/test_recording_config.sh` (read only):** the RecordingManager's
-recording configurations and schemas, the storage devices, the whole Tango database as a library. Upload
-`reports/recording_config_<server>_<time>.txt` and `reports/tango_lib_all_<server>_<time>.json.gz`; move the
-.json.gz to `programs/python_control/data/tango_lib/` (Browse... then works without the live database too), and
-compare the Data format choices with the configurations COOX/ScanServer recorded.
+**Recording test done (srv12 16:00, 26 s):** COOX's recording list is in Data format (*COOX's list*), the whole
+database library in `data/tango_lib/`. `tools/` holds no test now. To check on srv: Data format -> *COOX's list* in
+both tables -> *Read now* (every value read?) -> a short Map, then look at the time per point ("recorded": 6 reads)
+and the start of a step (about 80 reads); then *Default*.
 **2026-12-07, Beamtime Assistant closing:** with a project connected it always asks: *Close, keep the project* (the
 next start connects again: com-antares at once, a proposal after its password, same folder) or *Close and
 disconnect*. To check on srv: close with "keep", start again, type the password, see the same folder (no folder

@@ -259,8 +259,13 @@ kept in `~/.antares_data_format.json` (shared by srv11 / srv12), *Default* remov
 start list lacks it (Experiment info and the experiment log of ARPES viewer keep one value; its 1.4.0 shows the whole
 series in *Per-point values*). *Browse...* opens every Tango device as a tree domain / family / member (the
 database live, else the Tango library `data/tango_lib/`), the attributes of a device read only when it is opened;
-`tools/test_recording_config.sh` (read only) reports the RecordingManager's configurations and the whole database
-for that library. Written point by point: the file is opened, one point written and closed at every point, so
+*COOX's list* (a button of each table) adds what the SOLEIL recording chain of COOX records:
+`data/coox_recording.json`, from RecordingManager.1's lists (`recordingDevices`: 39 devices at the start;
+`postRecordingDevices`: 7 at the end) and the TangoRecorder's schemas (per device, else per Tango class), read on
+srv12 2026-12-07 (`tools/archive/test_recording_config.sh`, then `tools/lib/coox_recording.py`): at the start about
+80 values (undulators, machine, mirrors, monochromator, slits, every motor with its offset, thermocouples,
+project); with every analyser frame the photon energy, PI X / Y / Z, Phi and Theta (COOX's context `mbsdata`).
+The end-of-scan values (`post_acq`) have no table here. Written point by point: the file is opened, one point written and closed at every point, so
 a scan stopped, failed or cut by a crash keeps every point measured (file attribute `state`). The points are written
 from a background thread (the scan never waits for the disk). WITHOUT the SOLEIL recording chain (nothing is read from or sent to the RecordingManager): the file goes to the
 folder of the data connection (page Data storage, `acquisition/ruche_link.py`): `<project folder on

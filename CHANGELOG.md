@@ -43,6 +43,17 @@ first..last of the recorded temperature (in K); agent op `per_point`. COOX files
 read as before (tests: maps, SPEM order, photon energy, the log, the window). Data acquisition's Data viewer reads
 named keys only and is unaffected (tested with per-point values on).
 
+**Data format: "COOX's list", from the recording test of srv12 (16:00).** The report gave what was missing: the
+RecordingManager's recording configurations ("default", "default_2"), its device lists (39 devices at the start,
+7 at the end) and the TangoRecorder's schemas (which attributes of each device or Tango class, in which context;
+`[mbsdata]` = with every analyser frame). `tools/lib/coox_recording.py` turns them and the library into
+`data/coox_recording.json` (106 values at the start, 15 per frame, 13 at the end); each table of Data format has a
+button *COOX's list* (about 80 single values at the start: undulators, machine, mirrors, mono, slits, every motor
+and offset, thermocouples, project; with every point: hv, PI X / Y / Z, Phi, Theta), also offered in its list. The
+analyser's own values are left out (the scan writes them). The whole-database library (455 devices) is in
+`data/tango_lib/` for *Browse...*. The test is archived: `tools/` holds no test now, and the double-click says so.
+The default lists are unchanged.
+
 **How long the tests take: `devtools/timed.py`.** Owner: a test running for 5 min or more could be stuck or normal,
 nobody could tell. The wrapper prints the usual time of a suite and when it is probably stuck (2x + 30 s), and keeps
 the duration of every passing run in `devtools/test_times.json` (committed; the last 10 per suite). CLAUDE.md: long

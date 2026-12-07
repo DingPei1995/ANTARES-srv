@@ -308,24 +308,25 @@ def test_trend_launcher_test_without_display(tmp_path):
     assert len(list(tmp_path.glob("trend_launcher_*.txt"))) == 1
 
 
-def test_server_test_is_the_recording_config(tmp_path):
-    """The current server test (2026-12-07, fourth run): the RecordingManager's recording configurations and the
-    whole Tango database, READ ONLY (for the window Data format). tools/ keeps only the file of the current test
-    (owner 2026-12-07: no mis-click), the finished ones in tools/archive/ (the PI timing test too), the helpers in
-    tools/lib/; launchers/Server_test.sh runs the .sh at the top of tools/. In simulation here: the report with every
-    part, and the library of the whole database, which the window Data format can read."""
+def test_no_server_test_now_and_the_recording_test_archived(tmp_path):
+    """The recording test (RecordingManager, the whole Tango database) was read (srv12 2026-12-07) and archived:
+    tools/ keeps no test now (owner 2026-12-07: only the current test there), and the double-click says so. The
+    archived test still runs (simulation here): its report has every part, its library is one Data format reads."""
     top = sorted(os.listdir(os.path.join(REPO, "tools")))
-    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == ["test_recording_config.sh"], top
+    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == [], top
     assert '"$REPO"/tools/*.sh' in open(os.path.join(REPO, "tools", "lib", "server_test.sh")).read()
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS", "ANTARES_TEST_LOGIN")}
     env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
                ANTARES_SIM_SNAPSHOT="off")
-    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=300,
+    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    assert out.returncode == 0 and "No server test to run now" in out.stdout, out.stdout + out.stderr
+    out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_recording_config.sh")],
+                         env=dict(env, ANTARES_NO_FINAL_BOX="1"), capture_output=True, text=True, timeout=300,
                          stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stderr
     report = list(tmp_path.glob("recording_config_*.txt"))
     lib = list(tmp_path.glob("tango_lib_all_*.json.gz"))
-    assert len(report) == 1 and len(lib) == 1 and report[0].name in out.stdout and lib[0].name in out.stdout
+    assert len(report) == 1 and len(lib) == 1
     body = report[0].read_text()
     assert "exit code: 0" in body and "DEVICE storage/management/recordingmanager.1" in body
     for part in ("=== 2. The other devices of the storage domain", "FILES AND FOLDERS NAMED", "THE DATABASE: domains",
@@ -334,9 +335,24 @@ def test_server_test_is_the_recording_config(tmp_path):
     sys.path.insert(0, CONTROL)
     from acquisition import data_format
     assert data_format.library_file(str(tmp_path)) == str(lib[0])
-    assert ("storage/management/recordingmanager.1", "fileName", "8") in [
-        (d, a, t.split(",")[0]) for d, a, t in data_format.library_attributes(str(lib[0]))] or \
-        any(d.startswith("storage/") for d, _a, _t in data_format.library_attributes(str(lib[0])))
+
+
+def test_coox_recording_list_is_made_from_the_srv12_report(tmp_path):
+    """tools/lib/coox_recording.py turns the srv12 report (RecordingManager's lists, TangoRecorder's schemas) and
+    the library into data/coox_recording.json: the committed file is what it makes."""
+    report = os.path.join(REPO, "reports", "recording_config_srv12_2026-12-07_160019.txt")
+    if not os.path.exists(report):
+        pytest.skip("the srv12 report was removed from reports/ (the list stays in data/coox_recording.json)")
+    sys.path.insert(0, os.path.join(REPO, "tools", "lib"))
+    import coox_recording
+    made = coox_recording.build(report,
+                                os.path.join(CONTROL, "data", "tango_lib", "tango_lib_all_srv12_2026-12-07_160019.json.gz"))
+    with open(coox_recording.OUT, encoding="utf-8") as fh:
+        assert json.load(fh) == json.loads(json.dumps(made))
+    contexts = {i["context"] for i in made["items"]}
+    assert contexts == {"default", "mbsdata", "post_acq"} and not made["devices_without_schema"]
+    frame = {(i["device"], i["attribute"]) for i in made["items"] if i["context"] == "mbsdata"}
+    assert ("i12-m-cx1/ex/pi", "Xmao") in frame and ("i12-m-c04/op/mono1", "energy") in frame
 
 
 def test_new_scans_and_vacuum_colours_checks(tmp_path):

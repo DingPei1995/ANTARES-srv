@@ -5,4 +5,5 @@
 - `tango_lib.py` (offline: `python tools/lib/tango_lib.py [find|device|check]`), `tango_scan.py`: the Tango library.
 - `scan_test.sh`, `scan_test_report.py`, `data_connection_test.*`, `resource_test.*`, `ruche_access_test.*`,
   `srv5_env_test.*`: started by the launchers of `tests/scan_tests/` (the scan tests that open Data acquisition).
-- `recording_config_test.py`: the Python of `tools/test_recording_config.sh` (RecordingManager, storage/*, the whole database as a Tango library).
+- `coox_recording.py`: COOX's recording list (`programs/python_control/data/coox_recording.json`) from a report of
+  `tools/archive/test_recording_config.sh` and the Tango library: run again when COOX's recording configuration changes.

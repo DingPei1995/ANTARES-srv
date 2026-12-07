@@ -8,6 +8,15 @@ REPO="$(cd "$HERE/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
 marker="$(mktemp)"
+if ! ls "$REPO"/tools/*.sh >/dev/null 2>&1; then
+    text="No server test to run now: tools/ holds none (the finished ones are in tools/archive/)."
+    echo "$text"
+    if [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; then
+        zenity --info --title="ANTARES server test" --width=460 --text="$text" 2>/dev/null
+    fi
+    rm -f "$marker"
+    exit 0
+fi
 for test in "$REPO"/tools/*.sh; do
     [ -f "$test" ] || continue
     ANTARES_NO_FINAL_BOX=1 "$test" "$@"

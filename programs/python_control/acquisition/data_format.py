@@ -114,7 +114,8 @@ def name_of(item):
 
 def suggestions(config, with_library=True):
     """Attributes offered in the editor: [(label, device, attribute)]: first the usual ones (the config's lists, the
-    read-backs beside the forms, the photodiodes, the thermocouples, the ring current, every motor), then every
+    read-backs beside the forms, the photodiodes, the thermocouples, the ring current, every motor), then COOX's
+    recording list (coox_list), then every
     single-value attribute of the Tango library (Jive's view of the database), "device/attribute (type, unit)"."""
     out, seen = [], set()
 
@@ -136,6 +137,9 @@ def suggestions(config, with_library=True):
     for axis, spec in sorted(((config.get("motors") or {}).get("axes") or {}).items()):
         if isinstance(spec, dict):
             add("Motor %s" % axis, spec.get("device"), spec.get("attribute", "position"))
+    for key in FIELDS:                                  # COOX's recording list (both of its tables)
+        for item in coox_list(key):
+            add(item["label"], item["device"], item["attribute"])
     if with_library:
         for device, attribute, text in library_attributes():
             add("%s/%s%s" % (device, attribute, "  (%s)" % text if text else ""), device, attribute)
@@ -202,6 +206,37 @@ def library_devices(pattern="*", path=None):
     import fnmatch
     pattern = (pattern or "*").lower()
     return sorted({d for d, _a, _t in library_attributes(path) if fnmatch.fnmatchcase(d, pattern)})
+
+
+# ---- COOX's recording list (the SOLEIL recording chain: RecordingManager + TangoRecorder schemas) ------------------
+COOX_FILE = os.path.join(os.path.dirname(LIB_DIR), "coox_recording.json")
+# the context of COOX's schema -> the table of Data format: default = at the start of a scan, mbsdata = with every
+# analyser frame (= at every point here). post_acq (at the end of a scan) has no table here.
+COOX_TABLES = {"default": "snapshot", "mbsdata": "per_point"}
+ANALYSER = "i12-m-cx1/ex/mbs"                           # its data and region are written by the scan itself
+
+
+def coox_list(key, path=None, library=None):
+    """What COOX records (data/coox_recording.json, made by tools/lib/coox_recording.py from the server test of
+    2026-12-07) for a table of Data format: key "snapshot" (its start list) or "per_point" (with every analyser
+    frame: photon energy, PI X / Y / Z, Phi, Theta). Only attributes that give one value (the library knows the
+    format); not the analyser's own (written by the scan anyway). [{"device", "attribute", "label"}]."""
+    try:
+        with open(path or COOX_FILE, "r", encoding="utf-8") as fh:
+            content = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    single = {(d, a.lower()) for d, a, _t in library_attributes(library)}
+    out = []
+    for item in content.get("items") or []:
+        if COOX_TABLES.get(item.get("context")) != key or item.get("device") == ANALYSER:
+            continue
+        if single and (item["device"], item["attribute"].lower()) not in single:
+            continue                                    # an image, a spectrum, a device gone
+        nexus = str(item.get("nexus") or "").replace("$(post)", "").replace("$(mbs_region)", "").strip("_")
+        out.append({"device": item["device"], "attribute": item["attribute"],
+                    "label": "COOX %s %s" % (item["device"].split("/")[-1], nexus)})
+    return clean(out)
 
 
 def read_point(gateway, items):
