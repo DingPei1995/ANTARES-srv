@@ -12,6 +12,20 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-07
 
+**PI X / PI Y: a delay after each move set by the step size, and a test that measures it (it moves the piezo).**
+Owner: the delay of the piezo axes set by the step size; the test may write PI X / PI Y; a report to decide. As the
+piezo never shows MOVING (an analogue output) a SPEM step waited only 50 ms. Now `motors.axes.<PI X / PI Y / PI Z>.settle`
+{base_s, per_um_s, max_s}: after each move the scan waits base_s + per_um_s x |step| (at most max_s; the first move of
+a scan max_s), counted from the write (`ScanContext._settle`, said once per axis in the scan log). Start values 0.02 s
++ 0.001 s/um, max 0.2 s (0.1 um: 20 ms, 10 um: 30 ms, 100 um: 120 ms), `verified` false. The read-back of the PI axes
+is now `Xmao` / `Ymao` / `Zmao` (`read_attribute`: `X` is write-only, it gives the last value written; Z read 0 while
+Zmao was 150). `tools/test_pi_timing.sh` (`pi_timing_test.py`; the icon "ANTARES server test" now runs it): refused on
+the READ access switch or during a scan (takes the scan lock); steps 0.1 .. 20 / 50 / 100 um (chosen) forward and back,
+3 times, through the gateway as a scan (logged), timing the State and Xmao / Ymao until at the target; both axes put
+back; the report proposes base_s / per_um_s from the measured times (+5 ms), never below the configured values (Xmao is
+the command, not a sensor: the piezo's own settling cannot be seen without one). The second Tango library (12:59, all
+14 devices now listed, 0 missing) is kept in `data/tango_lib/`. The simulation backend writes Xmao / Ymao / Zmao with X / Y / Z, as the real parser. Tests: `tests/test_pi_timing.py`.
+
 **Beam down seen on srv12; Tango library: first snapshot, fix for units in Latin-1; the piezo stage has no
 "moving".** The reports of 12:48 (`reports/beam_down_srv12_...`, `reports/tango_lib_srv12_...`): at the beam down the
 front end is DISABLE ("Front End Locked by Machine Operator", frontEndStateValue 20), its `current` -0.02 mA and the

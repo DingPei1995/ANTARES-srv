@@ -12,9 +12,11 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 still untried). Tango library in `programs/python_control/data/tango_lib/`; offline `python tools/tango_lib.py
 [find|device|check]`. Next double-click "ANTARES server test" = the Tango scan again (fixed: 14 devices lost their
 attribute list to a Latin-1 unit); upload the .txt and .json.gz, move the .json.gz to data/tango_lib/.
-**Open question (owner):** PI X / PI Y are an analogue output (`i12-m-cx1/ex/mao.1`), never MOVING, Xmao / Ymao are
-the command read back: a SPEM step on the piezo does not wait for the piezo. Add a settle time per PI step (and a
-longer one after the line return of the fast axis)?
+**Now: PI X / PI Y timing (owner allowed the test to write).** Double-click "ANTARES server test" =
+`tools/test_pi_timing.sh`: MOVES PI X / PI Y (about 1 min; choose the largest step), puts them back, report
+`reports/pi_timing_<server>_<time>.txt`. From it set `motors.axes.PI X / PI Y .settle` (now 0.02 s + 0.001 s/um, max
+0.2 s, not verified). The readings are the command only (no sensor): with beam, a SPEM over a sharp edge (forward vs
+backward lines, or the first point of a line) shows whether the delay is long enough.
 
 **2026-12-04:** `ChangeConfiguration` numbers from the srv12 report: HU256 = 1 (LOW ENERGY), HU60 = 2 (HIGH ENERGY),
 now in `change_arguments`. To check: select HU256 in the Undulator panel and back to HU60, see currentConfiguration

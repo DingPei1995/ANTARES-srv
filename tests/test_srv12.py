@@ -307,24 +307,24 @@ def test_trend_launcher_test_without_display(tmp_path):
     assert len(list(tmp_path.glob("trend_launcher_*.txt"))) == 1
 
 
-def test_server_test_is_the_tango_library(tmp_path):
-    """The current server test (icon "ANTARES server test", 2026-12-07): the Tango library, read only (the beam-down
-    reading was done; tools/test_beam_down.sh by hand). In simulation here: the report and the library."""
+def test_server_test_is_the_pi_timing(tmp_path):
+    """The current server test (icon "ANTARES server test", 2026-12-07, third run): the PI X / PI Y timing test, which
+    MOVES the piezo (owner's permission). In simulation here: its report with results and the proposed settle."""
     text = open(os.path.join(REPO, "tools", "server_test.sh")).read()
     body = text.split("\nHERE=")[1]
-    assert "tango_scan.sh" in body and "test_beam_down.sh" not in body and "test_beamline_energy.sh" not in body
+    assert "test_pi_timing.sh" in body and "tango_scan.sh" not in body and "test_beam_down.sh" not in body
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS", "ANTARES_TEST_LOGIN")}
-    env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1")
-    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
+    env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
+               ANTARES_PI_MAX_STEP="0.5")
+    out = subprocess.run([SERVER_TEST, "--repeats", "1"], env=env, capture_output=True, text=True, timeout=300,
+                         stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stderr
-    beam = list(tmp_path.glob("beam_down_*.txt"))
-    lib = list(tmp_path.glob("tango_lib_*.json.gz"))
-    report = list(tmp_path.glob("tango_lib_*.txt"))
-    assert len(beam) == 0 and len(lib) == 1 and len(report) == 1
+    report = list(tmp_path.glob("pi_timing_*.txt"))
+    assert len(report) == 1 and report[0].name in out.stdout
     body = report[0].read_text()
-    assert "exit code: 0" in body and "configs against the library" in body and "NOT VERIFIED section" in body
-    for path in beam + lib + report:
-        assert path.name in out.stdout
+    assert "exit code: 0" in body and "=== Results" in body and "PROPOSED motors.axes" in body
+    assert "were put back" in body and "largest step: 0.5 um" in body
+
 
 
 

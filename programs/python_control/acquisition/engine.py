@@ -487,11 +487,45 @@ class ScanContext(object):
         spec = motors["axes"][axis]
         check_axis_value(self.config, axis, value)
         self.checkpoint()
+        before = self.positions.get(axis, self.read_positions.get(axis))
         self.positions[axis] = float(value)
         if self._act("move %s to %g   (%s/%s)" % (axis, value, spec["device"], spec["attribute"])):
             self._write_when_enabled(axis, spec, float(value))
+            written = time.time()
             self._wait_idle(spec["device"], set(motors["moving_states"]), motors["move_timeout_s"])
+            self._settle(axis, spec, before, float(value), written)
             self._read_back(axis, spec)
+
+    # The piezo stage (PI X / PI Y / PI Z) is an analogue output (i12-m-cx1/ex/pi over the card i12-m-cx1/ex/mao.1):
+    # its state never shows MOVING and its read-back (Xmao ...) is the voltage written, not a sensor (Tango library,
+    # srv12 2026-12-07). So the scan waits a time that grows with the step: motors.axes.<axis>.settle
+    # {"base_s", "per_um_s", "max_s"}: base_s + per_um_s x |step|, at most max_s, counted from the write
+    # (tools/pi_timing_test.sh measures it). The first move of a scan (step not known): max_s.
+    @staticmethod
+    def settle_time(settle, step):
+        if not settle:
+            return 0.0
+        top = float(settle.get("max_s", 0.0) or 0.0)
+        if step is None:
+            return top
+        wait = float(settle.get("base_s", 0.0) or 0.0) + float(settle.get("per_um_s", 0.0) or 0.0) * abs(step)
+        return min(wait, top) if top > 0 else wait
+
+    def _settle(self, axis, spec, before, value, written):
+        settle = spec.get("settle")
+        if not settle:
+            return
+        step = None if before is None else value - float(before)
+        wait = self.settle_time(settle, step) - (time.time() - written)
+        if axis not in getattr(self, "_settle_said", set()):
+            self._settle_said = getattr(self, "_settle_said", set()) | {axis}
+            self.say("%s: after each move the scan waits %g s + %g s/um x step (at most %g s), from the write "
+                     "(motors.axes.%s.settle)" % (axis, float(settle.get("base_s", 0)), float(settle.get("per_um_s", 0)),
+                                                  float(settle.get("max_s", 0)), axis))
+        end = time.time() + max(0.0, wait)
+        while time.time() < end:
+            self.checkpoint()
+            time.sleep(min(0.01, max(0.0, end - time.time())))
 
     # A PowerPMAC axis goes to DISABLE for a while after a move (its motor cools down) and refuses a new position
     # until it is STANDBY again ("Axis position is not writable in DISABLE state!", srv12 2026-12-01). The scan
@@ -600,7 +634,7 @@ class ScanContext(object):
     def _read_back(self, axis, spec):
         """The position the axis really reached (its read value), for the points and the windows."""
         try:
-            value = self.gateway.read_attribute(spec["device"], spec["attribute"])["value"]
+            value = self.gateway.read_attribute(spec["device"], spec.get("read_attribute") or spec["attribute"])["value"]
             self.read_positions[axis] = float(value)
         except Exception:                               # noqa: BLE001 (the commanded value stays)
             self.read_positions.pop(axis, None)
@@ -615,7 +649,7 @@ class ScanContext(object):
             return False
         tolerance = float(spec.get("tolerance", self.config["motors"].get("tolerance", 0.0005)))
         try:
-            now = float(self.gateway.read_attribute(spec["device"], spec["attribute"])["value"])
+            now = float(self.gateway.read_attribute(spec["device"], spec.get("read_attribute") or spec["attribute"])["value"])
         except Exception:                               # noqa: BLE001 (not read: move it)
             return False
         if abs(now - float(value)) <= tolerance:

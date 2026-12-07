@@ -209,6 +209,9 @@ class SimBackend(object):
     def write_attribute(self, device, attribute, value):
         self._check(device)
         self._written[(device.lower(), attribute.lower())] = value
+        if device.lower() == "i12-m-cx1/ex/pi" and attribute.lower() in ("x", "y", "z"):
+            # the piezo parser: Xmao / Ymao / Zmao are the value written read back (srv12 2026-12-07)
+            self._written[(device.lower(), attribute.lower() + "mao")] = value
         if attribute.lower() in ("position", "energy", "x", "y", "z", "gap", "phase"):
             with self._lock:
                 self._moving[device.lower()] = (time.time() + 0.4, "STANDBY")
