@@ -114,7 +114,7 @@ BLOCKS = [
         ["Sample configuration", "A QuickAlignment session (`.json`): the plate, the samples and devices with their positions and heights"],
         ["Proposal (Assistant)", "A move or scan of the Beamtime Assistant waiting for a person's approval (`loop/proposals.py`)"],
         ["MCP", "Model Context Protocol: how an AI agent calls the tools of a program"],
-        ["Digital twin", "The Beamtime Assistant's simulated beamline (`twin/`); frozen since 2 Dec 2026"],
+        ["Digital twin", "The Beamtime Assistant's simulated beamline (`twin/`); brought up to the Assistant of 7 Dec 2026, hidden (not on the servers' desktops)"],
     ], [1.6, 5]),
 
     # ------------------------------------------------------------------ 2
@@ -904,7 +904,7 @@ BLOCKS = [
           "thread), *go to* (white), *change* (no frame), with the source named above them. *Go to position...* "
           "plans the move with `control/safety.py` and shows it in a confirmation box (steps in order, now -> go "
           "to); it runs only on *Move* there, with *Stop* beside the button while it moves. It does not use the "
-          "approval queue or the agent window (the AI assistant is frozen; owner, 2026-12-03). "
+          "approval queue or the agent window (the AI assistant is hidden; owner, 2026-12-03). "
           "With the macro mirror no optic axis is moved; in manual mode the positions are only shown; while read "
           "only, nothing is proposed."),
     ("code", "goto", "ui/move_measure.py - MoveMeasure.move (shortened)"),
@@ -941,7 +941,9 @@ BLOCKS = [
           "by the tests. The server works on the Assistant open on screen through the link file; moves and "
           "questions wait for the person in its agent window. The AI assistant card is hidden on the servers until "
           "it is opened to the users. The agent has no path to Data acquisition's windows: scans there are started "
-          "by the person."),
+          "by the person, and while one runs, or Go to position moves, the agent's moves and scans are refused "
+          "(`Assistant.busy_elsewhere`, set by the main panel; checked when proposed and again when sent). With "
+          "the macro mirror (Current optics) the loop leaves out the focus steps and moves no optic axis."),
 
     # ------------------------------------------------------------------ 20
     ("h1", "ARPES viewer and the copied programs"),
@@ -987,13 +989,14 @@ BLOCKS = [
           "loop; closing the main panel closes it and the data connection. Python Control's main panel has no Data "
           "acquisition card any more: this is the only place it is opened from for a beamtime."),
     ("fig", "bta_data_acquisition.png", 0.8, "Figure 20 - Data acquisition opened from the Beamtime Assistant: its data line points back to the main panel's Data storage."),
-    ("h2", "The digital twin (frozen)"),
+    ("h2", "The digital twin"),
     ("p", "`twin/` holds the simulated beamline (`world.py`: plate, samples, stage, beam, a Python Control backend "
           "and analyser), its own program (`app.py`, `BeamtimeTwin.pyw`) and the script that makes the user guide's "
-          "screenshots (`screenshots.py`). It is the backend of the Assistant's tests. **Frozen since 2 Dec 2026** "
-          "(owner): it is not updated with the Assistant and will be updated as a whole; `twin/README.md` lists what is "
-          "behind (its Data acquisition runs on Python Control's simulated devices, not on the twin's world; no macro "
-          "mirror). The user guide's screenshots were taken again on 2 Dec 2026 with the Assistant of that day."),
+          "screenshots (`screenshots.py`). It is the backend of the Assistant's tests. Frozen from 2 to 7 Dec 2026, "
+          "then brought up to the Assistant of that day as a whole (owner): Data acquisition opened from its main "
+          "panel measures the twin's world (the gateway's backend is the twin's, every scan stepped by the engine); "
+          "its window moves to the *go to* row of Targets & positions; it follows Current optics (the macro mirror: "
+          "a large spot, no focus). It stays hidden: no icon on the servers."),
 
     # ------------------------------------------------------------------ 22
     ("h1", "Verification, tests and maintenance"),

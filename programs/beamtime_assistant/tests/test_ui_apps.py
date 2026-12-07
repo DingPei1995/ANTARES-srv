@@ -199,10 +199,11 @@ def test_previous_scans_are_offered_to_targets_and_positions_and_arpes_viewer_se
     assert abs(m.st - picked["positions"]["st"]) < 1e-3 and abs(m.srn - picked["positions"]["srn"]) < 1e-3
     t.previous_rotation_button.click()
     assert abs(t.rotation.measured.value().srz - picked["positions"]["srz"]) < 1e-3
-    dock.first_position(known=True)                     # the positions the twin's window moves to
-    from beamtime_assistant.twin.app import TwinWindow
-    twin = TwinWindow(a, dock)
-    assert all(b.isEnabled() for b in twin.buttons) and twin.values["srn"].text() != "–"
+    from beamtime_assistant.twin.app import TwinWindow  # it moves to the 'go to' row of Targets & positions
+    twin = TwinWindow(panel)
+    goto = move_measure.positions_of(t)
+    assert all(b.isEnabled() for b in twin.buttons) and twin.values["srn"].text() == f"{goto['srn']:.3f}"
+    assert "Targets & positions" in twin.source.text()
     twin.press(None)
     end = time.time() + 30
     while "Moving" in twin.status.text() and time.time() < end:
@@ -293,7 +294,7 @@ def test_data_acquisition_opens_in_this_program_with_the_data_storage_of_the_mai
     assert w is not None and w.isVisible() and panel.open_acquisition() is w          # one window, raised again
     assert "@recording" not in w.cards and w.data_button.text() == "Show in the Beamtime Assistant"
     assert panel.acq.ctx.data_storage_host == panel.show_data_storage
-    assert panel.acq.ctx.gateway.backend.name == "simulation"                         # the twin: simulated devices
+    assert panel.acq.ctx.gateway.backend.name == "twin"                               # the twin: its own world
     from acquisition import ruche_link
     assert panel.acq.link() is ruche_link.current() is panel.storage.link
     w.data_button.click()

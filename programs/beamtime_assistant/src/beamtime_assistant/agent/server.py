@@ -8,7 +8,7 @@ in tools.ACTING), errors inside a tool as tool errors with their text.
 
 With the Beamtime Assistant open on screen (the normal case), the server works on it (agent/link.py): each tool
 call runs in the workbench, on the experiment shown there; moves and questions wait for the person in its agent
-window, and every step appears in ARPES viewer's AI assistant. So the MCP settings never change
+window, and every step appears in the main panel's AI assistant. So the MCP settings never change
 (mcp_settings.txt). Without it (or --standalone), the server keeps an Assistant of its own and opens the monitor
 window, where approvals and questions happen; with --no-window nothing that needs a person can run.
 

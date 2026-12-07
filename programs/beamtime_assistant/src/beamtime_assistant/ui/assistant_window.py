@@ -2,8 +2,10 @@
 
 Left: the prompt for an AI app (with options) and where the MCP settings are (set once).
 Right: the agent's steps as they run, each with the motors it moved (Pause / Resume, STOP), and the journal.
-Top: one line per card of the main panel (Samples & devices, ARPES viewer, Motor positions, Targets & positions,
-the data folder, what waits for approval), refreshed every 1.5 s.
+Top: one line per card of the main panel (Data storage, Current optics, Samples & devices, Targets & positions - the
+positions its Go to position would send -, ARPES viewer, Data acquisition, Motor positions, what waits for approval),
+refreshed every 1.5 s. The agent's moves and scans are not sent while Data acquisition measures or Go to position
+moves (loop/experiment.py busy_elsewhere); the line "Agent" says so.
 
 It asks `PositionsWindow.handle` (ui/chamber.py; the same requests ARPES viewer's buttons and
 the MCP server send) in this process, so it does not depend on ARPES viewer being open.
@@ -11,11 +13,26 @@ the MCP server send) in this process, so it does not depend on ARPES viewer bein
 from __future__ import annotations
 
 import json
-import os
 
 from ._qt import QtCore, QtWidgets, Signal
 
 TITLE = "AI assistant — Beamtime Assistant"
+
+
+def goto_line(panel) -> str:
+    """Targets & positions in one line: where its Go to position would go (the 'go to' row) and from which tab."""
+    qa = getattr(panel, "targets", None)
+    goto = getattr(qa, "goto", None) if qa is not None else None
+    if goto is None:
+        return "not opened yet"
+    try:
+        from .move_measure import AXIS_NAMES, positions_of
+        target = positions_of(qa)
+        text = goto.text
+    except (RuntimeError, AttributeError):              # the window was closed meanwhile
+        return "not opened yet"
+    values = ", ".join(f"{AXIS_NAMES.get(k, k)} {v:.3f}" for k, v in target.items() if v is not None)
+    return f"go to ({text}): {values}"
 
 
 class _Bus(QtCore.QObject):
@@ -37,9 +54,10 @@ class AssistantWindow(QtWidgets.QWidget):
         grid.setHorizontalSpacing(14)
         grid.setVerticalSpacing(2)
         self.monitor = {}
-        for row, (key, title) in enumerate((("data", "Data folder"), ("samples", "Samples & devices"),
-                                            ("viewer", "ARPES viewer"), ("motors", "Motor positions"),
-                                            ("positions", "Targets & positions"), ("agent", "Agent"))):
+        for row, (key, title) in enumerate((("data", "Data storage"), ("optics", "Current optics"),
+                                            ("samples", "Samples & devices"), ("positions", "Targets & positions"),
+                                            ("viewer", "ARPES viewer"), ("acquisition", "Data acquisition"),
+                                            ("motors", "Motor positions"), ("agent", "Agent"))):
             head = QtWidgets.QLabel(f"<b>{title}</b>")
             text = QtWidgets.QLabel()
             text.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
@@ -193,24 +211,29 @@ class AssistantWindow(QtWidgets.QWidget):
         p, a = self.panel, self.a
         st = a.stage
         m = self.monitor
-        m["data"].setText(a.data.path)
+        storage = ""
+        if getattr(p, "acq", None) is not None and p.connection_required():
+            storage = "connected · " if p.acq.connected() else "NOT connected · "
+        m["data"].setText(storage + a.data.path)
+        m["optics"].setText(p.optic + (" (no optic: ZP, OSA and capillary parked; no focus steps)"
+                                       if getattr(st, "no_optic", False) else ""))
         n = len(st.session.layout.samples) if p.placed else 0
-        m["samples"].setText(f"plate {p.plate_key}, optic {p.optic}; " + (
+        m["samples"].setText(f"plate {p.plate_key}; " + (f"{p.config_label}; " if p.config_label else "") + (
             f"done: {n} samples and devices; heights {'accurate' if a.heights_exact else 'by eye'}" if p.placed
             else "not done yet") + ("; window open" if p.samples is not None and p.samples.isVisible() else ""))
         m["viewer"].setText("starting …" if p._viewer_busy else "open, bridge connected" if p.viewer_up
                             else "not started")
         m["motors"].setText("window open" if p.chamber.ctx.windows.get("panel:chamber") is not None
                             else "window closed" + "; source: " + p.chamber.backend.host)
-        last = p.positions.last
-        m["positions"].setText(f"{len(st.target_names())} targets; " + (
-            f"last answer: {last.get('from', '')} {os.path.basename(str(last.get('file') or last.get('target') or ''))}"
-            if last else "no answer yet"))
+        m["positions"].setText(f"{len(st.target_names())} targets; " + goto_line(p))
+        acq = getattr(p, "acq", None)
+        m["acquisition"].setText("not on this PC (manual mode)" if acq is None else acq.facts())
         waiting = a.proposals.pending()
         question = a.pending_question()
         agent = p.positions.agent
         last_step = self.steps[-1] if self.steps else None
-        m["agent"].setText(("paused; " if agent.paused else "") + (
+        busy = a.exp.busy_elsewhere()
+        m["agent"].setText(("paused; " if agent.paused else "") + (f"waits: {busy}; " if busy else "") + (
             f"last step {last_step['time']} {last_step.get('action') or last_step['tool']}" if last_step
             else "no step yet") + f"; autonomy {a.settings['autonomy']}")
         self.approvals.setVisible(bool(waiting or question))

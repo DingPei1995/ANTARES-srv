@@ -69,6 +69,9 @@ class Assistant:
         self.exp = Experiment(self)
         self.lattice_symmetry = st.get("symmetry", "hexagonal")
         self.questions: list[Question] = []
+        # what the person runs elsewhere (the main panel: Data acquisition's scan, Go to position): "" when free;
+        # the agent's moves and scans are not sent meanwhile (loop/experiment.py busy_elsewhere)
+        self.busy_elsewhere = None
         self.journal.add("start", backend=st["backend"], autonomy=st["autonomy"], data_folder=st["data_folder"],
                          read_only=self.beamline.gateway.read_only, agent_control=self.beamline.agent_control)
 
@@ -121,6 +124,8 @@ class Assistant:
                 "photon_energy": self.stage.session._energy_info(),
                 "pending_approvals": pend, "question_waiting": None if q is None else q.text,
                 "scan": {k: self.beamline.scans.status().get(k) for k in ("state", "done", "total", "message")},
+                "optic": "macro mirror (no optic)" if getattr(self.stage, "no_optic", False) else self.stage.optic,
+                "busy_elsewhere": self.exp.busy_elsewhere() or None,
                 "data_folder": self.data.path}
 
     def stop(self) -> dict:

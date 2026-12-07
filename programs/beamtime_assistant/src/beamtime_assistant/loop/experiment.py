@@ -301,6 +301,9 @@ class Experiment:
                 add(kind, f"SPEM around {t} and compare with the photo.")
             if s == "LOCATE_ROUGH":
                 add("skip_step", "Only if the person says the position is known well enough.", reason="<why>")
+        elif s == "FOCUS" and self.no_optic:
+            add("skip_step", "Macro mirror (Current optics): no optic to focus; go on to the map.",
+                reason="macro mirror: no optic")
         elif s == "FOCUS":
             fj = j.get("focus")
             fresh = fj and fj.get("target") == t and fj["id"] not in self.applied and fj.get("state") == s
@@ -433,8 +436,15 @@ class Experiment:
     def do_finish(self) -> dict:
         return {"finished": True, "progress": {t: self.done.get(t, []) for t in self.stage.targets}}
 
+    @property
+    def no_optic(self) -> bool:
+        """The macro mirror is the optic in use (Current optics): no optic at the sample (ZP, OSA and capillary
+        parked), so nothing to focus and no optic axis to move; the focus steps are left out."""
+        return bool(getattr(self.stage, "no_optic", False))
+
     def do_skip_step(self, reason: str = "") -> dict:
-        nxt = {"GOTO": "LOCATE_ROUGH", "LOCATE_ROUGH": "LOCATE_FINE", "LOCATE_FINE": "FOCUS", "FOCUS": "ORIENT",
+        nxt = {"GOTO": "LOCATE_ROUGH", "LOCATE_ROUGH": "LOCATE_FINE",
+               "LOCATE_FINE": "ORIENT" if self.no_optic else "FOCUS", "FOCUS": "ORIENT",
                "ORIENT": "MEASURE", "MEASURE": "DONE"}.get(self.state)
         if nxt is None:
             raise StepError(f"Nothing to skip in {self.state}.")
@@ -446,10 +456,29 @@ class Experiment:
         return {"question": question, "answer": answer}
 
     # ------------------------------------------------------------------ acting through the approval queue
+    def busy_elsewhere(self) -> str:
+        """Why the beamline is busy with something the person started (the main panel sets `Assistant.busy_elsewhere`:
+        a scan of Data acquisition in this program, a Go to position moving); "" when free. The agent's moves and
+        scans wait for it: two of them at once would fight over the same motors."""
+        check = getattr(self.a, "busy_elsewhere", None)
+        try:
+            return str(check() or "") if check is not None else ""
+        except Exception:                               # noqa: BLE001 (the window was closed meanwhile)
+            return ""
+
     def _propose(self, kind: str, title: str, details: dict, run, outside: list, after=None,
                  wait_s: float | None = None) -> dict:
         autonomy = self.settings["autonomy"]
-        p = Proposal(kind, title, details, run)
+        busy = self.busy_elsewhere()
+        if busy and autonomy != "L0":
+            raise StepError(f"Not now: {busy}. Wait until it ends, then try again.")
+
+        def guarded():                                  # approved later: checked again when it is sent
+            why = self.busy_elsewhere()
+            if why:
+                raise RuntimeError(f"Not sent: {why}.")
+            return run()
+        p = Proposal(kind, title, details, guarded)
         p.after = after
         q = self.a.proposals
         if autonomy == "L0":
@@ -484,6 +513,10 @@ class Experiment:
         return out
 
     def _move(self, title: str, target: dict, after=None) -> dict:
+        if self.no_optic and "optic" in target:          # macro mirror: the parked optics stay where they are
+            target = {k: v for k, v in target.items() if k != "optic"}
+            if not target:
+                raise StepError("Macro mirror (Current optics): no optic axis to move.")
         pos = self.positions()
         plan = safety.plan_move(pos, target, self.stage, self.beamline, self.settings)
         if not plan.ok:
@@ -644,7 +677,7 @@ class Experiment:
 
     def _after_located(self) -> str:
         """Where a located target goes: the focus scan, or (focus already corrected: step 4 / 8) the map."""
-        return "ORIENT" if self.target in self.focused else "FOCUS"
+        return "ORIENT" if self.target in self.focused or self.no_optic else "FOCUS"
 
     def do_accept_coarse(self) -> dict:
         pj = self.judgments.get("position")
@@ -663,6 +696,8 @@ class Experiment:
     def do_spem_rough(self, wider: bool = False, small: bool = False, half_range_mm: float | None = None,
                       step_mm: float | None = None, dwell_s: float | None = None) -> dict:
         t = self._need_target()
+        if self.no_optic:
+            raise StepError("Macro mirror (Current optics): no optic to focus; skip_step to the map.")
         tpl = self.settings["scan_templates"]["spem_rough"]
         pos = self.positions()
         scale = 2.0 if wider else (0.5 if small else 1.0)
@@ -780,6 +815,8 @@ class Experiment:
     def do_focus_scan(self, centre=None, axis=None, half_range_mm: float | None = None,
                       step_mm: float | None = None, dwell_s: float | None = None) -> dict:
         t = self._need_target()
+        if self.no_optic:
+            raise StepError("Macro mirror (Current optics): no optic to focus; skip_step to the map.")
         tpl = self.settings["scan_templates"]["focus"]
         pos = self.positions()
         line = self._edge_line(axis)
@@ -824,6 +861,8 @@ class Experiment:
         fj = self.judgments.get("focus")
         if not fj or fj["verdict"] != "refocus" or fj["id"] in self.applied:
             raise StepError("No focus judgment to apply: run a focus scan first.")
+        if self.no_optic:
+            raise StepError("Macro mirror (Current optics): no optic to move; skip_step to the map.")
         sample = t.split("/")[0]
         corr = self.stage.focus_at_point(sample, fj["focus_point"], fj["best_optic"])
         self.applied.add(fj["id"])
@@ -960,6 +999,7 @@ class Experiment:
         it (QuickAlignment's photon-energy model / measured points)."""
         pe = self.beamline.config["photon_energy"]
         hv = float(hv)
+        refocus = bool(refocus) and not self.no_optic      # macro mirror: no optic to follow hv
 
         def run():
             self.beamline._check_allowed()

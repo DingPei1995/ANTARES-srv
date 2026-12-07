@@ -1,4 +1,4 @@
-"""What ARPES viewer's AI assistant (the Beamtime Assistant's panel, viewer_side.py) gives an AI app.
+"""What the AI assistant (the main panel's card, ui/assistant_window.py) gives an AI app.
 
 * The MCP settings, written once to <repository>/mcp_settings.txt: the server is `python -m
   beamtime_assistant.agent`, which works on the workbench open on screen (agent/link.py), so the same settings
@@ -85,7 +85,7 @@ def settings_text() -> str:
             "Add this entry to the app's MCP settings (Claude desktop: Settings > Developer > Edit config, file\n"
             "claude_desktop_config.json; LM Studio: Program > Install > Edit mcp.json), then restart the app.\n"
             "The server works on the Beamtime Assistant open on screen (start it first); nothing in it changes\n"
-            "from one beamtime to the next. The prompt of each beamtime: ARPES viewer > AI assistant > Copy the "
+            "from one beamtime to the next. The prompt of each beamtime: the main panel > AI assistant > Copy the "
             "prompt.\n\n" + json.dumps(mcp_entry(), indent=2) + "\n")
 
 
@@ -111,14 +111,17 @@ def prompt(assistant, options=None) -> str:
     chosen = [key for key, _l, on, _t in OPTIONS if on] if options is None else list(options)
     targets = ", ".join(assistant.stage.target_names()) or "none marked yet"
     places = {"log": os.path.join(assistant.work_path, "experiment_log.md")}
+    optic = ("macro mirror (no optic at the sample: the focus steps are left out)"
+             if getattr(assistant.stage, "no_optic", False) else assistant.stage.optic)
     lines = [
         "You help me run a nano-ARPES beamtime at ANTARES (SOLEIL) with the Beamtime Assistant, through its MCP "
         "server \"beamtime-assistant\" (follow the instructions it sends).",
         f"Backend: {st['backend']}. Data folder: {assistant.data.path}. Plate: {st['plate']}, optic: "
-        f"{assistant.stage.optic}. Targets: {targets}.",
+        f"{optic}. Targets: {targets}.",
         "Start with status(), then next_actions(), and run the steps one at a time with run_step. Moves and scans "
         "wait for my approval in the assistant's window; never invent positions or measured values. Ask me which "
-        "targets to measure and what to measure on them before the first move. Use only the tools of the server.",
+        "targets to measure and what to measure on them before the first move. Use only the tools of the server. "
+        "While I measure in Data acquisition or move with Go to position, your moves and scans are refused: wait.",
     ]
     lines += [text.format(**places) for key, _l, _on, text in OPTIONS if key in chosen]
     return "\n".join(lines)

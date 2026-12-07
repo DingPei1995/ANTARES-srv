@@ -36,6 +36,8 @@ THE ROUTINE OF A TARGET (the program walks it; "routine" says where you are):
 3 focus scan: ZPS/CPS - 4 correct optic and stage, back to PIX = PIY = 150, SPEM again - 5 map (deflector scan) -
 6 symmetry -> SRn (ask the person: family A or B along the slit) - 7 turn SRn, PIX/PIY SPEM -
 8 correct again, back to PIX = PIY = 150, ZPS/CPS.
+Macro mirror (no optic): the program leaves out the focus steps 3, 4 and 8.
+Refused "Not now": the person is measuring or moving; wait, then call status() and try again.
 
 ALWAYS ASK THE PERSON: which targets and what to measure; family A or B (step 6); when a step did not converge;
 before skip_step; the SN set by eye if they say the height is not known (then run_step set_sn_by_eye).
@@ -63,7 +65,7 @@ Say: "FlakeA is 42 um off: I correct and move onto it." and make that call.
 
 | Tool | | Arguments | What it does |
 |---|---|---|---|
-| `status` | reads | - | Where the experiment stands: state, target, positions, photon energy, pending approvals, question waiting, scan running. |
+| `status` | reads | - | Where the experiment stands: state, target, positions, photon energy, optic in use, pending approvals, question waiting, scan running, what the person runs now (busy_elsewhere). |
 | `next_actions` | reads | - | The steps the program suggests now, best first, with arguments and the reason. |
 | `run_step` | **acts** | `action*`, `args`, `why` | Run one step of the experiment: normally exactly the next_call of the last result. Moves and scans wait here for the person's approval. |
 | `wait_approval` | **acts** | `proposal*`, `timeout_s` | Wait for the person's decision on a pending proposal, then run it. |
@@ -257,6 +259,7 @@ Say: "FlakeA is 42 um off: I correct and move onto it." and make that call.
   "lattice_a": 4.5,
   "spot_um": 3.0,
   "rayleigh_mm": 0.08,
+  "macro_spot_um": 120.0,
   "point_time_s": 0.0
  }
 }

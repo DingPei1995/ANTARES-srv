@@ -77,16 +77,41 @@ class TwinWorld:
             s.height = max(0.0, s.height + float(p["height_error_mm"]) * (1 if i % 2 == 0 else -0.5))
             self.textures[s.name] = self._flakes(s)
             self.azimuth[s.name] = float(p["azimuth_deg"]) + 11.0 * i
+        self.stage_configs = stage_configs
+        self.no_optic = False                   # the macro mirror (Current optics): no optic near the sample
         self.true_model = StageModel(self.record.config_for(plate.key, self.truth.plate_offset_v), plate)
-        self.true_optics = copy.deepcopy(self.record.optics)
-        self.true_optics.optic_position = self.record.optics.optic_position + float(p["optic_error_mm"])
-        self.true_optics.last_position = None
+        self._true_optics()
         # ---- the motors now: the plate centre at the calibrated reference, the optic where the configuration was
         c = self.true_model.config
         self.state = {"st": c.st0, "sn": c.sn_f + 0.5, "sz": c.sz0, "srn": c.srn_ref, "srz": 0.0, "pix": 150.0,
                       "piy": 150.0, "cap": self.record.optics.current_position,
                       "zp": self.record.optics.current_position, "hv": 100.0, "deflx": 0.0}
         self.moving_until = {}
+
+    def _true_optics(self) -> None:
+        """The optic as it really is: its calibrated focus off by `optic_error_mm` (hidden)."""
+        self.true_optics = copy.deepcopy(self.record.optics)
+        self.true_optics.optic_position = self.record.optics.optic_position + float(self.p["optic_error_mm"])
+        self.true_optics.last_position = None
+
+    def set_optic(self, name: str) -> None:
+        """The optic in use follows Current optics (the main panel's card): "capillary", "zone plate + OSA", or
+        "macro mirror" (no optic at the sample: ZP, OSA and capillary parked; the spot is the mirror's,
+        `macro_spot_um`, the same at every height). The plate, the samples and the motors stay; the capillary or
+        zone plate gets its own calibration (and the same hidden focus error)."""
+        no_optic = str(name).strip().lower() in ("macro mirror", "mirror")
+        with self.lock:
+            self.no_optic = no_optic
+            if no_optic:
+                return
+            optic = optic_type(name)
+            if optic == self.optic:
+                return
+            self.optic = optic
+            self.record = CalibrationStore(self.stage_configs).latest(optic)
+            self._true_optics()
+            key = "cap" if optic == "capillary" else "zp"
+            self.state[key] = self.record.optics.current_position
 
     # ------------------------------------------------------------------ the hidden sample
     def _flakes(self, s: Sample) -> list[tuple]:
@@ -134,6 +159,8 @@ class TwinWorld:
         hit, uv, w, name = beam_on_layout(self.true_model, m, self.truth)
         if hit is None:
             return name, None, None
+        if self.no_optic:                                       # the macro mirror: a large spot, no focus to find
+            return name, uv, float(self.p.get("macro_spot_um", 120.0)) / 1000.0
         focus_y = self.true_optics.focus_for_position(self.true_model, self.optic_position())
         delta = float(hit[1]) - focus_y
         sigma = self.p["spot_um"] / 1000.0 * math.sqrt(1.0 + (delta / self.p["rayleigh_mm"]) ** 2)

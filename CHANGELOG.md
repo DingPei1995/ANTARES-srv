@@ -12,6 +12,20 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-07
 
+**AI assistant and digital twin brought up to the current Assistant (both still hidden).** Owner's request: only their
+code, nothing visible on the servers changes (the AI assistant card stays hidden there, `ui.ai_assistant` false; the
+twin has no icon). Digital twin (`twin/README.md`): Data acquisition opened from the twin's main panel measures the
+twin's world (`ui/acquisition_host.py` `on_twin`: the twin's backend, every scan stepped by the engine) instead of
+Python Control's simulated devices; the twin's window moves to the *go to* row of Targets & positions (ARPES viewer's
+answers, its old source, were removed on 12-04); the twin follows Current optics (`TwinWorld.set_optic`; macro mirror:
+a 120 um spot, nothing to focus). AI assistant: with the macro mirror the agent's loop leaves out the focus steps and
+moves no optic axis (it moved the parked ZP S before); the agent's moves and scans are refused while Data acquisition
+measures or Go to position moves (`Assistant.busy_elsewhere`, set by the main panel, checked when proposed and again
+when sent: two scans at once would fight over the motors); `status()` gives the optic and what the person runs; the
+AI assistant window shows Data storage, Current optics, Targets & positions' *go to* row and Data acquisition; the
+prompt and the MCP settings text name the main panel's AI assistant, not ARPES viewer's (gone). `agent/API.md`
+regenerated; technical document's twin and agent paragraphs updated. Tests: `tests/test_twin_and_agent_update.py`.
+
 **User guide: screenshots of the real windows only; an example of finding a sample.** The guide
 (`docs/beamtime_assistant/USER_GUIDE.md`, version 0.7) still showed ARPES viewer's Beamtime Assistant buttons removed on
 2026-12-04 (05, 06, 08-12 `_viewer_*` / `_positions_fine_spem` images): they are deleted, and sections 6 (SPEM → Go to)

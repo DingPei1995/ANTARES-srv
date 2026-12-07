@@ -162,6 +162,7 @@ class MainPanel(QtWidgets.QMainWindow):
         self.storage = None                                 # Python Control's Data storage card (top)
         from .move_measure import MoveMeasure
         self.move_measure = MoveMeasure(self)               # Targets & positions: Go to position
+        assistant.busy_elsewhere = self.busy_elsewhere      # the AI agent waits while the person measures or moves
         self._was_connected = False
         from .assistant_prompt import write_opencode_files, write_settings_file
         write_settings_file()                               # mcp_settings.txt, for the AI app (set once)
@@ -492,6 +493,8 @@ class MainPanel(QtWidgets.QMainWindow):
         self.chamber.set_optic(axis)
         no_optic = name == co.MACRO_MIRROR
         self.a.stage.no_optic = no_optic
+        if self.a.world is not None:                        # the digital twin follows (its spot, its optic axis)
+            self.a.world.set_optic(name)
         if getattr(self, "targets", None) is not None:
             self.targets.no_optic = no_optic
         if getattr(self, "acq", None) is not None and self.acq.ctx is not None:
@@ -800,12 +803,25 @@ class MainPanel(QtWidgets.QMainWindow):
         event.accept()
         QtCore.QTimer.singleShot(0, QtWidgets.QApplication.quit)
 
+    def busy_elsewhere(self) -> str:
+        """What the person runs now that the AI agent must not cross: a scan of Data acquisition (in this program),
+        a Go to position of Targets & positions; "" when free."""
+        from .acquisition_host import scan_busy
+        if self.acq is not None and scan_busy(self.acq):
+            return "Data acquisition is measuring"
+        running = getattr(self.move_measure, "running", None)
+        if running is not None and running.is_alive():
+            return "Go to position is moving the motors"
+        return ""
+
     def shutdown(self):
         """Close every window opened from the panel, stop what they read, end ARPES viewer and Data acquisition."""
         if self._closing:
             return
         self._closing = True
         self.timer.stop()
+        if self.a.busy_elsewhere == self.busy_elsewhere:
+            self.a.busy_elsewhere = None
         for w in [self.samples, self.targets, self.assistant, *self.extra_windows.values()]:
             if w is not None:
                 try:

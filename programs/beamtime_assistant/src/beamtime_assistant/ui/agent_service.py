@@ -1,5 +1,5 @@
 """The agent's tools, run in the workbench for the MCP server an AI app starts (agent/server.py, through
-workbench_link.py), with a record of every step for ARPES viewer's AI assistant.
+workbench_link.py), with a record of every step for the AI assistant window (ui/assistant_window.py).
 
 Each call is one step: the tool, its arguments, whether it worked, a short summary, and the motors that moved
 during it (the positions before and after). With the experiment log on, each step is also written to
@@ -95,7 +95,7 @@ class AgentService:
         self._record(name, args, result, moved(before, self._positions()), time.time() - t0)
         return {"result": json.loads(json.dumps(result, default=str)), "images": images}
 
-    # ------------------------------------------------------------------ for ARPES viewer's AI assistant
+    # ------------------------------------------------------------------ for the AI assistant window
     def since(self, n: int = 0) -> dict:
         with self._lock:
             rows = self.steps[int(n):]

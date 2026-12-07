@@ -3,7 +3,7 @@
 The workbench writes its address and token to a file in the user's folder when it starts and removes it when it
 closes. The MCP server an AI app starts (python -m beamtime_assistant.agent) reads it, so the agent works on the
 experiment open on screen: the same plate, targets and positions; its moves wait for approval in the workbench's
-window; its steps appear in ARPES viewer's AI assistant. The MCP settings are then the same for every beamtime
+window; its steps appear in the main panel's AI assistant. The MCP settings are then the same for every beamtime
 (written once to mcp_settings.txt).
 """
 from __future__ import annotations

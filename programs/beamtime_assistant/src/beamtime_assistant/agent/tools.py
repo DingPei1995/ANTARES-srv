@@ -161,8 +161,9 @@ def build(a) -> list[Tool]:
 
     T = Tool
     return [
-        T("status", "Where the experiment stands: state, target, positions, photon energy, pending approvals, "
-                    "question waiting, scan running.", status, read_only=True),
+        T("status", "Where the experiment stands: state, target, positions, photon energy, optic in use, pending "
+                    "approvals, question waiting, scan running, what the person runs now (busy_elsewhere).", status,
+          read_only=True),
         T("next_actions", "The steps the program suggests now, best first, with arguments and the reason.",
           next_actions, read_only=True),
         T("run_step", "Run one step of the experiment: normally exactly the next_call of the last result. Moves "

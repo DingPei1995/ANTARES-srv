@@ -11,6 +11,10 @@ read-only context of Motor positions (ui/chamber.py):
   with the digital twin), so the scans can move motors exactly as in Python Control's own program;
 * the connection (`ruche_link.current()`, one per process) is made in the main panel's Data storage card; the Data
   acquisition launcher shows its state and sends the person back here (`ctx.data_storage_host`);
+* the digital twin (backend "twin"): the gateway's backend is the twin's (`twin/world.py` TwinBackend, the same
+  world as the Assistant's own control), so a scan started here moves the twin's stage and its analyser (patched
+  into Python Control's engine by control/beamline.py) measures the twin's samples; every scan is stepped by the
+  engine itself (the twin has no ScanServer), as for the Assistant's own scans;
 * one Data acquisition per server: the single-instance key "acquisition" is claimed while its window is open (a
   Data acquisition started alone elsewhere, e.g. by a scan test, is brought to the front instead).
 
@@ -28,6 +32,18 @@ def launch_args(settings: dict) -> list:
             args.append("--read-only")
         return args
     return ["--simulate"]
+
+
+def on_twin(gateway, scans, world) -> None:
+    """Data acquisition on the digital twin: the twin's motors and photon energy (every other device stays Python
+    Control's simulation, as in the Assistant's own control), every scan stepped by the engine."""
+    from ..twin.world import TwinBackend
+    gateway.backend = TwinBackend(world, scans.config)
+    ss = scans.config.setdefault("scanserver", {})
+    ss["points_by"] = "python"
+    for spec in (ss.get("scans") or {}).values():
+        if isinstance(spec, dict):
+            spec["points_by"] = "python"
 
 
 class AcquisitionHost:
@@ -60,6 +76,9 @@ class AcquisitionHost:
         poller = Poller(gateway, settings["poll_period_s"], settings["max_workers"], settings["retry_failed_after_s"],
                         settings.get("release_connections_after_s", 60))
         scans = ScanManager(gateway)
+        world = getattr(self.a, "world", None)
+        if world is not None:                           # the digital twin: its world, not Python Control's simulation
+            on_twin(gateway, scans, world)
         if settings.get("setup"):
             scans.set_setup(settings["setup"])
         ctx = styled(AppContext(settings, data, gateway, poller, scans))

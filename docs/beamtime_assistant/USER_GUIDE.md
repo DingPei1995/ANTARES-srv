@@ -385,9 +385,13 @@ It does not change from one beamtime to the next: the server works on the Beamti
 
 ![The AI assistant window](images/14_ai_assistant.png)
 
-- **Top**: one line per card — data folder, Samples & devices (plate, optic, samples done, heights), ARPES viewer
-  (open or not), Motor positions, Targets & positions (last answer), the agent (paused, last step) — and a yellow
-  button when a move, a scan or a question waits for approval.
+- **Top**: one line per card — Data storage (connected or not, the data folder), Current optics, Samples & devices
+  (plate, sample configuration, samples done, heights), Targets & positions (the *go to* row: where Go to position
+  would go), ARPES viewer (open or not), Data acquisition (open, scan running), Motor positions, the agent (paused,
+  waiting for you, last step) — and a yellow button when a move, a scan or a question waits for approval.
+- While **you** measure in Data acquisition or move with Go to position, the agent's moves and scans are refused
+  ("Not now"); it waits and tries again. With the **macro mirror** (Current optics) the agent leaves out the focus
+  steps and moves no optic axis.
 
 - **Left**: tick the options and press **Copy the prompt**, then paste it into the AI app.
   - *Experiment log, written automatically*: every step goes to `experiment_log.md` in the data folder (time,
@@ -549,12 +553,13 @@ heights and the optic slightly off, crystals turned in-plane) — plus a **Digit
 
 ![The digital twin](images/16_twin_window.png)
 
-It shows the last next positions (First position…; its text still names ARPES viewer's buttons, removed on
-2026-12-04: the twin is frozen since 2026-12-02): **Move there**
-moves the twin to them; **Coarse SPEM**, **Piezo SPEM** and **Map** move and measure there; the new file opens in
-ARPES viewer. The twin's plate photo and sample configuration are in `<data folder>/twin/`: choose
-`twin/plate_session.json` in Samples & devices. It is the place to learn the procedure. (The twin's Data acquisition
-uses Python Control's simulated devices, not the twin's stage.)
+It shows the *go to* row of Targets & positions (what Go to position would send: the last operation of Stage &
+Optics or Rotate sample): **Move there** moves the twin to it; **Coarse SPEM**, **Piezo SPEM** and **Map** move and
+measure there; the new file opens in ARPES viewer. **Data acquisition** opened from the twin's main panel measures
+the same twin (a SPEM there moves the twin's stage and shows its samples), and the twin follows **Current optics**
+(the macro mirror: a large spot, nothing to focus). The twin's plate photo and sample configuration are in
+`<data folder>/twin/`: choose `twin/plate_session.json` in Samples & devices. It is the place to learn the procedure.
+The twin's program has no icon on the servers.
 
 ## 11. Settings
 

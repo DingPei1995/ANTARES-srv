@@ -87,7 +87,7 @@ DEFAULTS = {
     # the digital twin (backend "twin"): what is hidden from the assistant
     "twin": {"seed": 7, "plate_offset_mm": 0.6, "sample_shift_mm": [0.12, -0.08], "height_error_mm": 0.04,
              "optic_error_mm": 0.06, "azimuth_deg": 17.0, "lattice": "hexagonal", "lattice_a": 4.5,
-             "spot_um": 3.0, "rayleigh_mm": 0.08, "point_time_s": 0.0},
+             "spot_um": 3.0, "rayleigh_mm": 0.08, "macro_spot_um": 120.0, "point_time_s": 0.0},
 }
 
 

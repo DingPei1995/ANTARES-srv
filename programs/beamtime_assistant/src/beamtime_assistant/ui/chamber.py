@@ -315,10 +315,10 @@ class PositionsWindow(QtWidgets.QWidget):
         self.about = QtWidgets.QLabel()
         self.about.setWordWrap(True)
         hint = QtWidgets.QLabel(
-            "<b>Next:</b> measure, look at the file in ARPES viewer, and ask from its windows: "
-            "<b>Cursor → Targets & positions</b> (SPEM window), <b>Line → SRn</b> (a line drawn with Plot tools on a map), "
-            "<b>Cursor → lens axis</b> (map). The positions appear here and in Targets & positions, not in the set-point fields of Main "
-            "Chamber Positions. The agent: ARPES viewer's <b>AI assistant…</b>.")
+            "<b>Next:</b> measure in Data acquisition and look at the file in ARPES viewer; the next positions are "
+            "made in <b>Targets & positions</b> (Stage & Optics, Rotate sample, <b>From a previous scan…</b>) and "
+            "sent with its <b>Go to position…</b>, not in the set-point fields of Main Chamber Positions. The agent: "
+            "the main panel's <b>AI assistant</b>.")
         hint.setWordWrap(True)
         hint.setStyleSheet("background: #eef3fa; padding: 6px; border-radius: 4px;")
         self.result = QtWidgets.QTextBrowser()
@@ -415,7 +415,7 @@ class PositionsWindow(QtWidgets.QWidget):
             from .workbench_link import Slow
             name, args = request.get("name"), request.get("arguments") or {}
             return Slow(lambda: self.agent.call(name, args))
-        if action == "steps":                         # ARPES viewer's AI assistant: the agent's steps
+        if action == "steps":                         # the AI assistant window: the agent's steps
             return self.agent.since(int(request.get("since") or 0))
         if action == "pause":
             self.agent.paused = bool(request.get("paused"))
