@@ -1,0 +1,157 @@
+=== Beam down test (read only; nothing written on the server)
+Mon Dec  7 12:48:25 CET 2026
+srv12.antares.rcl
+TANGO_HOST=tangodb:20001,tangodb:20002  user com-antares
+beam down by the user: yes
+seen by the user: (nothing written)
+
+=== Beam-loss settings now (config/acquisition.json beam_loss)
+front_end: {"device": "tdl-i12-m/vi/tdl.1", "label": "Front end (TDL)", "open_command": "Open", "open_states": ["OPEN"], "down_states": ["DISABLE"], "current_attribute": "current", "current_min_mA": 200.0}
+verified: False
+
+=== tdl-i12-m/vi/tdl.1
+state: DISABLE
+status:
+    Front End State : DISABLE
+     PRG PSS interlock active
+     OCC PSS interlock active
+    Front End Locked by Machine Operator 
+     occulteur state : DISABLE
+     prg       state : DISABLE
+     VanneExp  state : OPEN
+     VanneLum  state : OPEN
+     VanneRap  state : OPEN
+    read_only = False
+    read_only_2 = False
+    remoteClass = FrontEnd
+    interface_ready = True
+    errorAttributeReport NOT READ: DevFailed[ DevError[ desc = Read value for attribute errorAttributeReport has not been updated origin = Device_3Impl::re ...
+    errorCommandReport NOT READ: DevFailed[ DevError[ desc = Read value for attribute errorCommandReport has not been updated origin = Device_3Impl::read ...
+    info = ['Project : proxy', 'Version : 1.6.3+165', '-----', 'Dependency : YAT', 'Version : 2.2.0+1157', '-----', 'Dependency : YAT4TANGO', 'Version : 2.4.1+625', '-----', 'Dependency : TANGO', 'Version : 9.3. ...
+    log = []
+    frontEndStateValue = 20
+    beamLineInterlock = False
+    beamStopperPSSInterlock = True
+    gammaStopperPSSInterlock = True
+    insertionMinGapInterlock1 = False
+    insertionMinGapInterlock2 = False
+    arcInterlock = False
+    rfInterlock = False
+    automaticMode = False
+    automaticModeDuration = 70.45593315972222
+    interlockToBeamLine = False
+    beamLineOccInterlock = False
+    current = -0.022244209087999997
+    maxCurrent = 505.0
+    currentInterlock = False
+    operatorLock = True
+    diaphragmLimitSwitch = False
+    frontEndLockedPartial = False
+    frontEndLockedTotal = False
+ring current read by the beam watch (tdl-i12-m/vi/tdl.1/current): -0.022244209087999997 mA
+
+=== ans/ca/machinestatus
+state: RUNNING
+status:
+    No task error
+    read_only = False
+    read_only_2 = False
+    remoteClass = MachineStatus
+    interface_ready = True
+    errorAttributeReport NOT READ: DevFailed[ DevError[ desc = Read value for attribute errorAttributeReport has not been updated origin = Device_3Impl::re ...
+    errorCommandReport NOT READ: DevFailed[ DevError[ desc = Read value for attribute errorCommandReport has not been updated origin = Device_3Impl::read ...
+    info = ['Project : proxy', 'Version : 1.6.3+165', '-----', 'Dependency : YAT', 'Version : 2.2.0+1157', '-----', 'Dependency : YAT4TANGO', 'Version : 2.4.1+625', '-----', 'Dependency : TANGO', 'Version : 9.3. ...
+    log = []
+    averagePressure = 1.8234577972797185e-10
+    current = 0.0
+    currentTotal = 39333.4
+    fillingMode = 1 bunch
+    hEmittance = nan
+    hPeakOrbit = 1473.8289999999997
+    hRMSOrbit = 240.05671090503853
+    hTunes = 0.15458318076406688
+    lifetime = nan
+    vEmittance = 4146.275697057738
+    vPeakOrbit = 1223.999
+    vRMSOrbit = 215.09666416069027
+    vTunes = 0.20133040400341756
+    functionMode = MACHINE
+    functionRange = MACHINE
+    message = Shift Machine
+    currentThreshold = 2.0
+    topUpThreshold = 31.0
+    isBeamUsable = False
+    usableSince = +---+
+    userInfo = Next User Beam
+    nextUserBeam = Dec-08 07:00
+    endOfCurrentFunctionMode = ---------------
+    operatorMessage = Mon Dec 7 12:41 : Conditionnement LINAC / Interventions
+    maxTrendValue = 500.0
+    tickSpacing = 100
+    automaticScale = True
+    operatorMessage2 = 
+    currentTrend = [450.598443668752, 450.58761615942404, 450.571132305712, 450.55726371049604, 450.546686798704, 450.535908278368, 450.520222379968, 450.51092106616, 450.49736807310404, 450.48196951398404, 450.47003033 ...
+    currentTrendTimes = [1796557696000, 1796557697000, 1796557698000, 1796557699000, 1796557700000, 1796557701000, 1796557702000, 1796557703000, 1796557704000, 1796557705000, 1796557706000, 1796557707000, 1796557708000, 1796 ...
+    functionModeTrend = ['TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', 'TOP-UP', ...
+    stateOfBendings = [20, 20, 20, 20, 20, 20, 20, 20, 20]
+    stateOfIDs = [0, 20, 20, 20, 20, 20, 20, 20, 20, 0, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20]
+    nameOfBendings = ['ODE', 'SMIS', 'AILES', 'MARS', 'DISCO', 'METRO', 'SAMBA', 'ROCK', 'DIFFABS']
+    nameOfIDs = ['I02_C', 'PSICHE', 'PLEIADES', 'DESIRS', 'PUMA', 'CRISTAL', 'DEIMOS', 'GALAXIES', 'TEMPO', 'I09_L', 'HERMES', 'PX1', 'PX2', 'SWING', 'ANTARES', 'ANATOMIX', 'NANOSCOPIUM', 'SEXTANTS', 'SIXS', 'CASSIOP ...
+    logs = ['23:11:26@10:11:40: [ERROR] [Ex:1189292-Err:2] Rsn: INVALID_DATA Dsc: Cannot get the attribute value for the following Key : TDL-I14-C/VI/TDL.1 Org: SubSystemManager::get_value() -> caught DevFailed' ...
+    operatorMessageHistory = ['Mon Dec 7 12:41:10', 'Conditionnement LINAC / Interventions', 'Mon Dec 7 10:25:30', 'Interventions', 'Mon Dec 7 09:06:56', 'Shift FOFB & Synchro', 'Mon Dec 7 07:26:43', 'Shift FOFB', 'Mon Dec 7 07:0 ...
+    operatorMessage2History = [' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', 'derniere perte - dÃ©faut PSS ligne', ' derniere perte - dÃ©faut PSS ligne']
+    defaultModesColor = ['USER:120,255,120', 'TOP-UP:120,255,120', 'STANDBY:102,102,102', 'MACHINE:255,255,0', 'SHUTDOWN:255,255,255', 'USER-RP:0,255,255']
+    frontEndStateColor = ['0:201,200,200', '5:220,220,220', '10:255,100,100', '20:255,150,230', '30:255,255,100', '35:255,153,0', '40:255,255,255', '45:58,222,255', '47:42,145,255', '50:120,255,120', '60:50,200,50']
+
+=== i12-m-cx0/vi/vs.10
+state: CLOSE
+status:
+    Valve CLOSED 
+    Incoming security enabled
+    maxTime = 10.0
+    combinedState = 18
+    isIncomingSecurityEnabled = True
+    fault = False
+    memorizedFault = False
+    isInterlocked = False
+    log = []
+    info = ['Project : vacuumvalve', 'Version : 1.3.2+57', '-----', 'Dependency : YAT', 'Version : 2.2.0+1157', '-----', 'Dependency : YAT4TANGO', 'Version : 2.4.1+625', '-----', 'Dependency : TANGO', 'Version : ...
+
+(piezo stage: what a SPEM's wait after a PI X / PI Y move reads; a state that never shows MOVING means the scan does not wait for the piezo to arrive)
+
+=== i12-m-cx1/ex/pi
+state: ON
+status:
+    At least one device is in ON state:
+    I12-M-CX1/EX/MAO.1 - ON
+    version = 3.3.11-356
+    lastCacheError = 
+    log = [['26.12.03 - 08:51:22', 'INFO', 'init jep started'], ['26.12.03 - 08:51:22', 'INFO', '/!\\ building attribute "X"'], ['26.12.03 - 08:51:22', 'INFO', 'attribute "X" is ready'], ['26.12.03 - 08:51:22', ...
+    X = 107.0
+    Y = 158.5
+    Z = 0.0
+    Vx = 3.5631000000000004
+    Vy = 5.27805
+    Vz = 4.995
+    Xmao = 107.0
+    Ymao = 158.5
+    Zmao = 150.0
+
+=== Decision
+beam down: True (front end current -0.022 mA, machine status current 0.000 mA (limit 200 mA))
+- front end DISABLE at the beam down: already a down state (confirmed)
+
+=== PROPOSED change to config/acquisition.json beam_loss (NOT applied here: upload this report)
+{
+  "front_end": {
+    "down_states": [
+      "DISABLE"
+    ]
+  },
+  "verified": true,
+  "_checked": "srv12 2026-12-07 12:48 at a beam down: front end DISABLE, front end current -0.022244209087999997 mA, machine current 0.0 mA, machine MACHINE"
+}
+exit code: 0
+
+=== Done
+Report: /home/experiences/antares/com-antares/Desktop/ANTARES-srv-main/reports/beam_down_srv12_2026-12-07_124815.txt
