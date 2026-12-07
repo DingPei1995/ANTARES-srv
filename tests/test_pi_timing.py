@@ -26,7 +26,8 @@ def test_config_pi_axes():
     with open(os.path.join(CONTROL, "config", "acquisition.json"), encoding="utf-8") as fh:
         axes = json.load(fh)["motors"]["axes"]
     for axis, read in (("PI X", "Xmao"), ("PI Y", "Ymao"), ("PI Z", "Zmao")):
-        assert axes[axis]["read_attribute"] == read and axes[axis]["settle"]["max_s"] > 0
+        assert axes[axis]["read_attribute"] == read
+        assert abs(engine.ScanContext.settle_time(axes[axis]["settle"], 300.0) - 0.32) < 1e-9   # 0 / 300 line return
 
 
 class FakeContext(object):
@@ -53,6 +54,10 @@ def test_engine_waits_from_the_write():
     assert len([s for s in ctx.say_lines if "PI X" in s]) == 1                # said once per scan
 
 
+def pytest_approx_write(r):
+    return r["write_s"]
+
+
 class FakeStage(object):
     """The read-back follows the write after `lag` s (the parser's cache)."""
 
@@ -77,18 +82,36 @@ def test_one_step_and_run_put_back():
     stage = FakeStage()
     r = pt.one_step(stage, "X", "Xmao", 101.0, 0.02)
     assert r["reach_s"] is not None and r["reach_s"] >= 0.004 and r["stable"] and r["states"] == ["ON"]
-    results, start = pt.run(stage, [0.5, 5.0], 1, 0.02, rest_s=0.0, log=lambda *_: None)
+    assert not r["at_first_read"]
+    quick = pt.one_step(FakeStage(lag=0.0), "X", "Xmao", 101.0, 0.02)
+    assert quick["at_first_read"] and quick["reach_s"] == pytest_approx_write(quick)
+    results, start = pt.run(stage, [0.5, 5.0, 300.0], 1, 0.02, rest_s=0.0, log=lambda *_: None)
     assert start == {"PI X": 101.0, "PI Y": 100.0}
+    assert ("X", 300.0) in stage.writes and ("X", 0.0) in stage.writes          # 300 um: 0 <-> 300
     assert stage.writes[-2:] == [("X", 101.0), ("Y", 100.0)]                  # both put back
     assert len(results["PI X"][0.5]) == 2 and len(results["PI Y"][5.0]) == 2
     table, measured, proposal = pt.propose(results, SETTLE, max_step=5.0)
     assert measured["base_s"] < 0.02 and proposal == {"base_s": 0.02, "per_um_s": 0.001, "max_s": 0.2}
+    assert all(abs(v - 0.0) <= 300 for _, v in stage.writes)
     slow = pt.propose({"PI X": {0.5: [{"reach_s": 0.03, "write_s": 0.001, "states": ["ON"], "overshoot_um": 0,
-                                        "stable": True}],
+                                        "stable": True, "at_first_read": False, "first_read_s": 0.01}],
                                 50.0: [{"reach_s": 0.135, "write_s": 0.001, "states": ["ON"], "overshoot_um": 0,
-                                        "stable": True}]}}, SETTLE, max_step=50.0)[2]
+                                        "stable": True, "at_first_read": False, "first_read_s": 0.01}]}},
+                      SETTLE, max_step=50.0)[2]
     assert slow["base_s"] == 0.035 and abs(slow["per_um_s"] - 0.002) < 1e-6
 
 
-def test_centre_inside_the_range():
-    assert pt.centre_for(10.0, 50.0) == 50.0 and pt.centre_for(290.0, 50.0) == 250.0 and pt.centre_for(150, 20) == 150
+def test_base_inside_the_range():
+    assert pt.base_for(107.0, 300.0) == 0.0 and pt.base_for(107.0, 50.0) == 107.0 and pt.base_for(290.0, 50.0) == 250.0
+
+
+def test_read_back_at_the_first_read_proposes_nothing_new():
+    """srv12 2026-12-07: every read-back at the target on the first read (2 reads, ~106 ms = write + one read cycle),
+    one slow read of 397 ms: no fit, the configured values, max_s raised to cover 300 um."""
+    def row(t, first=True):
+        return {"reach_s": 0.035, "write_s": 0.035, "first_read_s": t, "at_first_read": first, "states": ["ON"],
+                "overshoot_um": 0.0, "stable": True}
+    results = {"PI X": {0.1: [row(0.106), row(0.127)], 5.0: [row(0.106), row(0.397)], 300.0: [row(0.106)]}}
+    table, measured, proposal = pt.propose(results, SETTLE, max_step=300.0)
+    assert measured is None and proposal == {"base_s": 0.02, "per_um_s": 0.001, "max_s": 0.32}
+    assert table[0]["at_first"] == 2 and table[0]["median_ms"] == 35.0

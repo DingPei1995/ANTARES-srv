@@ -282,8 +282,8 @@
         "device": "i12-m-cx1/ex/pi",
         "attribute": "X",
         "read_attribute": "Xmao",
-        "settle": {"base_s": 0.02, "per_um_s": 0.001, "max_s": 0.2, "verified": false},
-        "_settle": "Analogue output (i12-m-cx1/ex/mao.1, X um x 0.0333 V, no ramp): never MOVING, Xmao is the voltage read back, not a sensor (Tango library, srv12 2026-12-07). After each move the scan waits base_s + per_um_s x |step| (at most max_s) from the write. Start values (owner 2026-12-07: a delay set by the step size), to be set from tools/pi_timing_test.sh.",
+        "settle": {"base_s": 0.02, "per_um_s": 0.001, "max_s": 0.35, "verified": false},
+        "_settle": "Analogue output (i12-m-cx1/ex/mao.1, X um x 0.0333 V, no ramp): never MOVING, Xmao is the voltage read back, not a sensor (Tango library, srv12 2026-12-07). After each move the scan waits base_s + per_um_s x |step| (at most max_s) from the write. Owner 2026-12-07: a delay set by the step size; the largest step is the line return of a 0 / 300 SPEM (300 um: 0.32 s, max_s 0.35). srv12 test 13:31 (reports/pi_timing_srv12_2026-12-07_133117.txt): the read-back is at the target when the write returns (about 35 ms), every step size; a scan already spends about 100 ms after a write before the analyser starts, so base_s + per_um_s adds time only above about 80 um. The piezo's own settling is not measured (no sensor): check with beam (a sharp edge, forward vs line-return columns).",
         "_note": "written through X / Y / Z of the PI device (the 'Go' fields of COOX); Xmao/Ymao/Zmao were only read-backs",
         "limits": [
           0,
@@ -295,8 +295,8 @@
         "device": "i12-m-cx1/ex/pi",
         "attribute": "Y",
         "read_attribute": "Ymao",
-        "settle": {"base_s": 0.02, "per_um_s": 0.001, "max_s": 0.2, "verified": false},
-        "_settle": "Analogue output (i12-m-cx1/ex/mao.1, Y um x 0.0333 V, no ramp): never MOVING, Ymao is the voltage read back, not a sensor (Tango library, srv12 2026-12-07). After each move the scan waits base_s + per_um_s x |step| (at most max_s) from the write. Start values (owner 2026-12-07: a delay set by the step size), to be set from tools/pi_timing_test.sh.",
+        "settle": {"base_s": 0.02, "per_um_s": 0.001, "max_s": 0.35, "verified": false},
+        "_settle": "Analogue output (i12-m-cx1/ex/mao.1, Y um x 0.0333 V, no ramp): never MOVING, Ymao is the voltage read back, not a sensor (Tango library, srv12 2026-12-07). After each move the scan waits base_s + per_um_s x |step| (at most max_s) from the write. Owner 2026-12-07: a delay set by the step size; the largest step is the line return of a 0 / 300 SPEM (300 um: 0.32 s, max_s 0.35). srv12 test 13:31 (reports/pi_timing_srv12_2026-12-07_133117.txt): the read-back is at the target when the write returns (about 35 ms), every step size; a scan already spends about 100 ms after a write before the analyser starts, so base_s + per_um_s adds time only above about 80 um. The piezo's own settling is not measured (no sensor): check with beam (a sharp edge, forward vs line-return columns).",
         "_note": "written through X / Y / Z of the PI device (the 'Go' fields of COOX); Xmao/Ymao/Zmao were only read-backs",
         "limits": [
           0,
@@ -308,7 +308,7 @@
         "device": "i12-m-cx1/ex/pi",
         "attribute": "Z",
         "read_attribute": "Zmao",
-        "settle": {"base_s": 0.02, "per_um_s": 0.001, "max_s": 0.2, "verified": false},
+        "settle": {"base_s": 0.02, "per_um_s": 0.001, "max_s": 0.35, "verified": false},
         "_note": "written through X / Y / Z of the PI device (the 'Go' fields of COOX); Xmao/Ymao/Zmao were only read-backs"
       },
       "ZP X": {

@@ -12,6 +12,16 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-07
 
+**PI timing on srv12 (13:31): the read-back is at the target when the write returns; settle up to 300 um.** The report
+(`reports/pi_timing_srv12_2026-12-07_133117.txt`, steps 0.1 .. 100 um, both axes put back): writing X / Y takes about
+35 ms and the FIRST read after it (State + Xmao, about 70 ms) is already at the target, at every step size; State always
+ON. Its ~106 ms were the measuring itself, and its proposal (0.053 s/um, 5.4 s for 100 um) came from one slow read
+(397 ms): wrong. The test now times the first read apart, counts a target seen at the first read as reached when the
+write returned, fits medians, proposes nothing the read-back cannot show (the configured values stay), measures the
+State and Xmao reads (a scan already spends about 100 ms after a PI write before the analyser starts) and offers steps
+up to 300 um (0 <-> 300: the owner's 0 / 300 / 10 SPEM changes line with a 300 um return; default). `settle.max_s`
+0.2 -> 0.35 s so that return waits its 0.32 s. Tests updated.
+
 **PI timing test: visible while it runs.** Owner: the terminal stayed still and a Data acquisition window asked for a
 project. The PI test opens no program and needs no data connection (that is the scan tests, `tests/scan_tests/*.sh`,
 which also show nothing until Data acquisition is closed). Its output was buffered by the pipe to the report: now

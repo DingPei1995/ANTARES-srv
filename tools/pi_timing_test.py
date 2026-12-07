@@ -8,8 +8,8 @@ i12-m-cx1/ex/pi is a TangoParser over the analogue output card i12-m-cx1/ex/mao.
 Y on channel1). Its readings: Xmao / Ymao (the voltage read back, in um), Vx / Vy (volts), its State. For every step
 the test writes X (or Y) through Python Control's gateway (as a scan does, logged in operation_logs/), then reads the
 State and Xmao as fast as it can until Xmao is at the target (within --tolerance um), and keeps reading a little to
-see it stays there. Step sizes (--steps, um) up to --max-step, each forward and back, --repeats times, around the
-present position (moved inside the 0..300 um range when needed). At the end both axes go back where they were.
+see it stays there. Step sizes (--steps, um) up to --max-step (300: the line return of a 0 / 300 SPEM), each forward and back,
+--repeats times, from the present position (moved inside the 0..300 um range when needed: 300 um is 0 <-> 300). At the end both axes go back where they were.
 
 The report: per axis and step size the time from the write to the read-back at the target (median, max), the time
 the write itself took, the states seen (MOVING or not), any overshoot; then the PROPOSED settle of
@@ -32,7 +32,7 @@ sys.path.insert(0, os.getcwd())                                 # Python Control
 DEVICE = "i12-m-cx1/ex/pi"
 AXES = (("PI X", "X", "Xmao", "Vx"), ("PI Y", "Y", "Ymao", "Vy"))
 LIMITS = (0.0, 300.0)
-STEPS = (0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0)
+STEPS = (0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 300.0)
 
 
 def _state(gw):
@@ -46,12 +46,13 @@ def _value(gw, attribute):
 
 def one_step(gw, write_attr, read_attr, target, tolerance, timeout_s=2.0, hold_s=0.05, clock=time.perf_counter):
     """Write `target`, then read until the read-back is at it. Returns a dict of times (s, from the start of the
-    write): write_s (the write call), reach_s (None: not reached within timeout_s), reads, states, overshoot (um),
-    stable (stayed within tolerance for hold_s after reaching)."""
+    write): write_s (the write call), reach_s (None: not reached within timeout_s; when the FIRST read is already at
+    the target, the end of the write: the reads themselves take tens of ms and must not count, srv12 2026-12-07),
+    first_read_s, at_first_read, reads, states, overshoot (um), stable (stayed within tolerance for hold_s)."""
     t0 = clock()
     gw.write_attribute(DEVICE, write_attr, float(target))
     written = clock() - t0
-    states, reads, reach, first = set(), 0, None, None
+    states, reads, reach, first, first_s, at_first = set(), 0, None, None, None, False
     overshoot, stable = 0.0, True
     while True:
         now = clock() - t0
@@ -61,11 +62,12 @@ def one_step(gw, write_attr, read_attr, target, tolerance, timeout_s=2.0, hold_s
         except Exception:                                       # noqa: BLE001 (a missed read: read again)
             value = None
         reads += 1
-        if first is None:
-            first = value
+        if first_s is None:
+            first, first_s = value, clock() - t0
+            at_first = value is not None and abs(value - target) <= tolerance
         if value is not None:
             if reach is None and abs(value - target) <= tolerance:
-                reach = clock() - t0
+                reach = written if at_first else clock() - t0   # at the first read: there when the write returned
             elif reach is not None:
                 off = abs(value - target)
                 if off > tolerance:
@@ -76,41 +78,41 @@ def one_step(gw, write_attr, read_attr, target, tolerance, timeout_s=2.0, hold_s
         if now > timeout_s:
             break
     return {"write_s": written, "reach_s": reach, "reads": reads, "states": sorted(states), "first_read": first,
-            "overshoot_um": overshoot, "stable": stable}
+            "first_read_s": first_s, "at_first_read": at_first, "overshoot_um": overshoot, "stable": stable}
 
 
-def centre_for(now, max_step, limits=LIMITS):
-    low, high = limits[0] + max_step, limits[1] - max_step
-    if low > high:
-        return (limits[0] + limits[1]) / 2.0
-    return min(max(now, low), high)
+def base_for(now, step, limits=LIMITS):
+    """Where a step of `step` um starts: the present position when base + step stays inside the limits, else as near
+    as possible (a 300 um step: 0 -> 300 and back, the line return of a 0 / 300 SPEM)."""
+    return min(max(now, limits[0]), limits[1] - step)
 
 
 def run(gw, steps, repeats, tolerance, rest_s=0.2, beat=lambda: None, log=print, timeout_s=2.0):
     """Every axis, every step size forward and back. Returns {axis: {step: [results]}} and the start positions."""
-    max_step = max(steps)
     start, results = {}, {}
     for axis, write_attr, read_attr, _ in AXES:
         start[axis] = _value(gw, read_attr)
     try:
         for axis, write_attr, read_attr, volt_attr in AXES:
-            centre = centre_for(start[axis], max_step)
-            log("\n=== %s: start %.3f um, steps around %.3f um" % (axis, start[axis], centre))
-            one_step(gw, write_attr, read_attr, centre, tolerance, timeout_s)
-            time.sleep(0.5)
+            log("\n=== %s: start %.3f um" % (axis, start[axis]))
             results[axis] = {}
             for step in steps:
+                base = base_for(start[axis], step)
+                one_step(gw, write_attr, read_attr, base, tolerance, timeout_s)
+                time.sleep(rest_s)
                 for repeat in range(repeats):
-                    for direction, target in (("+", centre + step), ("-", centre)):
+                    for direction, target in (("+", base + step), ("-", base)):
                         beat()
                         r = one_step(gw, write_attr, read_attr, target, tolerance, timeout_s)
                         r.update(direction=direction, repeat=repeat + 1)
                         results[axis].setdefault(step, []).append(r)
-                        log("%s step %s%g um: write %.1f ms, read-back at target after %s, %d reads, states %s%s%s"
-                            % (axis, direction, step, 1e3 * r["write_s"],
-                               "%.1f ms" % (1e3 * r["reach_s"]) if r["reach_s"] is not None else "NOT REACHED",
-                               r["reads"], "/".join(r["states"]),
-                               ", overshoot %.3f um" % r["overshoot_um"] if r["overshoot_um"] > tolerance else "",
+                        log("%s %g -> %g um (step %s%g): write %.1f ms, first read %.1f ms after the write: %s%s%s"
+                            % (axis, target - step if direction == "+" else target + step, target, direction, step,
+                               1e3 * r["write_s"], 1e3 * (r["first_read_s"] or 0),
+                               "AT the target" if r["at_first_read"] else
+                               ("at the target after %.1f ms" % (1e3 * r["reach_s"]) if r["reach_s"] is not None
+                                else "NOT REACHED"),
+                               ", states %s" % "/".join(r["states"]),
                                "" if r["stable"] else ", NOT STABLE"))
                         time.sleep(rest_s)
     finally:
@@ -125,29 +127,37 @@ def run(gw, steps, repeats, tolerance, rest_s=0.2, beat=lambda: None, log=print,
 
 
 def propose(results, configured, margin_s=0.005, max_step=None):
-    """The settle values from the measured times: base_s = slowest small step (<= 1 um) + margin; per_um_s = the
-    largest (time - base) / step of the larger steps; never below `configured`. Also the measured table."""
-    table, reach = [], {}
+    """The settle values. When every read-back is at the target at the first read, the read-back shows only that the
+    command is there when the write returns: nothing to fit, the configured values stay (max_s raised to cover the
+    largest step). Else base_s = the median time of the small steps (<= 1 um) + margin, per_um_s = the largest
+    (median - base) / step of the larger steps: medians, as one slow Tango read (397 ms once on srv12) must not decide.
+    Never below `configured`. Returns the table, the measured fit (None: nothing to fit), the proposal."""
+    table, reach, all_first = [], {}, True
     for axis, by_step in results.items():
         for step, rows in sorted(by_step.items()):
             times = [r["reach_s"] for r in rows if r["reach_s"] is not None]
-            missed = sum(1 for r in rows if r["reach_s"] is None)
-            states = sorted({s for r in rows for s in r["states"]})
-            table.append({"axis": axis, "step": step, "n": len(rows), "missed": missed,
+            all_first = all_first and all(r.get("at_first_read") for r in rows)
+            table.append({"axis": axis, "step": step, "n": len(rows),
+                          "missed": sum(1 for r in rows if r["reach_s"] is None),
+                          "at_first": sum(1 for r in rows if r.get("at_first_read")),
                           "median_ms": 1e3 * statistics.median(times) if times else None,
                           "max_ms": 1e3 * max(times) if times else None,
                           "write_ms": 1e3 * statistics.median([r["write_s"] for r in rows]),
+                          "first_read_ms": 1e3 * statistics.median([r.get("first_read_s") or 0 for r in rows]),
                           "overshoot_um": max(r["overshoot_um"] for r in rows),
-                          "unstable": sum(1 for r in rows if not r["stable"]), "states": states})
+                          "unstable": sum(1 for r in rows if not r["stable"]),
+                          "states": sorted({s for r in rows for s in r["states"]})})
             if times:
-                reach[step] = max(reach.get(step, 0.0), max(times))
-    small = [t for s, t in reach.items() if s <= 1.0] or list(reach.values()) or [0.0]
-    base = max(small) + margin_s
-    slope = max([(t - base) / s for s, t in reach.items() if s > 1.0 and t > base] or [0.0])
-    measured = {"base_s": round(base, 4), "per_um_s": round(slope, 6)}
+                reach[step] = max(reach.get(step, 0.0), statistics.median(times))
     conf = configured or {}
-    proposal = {"base_s": round(max(measured["base_s"], float(conf.get("base_s", 0.0))), 4),
-                "per_um_s": round(max(measured["per_um_s"], float(conf.get("per_um_s", 0.0))), 6)}
+    measured = None
+    if not all_first and reach:
+        small = [t for s, t in reach.items() if s <= 1.0] or list(reach.values())
+        base = max(small) + margin_s
+        slope = max([(t - base) / s for s, t in reach.items() if s > 1.0 and t > base] or [0.0])
+        measured = {"base_s": round(base, 4), "per_um_s": round(slope, 6)}
+    proposal = {"base_s": round(max((measured or {}).get("base_s", 0.0), float(conf.get("base_s", 0.0))), 4),
+                "per_um_s": round(max((measured or {}).get("per_um_s", 0.0), float(conf.get("per_um_s", 0.0))), 6)}
     top = max_step if max_step is not None else max(reach or {0: 0})
     proposal["max_s"] = round(max(float(conf.get("max_s", 0.0)), proposal["base_s"] + proposal["per_um_s"] * top), 3)
     return table, measured, proposal
@@ -206,20 +216,28 @@ def main(argv=None):
                 print("    %s NOT READ: %s" % (name, exc))
         for axis, _, _, _ in AXES:
             print("configured %s.settle: %s" % (axis, json.dumps(axes_cfg.get(axis, {}).get("settle"))))
-        t0 = time.perf_counter()
         n = 20
+        t0 = time.perf_counter()
         for _ in range(n):
             _value(gw, "Xmao")
-        print("one read of Xmao through the gateway: %.1f ms (mean of %d)" % (1e3 * (time.perf_counter() - t0) / n, n))
+        read_ms = 1e3 * (time.perf_counter() - t0) / n
+        t0 = time.perf_counter()
+        for _ in range(n):
+            _state(gw)
+        state_ms = 1e3 * (time.perf_counter() - t0) / n
+        print("one read through the gateway (mean of %d): Xmao %.1f ms, State %.1f ms" % (n, read_ms, state_ms))
+        print("after each PI write a scan already spends about %.0f ms before the analyser starts (50 ms + one State "
+              "read + one Xmao read); the settle counts from the write, so it adds only what is above that"
+              % (50 + state_ms + read_ms))
         print("steps (um): %s, %d repeats, forward and back, tolerance %g um" % (
             ", ".join("%g" % s for s in steps), args.repeats, args.tolerance))
 
         results, start = run(gw, steps, args.repeats, args.tolerance,
                              beat=(lambda: scan_lock.beat(token)) if token else (lambda: None),
                              timeout_s=0.5 if simulate else 2.0)
-        print("\n=== Results: time from the write to the read-back at the target (Xmao / Ymao)")
-        print("%-5s %8s %4s %10s %10s %9s %10s %s" % ("axis", "step um", "n", "median ms", "max ms", "write ms",
-                                                      "overshoot", "states seen / problems"))
+        print("\n=== Results: is the read-back (Xmao / Ymao) at the target, and when (from the start of the write)")
+        print("%-5s %8s %4s %9s %10s %10s %10s %9s %s" % ("axis", "step um", "n", "write ms", "first rd ms",
+                                                        "at 1st rd", "median ms", "max ms", "states / problems"))
         conf = axes_cfg.get("PI X", {}).get("settle")
         table, measured, proposal = propose(results, conf, max_step=max(steps))
         for row in table:
@@ -228,24 +246,30 @@ def main(argv=None):
                 problems.append("%d NOT REACHED" % row["missed"])
             if row["unstable"]:
                 problems.append("%d NOT STABLE" % row["unstable"])
-            print("%-5s %8g %4d %10s %10s %9.1f %10.3f %s%s" % (
-                row["axis"], row["step"], row["n"],
+            print("%-5s %8g %4d %9.1f %10.1f %10s %10s %9s %s%s" % (
+                row["axis"], row["step"], row["n"], row["write_ms"], row["first_read_ms"],
+                "%d/%d" % (row["at_first"], row["n"]),
                 "%.1f" % row["median_ms"] if row["median_ms"] is not None else "-",
-                "%.1f" % row["max_ms"] if row["max_ms"] is not None else "-", row["write_ms"], row["overshoot_um"],
+                "%.1f" % row["max_ms"] if row["max_ms"] is not None else "-",
                 "/".join(row["states"]), (" | " + ", ".join(problems)) if problems else ""))
         moving = any("MOVING" in row["states"] for row in table)
         print("\nState: %s" % ("MOVING seen during some moves: the scan's wait for the state does part of the work"
                                if moving else "never MOVING (as expected for an analogue output): only the settle "
                                "time makes a scan wait after a PI move"))
         print("\n=== PROPOSED motors.axes.PI X / PI Y .settle (config/acquisition.json; NOT applied: upload this report)")
-        print("fitted to the read-back alone (+5 ms): base_s %.4f, per_um_s %.6f" % (measured["base_s"],
-                                                                                   measured["per_um_s"]))
+        if measured is None:
+            print("Every read-back was AT the target at the first read: the command is on the card when the write "
+                  "returns, for every step size. The read-back cannot show more (it is the command, not a sensor): "
+                  "nothing to fit; the configured values stay, max_s covers the largest step.")
+        else:
+            print("fitted to the read-back (medians, +5 ms): base_s %.4f, per_um_s %.6f" % (measured["base_s"],
+                                                                                       measured["per_um_s"]))
         if any(row["missed"] for row in table):
             print("WARNING: some read-backs never reached the target within the time limit (see NOT REACHED): the "
                   "tolerance may be too small for the card, or the stage did not follow; check before using this")
-        print("proposed (never below the configured values, which stand for the piezo's own mechanics that Xmao "
-              "cannot show): %s" % json.dumps(proposal))
-        for step in (0.1, 1.0, 10.0, 100.0):
+        print("proposed (never below the configured values, which stand for the piezo's own mechanics): %s"
+              % json.dumps(proposal))
+        for step in sorted({0.1, 1.0, 10.0, 100.0, max(steps)}):
             print("    a step of %g um would wait %.1f ms" % (step, 1e3 * engine.ScanContext.settle_time(proposal, step)))
         print("\nPI X / PI Y were put back to %s" % ", ".join("%s %.3f um" % kv for kv in start.items()))
     finally:

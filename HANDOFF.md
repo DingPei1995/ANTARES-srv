@@ -12,11 +12,11 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 still untried). Tango library in `programs/python_control/data/tango_lib/`; offline `python tools/tango_lib.py
 [find|device|check]`. Next double-click "ANTARES server test" = the Tango scan again (fixed: 14 devices lost their
 attribute list to a Latin-1 unit); upload the .txt and .json.gz, move the .json.gz to data/tango_lib/.
-**Now: PI X / PI Y timing (owner allowed the test to write).** Double-click "ANTARES server test" =
-`tools/test_pi_timing.sh`: MOVES PI X / PI Y (about 1 min; choose the largest step), puts them back, report
-`reports/pi_timing_<server>_<time>.txt`. From it set `motors.axes.PI X / PI Y .settle` (now 0.02 s + 0.001 s/um, max
-0.2 s, not verified). The readings are the command only (no sensor): with beam, a SPEM over a sharp edge (forward vs
-backward lines, or the first point of a line) shows whether the delay is long enough.
+**PI X / PI Y timing (2026-12-07):** srv12 test 13:31: the read-back (Xmao / Ymao, the command) is at the target when
+the write returns (about 35 ms), every step; State always ON. Settle now 0.02 s + 0.001 s/um, max 0.35 s (a 0 / 300
+line return waits 0.32 s; steps below about 80 um add nothing to the ~100 ms a scan already spends after a write).
+Still to check WITH BEAM: a SPEM 0 / 300 / 10 over a sharp edge; the first column after each line return against the
+others (shifted or blurred: raise base_s / per_um_s). `tools/test_pi_timing.sh` (300 um option) can be run again.
 
 **2026-12-04:** `ChangeConfiguration` numbers from the srv12 report: HU256 = 1 (LOW ENERGY), HU60 = 2 (HIGH ENERGY),
 now in `change_arguments`. To check: select HU256 in the Undulator panel and back to HU60, see currentConfiguration

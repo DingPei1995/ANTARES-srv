@@ -14,15 +14,15 @@ max="${ANTARES_PI_MAX_STEP:-}"
 seen=""
 if [ -z "$ANTARES_NO_QUESTION" ] && [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; then
     max="$(zenity --list --radiolist --title="ANTARES PI timing test (MOVES PI X / PI Y)" --width=600 --height=300 \
-        --text="This test MOVES PI X and PI Y (the piezo stage, lateral only) around their position, about 1 minute,
+        --text="This test MOVES PI X and PI Y (the piezo stage, lateral only) over up to their whole range, about 2 minutes,
 then puts them back. Nothing else moves. No scan may run meanwhile.
 
 Largest step (the fast axis' line return of a SPEM is about its range):" \
         --column="" --column="Largest step (um)" --column="" \
-        FALSE 20 "small range only" TRUE 50 "usual SPEM ranges" FALSE 100 "large ranges" 2>/dev/null)"
+        FALSE 50 "small ranges" FALSE 100 "middle ranges" TRUE 300 "full range: 0 / 300 line return (0 <-> 300 um)" 2>/dev/null)"
     [ -z "$max" ] && exit 0                                   # Cancel: nothing moved
 fi
-max="${max:-50}"
+max="${max:-300}"
 access=write                                                  # the access switch, as run.sh
 [ "$(head -c 20 "$HOME/.antares_access" 2>/dev/null | tr -d '[:space:]')" = read ] && access=read
 {
@@ -42,7 +42,7 @@ access=write                                                  # the access switc
 } 2>&1 | tee "$REPORT" | if [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; then
     # a window that shows the line being done (the test takes about a minute; nothing else opens)
     tee /dev/stderr | sed -u 's/^/# /' | zenity --progress --pulsate --auto-close --no-cancel --width=700 \
-        --title="ANTARES PI timing test: PI X / PI Y moving (about 1 min)" --text="starting ..." 2>/dev/null
+        --title="ANTARES PI timing test: PI X / PI Y moving (about 2 min)" --text="starting ..." 2>/dev/null
 else
     cat
 fi
