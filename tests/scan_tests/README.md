@@ -36,6 +36,3 @@ available, load) in its report.
 The files open in ARPES viewer (its ANTARES loader), which starts in the spool folder of the beamtime.
 
 Upload the report to GitHub (ANTARES-srv, folder `reports/`) and tell Claude.
-
-中文：双击对应的 Test_*.sh，选择 setup，在打开的窗口里设置参数并运行扫描，结束后关闭 Data acquisition；
-每个扫描在 test_data/ 生成一个 .nxs 文件（中途中断也保留已测的点），报告在 reports/。

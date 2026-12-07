@@ -161,25 +161,3 @@ python -m pytest tests                    # this repository's own files
 cd programs/beamtime_assistant && python -m pytest                                 # the Beamtime Assistant
 cd programs/python_control && QT_QPA_PLATFORM=offscreen python tests/test_ui_panels.py   # Python Control (and the other tests/*.py)
 ```
-
-> **服务器测试**：双击桌面上的 **ANTARES server test**（第一次先运行 `./install.sh --icons-only` 生成图标，或在文件管理器里双击
-> `launchers/Server_test.sh` 选 Run）。测试结束时会弹窗问你看到了什么，报告存在 `reports/`，把它上传到 GitHub 的
-> `reports/` 文件夹即可。
->
-> **中文简要说明**：本仓库是 ANTARES 程序在 beamline 服务器（srv12、srv11）上的版本：直接运行原版程序（PyQt5），
-> 用服务器的 conda（`/usr/Local/miniforge3`，SOLEIL 的 conda-forge 镜像）建的环境 `antares`（Python 3.12）。
-> 第一次：`./install.sh`（建环境、桌面放图标），然后 `./check.sh`（只读检查，生成报告发给我）。
-> `programs/` 里就是 Python Control 和 Beamtime Assistant（Advisor）本身（2026-11-30 起带历史并入本仓库，直接在这里改；
-> advisor / assistant 两个仓库是下游）。Windows 分析器电脑：用 `programs\python_control`，`config\site.json` 选 analyser_pc。所有程序只连真实 Tango，默认只读；读/写由桌面上的 **ANTARES access** 图标切换
-> （`launchers/Access_switch.sh`，双击即可；WRITE 时程序启动后直接可以动电机、扫描，每个操作仍会确认并记日志；
-> 切换后要把已开的窗口关掉重开）。WRITE 时开放所有硬件的写入控制：Python Control 全部窗口，以及 Beamtime Assistant
-> （它的移动和扫描仍经过安全检查并在窗口里批准）。硬件写入操作的报错（失败或被拒绝的命令/写入，含 Tango 原因和
-> traceback）记录在 `error_logs/write_errors_<日期>.log`，`check.sh` 会显示最近的内容。
-> Data acquisition 新增 Motor scan（任意 1–2 个电机 / DeflX / hv × MBS）、Rotation scan（SRn / SRz，自动修正样品位置，
-> 保持同一个样品点）和 SigRay vs MCP（capillary 对准，PI X × PI Z 的 MCP 强度）；每个扫描开始前检查限位、防碰撞和 2D 文件大小
-> （太大时提示 combine slices to 20）。
-> Trend 图标（以及主面板的 Trend）现在打开 TangoRoot 自带的 ATK Trend（只读）；打不开时退回 Python Control 自己的趋势窗口。
-> 所有硬件操作按天记录在 `operation_logs/operations_<日期>.log`，保留一周。设定值输入后按 **Go**，输入的值保留在框里；
-> 确认框 Yes 在左、No 在右。服务器登录环境里的 `PYTHONPATH`/`LD_LIBRARY_PATH` 指向旧的 Python 3.6 包，
-> `run.sh` 只对这些程序清掉，不影响服务器上别的程序。界面发虚：PC 上 X server 程序设 "替代高 DPI 缩放行为 = 应用程序"，
-> 服务器上 `echo 1.5 > ~/.antares_ui_scale`。以前的 Python 3.6 + Tk 版本已移除。

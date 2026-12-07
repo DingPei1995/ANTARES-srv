@@ -27,7 +27,7 @@ One repository for the beamline servers srv11 / srv12 and the Windows PC of the 
   (`launchers/Server_test.sh` -> `tools/lib/server_test.sh`, which runs the `.sh` at the top of `tools/`), reports in
   `reports/`. **`tools/` holds only the file of the current test** (owner, 2026-12-07: no mis-click): when a test is
   done, move it (and its .py) to `tools/archive/`; helpers that are still used live in `tools/lib/`. Numbers in the standard format
-  (1234.5), English documentation (a short Chinese summary in README / HANDOFF is fine). See HANDOFF.md.
+  (1234.5), English only in the repository (owner, 2026-12-07: the repository is public; no Chinese summaries). See HANDOFF.md.
 - **How long the tests take (owner, 2026-12-07: "after 5 min I cannot tell stuck from normal").** Run every suite
   that takes more than a few seconds through `python devtools/timed.py <name> [--cwd DIR] -- <command>`: it prints
   the usual time (median of the last passing runs, kept in `devtools/test_times.json`, committed) and the time after

@@ -43,6 +43,11 @@ first..last of the recorded temperature (in K); agent op `per_point`. COOX files
 read as before (tests: maps, SPEM order, photon energy, the log, the window). Data acquisition's Data viewer reads
 named keys only and is unaffected (tested with per-point values on).
 
+**English only: the repository is public.** Owner: remove the Chinese notes. Removed the Chinese summaries of
+README.md, HANDOFF.md (its last part, a repeat of the English parts), `tests/scan_tests/README.md` and
+`test_data/README.md`, and a Chinese file name in `_internal/README.md`; CLAUDE.md now says English only. Kept: the
+Beamtime Assistant still accepts a "yes" typed in Chinese (an answer the program reads, not text of the repository).
+
 **Data format: "COOX's list", from the recording test of srv12 (16:00).** The report gave what was missing: the
 RecordingManager's recording configurations ("default", "default_2"), its device lists (39 devices at the start,
 7 at the end) and the TangoRecorder's schemas (which attributes of each device or Tango class, in which context;

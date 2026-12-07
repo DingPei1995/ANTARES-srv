@@ -1,6 +1,6 @@
 # Handoff: srv11 / srv12 (2026-11-30, end of session; Beamtime Assistant rework and one-key homing of 2026-12-02 in part 0)
 
-State for the next session: **real tests of Data acquisition on the beamline**. 中文摘要在最后。
+State for the next session: **real tests of Data acquisition on the beamline**.
 
 **Rules from the owner: after every update, merge into `main` (and push). Every test on the servers is ONE
 double-click (desktop icon "ANTARES server test" = `launchers/Server_test.sh` -> `tools/lib/server_test.sh`); it asks
@@ -196,7 +196,7 @@ Current optics read by a Motor scan's anti-collision; Go to position… on WRITE
   changed before 2026-11-30 (211, without `_vendor/` / `_apps/`) checked for use and outdated content. Removed:
   `docs/python_control/ACQUISITION_MODES_CN.md` (replaced by `ACQUISITION_MODES.md`, English, brought up to date:
   points stepped by this program, NeXus written into the data connection, the tests still to do R2 / R3 / D2-D8),
-  Python Control's old Chinese handover `_internal/会话交接文档.md` (its interface rules moved to part 4 here, the
+  Python Control's old handover in Chinese (`_internal/`) (its interface rules moved to part 4 here, the
   hidden items to `PythonVersion-File-Guide-EN.md`), the Windows `Shortcuts/*.lnk` and `python_path.txt` (made per PC
   by `Setup_Python.bat`, they pointed to C:\Code\PythonVersion; now in .gitignore: run `Setup_Python.bat` once again
   on the analyser PC). Updated: old names (PythonVersion, Beamtime Advisor, `_apps/antares_control`), the matplotlib
@@ -739,110 +739,3 @@ NOT verified yet (the real tests should check them, with short scans first):
   its safety checks and approval queue (its own Motor positions / Data acquisition windows stay read only).
   On READ (or no switch) the assistant is forced read only with agent control off, whatever its assistant.json.
 - Work on a `claude/...` branch, then merge into main when the user asks.
-
-## 中文摘要
-
-- 2026-12-03 Focus Scan：Scan limits 增加 PI X fixed / PI Y fixed 和按钮 *Set PI X / PI Y now...*（扫 PI X 时设 PI Y，反之亦然，扫 S-Z 时两者都设；每个轴一个确认框）；数值初始为打开窗口时读到的 piezo 位置；扫描本身不移动 piezo。
-
-- 2026-12-03 Targets & positions：一键 Go to position 改为本窗口内确认框（不再经 agent 窗口），移动中可 Stop；上方三栏 now（绿色、实时读取）/ go to（白色）/ change（无边框）；ARPES viewer 的 SPEM 按钮改为 *Cursor → Targets & positions*，只把计算出的坐标传回 Targets & positions，不再写入 Motor positions。
-
-- 2026-12-03 srv 首次真实 SPEM：(1) Data viewer 看不到实时数据——已修复（与 slices=20 无关：Assistant 把 live 文件夹改到了别处，Data viewer 读不到）。(2) 扫描变慢——尚未定因：扫描日志现在给出每点用时分解（移动、分析器、读图、保存），请再跑一次 SPEM 并上传这几行；很可能是 800 slices 的整幅图像（约 3 MB/点）经 Tango 传输所致。
-
-- **2026-12-03 SPEM 减小文件不再改探测器：** 新增“Slices saved in the file”（SPEM、Focus、Motor scan），保存每个点时把
-  cut 的角度 slices 合并（求和）到所选数目，分析器本身的设置不变；2D 文件大小检查按保存的 slices 计算，并提示用这个选项。
-  每次分析器扫描前（只写一次）把探测器窗口归位（`detector_home`：能量方向 StartX 252、EndX 1234；角度方向 StartY 151、EndY 950、NoSlices 800。12-03 更正：Y 是角度方向，X 是能量方向）。待在束线上确认这五个数值（扫描后图像应为 800 x 983）。
-
-- **2026-12-02 NeXus 文件补全位置信息：** 之前 srv 写的 .nxs 不含任何马达位置，所以 Exp Log 中未扫描的 PIX / PIY、S-Z、
-  S-T 等都是空的。现在每个 entry 在扫描开始时按 COOX 的格式写入所有马达、光子能量、样品温度、环流和偏振，以及
-  `center_ke`；不再写表单里的 `position` / `enabled`；EDC 只在不保留 cut 的扫描中保存（ARPES viewer 以 `<entry>#edc`
-  打开：单轴为 motor×E 的 cut，双轴 EDC SPEM 为 x-y-E 的 map，EDC 现按 [x][y][E] 网格保存；读回值 x_read/y_read
-  不再作为传感器写入；ARPES viewer 1.4.0 对没有角度/能量轴的数据拒绝 k 转换和 Fermi 工具）。待在束线上确认：马达位置是否需要像 COOX 那样减去 offset。
-
-- **2026-12-02 旧文件检查：** 检查了内容两天以上没改的 211 个文件。删除：ACQUISITION_MODES_CN.md（改为英文
-  ACQUISITION_MODES.md 并更新到现状）、Python Control 的旧中文交接文档（界面规则移到 HANDOFF 第 4 部分）、Windows 的
-  Shortcuts/*.lnk 和 python_path.txt（每台电脑由 Setup_Python.bat 生成；分析器电脑上需要重新运行一次）。其余旧名称、
-  旧说明已更新；其他文件都在使用且内容正确。
-
-- **2026-12-02 上下游：** 只剩两个上游仓库：ARPES-viewer（修正 ARPES viewer 的小问题）和 ANTARES-stage-alignment（更新算法和
-  config）。它们的内容拷贝到这里，不在这里修改。ANTARES-beamtime-advisor / ANTARES-beamtime-assistant 已过时，不再有下游。
-  光子能量相关扫描：先在 stage alignment 里做一组不同光能的 configs（`optics_vs_hv.json`），再拷贝过来使用。
-
-- **2026-12-02 一键位置和一键 homing：** 一键到达时马达 DISABLE（冷却）会等待（最多 600 秒），OFF 时自动发送 On，不再直接终止。
-  每个一键按钮旁有 Edit（需 staff 确认），修改的数值直接写入 presets.json / homing.json，并标为未验证。主腔样品台只保留
-  Go To Remove Sample（SN=62, SRz=0, SRn=120, SZ=39, ST=-1，先动 SN）。Homing 页面：有 COOX 文字说明的设备增加一键 homing，
-  步骤以文字说明为准（与旧 .moml 序列的差别逐条列出）；Wolter 没有文字说明，不加。新增服务器测试 test_one_key.sh（只读）。
-  **光子能量相关扫描（2026-12-03）：** Capillary 和 macro mirror 已开放（Capillary 在 70 / 95 eV 工作距离几乎不变，
-  不移动任何轴）；Zone plate 仍等待标定。每个光子能量设置出射狭缝开口（mono1/exitSlitAperture, µm）：在几个能量测得的值之间线性插值，目前没有数值
-  = 保持扫描前的读数（常数）。acquisition.json 的 energy_dependent_scans（optics, exit_slit）。
-
-- **2026-12-02 Beamtime Assistant 改版：** ARPES viewer 今天的两个界面修改（窗口记住位置；斜线角度从竖直方向算）已加入
-  Assistant 的简化版。主面板最上方是 Data storage（连接 Ruche 项目文件夹），Data acquisition 在 Assistant 进程内运行、
-  使用这个连接；Data acquisition 不再有 Data storage 标签，ANTARES 主面板不再有 Data acquisition 标签；install.sh 只生成
-  主面板和 Beamtime Assistant 两个图标。未连接前 Samples & devices、ARPES viewer、Data acquisition 为灰色。新增
-  Current optics（Zone plate + OSA / Capillary / Macro mirror，全局设置，Data acquisition 的防碰撞也读它）。Samples &
-  devices 从连接的文件夹选一个做好的 sample config，只显示（保留 Set SN by eye）；Done 后跳到 Targets & positions
-  （QuickAlignment 的 Stage & Optics 和 Rotate sample），在那里用 Go to position 移动马达（安全检查 + 审批窗口）。
-  扫描时马达因 DISABLE 太久变成 OFF（ATK 白色）时，扫描自动发送 On 命令（与 ATK 面板相同），回到 STANDBY 后继续。
-  Digital twin 暂停更新，相关文件移到 beamtime_assistant/twin/ 文件夹，以后整体更新。
-  文档移到仓库顶层 docs/：docs/technical 是两个程序合并的技术文档（2.0 版，英文 PDF），docs/python_control、
-  docs/beamtime_assistant；programs/beamtime_advisor 改名为 programs/beamtime_assistant。
-
-- **2026-12-01 srv12 扫描测试后的修改：** (1) 马达 DISABLE（冷却）时扫描等待它回到 STANDBY 再移动，最多 600 秒，不再直接
-  失败；(2) Data viewer 左图每个点一个像素、坐标准确，鼠标显示该点的扫描值和移动后读回的位置；(3) 扫描时显示剩余时间和
-  预计结束时间，开始前显示点数和测量时间；(4) 打开扫描窗口时分析器设置取自分析器当前值，SPEM / Focus 增加 Step time；
-  (5) 扫描时读数每 0.5 秒刷新且每个点后立即刷新，Start 下方显示当前点的位置（读回值）；(6) 参数面板：同一马达的
-  from / to / step 放在一行并以马达名命名，删除 Integration time，确认窗口写明马达名，参数自动记住（重启后也保留）；
-  (7) Map/Cut 可选择不移动 S-N / S-Z / S-T，已在位置的轴不再写入；Map 图一开始就是完整尺寸；单个 cut 时左图隐藏。
-- **2026-12-01 第二轮测试：** DISABLE 等待有效（Focus、Map/Cut、Scan sequence、M1A 都完成；S-T 每次冷却 43–67 秒，
-  rough SPEM 很慢）。修改：(1) 扫描范围默认以马达当前位置为中心 ±0.2 mm（PI ±20 µm），换马达时重新居中，每行有
-  "Around now" 按钮，不超出限位；(2) DeflX 默认取分析器当前值；(3) Map/Cut 位置表的 On 改为每行的 Rough 开关，
-  region 的 Sample position 只列出已有的行；(4) "Start test" 改名 "Test scan"，去掉蓝色；(5) M1A 曲线可以用鼠标读数，
-  显示每条曲线的最大 / 最小值及位置。
-
-- **需要考虑（用户提醒）：数据处理占用 srv11 的内存和 CPU。** 现在每张 cut 在 srv11 上的 Data acquisition 进程里排队、压缩
-  （gzip，占 CPU），再经 NFS 写到 srv5；srv11 本地还有缩小的副本和 Data viewer 的实时文件。原来的数据记录器（TangoRecorder）
-  在它自己的服务器上做这些。可否把重的工作搬到 srv5（在 srv5 上跑一个写文件的小服务，直接从 MBS 的 Tango 设备读图像）
-  要先测量：双击 tests/scan_tests/Test_Resources.sh；每次扫描测试也会记录 srv11 的内存。没有为此改动扫描代码。
-- **srv5 能否部署程序（待定）：** 双击 tests/scan_tests/Test_srv5_environment.sh（只读）。已知 srv5 上运行着 TangoRecorder：
-  说明它至少能跑由 Starter（Astor 管理）启动的 Tango 设备服务器（SOLEIL 存储链的服务器据所知是 Java，测试会打印进程命令行），
-  能通过 Tango 访问数据库和 Windows 电脑上的分析器设备（它读过 Image32），spool 磁盘在本地。所以最自然的部署方式也是一个
-  Tango 设备服务器（srv5 有 Python + PyTango 就用 PyTango，否则 Java），由 srv5 的 Starter 启动——这需要束线控制组 / IT 配合
-  （数据库登记、Starter、账号）。另一种是 antares 账号经 ssh 在 srv5 上跑 Python 进程（需要密钥、h5py / numpy / PyTango、
-  长时间运行的权限）。测试会查清这些条件。
-  **srv5 的负载**（用户在 Astor 里看到很多设备在 srv5 上运行）：同一个测试列出 srv5 上每个设备服务器、设备数和响应时间
-  （只读 ping，不需要 ssh），并经 ssh 记录 30 秒负载、CPU / 磁盘等待 / swap、最占 CPU 和内存的进程、全部 Java / Tango 进程
-  合计、磁盘和 NFS 服务器情况。若 srv5 已经很忙，就先把写文件留在 srv11（去掉 gzip 减负），或请 IT 另找靠近存储的机器。
-- 2026-11-30（最后）：按用户决定，数据直接写到 srv5，和以前相同的路径
-  （/nfs/srv5/spool1/tangorecorder/<项目>/<子目录>/<根文件名>_<时间>.nxs），不经过 RecordingManager；后台线程写入，
-  不拖慢 srv11；srv5 写不了时临时存 test_data/，之后补传；再复制到 Ruche。ARPES viewer 默认打开这个 srv5 目录。
-- 2026-11-30（晚上）：新增 tests/scan_tests/Test_*.sh（每个扫描窗口一个，双击运行）：选择 setup，打开对应扫描窗口，
-  后台记录运行情况，关闭 Data acquisition 后在 reports/ 生成报告。每次真实扫描都在 test_data/ 生成一个 .nxs 文件，
-  逐点写入，中途中断也保留已测的点。下一步：传输到 Ruche（尚未开始）。
-
-- 2026-11-30（之后）：Data acquisition 启动窗口顺序改为 Analyser、SPEM、Focus Scan、Map/Cut、Photon Energy、
-  Scan sequence（原 Custom scan，把前面的扫描组合起来依次运行）、Beamline Alignment、Data storage、Data viewer；
-  Motor scan 和 SigRay vs MCP 放在最后，只在 staff mode 显示。打开扫描窗口不再自动打开 Data viewer，扫描出现第一个
-  数据时才打开。删除了 Data viewer 的 "Follow the beamline scan (COOX)"。新增 "Setup"：正常 / 有 beam 无 optics
-  （ZP 和 capillary 在 parking position）/ 测试：无 beam 无 ZP、capillary（不问 VS.10，防碰撞只算分析器，转动不保持样品点）。
-
-- 2026-11-30 本 session 结束时：Data acquisition 统一为一个通用扫描（generic.py），各窗口只是快捷表单；Motor scan 选 S-Rn/S-Rz
-  时保持同一样品点；开始前检查限位、防碰撞、2D 文件大小、VS.10（分析器 / MCP 扫描）。真空颜色已与 COOX 一致（Tango quality）。
-  Cap Rz = i12-m-cx1/op/cap-mt-rz。下一个 session：Data acquisition 实测，先做第 0 节列出的未验证项（NeXus 录制、真实采集、
-  ScanServer 模式、SigRay 实测、VS.10 打开、实际样品上的转动），都用短扫描。
-
-- 2026-11-30：access switch 设为 WRITE 时开放所有硬件的写入控制（包括 Beamtime Assistant，其移动/扫描仍经过安全检查
-  和窗口批准）；新增 `error_logs/` 文件夹，记录硬件写入操作的报错（失败或被拒绝），每天一个文件。
-- 2026-11-30（第二次）：New value 后的按钮改为 Go，输入值保留；`operation_logs/` 按天记录所有硬件操作，保留一周；
-  确认框 Yes 在左、No 在右。
-
-- **规则：每次更新之后都 merge 到 `main` 并推送。**
-- 2026-11-29 srv11 的 check：6 个程序都正常；只读测试因 `check.sh` 以脚本方式运行 `readonly_test.py`
-  （模块是 `__main__`，sitecustomize 补不上 `WARNING_CATEGORIES`）而 NameError，已改为 import 方式运行。
-  srv11 的文件夹是 zip 下载的，不是 git clone。
-
-- srv12 仓库：删掉了 Python 3.6 + Tk 版本，改为在 conda 环境 `antares`（Python 3.12）里直接运行原版程序（PyQt5）。
-  只在开发环境里用模拟模式测过，服务器上还没跑过。
-- 下一步：在 srv12 上 `git pull`、`./install.sh`、`./check.sh`，把 `check_report_*.txt` 发给新 session 检查。
-- 服务器要点：conda 在 `/usr/Local/miniforge3/bin/conda`（不在脚本的 PATH 里），用 SOLEIL 镜像；登录环境里的
-  `PYTHONPATH`/`LD_LIBRARY_PATH` 指向旧 Python 3.6 包，会弄坏 numpy，我们的脚本只对自己的程序清掉；
-  srv11 和 srv12 共用 home；IT 的 taurus 环境不要动；pip 不能用（pypi 被代理拒绝）。

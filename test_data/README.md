@@ -15,6 +15,3 @@ copies). The files of this program are also copied from srv5 to Ruche
 (`/nfs/ruche-antares/antares-users/<project>/<dataSubDirectory>`, config `data_sync.to_ruche`).
 Code: `programs/python_control/acquisition/nexus_file.py`, `acquisition/data_sync.py`. The `.nxs` files are not
 committed. Test: `tests/scan_tests/Test_Data_sync.sh`.
-
-中文：扫描数据直接写到 srv5（和以前数据存储链相同的路径），不经过 RecordingManager；只有 srv5 写不了时才临时存在这里，
-之后自动补传到 srv5，再复制到 Ruche（校验和检查）。
