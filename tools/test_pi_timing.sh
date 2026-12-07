@@ -36,10 +36,16 @@ access=write                                                  # the access switc
     else
         (cd "$REPO/programs/python_control" && env -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
             PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 QT_QPA_PLATFORM=offscreen ANTARES_SITE=srv ANTARES_ACCESS="$access" \
-            timeout 900 "$PY" "$REPO/tools/pi_timing_test.py" --max-step "$max" "$@" 2>&1)
+            timeout 900 "$PY" -u "$REPO/tools/pi_timing_test.py" --max-step "$max" "$@" 2>&1)
         echo "exit code: $?"
     fi
-} 2>&1 | tee "$REPORT"
+} 2>&1 | tee "$REPORT" | if [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; then
+    # a window that shows the line being done (the test takes about a minute; nothing else opens)
+    tee /dev/stderr | sed -u 's/^/# /' | zenity --progress --pulsate --auto-close --no-cancel --width=700 \
+        --title="ANTARES PI timing test: PI X / PI Y moving (about 1 min)" --text="starting ..." 2>/dev/null
+else
+    cat
+fi
 if [ -z "$ANTARES_NO_QUESTION" ] && [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; then
     seen="$(zenity --entry --title="ANTARES PI timing test" --width=600 \
         --text="Optional: anything seen (the stage, COOX, errors)? Empty = nothing." 2>/dev/null)"

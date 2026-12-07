@@ -12,6 +12,11 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-07
 
+**PI timing test: visible while it runs.** Owner: the terminal stayed still and a Data acquisition window asked for a
+project. The PI test opens no program and needs no data connection (that is the scan tests, `tests/scan_tests/*.sh`,
+which also show nothing until Data acquisition is closed). Its output was buffered by the pipe to the report: now
+unbuffered (`python -u`), each line in the terminal and in a progress window (zenity) while PI X / PI Y move.
+
 **PI X / PI Y: a delay after each move set by the step size, and a test that measures it (it moves the piezo).**
 Owner: the delay of the piezo axes set by the step size; the test may write PI X / PI Y; a report to decide. As the
 piezo never shows MOVING (an analogue output) a SPEM step waited only 50 ms. Now `motors.axes.<PI X / PI Y / PI Z>.settle`
