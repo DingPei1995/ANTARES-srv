@@ -20,6 +20,13 @@
    "seconds": 78.8
   }
  ],
+ "python_control:test_ui_panels": [
+  {
+   "date": "2026-12-07 15:10",
+   "host": "vm",
+   "seconds": 54.3
+  }
+ ],
  "srv:pytest tests": [
   {
    "date": "2026-12-07",
