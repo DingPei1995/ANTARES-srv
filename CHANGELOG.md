@@ -12,6 +12,14 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-07
 
+**`tools/` keeps only the test to click.** Owner: archive the finished tests so that none is started by mistake.
+`tools/` now holds only `test_pi_timing.sh`; the finished tests (beam down, Tango scan, beamline energy, one-key, new
+scans, vacuum colours, Trend) are in `tools/archive/` (README with what each read), the helpers still used (the PI
+test's Python, the Tango library, `server_test.sh`, the scripts of `tests/scan_tests/`) in `tools/lib/`. Their paths
+to the repository and to each other follow; `launchers/Server_test.sh` -> `tools/lib/server_test.sh`, which runs
+every `.sh` at the top of `tools/` (no edit when the current test changes). CLAUDE.md states the rule; the tests check
+that `tools/` holds only the current test.
+
 **PI timing on srv12 (13:31): the read-back is at the target when the write returns; settle up to 300 um.** The report
 (`reports/pi_timing_srv12_2026-12-07_133117.txt`, steps 0.1 .. 100 um, both axes put back): writing X / Y takes about
 35 ms and the FIRST read after it (State + Xmao, about 70 ms) is already at the target, at every step size; State always

@@ -1,6 +1,6 @@
 """Server test (2026-11-30): the new scans of Data acquisition on the REAL positions, read only.
 
-Run by tools/test_new_scans.sh (desktop icon "ANTARES server test"), in programs/python_control with site/ on the path.
+Run by tools/archive/test_new_scans.sh (desktop icon "ANTARES server test"), in programs/python_control with site/ on the path.
 Nothing is sent to the beamline: the gateway is read only (--read-only always wins) and every scan is a DRY RUN.
 
     1. positions now, the stage calibrations, the optic in use (ANTARES_OPTIC = ZP / Capillary, asked by the .sh)

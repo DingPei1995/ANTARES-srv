@@ -4,7 +4,7 @@
 # srv5 through ssh with a key (system, memory, disks, Python / Java / Tango / h5py, the recorder's process, rights).
 # READ ONLY: nothing is installed, started or changed on srv5; no password is asked.
 # Report: reports/srv5_environment_<server>_<time>.txt
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
 REPORT="$REPORTS/srv5_environment_$(hostname -s)_$(date +%F_%H%M%S).txt"
@@ -17,7 +17,7 @@ PY="${ANTARES_PYTHON:-$HOME/miniforge3/envs/antares/bin/python}"
         echo "MISSING: $PY (run ./install.sh first)"
     else
         env -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 \
-            timeout 600 "$PY" "$REPO/tools/srv5_env_test.py" 2>&1
+            timeout 600 "$PY" "$REPO/tools/lib/srv5_env_test.py" 2>&1
         echo "exit code: $?"
     fi
     echo "Report: $REPORT"

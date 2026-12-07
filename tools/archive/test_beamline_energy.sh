@@ -1,11 +1,11 @@
 #!/bin/bash -l
-# Server test (2026-12-03): the beamline energy configuration HU60 / HU256 - READ ONLY (tools/beamline_energy_check.py).
+# Server test (2026-12-03): the beamline energy configuration HU60 / HU256 - READ ONLY (tools/archive/beamline_energy_check.py).
 # Python Control switches i12-m-c00/ex/beamlineenergy with ChangeConfiguration(<DevShort>) when the undulator in use is
 # selected; this test reads which number is which (command descriptions, device and class properties), the state of
 # the device and of both undulators, and what Python Control would send. Nothing is sent to the beamline.
-# Double-click: the desktop icon "ANTARES server test" (tools/server_test.sh) runs it; or this file alone.
+# Double-click: the desktop icon "ANTARES server test" (tools/lib/server_test.sh) runs it; or this file alone.
 # Report: reports/beamline_energy_<server>_<time>.txt (ANTARES_REPORTS: elsewhere).
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
 REPORT="$REPORTS/beamline_energy_$(hostname -s)_$(date +%F_%H%M%S).txt"
@@ -28,7 +28,7 @@ fi
     else
         (cd "$REPO/programs/python_control" && env -u ANTARES_ACCESS -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
             PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 QT_QPA_PLATFORM=offscreen \
-            timeout 300 "$PY" "$REPO/tools/beamline_energy_check.py" 2>&1)
+            timeout 300 "$PY" "$REPO/tools/archive/beamline_energy_check.py" 2>&1)
         echo "exit code: $?"
     fi
     echo

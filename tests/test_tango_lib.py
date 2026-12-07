@@ -1,11 +1,11 @@
-"""tools/tango_scan.py (the Tango library, 2026-12-07) with a fake database, and tools/tango_lib.py offline.
+"""tools/lib/tango_scan.py (the Tango library, 2026-12-07) with a fake database, and tools/lib/tango_lib.py offline.
 python -m pytest tests"""
 import json
 import os
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(REPO, "tools"))
+sys.path.insert(0, os.path.join(REPO, "tools", "lib"))
 
 import numpy                                                            # noqa: E402
 

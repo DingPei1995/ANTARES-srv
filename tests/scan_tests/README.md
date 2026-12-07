@@ -15,7 +15,7 @@ wait, swap, top processes, Java / Tango total, disks, NFS); nothing installed or
 | `Test_Ruche_access.sh` | can srv11 / srv12 write the data directly to Ruche, and could a user's login open his project folder? NFS mounts (sec=sys or krb5), roots and project folders (owner, group, rights), the data storage's project (Tango, read only), identity services (LDAP, sssd, Kerberos), optionally one user's login (password in a window, never written). Only change: a probe folder + 4 MB file in the current Ruche project and in antares-soleil/com-antares, removed at once; report `reports/ruche_access_<server>_<time>.txt` |
 | `Test_Data_connection.sh` | (after the scan tests; read only) the data connection: which project Data acquisition is connected to, what is still on srv5 (files not yet moved to Ruche, the file list, requests and fetched copies of the ARPES viewers), the newest com-antares files on Ruche checked, the scan lock; report `reports/data_connection_<server>_<time>.txt`. (Replaces Test_Data_sync.sh, the old srv5 -> Ruche copy, no longer used on the servers.) |
 
-Each one (`tools/scan_test.sh <window>`):
+Each one (`tools/lib/scan_test.sh <window>`):
 
 1. asks the setup: *Test: no beam, no ZP / capillary* (preselected), *Beam, ZP and capillary parked*, or *Normal*;
 2. opens the Data acquisition program (on Tango; read or write as the access switch says: real scans need WRITE)

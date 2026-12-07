@@ -1,6 +1,6 @@
 """Server test (2026-12-02): the one-key lists of Python Control - READ ONLY.
 
-Run by tools/test_one_key.sh, in programs/python_control with site/ on the path. Nothing is written or commanded:
+Run by tools/archive/test_one_key.sh, in programs/python_control with site/ on the path. Nothing is written or commanded:
 for the one-key positions (config/presets.json) and every one-key homing (config/homing.json "auto"), each axis:
 its state, its position now, and whether the device has the commands the homing sends (InitializeReferencePosition,
 Forward, Backward, DefinePosition, Init, On) and the attributes it reads (velocity of SN). The plans are printed as

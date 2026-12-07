@@ -1,4 +1,4 @@
-"""tools/beam_down_check.py (the double-click tools/test_beam_down.sh, 2026-12-07): the decision and the report.
+"""tools/archive/beam_down_check.py (the double-click tools/archive/test_beam_down.sh, 2026-12-07): the decision and the report.
 python -m pytest tests"""
 import os
 import subprocess
@@ -6,7 +6,7 @@ import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTROL = os.path.join(REPO, "programs", "python_control")
-sys.path.insert(0, os.path.join(REPO, "tools"))
+sys.path.insert(0, os.path.join(REPO, "tools", "archive"))
 sys.path.insert(0, CONTROL)
 
 import beam_down_check as check                                         # noqa: E402
@@ -55,7 +55,7 @@ def test_script_in_simulation():
                PYTHONPATH=os.path.join(REPO, "site"))
     env.pop("ANTARES_ACCESS", None)
     before = sorted(os.listdir(os.path.join(CONTROL, "config")))
-    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "beam_down_check.py"), "--beam-down", "yes"],
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "archive", "beam_down_check.py"), "--beam-down", "yes"],
                          cwd=CONTROL, env=env, capture_output=True, text=True, timeout=180)
     assert out.returncode == 0, out.stdout[-2000:] + out.stderr[-2000:]
     assert "=== Decision" in out.stdout and "i12-m-cx1/ex/pi" in out.stdout and "=== PROPOSED change" in out.stdout

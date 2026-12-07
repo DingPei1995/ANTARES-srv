@@ -3,7 +3,7 @@
 # Read only: it only reads files of TangoRoot and starts the ATK Trend window, which reads attributes and
 # cannot write any. Nothing of the repository changes apart from logs/tango_trend_test/.
 #
-#     double-click launchers/Server_test.sh (desktop: "ANTARES server test"), or tools/find_tango_trend.sh
+#     double-click launchers/Server_test.sh (desktop: "ANTARES server test"), or tools/archive/find_tango_trend.sh
 #
 # What it looks for: the class fr.esrf.tangoatk.widget.attribute.Trend in the ATKWidget jar of TangoRoot
 # (the trend that ATKPanel and Jive use; it has its own main(): "Trends" window, optional settings file),
@@ -14,7 +14,7 @@
 # java -cp <TangoRoot>/share/java/* (the Java 8 jars, not share/java6). It stops at the first that opens.
 # At the end a box asks whether the window opened with moving curves; the answer goes into the report:
 # reports/trend_<server>_<time>.txt (ANTARES_REPORTS: another folder). Upload it to GitHub, folder reports/.
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 OUT="$REPO/logs/tango_trend_test"
 mkdir -p "$OUT"
 STAMP="$(date +%F_%H%M%S)"

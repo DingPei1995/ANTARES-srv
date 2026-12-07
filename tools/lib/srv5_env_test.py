@@ -109,7 +109,7 @@ def ssh_advice(stderr):
                 "     again. Never switch off the host key check.")
     if "Permission denied" in stderr or "password" in stderr.lower():
         return ("ssh refused: this account has no key accepted by srv5; ask IT, or run the part 4 commands (in "
-                "tools/srv5_env_test.py, REMOTE) on srv5 by hand.")
+                "tools/lib/srv5_env_test.py, REMOTE) on srv5 by hand.")
     return ""
 
 

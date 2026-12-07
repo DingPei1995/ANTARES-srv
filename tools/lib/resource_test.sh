@@ -3,7 +3,7 @@
 # CPU, disk), the hosts of the data devices, the writing speed to srv5 (NFS), whether srv5 can run programs (ssh).
 # MEASURES ONLY: the programs are not changed, nothing is sent to Tango; a test file of ANTARES_RESOURCE_MB MB
 # (default 50) is written and removed in /tmp and in the srv5 data folder. Report: reports/resources_<server>_<time>.txt
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
 REPORT="$REPORTS/resources_$(hostname -s)_$(date +%F_%H%M%S).txt"
@@ -17,7 +17,7 @@ PY="${ANTARES_PYTHON:-$HOME/miniforge3/envs/antares/bin/python}"
     else
         (cd "$REPO/programs/python_control" && env -u ANTARES_ACCESS -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
             PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 QT_QPA_PLATFORM=offscreen \
-            timeout 900 "$PY" "$REPO/tools/resource_test.py" 2>&1)
+            timeout 900 "$PY" "$REPO/tools/lib/resource_test.py" 2>&1)
         echo "exit code: $?"
     fi
     echo "Report: $REPORT"

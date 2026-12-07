@@ -1,11 +1,11 @@
 #!/bin/bash -l
 # Server test (2026-12-07): the beam is DOWN now - read the instrument; the report proposes the beam-loss settings.
-# Double-click this file, or the desktop icon "ANTARES server test" (tools/server_test.sh) runs it.
-# READ ONLY on the beamline (nothing is sent): tools/beam_down_check.py reads the front end (tdl-i12-m/vi/tdl.1:
+# Double-click this file, or the desktop icon "ANTARES server test" (tools/lib/server_test.sh) runs it.
+# READ ONLY on the beamline (nothing is sent): tools/archive/beam_down_check.py reads the front end (tdl-i12-m/vi/tdl.1:
 # state, status, ring current), the machine status, VS.10 and the piezo stage, decides what the beam watch of
 # "Restart the scan after a beam loss" must know, and prints it as a PROPOSED change (nothing written on the server).
 # Upload the report: the change then goes into config/acquisition.json on main. Report: reports/beam_down_<server>_<time>.txt (ANTARES_REPORTS: elsewhere).
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
 REPORT="$REPORTS/beam_down_$(hostname -s)_$(date +%F_%H%M%S).txt"
@@ -36,7 +36,7 @@ fi
     else
         (cd "$REPO/programs/python_control" && env -u ANTARES_ACCESS -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
             PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 QT_QPA_PLATFORM=offscreen ANTARES_SITE=srv \
-            timeout 300 "$PY" "$REPO/tools/beam_down_check.py" --beam-down "$answer" 2>&1)
+            timeout 300 "$PY" "$REPO/tools/archive/beam_down_check.py" --beam-down "$answer" 2>&1)
         echo "exit code: $?"
     fi
     echo

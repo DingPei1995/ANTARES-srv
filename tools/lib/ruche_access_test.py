@@ -1,5 +1,5 @@
 """Server test: can srv11 / srv12 write the data DIRECTLY to Ruche (/nfs/ruche-antares), and could a user's login
-open his project folder? tests/scan_tests/Test_Ruche_access.sh -> tools/ruche_access_test.sh
+open his project folder? tests/scan_tests/Test_Ruche_access.sh -> tools/lib/ruche_access_test.sh
 
 What decides the access to a folder under /nfs: the NFS mount. With "sec=sys" the file server trusts the Unix
 account of the program (here com-antares, uid/gid): a password typed by a user cannot give this program more rights
@@ -498,7 +498,7 @@ def user_env_part(login, password):
     """d. What a process as `login` can use: HOME, this Python and its modules, the repository, the X display (granted
     to that user only for the test), a pipe inherited from this program."""
     print("  d. our programs as %s" % login)
-    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     python = sys.executable
     display = os.environ.get("DISPLAY", "")
     read_end, write_end = os.pipe()

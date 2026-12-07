@@ -1,13 +1,13 @@
 """The Tango library (2026-12-07): a snapshot of the beamline's Tango database, as Jive and Astor show it, to look up
 names, types, units, limits, command arguments and values OFFLINE (without a test on srv11 / srv12).
 
-Made on the servers by tools/tango_scan.sh (double-click; read only): reports/tango_lib_<server>_<time>.json.gz.
+Made on the servers by tools/archive/tango_scan.sh (double-click; read only): reports/tango_lib_<server>_<time>.json.gz.
 Uploaded to GitHub (reports/), then kept in programs/python_control/data/tango_lib/ (the newest one is used).
 
-    python tools/tango_lib.py                      the newest snapshot: summary
-    python tools/tango_lib.py find <text>          devices / attributes / commands / properties containing <text>
-    python tools/tango_lib.py device <name>        everything about one device (wildcards: i12-m-cx1/ex/*)
-    python tools/tango_lib.py check                Python Control's configs against the snapshot (every device,
+    python tools/lib/tango_lib.py                      the newest snapshot: summary
+    python tools/lib/tango_lib.py find <text>          devices / attributes / commands / properties containing <text>
+    python tools/lib/tango_lib.py device <name>        everything about one device (wildcards: i12-m-cx1/ex/*)
+    python tools/lib/tango_lib.py check                Python Control's configs against the snapshot (every device,
                                                    attribute and command they name; the sections not verified)
     --file <path>                                  another snapshot
 
@@ -26,7 +26,7 @@ import os
 import re
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CONTROL = os.path.join(REPO, "programs", "python_control")
 LIB_DIR = os.path.join(CONTROL, "data", "tango_lib")
 DEVICE_RE = re.compile(r"^[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+$")
@@ -48,7 +48,7 @@ def newest(paths=None):
 def load(path=None):
     path = path or newest()
     if not path:
-        raise SystemExit("No Tango library: run tools/tango_scan.sh on srv11 / srv12 and upload the .json.gz")
+        raise SystemExit("No Tango library: run tools/archive/tango_scan.sh on srv11 / srv12 and upload the .json.gz")
     opener = gzip.open if path.endswith(".gz") else open
     with opener(path, "rt", encoding="utf-8") as fh:
         lib = json.load(fh)

@@ -1,6 +1,6 @@
 """Server test (2026-12-03): the beamline energy configuration (HU60 / HU256) - READ ONLY.
 
-Run by tools/test_beamline_energy.sh, in programs/python_control with site/ on the path. Selecting the undulator in
+Run by tools/archive/test_beamline_energy.sh, in programs/python_control with site/ on the path. Selecting the undulator in
 use in Python Control should switch i12-m-c00/ex/beamlineenergy to that configuration with its command
 ChangeConfiguration, which takes a DevShort (the number of a configuration): which number is HU60 and which HU256 is
 in config/layout.json (exclusive / undulator / change_arguments: HU256 1, HU60 2, from srv12 2026-12-04). This test reads, without

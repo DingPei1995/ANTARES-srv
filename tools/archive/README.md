@@ -1,0 +1,15 @@
+# Finished server tests
+
+Server tests whose reports were read and acted on (see CHANGELOG.md and `reports/`). Moved here on 2026-12-07 (owner:
+`tools/` keeps only the file of the current test, so that no finished test is started by mistake). They still work
+(each finds the repository two levels up) and can be started by hand if a test must be repeated:
+
+| file | what it read | done |
+|---|---|---|
+| `test_beam_down.sh` (`beam_down_check.py`) | front end and ring current at a beam down | srv12 2026-12-07 |
+| `tango_scan.sh` (uses `../lib/tango_scan.py`) | the Tango library (Jive / Astor) | srv12 2026-12-07 |
+| `test_beamline_energy.sh` (`beamline_energy_check.py`) | ChangeConfiguration numbers HU60 / HU256 | srv12 2026-12-04 |
+| `test_one_key.sh` (`one_key_check.py`) | one-key positions and homing | 2026-12 |
+| `test_new_scans.sh` (`check_new_scans.py`) | the new scan windows | 2026-11 |
+| `test_vacuum_colours.sh` (`check_vacuum_colours.py`) | vacuum colours | 2026-11 |
+| `find_tango_trend.sh`, `test_trend_launcher.sh` | the ATK Trend tool | 2026-11 |

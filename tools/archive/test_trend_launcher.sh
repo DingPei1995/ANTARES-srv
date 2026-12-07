@@ -2,7 +2,7 @@
 # Server test (2026-11-30): the Trend launcher (launchers/apps/Trend.sh, desktop icon "Trend") must now open the
 # ATK Trend (Python Control's runtime/atk_trend.py: TangoRoot's bin/linux/atktrend), not the Python window.
 # Read only: the Trend only reads. Report: reports/trend_launcher_<server>_<time>.txt (ANTARES_REPORTS: elsewhere).
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
 REPORT="$REPORTS/trend_launcher_$(hostname -s)_$(date +%F_%H%M%S).txt"

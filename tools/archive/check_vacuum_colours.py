@@ -1,6 +1,6 @@
 """Server test (2026-11-30): how COOX decides the colour of a vacuum reading (green = normal, orange = abnormal).
 
-Run by tools/test_vacuum_colours.sh, in programs/python_control with site/ on the path. READ ONLY: readings, attribute
+Run by tools/archive/test_vacuum_colours.sh, in programs/python_control with site/ on the path. READ ONLY: readings, attribute
 configurations and database properties; nothing is written.
 
 COOX's pressure fields had no limits of their own (alarmEnabled = true): their colour is the Tango quality of the

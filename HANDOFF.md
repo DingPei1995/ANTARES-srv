@@ -3,13 +3,13 @@
 State for the next session: **real tests of Data acquisition on the beamline**. 中文摘要在最后。
 
 **Rules from the owner: after every update, merge into `main` (and push). Every test on the servers is ONE
-double-click (desktop icon "ANTARES server test" = `launchers/Server_test.sh` -> `tools/server_test.sh`); it asks
+double-click (desktop icon "ANTARES server test" = `launchers/Server_test.sh` -> `tools/lib/server_test.sh`); it asks
 what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads the reports; then fix and merge.**
 
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
 **2026-12-07:** beam down seen on srv12 (DISABLE, current 0: `beam_loss.verified` true; the restart after a real loss
-still untried). Tango library in `programs/python_control/data/tango_lib/`; offline `python tools/tango_lib.py
+still untried). Tango library in `programs/python_control/data/tango_lib/`; offline `python tools/lib/tango_lib.py
 [find|device|check]`. Next double-click "ANTARES server test" = the Tango scan again (fixed: 14 devices lost their
 attribute list to a Latin-1 unit); upload the .txt and .json.gz, move the .json.gz to data/tango_lib/.
 **PI X / PI Y timing (2026-12-07):** srv12 test 13:31: the read-back (Xmao / Ymao, the command) is at the target when
@@ -30,7 +30,7 @@ locked: the configuration changes, and a message says to call the control room.
 - *Restart the scan after a beam loss* (check box in Data acquisition, off by default): NOT tried on the beamline.
   The report shows the front end's state now; at the next beam loss note its state (expected DISABLE; if it is
   another, change `beam_loss.front_end.down_states`). Then a test with the box ticked during a real beam loss.
-- *Beamline energy configuration*: the server test is now `tools/test_beamline_energy.sh` (read only): it reads the
+- *Beamline energy configuration*: the server test is now `tools/archive/test_beamline_energy.sh` (read only): it reads the
   command descriptions and properties of `i12-m-c00/ex/beamlineenergy` to find which `ChangeConfiguration` number is
   HU60 / HU256. Then fill `change_arguments` (config/layout.json, still null: nothing is sent until then) and try a
   selection in the Undulator panel. Note: the write error of 18:43 shows the coupling writing `ans-c12/ei/m-hu256.1_energy`
@@ -163,7 +163,7 @@ Current optics read by a Motor scan's anti-collision; Go to position… on WRITE
   and the text's "Check velocity = 5mm/s" of SN is checked (the homing stops if it differs); Capillary had no sequence. Wolter mirrors: no text, so no
   one-key homing. Values read after a reference that differ from the text are WARNINGS in the log. Not run on the
   real motors yet: every procedure's first real run with an expert watching.
-- **Server test:** `tools/server_test.sh` now also runs `tools/test_one_key.sh` (read-only: every axis and command of
+- **Server test:** `tools/lib/server_test.sh` now also runs `tools/archive/test_one_key.sh` (read-only: every axis and command of
   presets.json / homing.json exists, current states; report `reports/one_key_<server>_<time>.txt`).
 - **Photon-energy-dependent scans, per focusing optic (owner, 2026-12-03).** The Photon Energy Scan and hv as the
   axis of a Motor scan are **open for the capillary and the macro mirror** (field *Focusing optic in use*; the
@@ -230,9 +230,9 @@ Data acquisition (Python Control, `acquisition/`):
 
 2026-11-30 (evening): scan tests and NeXus files.
 - `tests/scan_tests/Test_<scan>.sh` (SPEM, Focus_scan, Map_Cut, Photon_energy, Scan_sequence, Motor_scan,
-  SigRay_MCP), one double-click each -> `tools/scan_test.sh <window>`: setup asked (default: test without beam and
+  SigRay_MCP), one double-click each -> `tools/lib/scan_test.sh <window>`: setup asked (default: test without beam and
   optic), Data acquisition opened on Tango with `--open <window> --setup <setup>` (new options), every scan log line
-  recorded (`ANTARES_SCAN_SESSION`); when the program is closed `tools/scan_test_report.py` writes
+  recorded (`ANTARES_SCAN_SESSION`); when the program is closed `tools/lib/scan_test_report.py` writes
   `reports/scan_test_<window>_<server>_<time>.txt` (session record, the .nxs files checked, errors), then a box
   asks what was seen.
 - Every real scan step writes ONE NeXus file (`acquisition/nexus_file.py`, config `nexus_file`), opened / one point
@@ -274,7 +274,7 @@ Data acquisition (Python Control, `acquisition/`):
   ssh to srv5, the cost of the writing) and the srv11 load now recorded by every scan test (scan_test.sh). Nothing of
   the scan code was changed for this.
 - **srv5 as the place of the data writing (to decide; test: tests/scan_tests/Test_srv5_environment.sh ->
-  tools/srv5_env_test.py, read only).** What the TangoRecorder already tells about srv5 (to be confirmed by the test):
+  tools/lib/srv5_env_test.py, read only).** What the TangoRecorder already tells about srv5 (to be confirmed by the test):
   it is a Tango device server running there (registered in the Tango database, started by the Starter
   tango/admin/<host> that Astor drives), so srv5 at least has: the Tango libraries and the runtime of that server
   (SOLEIL's data storage servers are, as far as known here, Java; the test prints the process command line), network
@@ -345,7 +345,7 @@ Data acquisition (Python Control, `acquisition/`):
   scan is greyed with "connect the data first"; then the ARPES viewer and the other paths point to that project
   folder.** Feasible now: the greyed scans (the windows already lock cards), the project choice, the check of the
   folder (exists, writable), the paths of nexus_file / data_sync / the viewer. NOT known, hence the test
-  tests/scan_tests/Test_Ruche_access.sh -> tools/ruche_access_test.py (the current "ANTARES server test"): (1) can
+  tests/scan_tests/Test_Ruche_access.sh -> tools/lib/ruche_access_test.py (the current "ANTARES server test"): (1) can
   com-antares write in the Ruche project folders at all (only FileTransfer on srv5 copied there so far, as an account
   still unknown); (2) how Ruche is mounted: with sec=sys (srv5's spool is) the file server trusts the Unix account of
   the program, so a user's password can only PROVE who he is (kinit, his groups vs the folder's group), not give the
@@ -494,15 +494,15 @@ Data acquisition (Python Control, `acquisition/`):
   spool, any server) into <spool>/<project>/.antares/viewer_cache (0700) and lists them; those copies (only those)
   are deleted when ARPES viewer closes; copies older than a day are removed at the next connection; its start
   folder is the cache (or the com-antares sample folder). Fixed on the way: the helper's pipes could be clobbered
-  when one end was fd 8 (also in tools/ruche_access_test.py). Tests: python_control tests/test_ruche_link.py (32,
+  when one end was fd 8 (also in tools/lib/ruche_access_test.py). Tests: python_control tests/test_ruche_link.py (32,
   with the scan engine for com-antares and a proposal through a fake su), tests/test_ui_panels.py (the card and the
   greyed cards), beamtime_assistant tests/test_beamline_files.py. NOT yet tried on the beamline: a real connect with a
   proposal password from Data acquisition, a real scan saved to Ruche, Beamline files on srv11 / srv12.
 - **Server tests checked against the data connection (owner, 2026-12-01):** the scan tests (Test_SPEM.sh ...,
-  tools/scan_test.sh) stay valid: the box says to connect first; --open waits (Data storage opens, the scan window
+  tools/lib/scan_test.sh) stay valid: the box says to connect first; --open waits (Data storage opens, the scan window
   opens by itself once connected); the report knows a proposal's file moved to Ruche (checked before the move: lines
   "checked before the move to Ruche", report "MOVED TO RUCHE"). Test_Data_sync.sh (old srv5 -> Ruche copy, wrote
-  files) is REPLACED by Test_Data_connection.sh (tools/data_connection_test.py, read only). Still valid unchanged:
+  files) is REPLACED by Test_Data_connection.sh (tools/lib/data_connection_test.py, read only). Still valid unchanged:
   Test_Resources.sh, Test_srv5_environment.sh, Test_Ruche_access.sh, the server test icon (dry runs only),
   vacuum colours, trend. Suggested for the beamline: a scan test with com-antares, one with a proposal, then
   Test_Data_connection.sh.
@@ -605,7 +605,7 @@ NOT verified yet (the real tests should check them, with short scans first):
 3. ScanServer mode (`scanserver.points_by`, default python): not tried; its actuatorsDelay 2 s per point.
 4. SigRay vs MCP for real: Start / Stop of the camera, two new frames per point, the intensity.
 5. VS.10 Open from the box; the rotation with the sample point kept on a real sample (focus on the plate).
-6. ATK Trend launcher test (`tools/test_trend_launcher.sh`, the Trend icon): pending, the owner tests it later.
+6. ATK Trend launcher test (`tools/archive/test_trend_launcher.sh`, the Trend icon): pending, the owner tests it later.
 
 ## 1. Where it stands
 
@@ -628,7 +628,7 @@ NOT verified yet (the real tests should check them, with short scans first):
   upstream Python Control 5e71aae (set-points "Go", the typed value stays; day files of the operations, a week
   kept; Yes left / No right) and advisor 5818bd2 (the same button order in its own windows), synced here.
   `site/sitecustomize.py` puts every program's day files in `operation_logs/`; `check.sh` lists them. Tests: 33.
-  `tools/find_tango_trend.sh` (read only): the ATK Trend (`fr.esrf.tangoatk.widget.attribute.Trend`, ATKWidget
+  `tools/archive/find_tango_trend.sh` (read only): the ATK Trend (`fr.esrf.tangoatk.widget.attribute.Trend`, ATKWidget
   9.3.31, own main(), optional settings file) is the Tango trend to link Python Control's Trend to; the script
   finds it in TangoRoot and opens it with a generated settings file.
   srv11 report (2026-11-30, uploaded then untracked again: logs/ is not committed): /usr/Local/TangoRoot
@@ -640,21 +640,21 @@ NOT verified yet (the real tests should check them, with short scans first):
 - 2026-11-30: Python Control a152d0e: the Trend on Tango is the ATK Trend (runtime/atk_trend.py, settings
   "trend_tool": "atk"; Linux: TangoRoot's bin/linux/atktrend <settings file>); the Python trend window when it
   cannot start, in simulation, and "Open in ATK Trend" in it. Synced (advisor 9730c15). Current server test:
-  tools/test_trend_launcher.sh (the Trend icon opens the ATK Trend?). Waiting for its report.
+  tools/archive/test_trend_launcher.sh (the Trend icon opens the ATK Trend?). Waiting for its report.
 - 2026-11-30: Python Control b501135 (advisor 3a30385), synced: Data acquisition has a Motor scan (1-2 axes: any
   motor, DeflX, hv x MBS; E vs K / EDC / total), a Rotation scan (S-Rn / S-Rz; the sample point at the optic focus is
   kept: S-T/S-N/S-Z recomputed per angle with the QuickAlignment model) and SigRay vs MCP (PI X x PI Z x the MCP
   intensity of the CX0 camera i12-m-cx0/dt/vg.1-lima, sum of `image` after two new frames; config "mcp" NOT
   verified). Before every scan (acquisition/preflight.py): limits, anti-collision (extremes of translations, every
   angle of rotations), 2D scans keeping cuts above 2000 MB refused with "combine the slices to 20". Not yet run on
-  the beamline. Current server test: tools/test_new_scans.sh (dry runs on the real positions, the MCP camera read
+  the beamline. Current server test: tools/archive/test_new_scans.sh (dry runs on the real positions, the MCP camera read
   only): waiting for its report (reports/new_scans_*.txt). Then a short real SigRay vs MCP.
 - 2026-11-30: Python Control 670a60d: ONE generic scan (acquisition/generic.py); every Data acquisition window only
   fills its plan (dry-run actions unchanged, checked case by case); the Rotation scan is the Motor scan on S-Rn /
   S-Rz ("keep the same sample point"). Cap Rz = Galil motor i12-m-cx1/op/cap-mt-rz (the user wrote
   "I12-CM-CX1 ... CAP-MT-Rz": taken as i12-m-cx1, the only CAP-MT-RZ known; the server test reads both names);
   the ANC350 piezo i12-m-cx1/op/cap_rz (ALARM) is excluded from the panels; axis CAP RZ for the Motor scan.
-- 2026-11-30: server test (4) tools/test_vacuum_colours.sh: COOX's vacuum fields had no limits of their own
+- 2026-11-30: server test (4) tools/archive/test_vacuum_colours.sh: COOX's vacuum fields had no limits of their own
   (alarmEnabled): green = Tango quality VALID, orange = ALARM / WARNING. The test reads, per gauge / ion pump, the
   quality, the attribute config alarms (min/max_alarm, min/max_warning), the device's own thresholds (alarmPressure,
   prealarmPressure ...) and database properties, and the user's list of orange fields. Next: set config/vacuum.json
@@ -700,7 +700,7 @@ NOT verified yet (the real tests should check them, with short scans first):
 ## 4. Rules
 
 - Owner's way of testing (2026-11-30): every test on the servers is ONE double-click: put it in
-  `tools/server_test.sh` (desktop icon "ANTARES server test", `launchers/Server_test.sh`); it asks at the end what
+  `tools/lib/server_test.sh` (desktop icon "ANTARES server test", `launchers/Server_test.sh`); it asks at the end what
   was seen and writes `reports/<test>_<server>_<time>.txt`, which the owner uploads to GitHub `reports/`. Merge
   into main when done. When a test confirms the ATK Trend works, link Python Control's Trend to it directly.
 

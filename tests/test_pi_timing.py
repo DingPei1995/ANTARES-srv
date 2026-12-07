@@ -1,4 +1,4 @@
-"""The delay after a PI X / PI Y move set by the step size (2026-12-07): the engine's settle, and tools/pi_timing_test.py
+"""The delay after a PI X / PI Y move set by the step size (2026-12-07): the engine's settle, and tools/lib/pi_timing_test.py
 with a fake stage. python -m pytest tests"""
 import json
 import os
@@ -7,7 +7,7 @@ import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTROL = os.path.join(REPO, "programs", "python_control")
-sys.path.insert(0, os.path.join(REPO, "tools"))
+sys.path.insert(0, os.path.join(REPO, "tools", "lib"))
 sys.path.insert(0, CONTROL)
 
 import pi_timing_test as pt                                             # noqa: E402

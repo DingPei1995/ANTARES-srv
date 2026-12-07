@@ -1,4 +1,4 @@
-"""Server test of the data connection (tests/scan_tests/Test_Data_connection.sh -> tools/data_connection_test.sh), after
+"""Server test of the data connection (tests/scan_tests/Test_Data_connection.sh -> tools/lib/data_connection_test.sh), after
 the scan tests. READ ONLY: nothing is written, moved or deleted, nothing is sent to Tango.
 
 The data are kept only on Ruche (programs/python_control/acquisition/ruche_link.py): a proposal's .nxs is written in

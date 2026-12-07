@@ -6,7 +6,7 @@
 # (password asked in a window, never written). Personal data of the main proposer is not printed.
 # The ONLY change: a probe folder + 4 MB file in the current Ruche project and in antares-soleil/com-antares,
 # removed at once. Report: reports/ruche_access_<server>_<time>.txt
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
 REPORT="$REPORTS/ruche_access_$(hostname -s)_$(date +%F_%H%M%S).txt"
@@ -29,7 +29,7 @@ fi
         echo "MISSING: $PY (run ./install.sh first)"
     else
         env -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 \
-            ANTARES_TEST_LOGIN="$login" timeout 900 "$PY" "$REPO/tools/ruche_access_test.py" 2>&1
+            ANTARES_TEST_LOGIN="$login" timeout 900 "$PY" "$REPO/tools/lib/ruche_access_test.py" 2>&1
         echo "exit code: $?"
     fi
     echo "Report: $REPORT"

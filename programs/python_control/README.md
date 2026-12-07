@@ -114,7 +114,7 @@ moves motors (`config/emergency.json`).
 **As COOX** (`config/vacuum.json`, `"mode": "coox"`, the default): green when Tango reports the reading VALID,
 **orange** when it reports ALARM or WARNING, grey without a value. The quality comes from the alarm limits of each
 attribute in the Tango database (`min_alarm` / `max_alarm`): orange outside them, **also when the pressure is lower
-than `min_alarm`** (C02 PI.2: 2e-9 < 5e-9). Found on srv11, 2026-11-30 (ANTARES-srv `tools/check_vacuum_colours.py`):
+than `min_alarm`** (C02 PI.2: 2e-9 < 5e-9). Found on srv11, 2026-11-30 (ANTARES-srv `tools/archive/check_vacuum_colours.py`):
 13 of the 34 gauges and ion pumps have such limits, the others are always green; `alarmPressure` /
 `prealarmPressure` of the devices are interlock thresholds, not colours. The tooltip of a reading gives its limits.
 `"mode": "limits"`: the limits of the file instead (green below `good_below`, yellow below `warn_below`, red above).

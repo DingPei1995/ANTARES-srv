@@ -1,9 +1,9 @@
 #!/bin/bash -l
 # Server test (2026-11-30): how COOX colours the vacuum readings (green normal / orange abnormal) - READ ONLY
-# (tools/check_vacuum_colours.py): for every gauge and ion pump, the reading and its Tango quality, the alarm limits of
+# (tools/archive/check_vacuum_colours.py): for every gauge and ion pump, the reading and its Tango quality, the alarm limits of
 # the attribute configuration, the device's own thresholds (alarmPressure ...) and database properties.
 # Report: reports/vacuum_colours_<server>_<time>.txt (ANTARES_REPORTS: elsewhere). Nothing is sent to the beamline.
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
 REPORT="$REPORTS/vacuum_colours_$(hostname -s)_$(date +%F_%H%M%S).txt"
@@ -26,7 +26,7 @@ fi
     else
         (cd "$REPO/programs/python_control" && env -u ANTARES_ACCESS -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
             PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 QT_QPA_PLATFORM=offscreen \
-            timeout 600 "$PY" "$REPO/tools/check_vacuum_colours.py" 2>&1)
+            timeout 600 "$PY" "$REPO/tools/archive/check_vacuum_colours.py" 2>&1)
         echo "exit code: $?"
     fi
     echo

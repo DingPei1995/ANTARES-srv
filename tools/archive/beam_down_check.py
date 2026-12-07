@@ -1,6 +1,6 @@
 """Server test (2026-12-07): the beam is DOWN now - read the front end; the report proposes the beam-loss settings.
 
-Run by tools/test_beam_down.sh (double-click), in programs/python_control with site/ on the path. Nothing is sent to
+Run by tools/archive/test_beam_down.sh (double-click), in programs/python_control with site/ on the path. Nothing is sent to
 the beamline (read only). It reads:
 
 - the front end tdl-i12-m/vi/tdl.1: state, status, every attribute, and the attribute the beam watch reads as the ring

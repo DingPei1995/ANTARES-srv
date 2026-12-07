@@ -200,12 +200,12 @@ def test_launchers(path):
 
 
 def test_shell_scripts_parse():
-    for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh", "tools/find_tango_trend.sh",
-                                                       "tools/server_test.sh", "tools/test_trend_launcher.sh",
-                                                       "tools/test_new_scans.sh", "tools/test_vacuum_colours.sh",
-                                                       "tools/scan_test.sh", "tools/data_connection_test.sh",
-                                                       "tools/resource_test.sh", "tools/srv5_env_test.sh",
-                                                       "tools/ruche_access_test.sh", "tools/test_beamline_energy.sh")]
+    for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh", "tools/archive/find_tango_trend.sh",
+                                                       "tools/lib/server_test.sh", "tools/archive/test_trend_launcher.sh",
+                                                       "tools/archive/test_new_scans.sh", "tools/archive/test_vacuum_colours.sh",
+                                                       "tools/lib/scan_test.sh", "tools/lib/data_connection_test.sh",
+                                                       "tools/lib/resource_test.sh", "tools/lib/srv5_env_test.sh",
+                                                       "tools/lib/ruche_access_test.sh", "tools/archive/test_beamline_energy.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
@@ -248,7 +248,7 @@ def test_access_switch_script(tmp_path):
 
 
 def test_find_tango_trend(tmp_path):
-    """tools/find_tango_trend.sh (read only): finds the ATK Trend class in TangoRoot's jars; without DISPLAY
+    """tools/archive/find_tango_trend.sh (read only): finds the ATK Trend class in TangoRoot's jars; without DISPLAY
     it writes the settings file and opens nothing."""
     import zipfile
     root = tmp_path / "TangoRoot"
@@ -261,7 +261,7 @@ def test_find_tango_trend(tmp_path):
     env = {k: v for k, v in os.environ.items() if k != "DISPLAY"}
     env.update(TANGO_ROOT=str(root), ANTARES_PYTHON=sys.executable)
     env["ANTARES_REPORTS"] = str(tmp_path / "reports")
-    out = subprocess.run([os.path.join(REPO, "tools", "find_tango_trend.sh")], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    out = subprocess.run([os.path.join(REPO, "tools", "archive", "find_tango_trend.sh")], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stderr
     assert "FOUND fr.esrf.tangoatk.widget.attribute.Trend in " in out.stdout
     assert "RESULT: the ATK Trend class is there" in out.stdout
@@ -297,10 +297,10 @@ def test_trend_is_the_atk_trend_on_the_servers(tmp_path):
 
 
 def test_trend_launcher_test_without_display(tmp_path):
-    """tools/test_trend_launcher.sh: without DISPLAY it starts nothing and still writes its report."""
+    """tools/archive/test_trend_launcher.sh: without DISPLAY it starts nothing and still writes its report."""
     env = {k: v for k, v in os.environ.items() if k != "DISPLAY"}
     env["ANTARES_REPORTS"] = str(tmp_path)
-    out = subprocess.run([os.path.join(REPO, "tools", "test_trend_launcher.sh")], env=env, capture_output=True,
+    out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_trend_launcher.sh")], env=env, capture_output=True,
                          text=True, timeout=60, stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stderr
     assert "DISPLAY is not set: nothing started" in out.stdout and '"trend_tool": "atk"' in out.stdout
@@ -308,11 +308,13 @@ def test_trend_launcher_test_without_display(tmp_path):
 
 
 def test_server_test_is_the_pi_timing(tmp_path):
-    """The current server test (icon "ANTARES server test", 2026-12-07, third run): the PI X / PI Y timing test, which
-    MOVES the piezo (owner's permission). In simulation here: its report with results and the proposed settle."""
-    text = open(os.path.join(REPO, "tools", "server_test.sh")).read()
-    body = text.split("\nHERE=")[1]
-    assert "test_pi_timing.sh" in body and "tango_scan.sh" not in body and "test_beam_down.sh" not in body
+    """The current server test (2026-12-07, third run): the PI X / PI Y timing test, which MOVES the piezo (owner's
+    permission). tools/ keeps only the file of the current test (owner 2026-12-07: no mis-click), the finished ones in
+    tools/archive/, the helpers in tools/lib/; launchers/Server_test.sh runs the .sh at the top of tools/. In
+    simulation here: its report with results and the proposed settle."""
+    top = sorted(os.listdir(os.path.join(REPO, "tools")))
+    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == ["test_pi_timing.sh"], top
+    assert '"$REPO"/tools/*.sh' in open(os.path.join(REPO, "tools", "lib", "server_test.sh")).read()
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS", "ANTARES_TEST_LOGIN")}
     env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
                ANTARES_PI_MAX_STEP="0.5")
@@ -334,10 +336,10 @@ def test_new_scans_and_vacuum_colours_checks(tmp_path):
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS")}
     env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
                ANTARES_OPTIC="ZP", ANTARES_ORANGE="PI.2 C04")
-    out = subprocess.run([os.path.join(REPO, "tools", "test_new_scans.sh")], env=dict(env, ANTARES_NO_FINAL_BOX="1"),
+    out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_new_scans.sh")], env=dict(env, ANTARES_NO_FINAL_BOX="1"),
                          capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stderr
-    subprocess.run([os.path.join(REPO, "tools", "test_vacuum_colours.sh")], env=env, capture_output=True, text=True,
+    subprocess.run([os.path.join(REPO, "tools", "archive", "test_vacuum_colours.sh")], env=env, capture_output=True, text=True,
                    timeout=600, stdin=subprocess.DEVNULL, check=True)
     text = out.stdout
     assert "READ ONLY: True" in text and "exit code: 0" in text
@@ -361,8 +363,8 @@ SCAN_TESTS = os.path.join(REPO, "tests", "scan_tests")
 
 @pytest.mark.parametrize("name", sorted(n for n in os.listdir(SCAN_TESTS) if n.endswith(".sh")))
 def test_scan_test_files(name):
-    """tests/scan_tests/Test_*.sh: one double-click each; tools/scan_test.sh with a window Data acquisition knows
-    (Test_Data_connection.sh: tools/data_connection_test.sh)."""
+    """tests/scan_tests/Test_*.sh: one double-click each; tools/lib/scan_test.sh with a window Data acquisition knows
+    (Test_Data_connection.sh: tools/lib/data_connection_test.sh)."""
     path = os.path.join(SCAN_TESTS, name)
     assert os.access(path, os.X_OK)
     subprocess.run(["bash", "-n", path], check=True)
@@ -372,16 +374,16 @@ def test_scan_test_files(name):
     if name in tools:
         tool = tools[name]
         rel = re.search(r'\)/(\S*%s)"' % re.escape(tool), line).group(1)
-        assert os.path.normpath(os.path.join(SCAN_TESTS, rel)) == os.path.join(REPO, "tools", tool)
+        assert os.path.normpath(os.path.join(SCAN_TESTS, rel)) == os.path.join(REPO, "tools", "lib", tool)
         return
     rel = re.search(r'\)/(\S*scan_test\.sh)"', line).group(1)
-    assert os.path.normpath(os.path.join(SCAN_TESTS, rel)) == os.path.join(REPO, "tools", "scan_test.sh")
+    assert os.path.normpath(os.path.join(SCAN_TESTS, rel)) == os.path.join(REPO, "tools", "lib", "scan_test.sh")
     window = line.split('scan_test.sh"')[1].split()[0]
     assert window in ("spem", "focus", "map_cut", "photon_energy", "sequence", "motor_scan", "sigray_mcp")
 
 
 def test_scan_test_script():
-    script = os.path.join(REPO, "tools", "scan_test.sh")
+    script = os.path.join(REPO, "tools", "lib", "scan_test.sh")
     assert os.access(script, os.X_OK)
     subprocess.run(["bash", "-n", script], check=True)
     text = open(script, encoding="utf-8").read()
@@ -474,7 +476,7 @@ def test_nexus_files_open_in_arpes_viewer(tmp_path):
 
 
 def test_scan_test_report(tmp_path):
-    """tools/scan_test_report.py: the session record, the .nxs files of the test checked, one per real scan."""
+    """tools/lib/scan_test_report.py: the session record, the .nxs files of the test checked, one per real scan."""
     data = tmp_path / "test_data"
     session = tmp_path / "session.log"
     session.write_text("2026-11-30 10:00:01  SPEM\n2026-11-30 10:00:09  FINISHED: 4 points\n"
@@ -492,7 +494,7 @@ def test_scan_test_report(tmp_path):
         w.end("finished", "4 points")
         """, tmp_path, ANTARES_NEXUS_DIR=str(data))
     environ = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "scan_test_report.py"), "--session",
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "lib", "scan_test_report.py"), "--session",
                           str(session), "--data", str(data), "--since", "2000-01-01 00:00:00", "--repo", str(tmp_path)],
                          cwd=CONTROL, env=environ, capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
@@ -507,7 +509,7 @@ def test_scan_test_report(tmp_path):
                        "2026-12-01 12:00:10  checked before the move to Ruche: S1.nxs: spem, state finished, 4 point(s)\n"
                        "2026-12-01 12:00:12  SAVED on Ruche: /nfs/ruche-antares/antares-users/20260700/A/"
                        "S1_2026-12-01_12-00-00.nxs (checksum OK; staging copy removed)\n" % staging)
-    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "scan_test_report.py"), "--session",
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "lib", "scan_test_report.py"), "--session",
                           str(session), "--data", str(tmp_path / "empty"), "--since", "2000-01-01 00:00:00"],
                          cwd=CONTROL, env=environ, capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
@@ -516,7 +518,7 @@ def test_scan_test_report(tmp_path):
 
 
 def test_data_connection_test(tmp_path):
-    """tools/data_connection_test.py (Test_Data_connection.sh, read only): a com-antares scan file on "Ruche" checked,
+    """tools/lib/data_connection_test.py (Test_Data_connection.sh, read only): a com-antares scan file on "Ruche" checked,
     a proposal's file still in the staging folder, an old fetched copy, a connection left by a program that ended,
     the scan lock free."""
     soleil, spool = tmp_path / "soleil", tmp_path / "spool"
@@ -549,7 +551,7 @@ def test_data_connection_test(tmp_path):
     environ.update(PYTHONPATH=os.path.join(REPO, "site"), ANTARES_SPOOL_ROOT=str(spool),
                    ANTARES_SOLEIL_ROOT=str(soleil), ANTARES_RUCHE_LINK_FILE=str(state),
                    ANTARES_SCAN_LOCK_DIR=str(tmp_path), ANTARES_NEXUS_FALLBACK=str(tmp_path / "test_data"))
-    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "data_connection_test.py")], cwd=CONTROL,
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "lib", "data_connection_test.py")], cwd=CONTROL,
                          env=environ, capture_output=True, text=True, timeout=120)
     text = out.stdout
     assert out.returncode == 0, text + out.stderr
@@ -562,12 +564,12 @@ def test_data_connection_test(tmp_path):
 
 
 def test_resource_test_in_simulation():
-    """tools/resource_test.py (Test_Resources.sh) measures only: srv11's memory, the mounts, the writing speed, a
+    """tools/lib/resource_test.py (Test_Resources.sh) measures only: srv11's memory, the mounts, the writing speed, a
     simulated NeXus writing (memory and time per point)."""
     environ = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "ANTARES_ACCESS")}
     environ.update(PYTHONPATH=os.path.join(REPO, "site"), ANTARES_TEST_SIMULATE="1", ANTARES_RESOURCE_MB="2",
                    QT_QPA_PLATFORM="offscreen")
-    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "resource_test.py")], cwd=CONTROL, env=environ,
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "lib", "resource_test.py")], cwd=CONTROL, env=environ,
                          capture_output=True, text=True, timeout=300)
     assert out.returncode == 0, out.stderr
     for text in ("=== 1. srv11 now", "=== 4. Writing speed", "20 points: handed to the writer", "peak"):
@@ -575,13 +577,13 @@ def test_resource_test_in_simulation():
 
 
 def test_srv5_environment_test_parses_and_reads_nothing_in_simulation():
-    """tools/srv5_env_test.py: its remote commands parse as bash; in simulation it reads nothing."""
+    """tools/lib/srv5_env_test.py: its remote commands parse as bash; in simulation it reads nothing."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location("srv5_env_test", os.path.join(REPO, "tools", "srv5_env_test.py"))
+    spec = importlib.util.spec_from_file_location("srv5_env_test", os.path.join(REPO, "tools", "lib", "srv5_env_test.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     subprocess.run(["bash", "-n"], input=module.REMOTE, text=True, check=True)
-    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "srv5_env_test.py")], capture_output=True,
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "lib", "srv5_env_test.py")], capture_output=True,
                          text=True, timeout=60, env=dict(os.environ, ANTARES_TEST_SIMULATE="1"))
     assert out.returncode == 0 and "nothing read" in out.stdout
 
@@ -590,7 +592,7 @@ def test_srv5_environment_test_advice_and_reasons():
     """srv5_env_test.py: a changed ssh host key gets its own explanation (never 'switch off the check'); a Tango
     DevFailed is told by its reason and description, not by the bare 'DevFailed['."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location("srv5_env_test", os.path.join(REPO, "tools", "srv5_env_test.py"))
+    spec = importlib.util.spec_from_file_location("srv5_env_test", os.path.join(REPO, "tools", "lib", "srv5_env_test.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     changed = module.ssh_advice("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.")
@@ -613,7 +615,7 @@ def test_srv5_environment_test_nfs_part_reads_a_folder(tmp_path):
     import contextlib
     import importlib.util
     import io
-    spec = importlib.util.spec_from_file_location("srv5_env_test", os.path.join(REPO, "tools", "srv5_env_test.py"))
+    spec = importlib.util.spec_from_file_location("srv5_env_test", os.path.join(REPO, "tools", "lib", "srv5_env_test.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     buf = io.StringIO()
@@ -626,7 +628,7 @@ def test_srv5_environment_test_nfs_part_reads_a_folder(tmp_path):
 def test_srv5_environment_test_shows_processes_and_trends():
     """srv5_env_test.py: CompactPCICrate's processesList sorted by memory; a numeric spectrum as min / max / last."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location("srv5_env_test", os.path.join(REPO, "tools", "srv5_env_test.py"))
+    spec = importlib.util.spec_from_file_location("srv5_env_test", os.path.join(REPO, "tools", "lib", "srv5_env_test.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     lines = module.process_lines(["Processes List :", "PROC PID\tPROC NAME\t\tPPID\tMEM USED",
@@ -639,7 +641,7 @@ def test_srv5_environment_test_shows_processes_and_trends():
 
 def _ruche_module():
     import importlib.util
-    spec = importlib.util.spec_from_file_location("ruche_access_test", os.path.join(REPO, "tools",
+    spec = importlib.util.spec_from_file_location("ruche_access_test", os.path.join(REPO, "tools", "lib",
                                                                                      "ruche_access_test.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -647,7 +649,7 @@ def _ruche_module():
 
 
 def test_ruche_access_test_mounts_probe_and_conclusions(tmp_path):
-    """tools/ruche_access_test.py: sec= read from the mounts (sys when absent), the write probe leaves nothing, the
+    """tools/lib/ruche_access_test.py: sec= read from the mounts (sys when absent), the write probe leaves nothing, the
     conclusion says what a password can and cannot do."""
     module = _ruche_module()
     found = module.mounts("srv5:/srv/spool1 /nfs/srv5/spool1 nfs rw,vers=3,sec=sys 0 0\n"
@@ -662,7 +664,7 @@ def test_ruche_access_test_mounts_probe_and_conclusions(tmp_path):
     text = " ".join(module.conclusions({"sec": "sys", "account": "com-antares", "probes": [("x", "YES")]}))
     assert "cannot give this program more rights" in text and "Direct write (as com-antares) to x: YES" in text
     assert "Kerberos ticket" in " ".join(module.conclusions({"sec": "krb5", "account": "a", "probes": []}))
-    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "ruche_access_test.py")], capture_output=True,
+    out = subprocess.run([sys.executable, os.path.join(REPO, "tools", "lib", "ruche_access_test.py")], capture_output=True,
                          text=True, timeout=60, env=dict(os.environ, ANTARES_TEST_SIMULATE="1"))
     assert out.returncode == 0 and "nothing read" in out.stdout
 

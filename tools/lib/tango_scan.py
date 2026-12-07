@@ -1,13 +1,13 @@
 """Server test (2026-12-07): scan the Tango database as Jive and Astor show it, into the Tango library - READ ONLY.
 
-Run by tools/tango_scan.sh (double-click). For every device of the patterns (default: the beamline i12-*, its front end
+Run by tools/archive/tango_scan.sh (double-click). For every device of the patterns (default: the beamline i12-*, its front end
 tdl-i12-*, the machine status ans/ca/*): its class, server, host, exported or not, its device properties (Jive), and
 for a device that runs: state, status, every attribute's configuration (type, format, writable, unit, label,
 description, min / max) with its value read now (large arrays: shape, min, max, sum and the first values), every
 command with its argument types and descriptions. Also the class properties, the servers (host, start level) and
 every host's Starter (tango/admin/<host>: running and stopped servers, as Astor). Nothing is written to any device.
 
-Output: <out>.json.gz (the library; tools/tango_lib.py reads it) and the report printed (summary, then Python
+Output: <out>.json.gz (the library; tools/lib/tango_lib.py reads it) and the report printed (summary, then Python
 Control's configs checked against the library). A time limit (--max-seconds) stops the scan cleanly (the library
 says INCOMPLETE).
 """

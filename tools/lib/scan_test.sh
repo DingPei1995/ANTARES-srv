@@ -2,7 +2,7 @@
 # Scan test on the beamline: opens the Data acquisition program with ONE scan window (tests/scan_tests/*.sh, one
 # double-click each), records in the background what the scans do, and writes a report when the program is closed.
 #
-#     tools/scan_test.sh <window>       window: spem, focus, map_cut, photon_energy, sequence, motor_scan, sigray_mcp
+#     tools/lib/scan_test.sh <window>       window: spem, focus, map_cut, photon_energy, sequence, motor_scan, sigray_mcp
 #
 #  1. asks the setup of the end station (normal / beam without optic / test without beam and optic);
 #  2. starts Data acquisition (on Tango, read or write as the access switch says) with that window open; set the
@@ -17,7 +17,7 @@
 #     Data acquisition and of the Data viewer, memory available, load): measured only.
 # Upload the report to GitHub (ANTARES-srv, folder reports/). The .nxs files stay in test_data/ (not in git).
 HERE="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
-REPO="$(cd "$HERE/.." && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 DATA="${ANTARES_NEXUS_FALLBACK:-$REPO/test_data}"   # only when srv5 cannot be written
 PY="${ANTARES_PYTHON:-$HOME/miniforge3/envs/antares/bin/python}"
@@ -96,7 +96,7 @@ kill "$SAMPLER" 2>/dev/null
     if [ -x "$PY" ]; then
         (cd "$REPO/programs/python_control" && env -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
             PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 \
-            "$PY" "$REPO/tools/scan_test_report.py" --session "$SESSION" --data "$DATA" --since "$STARTED" \
+            "$PY" "$REPO/tools/lib/scan_test_report.py" --session "$SESSION" --data "$DATA" --since "$STARTED" \
             --repo "$REPO" 2>&1)
     else
         echo "MISSING: $PY (run ./install.sh first)"; echo; cat "$SESSION"

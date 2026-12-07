@@ -1,7 +1,7 @@
 #!/bin/bash -l
 # Server test (2026-12-07): timing of the piezo stage PI X / PI Y - THIS TEST MOVES PI X AND PI Y (then puts them
-# back). Double-click this file, or the desktop icon "ANTARES server test" (tools/server_test.sh) runs it.
-# tools/pi_timing_test.py writes PI X / PI Y in steps of 0.1 .. max um around their position (inside 0..300 um),
+# back). Double-click this file, or the desktop icon "ANTARES server test" (tools/lib/server_test.sh) runs it.
+# tools/lib/pi_timing_test.py writes PI X / PI Y in steps of 0.1 .. max um around their position (inside 0..300 um),
 # reads the stage's own read-back (Xmao / Ymao, State) after every write, puts both back where they were, and the
 # report proposes the delay after a PI move set by the step size (motors.axes.PI X / PI Y .settle). Refused when the
 # access switch is READ or a scan runs. Report: reports/pi_timing_<server>_<time>.txt (ANTARES_REPORTS: elsewhere).
@@ -36,7 +36,7 @@ access=write                                                  # the access switc
     else
         (cd "$REPO/programs/python_control" && env -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
             PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 QT_QPA_PLATFORM=offscreen ANTARES_SITE=srv ANTARES_ACCESS="$access" \
-            timeout 900 "$PY" -u "$REPO/tools/pi_timing_test.py" --max-step "$max" "$@" 2>&1)
+            timeout 900 "$PY" -u "$REPO/tools/lib/pi_timing_test.py" --max-step "$max" "$@" 2>&1)
         echo "exit code: $?"
     fi
 } 2>&1 | tee "$REPORT" | if [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; then

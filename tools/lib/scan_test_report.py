@@ -1,4 +1,4 @@
-"""The report of a scan test (tools/scan_test.sh), written after the Data acquisition program was closed.
+"""The report of a scan test (tools/lib/scan_test.sh), written after the Data acquisition program was closed.
 
     --session <file>   the session record: every line of every scan of this test (ANTARES_SCAN_SESSION)
     --data <folder>    the NeXus folder (test_data/): the .nxs files written since --since are checked
