@@ -27,6 +27,13 @@ One repository for the beamline servers srv11 / srv12 and the Windows PC of the 
   `reports/`. **`tools/` holds only the file of the current test** (owner, 2026-12-07: no mis-click): when a test is
   done, move it (and its .py) to `tools/archive/`; helpers that are still used live in `tools/lib/`. Numbers in the standard format
   (1234.5), English documentation (a short Chinese summary in README / HANDOFF is fine). See HANDOFF.md.
+- **How long the tests take (owner, 2026-12-07: "after 5 min I cannot tell stuck from normal").** Run every suite
+  that takes more than a few seconds through `python devtools/timed.py <name> [--cwd DIR] -- <command>`: it prints
+  the usual time (median of the last passing runs, kept in `devtools/test_times.json`, committed) and the time after
+  which the run is probably stuck (2x the usual + 30 s), and records the duration when the run passes. When starting a
+  test in the background, tell the owner its usual time; past the "probably stuck" time, look at what it waits on
+  instead of waiting longer. `python devtools/timed.py --list` shows them all. Names: `srv:pytest tests`,
+  `python_control:<test file>`, `beamtime_assistant:pytest` (or `:<test file>`), `arpes_viewer:pytest`.
 - **Missing packages in a cloud (Claude Code) session:** every session starts in a FRESH container cloned from
   GitHub, and the environment has no setup script, so only what the image brings is there (Python 3.13, no PyQt5,
   h5py, matplotlib, scipy, pyqtgraph, colorama, PyTango). Nothing installed in an earlier session is kept. Install the

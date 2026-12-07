@@ -1,0 +1,23 @@
+{
+ "arpes_viewer:pytest": [
+  {
+   "date": "2026-12-07",
+   "host": "cloud (measured before the wrapper)",
+   "seconds": 265.0
+  }
+ ],
+ "beamtime_assistant:test_ui_apps": [
+  {
+   "date": "2026-12-07",
+   "host": "cloud (measured before the wrapper)",
+   "seconds": 76.5
+  }
+ ],
+ "srv:pytest tests": [
+  {
+   "date": "2026-12-07",
+   "host": "cloud (measured before the wrapper)",
+   "seconds": 65.2
+  }
+ ]
+}

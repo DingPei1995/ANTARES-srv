@@ -43,6 +43,13 @@ first..last of the recorded temperature (in K); agent op `per_point`. COOX files
 read as before (tests: maps, SPEM order, photon energy, the log, the window). Data acquisition's Data viewer reads
 named keys only and is unaffected (tested with per-point values on).
 
+**How long the tests take: `devtools/timed.py`.** Owner: a test running for 5 min or more could be stuck or normal,
+nobody could tell. The wrapper prints the usual time of a suite and when it is probably stuck (2x + 30 s), and keeps
+the duration of every passing run in `devtools/test_times.json` (committed; the last 10 per suite). CLAUDE.md: long
+suites go through it, and the usual time is said when a test starts in the background. It caught one at once:
+`beamtime_assistant` `tests/test_routine.py::test_copying_next_call_finishes_the_routine` hangs in a cloud
+container (also before today's changes; see HANDOFF).
+
 **Beamtime Assistant: closing asks whether to keep the project; the next start goes back to it.** Owner: closing had
 no confirmation about the project, and a close by mistake lost the connection. With a project connected, closing
 always asks *Close, keep the project* / *Close and disconnect* / *Cancel*. The last project (project, folder of the
