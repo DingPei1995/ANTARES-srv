@@ -12,6 +12,22 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-07
 
+**Beam down today: a double-click report of the beam-loss settings, and the Tango library.** Owner: the beam is down
+today; read the instrument and report what the beam watch (*Restart the scan after a beam loss*) must know; and scan
+the Tango database (Jive / Astor) into a library so the uncertain names and values can be looked up and parameters
+adjusted without a test on srv. `tools/test_beam_down.sh` (`beam_down_check.py`, read only): the front end
+(state, status, all attributes, the current the watch reads), `ans/ca/machinestatus` (a second ring current), VS.10
+and the piezo stage `i12-m-cx1/ex/pi` (whether its state shows MOVING: the scan's only wait after a PI X / PI Y
+move); the report gives a PROPOSED change of `beam_loss` (a new state at the beam down added to `down_states`, never
+CLOSE: also the hand-closed state; `verified`); nothing is written on the server, the change goes into
+`config/acquisition.json` here once the report is uploaded; the two currents disagreeing: nothing proposed.
+`tools/tango_scan.sh` (`tango_scan.py`, read only): every device of `i12-*`, `tdl-i12-*`, `ans/ca/*` with class,
+server, properties, attribute configurations (type, unit, min / max) and values now, commands with argument types,
+class properties, servers and every host's Starter; `reports/tango_lib_<server>_<time>.json.gz` plus a report that
+checks every device / attribute / command Python Control's configs name, and lists the sections not verified.
+Offline: `python tools/tango_lib.py [find|device|check]`; snapshots kept in `programs/python_control/data/tango_lib/`.
+The icon "ANTARES server test" now runs both. Tests: `tests/test_beam_down.py`, `tests/test_tango_lib.py`.
+
 **AI assistant and digital twin brought up to the current Assistant (both still hidden).** Owner's request: only their
 code, nothing visible on the servers changes (the AI assistant card stays hidden there, `ui.ai_assistant` false; the
 twin has no icon). Digital twin (`twin/README.md`): Data acquisition opened from the twin's main panel measures the

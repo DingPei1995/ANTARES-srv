@@ -16,6 +16,7 @@ error_logs/*.log
 operation_logs/*.log
 # server test reports (launchers/Server_test.sh): uploaded through GitHub, ignored locally so git pull never stops
 reports/*.txt
+reports/*.json.gz
 # NeXus files of the scans (test_data/README.md)
 test_data/*
 !test_data/README.md
