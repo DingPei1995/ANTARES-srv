@@ -1,6 +1,6 @@
 """Server test (2026-12-07): timing of the piezo stage PI X / PI Y - WRITES PI X and PI Y (then puts them back).
 
-Run by tools/test_pi_timing.sh (double-click), in programs/python_control with site/ on the path. The owner's
+Run by tools/archive/test_pi_timing.sh (double-click), in programs/python_control with site/ on the path. The owner's
 request: the delay after a PI X / PI Y move set by the step size, measured on the stage itself (no other sensor:
 the UHR interferometer is in FAULT; the stage's own readings only).
 
@@ -202,7 +202,7 @@ def main(argv=None):
     token = None
     if not simulate:
         try:
-            token = scan_lock.acquire("PI timing test (tools/test_pi_timing.sh)", program="PI timing test")
+            token = scan_lock.acquire("PI timing test (tools/archive/test_pi_timing.sh)", program="PI timing test")
         except scan_lock.LockHeld as exc:
             print("REFUSED: a scan runs (%s): nothing sent; try again when it has finished." % exc)
             return 2

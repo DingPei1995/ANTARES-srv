@@ -25,6 +25,32 @@ out during a scan. The reads are timed in the scan log ("recorded"). Code: `acqu
 `ui/data_format_page.py`, `nexus_file.py`, `engine.py`. New: `docs/python_control/NEXUS_FILE_SIZE.md`, for the
 users, why the new files are much smaller than the old COOX ones (compression, slices saved, nothing written twice).
 
+**Data format: every Tango attribute, grouped; a read-only test of the recording configurations.** Owner: the list
+offered far fewer values than Jive / ScanServer, and should not open every attribute at once. The editable list keeps
+the usual values (thermocouples, ring current, monitors, diodes, motors); *Browse...* opens a tree domain / family /
+member of every device (Tango database live, else the newest library in `data/tango_lib/`), a device's attributes
+read only when it is opened, with a filter. New current server test `tools/test_recording_config.sh` (+
+`tools/lib/recording_config_test.py`; `test_pi_timing.sh` moved to `tools/archive/`): RecordingManager.1's
+properties, attributes and read-only commands, the other `storage/*` devices, the configuration files they name, and
+the whole database saved as a library. The first value read at every point now also goes into the ANTARES group when
+the start list lacks it, so the readers of one value (Experiment info, the experiment log) see the same as before.
+
+**ARPES viewer 1.4.0 (upstream 16d6226, copied into the Assistant): the values recorded at every point.** Owner: the
+files must still open, COOX files too, and a value recorded at every point should be seen per point. The ANTARES
+reader puts them in `scan.per_point` (one row per measured point with its positions; photon energy: one per frame);
+Experiment info gets `PerPoint.*` rows and a *Per-point values* table (CSV export); the experiment log's T /K gives
+first..last of the recorded temperature (in K); agent op `per_point`. COOX files and files without per-point values
+read as before (tests: maps, SPEM order, photon energy, the log, the window). Data acquisition's Data viewer reads
+named keys only and is unaffected (tested with per-point values on).
+
+**Beamtime Assistant: closing asks whether to keep the project; the next start goes back to it.** Owner: closing had
+no confirmation about the project, and a close by mistake lost the connection. With a project connected, closing
+always asks *Close, keep the project* / *Close and disconnect* / *Cancel*. The last project (project, folder of the
+new files, prefix) is kept in `~/.antares_last_project.json` until the person disconnects; at the next start Data
+storage connects again to com-antares by itself, or shows the proposal with the password field ready and goes
+straight back to the same folder after *Connect* (`RucheLink.resume`). The password is still never stored (the
+helper, the proposal account, ends with its program). Python Control's own Data storage behaves the same.
+
 **`tools/` keeps only the test to click.** Owner: archive the finished tests so that none is started by mistake.
 `tools/` now holds only `test_pi_timing.sh`; the finished tests (beam down, Tango scan, beamline energy, one-key, new
 scans, vacuum colours, Trend) are in `tools/archive/` (README with what each read), the helpers still used (the PI

@@ -78,9 +78,14 @@ one: `<sub folder>/<file>.json`.
 Every window is a child of the main panel:
 
 - **Closing the main panel closes all of them**, ARPES viewer and Data acquisition included, stops what they
-  read, closes the data connection and frees their memory. It asks first when something is open (and says so when
+  read, ends the data connection and frees their memory. It asks first when something is open (and says so when
   a scan is running: it is stopped); it sends nothing to the beamline. Datasets computed in ARPES viewer and not
   saved are lost.
+- **While a project is connected, closing always asks**: *Close, keep the project* (the next start goes back to the
+  same project folder and folder of the new files: `com-antares` at once; a proposal as soon as its password is
+  typed in Data storage, since the password is never stored), *Close and disconnect* (the project is forgotten, as
+  with the *Disconnect* button) or *Cancel*. A program that stopped without closing (a crash) also goes back to its
+  last project at the next start.
 - **Only one main panel exists.** Double-clicking `BeamtimeAssistant.pyw` again, while it is open, brings the open
   one to the front instead of starting a second program.
 - Closing a single window (Samples & devices, ARPES viewer, Motor positions, Data acquisition …) leaves the others
@@ -95,7 +100,10 @@ Ruche. Its light says what the data work is doing (error, a scan running, files 
 nothing of the project is read until the folder of the new files is chosen, then only that folder.
 **Change folder / prefix…** (the line *New files: …* under it) changes the subfolder of the new files and the start
 of their names at any time, **without connecting again** (not while a scan runs: its file goes where it started). This is the
-connection Data acquisition's scans write to, and where ARPES viewer's *Quick add* looks. *Disconnect* is there too. On a computer without Ruche (development, the
+connection Data acquisition's scans write to, and where ARPES viewer's *Quick add* looks. *Disconnect* is there too:
+it also forgets the project. Until then the project is the **last project**: at the next start the Assistant connects
+to it again by itself (`com-antares`) or shows it with the password field ready (a proposal: type the password,
+*Connect*, and the files go to the same folder again, without the folder window). On a computer without Ruche (development, the
 twin, manual mode) no connection is needed: a local **data folder** (*Browse…*) is used instead.
 
 **Current optics**: *Zone plate + OSA*, *Capillary* or *Macro mirror*. It is **one setting for every program**
@@ -590,8 +598,9 @@ The twin's program has no icon on the servers.
 - **ARPES viewer does not start**: the bundled copy needs `pyqtgraph` and `scipy`
   (`pip install -r requirements.txt`). Its settings and bridge file are in `~/.antares_beamtime_assistant/arpes_viewer`.
 - **ARPES viewer was closed by mistake**: its card in the main panel starts it again. **The main panel was closed by
-  mistake**: start the Beamtime Assistant again, connect the project and choose the same sample configuration in
-  Samples & devices (the SN set by eye comes back).
+  mistake**: start the Beamtime Assistant again; the last project is connected again (a proposal: type its password),
+  into the same folder of the new files; choose the same sample configuration in Samples & devices (the SN set by
+  eye comes back).
 - **Readings `-----`**: the file does not record that device (only the stage, the piezo, the optic and the photon
   energy are recorded in the assistant's files; NeXus files of COOX carry more).
 - **A position is refused or flagged**: read the red lines under the result (out of range, collision with the

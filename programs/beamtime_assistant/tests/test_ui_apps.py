@@ -391,6 +391,47 @@ def test_sample_configurations_of_the_connected_folder(tmp_path):
     assert [c["name"] for c in local] == ["s.json"] and local[0]["path"].endswith("s.json")
 
 
+def test_closing_asks_whether_to_keep_the_project_and_the_next_start_goes_back_to_it(make_assistant, tmp_path,
+                                                                                     monkeypatch):
+    """Owner, 2026-12-07: closing with a project connected always asks: Cancel, "Close, keep the project" (the next
+    start connects again to the same folder; a proposal asks only its password) or "Close and disconnect"."""
+    from acquisition import ruche_link
+    from beamtime_assistant.ui.main_panel import MainPanel
+    q = app()
+    roots = tmp_path / "ruche"
+    for sub in ("users", "soleil/com-antares/2026/Run5", "spool"):
+        (roots / sub).mkdir(parents=True)
+    monkeypatch.setattr(ruche_link, "_LINK", ruche_link.RucheLink(
+        str(roots / "users"), str(roots / "soleil"), str(roots / "spool"), state_file=str(tmp_path / "link.json")))
+    monkeypatch.setattr(ruche_link, "required", lambda config, backend, users_root=None: True)
+    link = ruche_link.current()
+    link.connect("com-antares")
+    link.set_sample("2026/Run5", "R5")
+    panel = MainPanel(make_assistant(), guard=None)
+    panel.show()
+    asked = []
+    panel.ask_close = lambda where: asked.append(where) or ""                 # Cancel
+    panel.close()
+    assert panel.isVisible() and link.connected and asked == [str(roots / "soleil/com-antares/2026/Run5")]
+    panel.ask_close = lambda where: "keep"
+    panel.close()
+    _pump(q)
+    assert not panel.isVisible() and not link.connected
+    assert link.last()["sample"] == "2026/Run5" and link.last()["prefix"] == "R5"
+    again = MainPanel(make_assistant(), guard=None)                         # the next start
+    _pump(q)
+    assert link.connected and link.sample == "2026/Run5" and link.prefix == "R5" and again.data_ready()
+    again.show()
+    again.ask_close = lambda where: "disconnect"
+    again.close()
+    _pump(q)
+    assert not link.connected and link.last() == {}
+    third = MainPanel(make_assistant(), confirm=False, guard=None)
+    _pump(q)
+    assert not link.connected                                              # forgotten: not connected again
+    third.shutdown()
+
+
 def test_main_panel_changes_the_folder_of_the_new_files_without_reconnecting(make_assistant, monkeypatch):
     """Change folder / prefix… (main panel, under Data storage): Python Control's folder window, no reconnection;
     greyed while not connected or while a scan runs."""

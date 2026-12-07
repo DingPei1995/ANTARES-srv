@@ -1240,6 +1240,10 @@ def load_selected(item=None):
     info.KindLabel.setText(f"kind: {current_data.kind}")
     fill_data_info(current_data)
     fill_info_table(current_data.scan.info, current_data.scan.fourd_info)
+    has_table = bool(getattr(current_data.scan, "per_point", None))
+    info.PerPointButton.setEnabled(has_table)
+    if per_point_window is not None and per_point_window.isVisible() and has_table:
+        per_point_window.fill(current_label(), current_data.scan.per_point)
     note = current_data.scan.info.get("incomplete.note") \
         if isinstance(current_data.scan.info, dict) else None
     ui.statusbar.showMessage(
@@ -1284,7 +1288,63 @@ def ensure_info_window():
         info_window = main_window_ui.InfoWindow(win)
         info_window.InfoFilterLE.textChanged.connect(apply_info_filter)
         info_window.ExportMetaButton.clicked.connect(ExportMetadataCsv)
+        info_window.PerPointButton.clicked.connect(show_per_point)
     return info_window
+
+
+per_point_window = None             # Experiment info's "Per-point values", once asked for
+
+
+def show_per_point():
+    """Experiment info -> Per-point values: the values the current dataset
+    recorded at every point, as a table of their own (None when it has none)."""
+    global per_point_window
+    table = getattr(getattr(current_data, "scan", None), "per_point", None) or {}
+    if not table:
+        ui.statusbar.showMessage("This dataset has no values recorded at every point")
+        return None
+    if per_point_window is not None:
+        from PyQt5 import sip
+        if sip.isdeleted(per_point_window):
+            per_point_window = None
+    if per_point_window is None:
+        per_point_window = main_window_ui.PerPointWindow(win)
+        per_point_window.ExportButton.clicked.connect(ExportPerPointCsv)
+    per_point_window.fill(current_label(), table)
+    per_point_window.show()
+    per_point_window.raise_()
+    return per_point_window
+
+
+def ExportPerPointCsv():
+    window = per_point_window
+    if window is None or not window.columns:
+        return None
+    record = loaded_items.get(current_key)
+    stem = os.path.splitext(record["name"])[0] if record else "per_point"
+    folder = ui.FilePathLE.displayText() or os.path.expanduser("~")
+    path, _ = QFileDialog.getSaveFileName(win, "Export the per-point values as CSV",
+                                          os.path.join(folder, stem + "_per_point.csv"),
+                                          "CSV (*.csv)")
+    if not path:
+        return None
+    if not path.lower().endswith(".csv"):
+        path += ".csv"
+    write_per_point_csv(path, window.columns)
+    ui.statusbar.showMessage(f"Exported the per-point values to {os.path.normpath(path)}")
+    return path
+
+
+def write_per_point_csv(path: str, columns: dict):
+    """One row per point, one column per field (Qt-free; also for tests)."""
+    names = [k for k in columns if not str(k).startswith("_")]
+    rows = max((len(columns[k]) for k in names), default=0)
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(names)
+        for r in range(rows):
+            writer.writerow([f"{float(columns[k][r]):.10g}" if r < len(columns[k]) else ""
+                             for k in names])
 
 
 def show_information():

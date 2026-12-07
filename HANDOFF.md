@@ -11,7 +11,18 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 **2026-12-07, card Data format (Data acquisition):** to check on srv: open it, *Read now* (tc.2 temperature, ring
 current read), add the sample temperature *At every point*, Save, run a short Map and see `data_13` in the file (and
 in ARPES viewer as a sensor channel); then *Default*. Not yet seen: the time a per-point read costs on the real
-system (scan log "recorded").
+system (scan log "recorded"). *Browse...*: the tree of every device (live database); check it opens quickly on srv.
+**Next double-click "ANTARES server test" = `tools/test_recording_config.sh` (read only):** the RecordingManager's
+recording configurations and schemas, the storage devices, the whole Tango database as a library. Upload
+`reports/recording_config_<server>_<time>.txt` and `reports/tango_lib_all_<server>_<time>.json.gz`; move the
+.json.gz to `programs/python_control/data/tango_lib/` (Browse... then works without the live database too), and
+compare the Data format choices with the configurations COOX/ScanServer recorded.
+**2026-12-07, Beamtime Assistant closing:** with a project connected it always asks: *Close, keep the project* (the
+next start connects again: com-antares at once, a proposal after its password, same folder) or *Close and
+disconnect*. To check on srv: close with "keep", start again, type the password, see the same folder (no folder
+window); *Disconnect* then a restart: nothing reconnected.
+**ARPES viewer 1.4.0 (upstream 16d6226, copied):** per-point values in Experiment info (*Per-point values* table,
+CSV) and T /K first..last in the experiment log. To check with a file of a scan with a per-point temperature.
 **2026-12-07:** beam down seen on srv12 (DISABLE, current 0: `beam_loss.verified` true; the restart after a real loss
 still untried). Tango library in `programs/python_control/data/tango_lib/`; offline `python tools/lib/tango_lib.py
 [find|device|check]`. Next double-click "ANTARES server test" = the Tango scan again (fixed: 14 devices lost their
@@ -20,7 +31,7 @@ attribute list to a Latin-1 unit); upload the .txt and .json.gz, move the .json.
 the write returns (about 35 ms), every step; State always ON. Settle now 0.02 s + 0.001 s/um, max 0.35 s (a 0 / 300
 line return waits 0.32 s; steps below about 80 um add nothing to the ~100 ms a scan already spends after a write).
 Still to check WITH BEAM: a SPEM 0 / 300 / 10 over a sharp edge; the first column after each line return against the
-others (shifted or blurred: raise base_s / per_um_s). `tools/test_pi_timing.sh` (300 um option) can be run again.
+others (shifted or blurred: raise base_s / per_um_s). `tools/archive/test_pi_timing.sh` (300 um option) can be run again.
 
 **2026-12-04:** `ChangeConfiguration` numbers from the srv12 report: HU256 = 1 (LOW ENERGY), HU60 = 2 (HIGH ENERGY),
 now in `change_arguments`. To check: select HU256 in the Undulator panel and back to HU60, see currentConfiguration

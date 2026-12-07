@@ -220,8 +220,9 @@ class AcquisitionHost:
             return "scan %s" % status["state"]
         return "open" if self.is_open() else "in this program"
 
-    def shutdown(self):
-        """The main panel closes: Data acquisition's windows, the scan loop, the readings, the data connection."""
+    def shutdown(self, forget=False):
+        """The main panel closes: Data acquisition's windows, the scan loop, the readings, the data connection (the
+        helper ends with the program; the last project is kept for the next start unless `forget`)."""
         if self.window is not None:
             try:
                 self.window.force_close = True
@@ -245,7 +246,7 @@ class AcquisitionHost:
             self.guard = None
         try:
             from acquisition import ruche_link
-            ruche_link.current().disconnect()          # the helper (the proposal account) ends with the program
+            ruche_link.current().disconnect(forget=forget)   # the helper (the proposal account) ends with the program
         except Exception:                               # noqa: BLE001
             pass
 

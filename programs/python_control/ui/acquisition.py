@@ -632,6 +632,14 @@ class DataConnectionCard(QFrame):
         self.timer.start(1000)
         self._show()
         self._light()
+        QTimer.singleShot(0, self._resume_quietly)      # back to the last project (com-antares; else its password)
+
+    def _resume_quietly(self):
+        try:
+            if self.timer.isActive():                   # not when the card was closed already (program closing)
+                self.resume_last()
+        except RuntimeError:                            # the card closed already
+            pass
 
     COLOURS = {"red": "#d32f2f", "orange": "#f39c12", "blue": "#1e88e5", "green": "#2e7d32", "grey": "#9e9e9e"}
 
@@ -710,13 +718,28 @@ class DataConnectionCard(QFrame):
         self.link.say = self.ctx.scans._log
         project, password = self.project.text().strip(), self.password.text()
         self.password.clear()                           # not kept in the window either
-        result, error = self._busy(self.link.connect, project, password)
-        password = None
-        if error:
-            QMessageBox.warning(self, "Data connection", "Not connected: %s" % error)
-            self._show(force=True)
-            return
-        self.ctx.gateway.log_action("DATA CONNECTION %s" % result)
+        last = self.link.last()
+        if last and last.get("project") == project and last.get("sample") is not None:
+            result, error = self._busy(self.link.resume, password)     # straight back into the last folder
+            password = None
+            if not error:
+                self.ctx.gateway.log_action("DATA CONNECTION %s (the last project, again)" % result)
+                self._show(force=True)
+                return
+            if self.link.connected:                      # connected, but the last folder is gone: choose one
+                error = None
+            else:
+                QMessageBox.warning(self, "Data connection", "Not connected: %s" % error)
+                self._show(force=True)
+                return
+        if not self.link.connected:
+            result, error = self._busy(self.link.connect, project, password)
+            password = None
+            if error:
+                QMessageBox.warning(self, "Data connection", "Not connected: %s" % error)
+                self._show(force=True)
+                return
+            self.ctx.gateway.log_action("DATA CONNECTION %s" % result)
         if not self._choose_folder():                   # the folder of the new files, confirmed by the person
             self.link.disconnect()
             QMessageBox.information(self, "Data connection", "No folder chosen: not connected.")
@@ -746,8 +769,32 @@ class DataConnectionCard(QFrame):
         if self.ctx.scans.is_busy():
             QMessageBox.information(self, "Data connection", "A scan is running: disconnect after its end.")
             return
-        self.link.disconnect()
+        self.link.disconnect(forget=True)               # the person's Disconnect: not resumed at the next start
         self._show(force=True)
+
+    def resume_last(self):
+        """At start: back to the last project not disconnected by the person (ruche_link.RucheLink.resume):
+        com-antares at once; a proposal waits for its password (the project typed in, the password field ready).
+        Returns True when connected."""
+        last = self.link.last()
+        if self.link.connected or not last:
+            return False
+        self.project.setText(last["project"])
+        if last["project"] != self.ruche_link.COMMISSIONING:
+            self.password.setFocus()
+            return False
+        if not self.ruche_link.required(self.ctx.scans.config, self.ctx.gateway.backend.name) \
+                and not os.path.isdir(last.get("root") or ""):
+            return False
+        self.link.say = self.ctx.scans._log
+        result, error = self._busy(self.link.resume)
+        if error:
+            self.ctx.scans._log("the last project %s was not connected again: %s" % (last["project"], error))
+            self._show(force=True)
+            return False
+        self.ctx.gateway.log_action("DATA CONNECTION %s (the last project, at start)" % result)
+        self._show(force=True)
+        return True
 
     def _refresh(self):
         _result, error = self._busy(self.link.refresh)
@@ -774,8 +821,16 @@ class DataConnectionCard(QFrame):
                                   "in this folder and its subfolders", link.listed or "?"))
         else:
             required = self.ruche_link.required(self.ctx.scans.config, self.ctx.gateway.backend.name)
+            last = self.link.last()
+            back = ""
+            if last:
+                back = ("\nLast project %s, folder of the new files %s: %sConnect to go straight back there "
+                        "(Disconnect forgets it)." % (last["project"], os.path.join(
+                            last.get("root") or last["project"], last.get("sample") or "").rstrip("/"),
+                            "" if last["project"] == self.ruche_link.COMMISSIONING else "type its password and "))
             self.state.setText("NOT connected." + (" The scans are locked until the data are connected." if required
-                                                   else " (Not required here: the files go where they always went.)"))
+                                                   else " (Not required here: the files go where they always went.)")
+                               + back)
         self.state.setObjectName("cardTitle" if connected else "warn")
         self.state.style().unpolish(self.state)
         self.state.style().polish(self.state)

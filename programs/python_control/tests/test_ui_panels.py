@@ -806,7 +806,20 @@ def main():
         check("ticked: the SOLEIL data recorder part is built and shown", page.soleil is not None
               and page.soleil.isVisible())
         page.show_soleil.setChecked(False)
+        link.disconnect()                               # the program ends (closed, kept connected; or a crash)
+        card._show(force=True)
+        shown = card.state.text()
+        windows_asked = len(asked)
+        resumed = card.resume_last()
+        check("the next start goes back to the last project and its folder (com-antares at once, no folder window)",
+              "Last project com-antares" in shown and resumed and link.connected
+              and link.sample == "2026/Run5/UI_sample" and len(asked) == windows_asked, (shown, link.sample))
+        link.disconnect()
+        card._connect()                                 # the same project typed: straight back to its folder
+        check("Connect to the last project: straight into its folder", link.connected and len(asked) == windows_asked
+              and link.sample == "2026/Run5/UI_sample")
         card._disconnect()
+        check("the Disconnect button forgets the last project", link.last() == {} and not card.resume_last())
 
         class Cancel(FolderDialog):
             def exec_(self):

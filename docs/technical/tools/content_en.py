@@ -89,7 +89,7 @@ BLOCKS = [
         ["Python Control: reading the real ANTARES Tango system", "Verified (12 Nov, 27 Nov 2026)", "read-only test tools, reports in `reports/`"],
         ["Writing, commands, motor moves (access switch on WRITE)", "Verified on srv11 / srv12 (30 Nov 2026)", "a motor moved, the capillary stopped, valves opened / closed"],
         ["Scans: SPEM, Focus, Map/Cut, Photon energy, Scan sequence, Motor scan", "Tested on srv12 (1 Dec 2026)", "`tests/scan_tests/`, reports `scan_test_*`"],
-        ["NeXus file per scan, data connection to Ruche", "Verified in tests; Ruche access steps verified on srv12", "`tests/test_ruche_link.py` (54 checks), `tools/ruche_access_test.py`"],
+        ["NeXus file per scan, data connection to Ruche", "Verified in tests; Ruche access steps verified on srv12", "`tests/test_ruche_link.py` (59 checks), `tools/ruche_access_test.py`"],
         ["Beamtime Assistant (state of 2 Dec 2026)", "Verified in simulation", "`python -m pytest` (84 tests) in `programs/beamtime_assistant`"],
         ["Beamtime Assistant on the beamline", "**Not yet**", "tests on srv11 / srv12 still to be done"],
     ], [2.4, 1.6, 2.6]),
@@ -596,7 +596,14 @@ BLOCKS = [
           "(RecordingManager, TangoRecorder) is not used. What it records about the beamline is set in the card **Data "
           "format** (`acquisition/data_format.py`): attributes read once at the start of each step (every motor "
           "always, plus a list; default `nexus_file.snapshot`) and attributes read at every point (default none), "
-          "written as `scan_data/data_NN` with one value per point, as the SOLEIL ScanServer recorded its sensors."),
+          "written as `scan_data/data_NN` with one value per point (attributes `long_name` = the Tango attribute, "
+          "`recorded`), as the SOLEIL ScanServer recorded its sensors; the first value also goes into the ANTARES "
+          "group when the start list lacks it, so readers of one value (Experiment info, the experiment log) are "
+          "unchanged. Attributes are added from the usual list or from *Browse...*, a tree domain / family / member "
+          "of every device (Tango database live, else the Tango library of `data/tango_lib/`), whose attributes are "
+          "read only when a device is opened. ARPES viewer (1.4.0, `loader/beamlines/antares.py`) reads them into "
+          "`scan.per_point`: rows `PerPoint.*` and a *Per-point values* table (CSV) in Experiment info; the "
+          "experiment log's T /K gives first..last."),
     ("h2", "The data connection (Data storage)"),
     ("p", "`acquisition/ruche_link.py` keeps the data **only** in the project folder on Ruche. A proposal's folder "
           "is readable and writable by the proposal account only: at *Connect* the password goes once into the "
@@ -618,7 +625,11 @@ BLOCKS = [
     ("p", "The state of the connection is in `~/.antares_ruche_link.json` (0600), which the ARPES viewers read. The "
           "card *Data connection (Ruche)* (`ui/acquisition.py`, `DataConnectionCard`) shows a status light: an error, "
           "the ScanServer or another program scanning, the work now (writing, moving to Ruche, fetching, listing), "
-          "files waiting on srv5, connected and idle."),
+          "files waiting on srv5, connected and idle. The **last project** (project, folder of the new files, "
+          "prefix) is kept in `~/.antares_last_project.json` (0600) until the person's *Disconnect*: at the next "
+          "start the card connects again by itself to com-antares, or shows a proposal with its password field ready "
+          "(`RucheLink.resume`: the password is never stored and the helper ends with its program), straight into "
+          "the same folder."),
     ("h2", "One scan at a time"),
     ("p", "`acquisition/scan_lock.py` keeps a lock file in the shared home: srv11, srv12 and the Beamtime Assistant may "
           "all have Data acquisition open, but only one scans; the others show who scans, lock their measurement "
@@ -847,7 +858,9 @@ BLOCKS = [
           "and *Refresh* buttons are hidden here: *Change folder / prefix...* below it opens the same folder window "
           "without reconnecting (not while a scan runs), and the file lists are read when needed (Quick add, "
           "Samples & devices). When the project is connected the journal says so; com-antares' folder also becomes "
-          "the Assistant's data folder."),
+          "the Assistant's data folder. Closing the main panel with a project connected always asks (`ask_close`): "
+          "*Close, keep the project* (the last project is resumed at the next start) or *Close and disconnect* "
+          "(forgotten)."),
     ("code", "acq_host", "ui/acquisition_host.py (shortened)"),
     ("h2", "Current optics: one global setting"),
     ("p", "The optic in use is written to `~/.antares_current_optics.json` by `config/current_optics.py` of "

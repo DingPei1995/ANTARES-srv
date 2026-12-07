@@ -112,9 +112,10 @@ def name_of(item):
     return "%s/%s" % (item["device"], item["attribute"])
 
 
-def suggestions(config):
-    """Attributes offered in the editor: [(label, device, attribute)]: the config's lists, the read-backs beside the
-    forms (monitors), the photodiodes, the thermocouples, the ring current and every motor."""
+def suggestions(config, with_library=True):
+    """Attributes offered in the editor: [(label, device, attribute)]: first the usual ones (the config's lists, the
+    read-backs beside the forms, the photodiodes, the thermocouples, the ring current, every motor), then every
+    single-value attribute of the Tango library (Jive's view of the database), "device/attribute (type, unit)"."""
     out, seen = [], set()
 
     def add(text, device, attribute):
@@ -135,7 +136,72 @@ def suggestions(config):
     for axis, spec in sorted(((config.get("motors") or {}).get("axes") or {}).items()):
         if isinstance(spec, dict):
             add("Motor %s" % axis, spec.get("device"), spec.get("attribute", "position"))
+    if with_library:
+        for device, attribute, text in library_attributes():
+            add("%s/%s%s" % (device, attribute, "  (%s)" % text if text else ""), device, attribute)
     return out
+
+
+# ---- the Tango library (Jive's view of the database; tools/lib/tango_lib.py, data/tango_lib/) ---------------------
+LIB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "tango_lib")
+# Tango's data types (tango.CmdArgType numbers, as the library stores them) that give one value
+TYPES = {"1": "bool", "2": "short", "3": "long", "4": "float", "5": "double", "6": "ushort", "7": "ulong",
+         "8": "string", "23": "long64", "24": "ulong64", "27": "enum"}
+_LIBRARY = {}
+
+
+def library_file(folder=None):
+    """The newest snapshot of the Tango library (data/tango_lib/tango_lib_<server>_<time>.json.gz), or None."""
+    import glob
+    import re
+    paths = glob.glob(os.path.join(folder or LIB_DIR, "tango_lib_*.json.gz"))
+    if not paths:
+        return None
+    def stamp(p):                                       # tango_lib[_all]_<server>_<YYYY-MM-DD_HHMMSS>.json.gz
+        found = re.search(r"\d{4}-\d{2}-\d{2}_\d{6}", os.path.basename(p))
+        return (found.group(0) if found else "", os.path.getmtime(p))
+    return max(paths, key=stamp)
+
+
+def library_attributes(path=None):
+    """Every attribute of the library that gives ONE value (SCALAR; not State / Status), sorted:
+    [(device, attribute, text)] where text says the type, unit and label. [] without a library."""
+    import gzip
+    path = path or library_file()
+    if not path:
+        return []
+    if path in _LIBRARY:
+        return _LIBRARY[path]
+    out = []
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            lib = json.load(fh)
+    except (OSError, ValueError):
+        _LIBRARY[path] = out
+        return out
+    for device, info in (lib.get("devices") or {}).items():
+        for attribute, spec in (info.get("attributes") or {}).items():
+            if attribute.lower() in ("state", "status") or not isinstance(spec, dict):
+                continue
+            if str(spec.get("format", "SCALAR")).split(".")[-1] != "SCALAR":
+                continue
+            kind = TYPES.get(str(spec.get("type")).split(".")[-1], str(spec.get("type") or ""))
+            unit = str(spec.get("unit") or "").strip()
+            unit = "" if unit.lower() in ("no unit", "none") else unit
+            label = str(spec.get("label") or "").strip()
+            text = ", ".join(t for t in (kind, unit, label if label and label.lower() != attribute.lower() else "")
+                             if t)
+            out.append((device.lower(), attribute, text))
+    out.sort(key=lambda t: (t[0], t[1].lower()))
+    _LIBRARY[path] = out
+    return out
+
+
+def library_devices(pattern="*", path=None):
+    """The devices of the library matching a wildcard pattern (case ignored)."""
+    import fnmatch
+    pattern = (pattern or "*").lower()
+    return sorted({d for d, _a, _t in library_attributes(path) if fnmatch.fnmatchcase(d, pattern)})
 
 
 def read_point(gateway, items):

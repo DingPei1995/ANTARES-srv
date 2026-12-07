@@ -24,6 +24,13 @@ make a sample subfolder, list, save (checksum checked by the helper before the f
 only reach the project folder. Project com-antares: no password, the same operations done directly.
 
 Until connected, the scans are refused on the real beamline (the launcher greys their cards).
+
+The last project (owner, 2026-12-07): the project, the folder of the new files and their prefix are kept in
+~/.antares_last_project.json (beside the state file) until the person disconnects with the Disconnect button (or
+chooses "Close and disconnect" when closing the Beamtime Assistant). A program that ends otherwise (closed while kept
+connected, a crash) goes back to them at its next start (resume): com-antares at once; a proposal when its password
+is typed (it is never stored, and the helper ends with the program that started it), then straight into the same
+folder, without the folder window.
 """
 import hashlib
 import json
@@ -484,9 +491,11 @@ class RucheLink(object):
     """The data connection of this process (one at a time). Thread safe."""
 
     def __init__(self, users_root=USERS_ROOT, soleil_root=SOLEIL_ROOT, spool_root=SPOOL_ROOT,
-                 state_file=None, poll_s=1.0):
+                 state_file=None, poll_s=1.0, last_file=None):
         self.users_root, self.soleil_root, self.spool_root = users_root, soleil_root, spool_root
         self.state_file = state_file or STATE_FILE
+        self.last_file = last_file or os.environ.get("ANTARES_LAST_PROJECT_FILE") or os.path.join(
+            os.path.dirname(os.path.abspath(self.state_file)), ".antares_last_project.json")
         self.poll_s = poll_s
         self.project, self.root, self.sample, self.access, self.prefix = "", "", "", None, ""
         self.files, self.dirs, self.listed = [], [], ""
@@ -573,7 +582,11 @@ class RucheLink(object):
         self._changed()
         return self.describe()
 
-    def disconnect(self):
+    def disconnect(self, forget=False):
+        """End the connection. forget=True (the person's Disconnect): the last project is forgotten too, so the next
+        start does not go back to it; otherwise (the program closes, a failure) it is kept (resume)."""
+        if forget:
+            self.forget()
         with self.lock:
             access, self.access = self.access, None
             self._stop.set()
@@ -588,6 +601,51 @@ class RucheLink(object):
             pass
         self.say("data connection closed (%s)" % self.project)
         self._changed()
+
+    # -- the last project (resume at the next start) --
+    def last(self):
+        """{"project", "sample", "prefix", "root", "time"} of the last connection not ended by the person, or {}."""
+        try:
+            with open(self.last_file, "r", encoding="utf-8") as fh:
+                content = json.load(fh)
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(content, dict) or not PROJECT.match(str(content.get("project") or "")):
+            return {}
+        return content
+
+    def _remember(self):
+        content = {"project": self.project, "root": self.root, "sample": self.sample, "prefix": self.prefix,
+                   "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+        try:
+            with open(self.last_file + ".tmp", "w", encoding="utf-8") as fh:
+                json.dump(content, fh, indent=1)
+            os.chmod(self.last_file + ".tmp", 0o600)
+            os.replace(self.last_file + ".tmp", self.last_file)
+        except OSError:
+            pass
+
+    def forget(self):
+        try:
+            os.remove(self.last_file)
+        except OSError:
+            pass
+
+    def resume(self, password=None):
+        """Connect again to the last project and its folder of the new files (no folder window). The password of a
+        proposal is needed (never stored); com-antares needs none. Returns describe(); LinkError when there is no
+        last project or the connection fails (the last project is kept)."""
+        last = self.last()
+        if not last:
+            raise LinkError("no last project to go back to")
+        self.connect(last["project"], password)
+        if last.get("sample") or last.get("prefix"):
+            try:
+                self.set_sample(last.get("sample") or "", last.get("prefix") or None)
+            except Exception:                           # noqa: BLE001 (the folder is gone: the person chooses)
+                self.disconnect()
+                raise
+        return self.describe()
 
     def check_alive(self):
         """False (and disconnected) when the helper has stopped (e.g. killed)."""
@@ -668,6 +726,7 @@ class RucheLink(object):
         with self.lock:
             self.sample, self.prefix, self.folder_chosen = name, prefix, True
         self._write_state()
+        self._remember()                                # the folder chosen: the place to go back to (resume)
         self.refresh()
         self._changed()
         return name

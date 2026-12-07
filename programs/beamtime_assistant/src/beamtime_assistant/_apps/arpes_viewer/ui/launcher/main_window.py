@@ -680,9 +680,64 @@ class InfoWindow(QtWidgets.QWidget):
         self.FileInfoTW.setAlternatingRowColors(True)
         layout.addWidget(self.FileInfoTW, stretch=1)
 
+        buttons = QtWidgets.QHBoxLayout()
+        self.PerPointButton = QtWidgets.QPushButton("Per-point values...")
+        self.PerPointButton.setToolTip(
+            "The values recorded at every point of the scan (e.g. the sample "
+            "temperature, the ring current), one row per point, with the "
+            "scanned positions. Only for files that recorded some (ANTARES "
+            "Python Control's Data format); the table above shows their "
+            "first..last as PerPoint.*")
+        self.PerPointButton.setEnabled(False)
+        buttons.addWidget(self.PerPointButton)
         self.ExportMetaButton = QtWidgets.QPushButton("Export metadata (.csv)")
         self.ExportMetaButton.setToolTip("Write the metadata table to CSV.")
-        layout.addWidget(self.ExportMetaButton)
+        buttons.addWidget(self.ExportMetaButton)
+        layout.addLayout(buttons)
+
+
+class PerPointWindow(QtWidgets.QWidget):
+    """The values a scan recorded at every point, one row per point.
+
+    Experiment info shows one value per field; a scan that read, say, the
+    sample temperature at every point has a whole column of them, which is
+    what this window is for: the point number, the scanned positions, then
+    one column per recorded value, with a CSV export."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent, QtCore.Qt.Window)
+        self.setWindowTitle("Per-point values")
+        self.resize(760, 560)
+        layout = QtWidgets.QVBoxLayout(self)
+        self.TitleLabel = QtWidgets.QLabel("")
+        self.TitleLabel.setWordWrap(True)
+        layout.addWidget(self.TitleLabel)
+        self.Table = QtWidgets.QTableWidget()
+        self.Table.verticalHeader().setVisible(False)
+        self.Table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.Table.setAlternatingRowColors(True)
+        layout.addWidget(self.Table, stretch=1)
+        self.ExportButton = QtWidgets.QPushButton("Export (.csv)")
+        layout.addWidget(self.ExportButton)
+        self.columns = {}
+
+    def fill(self, title: str, table: dict):
+        """``table``: :attr:`NxsScan.per_point` (``{column: values}``)."""
+        self.columns = {k: v for k, v in (table or {}).items()
+                        if not str(k).startswith("_")}
+        rows = max((len(v) for v in self.columns.values()), default=0)
+        self.TitleLabel.setText(f"{title}: {rows} point(s)")
+        self.Table.clear()
+        self.Table.setColumnCount(len(self.columns))
+        self.Table.setRowCount(rows)
+        self.Table.setHorizontalHeaderLabels(list(self.columns))
+        for c, values in enumerate(self.columns.values()):
+            for r in range(min(rows, len(values))):
+                value = values[r]
+                text = (str(int(value)) if c == 0 and value == value
+                        else f"{float(value):.6g}")
+                self.Table.setItem(r, c, QtWidgets.QTableWidgetItem(text))
+        self.Table.resizeColumnsToContents()
 
 
 def about_link(link: str, window=None):

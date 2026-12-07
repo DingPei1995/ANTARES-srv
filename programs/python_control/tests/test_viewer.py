@@ -51,6 +51,12 @@ def main():
     engine.LIVE_FILE = os.path.join(live_dir, "live.jsonl")
     viewer_module.RESULTS, viewer_module.LIVE_DIR, viewer_module.LIVE_FILE = engine.RESULTS, live_dir, engine.LIVE_FILE
     gateway_module.ROOT = tmp
+    # the card Data format reads the sample temperature and the ring current at every point: the viewer must not care
+    os.environ["ANTARES_DATA_FORMAT_FILE"] = os.path.join(tmp, "data_format.json")
+    with open(os.environ["ANTARES_DATA_FORMAT_FILE"], "w", encoding="utf-8") as fh:
+        json.dump({"snapshot": [{"device": "i12-m-c04/op/mono1", "attribute": "energy"}],
+                   "per_point": [{"device": "i12-m-cx1/ex/tc.2", "attribute": "temperature"},
+                                 {"device": "ans/ca/machinestatus", "attribute": "current"}]}, fh)
     interlock.STATE_FILE = os.path.join(tmp, "state.json")
     QMessageBox.warning = staticmethod(lambda *a, **k: QMessageBox.Yes)
     settings = settings_module.load(["--simulate"])
@@ -105,6 +111,10 @@ def main():
     check("the viewer chose the map view", win.view == "map" and win.stack.currentIndex() == 1, win.view)
     check("9 points received, each with a cut file", len(win.points) == 9 and all(p.get("cut") for p in win.points),
           [p.get("cut") for p in win.points])
+    check("Data format: the points carry the values read at every point (tc.2, ring current); the viewer shows the "
+          "scan as before", all(set(p.get("recorded") or {}) == {"i12-m-cx1/ex/tc.2/temperature",
+                                                                   "ans/ca/machinestatus/current"} for p in win.points),
+          [p.get("recorded") for p in win.points][:2])
     cuts = [n for n in os.listdir(live_dir) if n.startswith("cut_")]
     check("the cuts are .npy files next to the live file (9 + the frame)", len(cuts) == 9
           and os.path.exists(os.path.join(live_dir, "frame.npy")), cuts)

@@ -2,6 +2,7 @@
 
 The programs themselves are tested upstream; here: the copies are unchanged, site/sitecustomize.py does what it
 says, and every launcher reaches run.sh, where the access switch (launchers/Access_switch.sh) decides read or write."""
+import json
 import os
 import re
 import subprocess
@@ -307,27 +308,35 @@ def test_trend_launcher_test_without_display(tmp_path):
     assert len(list(tmp_path.glob("trend_launcher_*.txt"))) == 1
 
 
-def test_server_test_is_the_pi_timing(tmp_path):
-    """The current server test (2026-12-07, third run): the PI X / PI Y timing test, which MOVES the piezo (owner's
-    permission). tools/ keeps only the file of the current test (owner 2026-12-07: no mis-click), the finished ones in
-    tools/archive/, the helpers in tools/lib/; launchers/Server_test.sh runs the .sh at the top of tools/. In
-    simulation here: its report with results and the proposed settle."""
+def test_server_test_is_the_recording_config(tmp_path):
+    """The current server test (2026-12-07, fourth run): the RecordingManager's recording configurations and the
+    whole Tango database, READ ONLY (for the window Data format). tools/ keeps only the file of the current test
+    (owner 2026-12-07: no mis-click), the finished ones in tools/archive/ (the PI timing test too), the helpers in
+    tools/lib/; launchers/Server_test.sh runs the .sh at the top of tools/. In simulation here: the report with every
+    part, and the library of the whole database, which the window Data format can read."""
     top = sorted(os.listdir(os.path.join(REPO, "tools")))
-    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == ["test_pi_timing.sh"], top
+    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == ["test_recording_config.sh"], top
     assert '"$REPO"/tools/*.sh' in open(os.path.join(REPO, "tools", "lib", "server_test.sh")).read()
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS", "ANTARES_TEST_LOGIN")}
     env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
-               ANTARES_PI_MAX_STEP="0.5")
-    out = subprocess.run([SERVER_TEST, "--repeats", "1"], env=env, capture_output=True, text=True, timeout=300,
+               ANTARES_SIM_SNAPSHOT="off")
+    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=300,
                          stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stderr
-    report = list(tmp_path.glob("pi_timing_*.txt"))
-    assert len(report) == 1 and report[0].name in out.stdout
+    report = list(tmp_path.glob("recording_config_*.txt"))
+    lib = list(tmp_path.glob("tango_lib_all_*.json.gz"))
+    assert len(report) == 1 and len(lib) == 1 and report[0].name in out.stdout and lib[0].name in out.stdout
     body = report[0].read_text()
-    assert "exit code: 0" in body and "=== Results" in body and "PROPOSED motors.axes" in body
-    assert "were put back" in body and "largest step: 0.5 um" in body
-
-
+    assert "exit code: 0" in body and "DEVICE storage/management/recordingmanager.1" in body
+    for part in ("=== 2. The other devices of the storage domain", "FILES AND FOLDERS NAMED", "THE DATABASE: domains",
+                 "=== 5. The Tango library of the whole database", "WRITTEN:"):
+        assert part in body, part
+    sys.path.insert(0, CONTROL)
+    from acquisition import data_format
+    assert data_format.library_file(str(tmp_path)) == str(lib[0])
+    assert ("storage/management/recordingmanager.1", "fileName", "8") in [
+        (d, a, t.split(",")[0]) for d, a, t in data_format.library_attributes(str(lib[0]))] or \
+        any(d.startswith("storage/") for d, _a, _t in data_format.library_attributes(str(lib[0])))
 
 
 def test_new_scans_and_vacuum_colours_checks(tmp_path):
@@ -454,14 +463,27 @@ print(json.dumps(out))
 """
 
 
-def test_nexus_files_open_in_arpes_viewer(tmp_path):
+@pytest.mark.parametrize("per_point", [False, True])
+def test_nexus_files_open_in_arpes_viewer(tmp_path, per_point):
     """Every scan of Data acquisition (simulation) writes a .nxs that ARPES viewer's own ANTARES loader opens, as
     the beamline's files: Map, kz map (photon energy), SPEM (4D), focus, sensor curves and images; also a SPEM
-    image stopped after 3 points."""
+    image stopped after 3 points. per_point: the same with the card Data format reading the sample temperature
+    and the ring current at every point (scan_data/data_NN): every file opens as before, same kind and shape."""
     apps = os.path.join(REPO, "programs", "beamtime_assistant", "src", "beamtime_assistant", "_apps")
+    fmt = tmp_path / "data_format.json"
+    if per_point:
+        fmt.write_text(json.dumps({"snapshot": [{"device": "i12-m-c04/op/mono1", "attribute": "energy"}],
+                                   "per_point": [{"device": "i12-m-cx1/ex/tc.2", "attribute": "temperature"},
+                                                 {"device": "ans/ca/machinestatus", "attribute": "current"}]}))
     out, _ = run_in_control(NEXUS_RUNS, tmp_path, APPS=apps, TMP=str(tmp_path),
-                            ANTARES_NEXUS_DIR=str(tmp_path / "test_data"))
-    import json
+                            ANTARES_NEXUS_DIR=str(tmp_path / "test_data"), ANTARES_DATA_FORMAT_FILE=str(fmt))
+    if per_point:                                       # the values are in the files
+        import h5py
+        files = sorted((tmp_path / "test_data").glob("*.nxs"))
+        with h5py.File(str(files[0]), "r") as fh:       # the Map
+            sd = fh["MapCut_0001/scan_data"]
+            names = sorted(str(sd[k].attrs.get("long_name", "")) for k in sd if k in ("data_13", "data_14"))
+        assert names == ["ans/ca/machinestatus/current", "i12-m-cx1/ex/tc.2/temperature"], names
     r = json.loads(out.strip().splitlines()[-1])
     assert r["map_cut"]["kind"] == "map" and r["map_cut"]["shape"] == [3, 90, 120]
     assert r["photon_energy"]["kind"] == "kz_map" and r["photon_energy"]["shape"][0] == 3

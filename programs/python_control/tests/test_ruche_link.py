@@ -219,6 +219,7 @@ def main():
     ok, why = raises(lambda: link.set_sample("a/../../x"), "INSIDE the project")
     check("a sample folder name with .. is refused", ok, why)
     link.disconnect()
+    resume_checks(link, ruche_link, users)
     real_refresh = ruche_link.RucheLink.refresh
     ruche_link.RucheLink.refresh = lambda self: (_ for _ in ()).throw(OSError("listing failed"))
     try:
@@ -235,6 +236,30 @@ def main():
     engine_checks(base, soleil, spool)
     print("\n%d checks, %d failed" % (len(CHECKS), CHECKS.count(False)))
     return 0 if all(CHECKS) else 1
+
+
+def resume_checks(link, ruche_link, users):
+    """The last project (owner, 2026-12-07): kept when the program ends, forgotten by the person's Disconnect."""
+    last = link.last()
+    check("the last project and its folder are kept when the program ends (disconnect without forget)",
+          last.get("project") == "com-antares" and last.get("sample") == "BLStartUp1" and last.get("prefix") == "BLStartUp1"
+          and oct(os.stat(link.last_file).st_mode & 0o777) == "0o600", last)
+    link.resume()
+    check("resume: com-antares connected again, straight into the same folder and prefix (no folder window)",
+          link.connected and link.sample == "BLStartUp1" and link.prefix == "BLStartUp1", (link.sample, link.prefix))
+    link.disconnect(forget=True)
+    check("the person's Disconnect forgets it: nothing to resume", link.last() == {} and raises(
+        link.resume, "no last project")[0])
+    link.connect("20260700", "pw")
+    link.set_sample("sampleB")
+    link.disconnect()
+    ok, why = raises(link.resume, "password")
+    check("resume of a proposal: its password is needed (never stored); the last project is kept",
+          ok and link.last().get("project") == "20260700", why)
+    link.resume("pw")
+    check("resume of a proposal with its password: the same folder", link.connected and link.sample == "sampleB"
+          and link.access.alive())
+    link.disconnect(forget=True)
 
 
 def copies_checks(link, ruche_link, users, soleil, spool, base):

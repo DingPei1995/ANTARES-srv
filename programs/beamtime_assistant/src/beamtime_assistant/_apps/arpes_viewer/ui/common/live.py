@@ -507,6 +507,21 @@ class Live:
         return _plain(workspace.metadata(ident, contains, limit))
 
     @operation("Looking at data")
+    def per_point(self, name: str, limit: int = 5000) -> dict:
+        """The values a scan recorded at EVERY point (e.g. the sample
+        temperature, the ring current; ANTARES Python Control's Data format),
+        as Experiment info's "Per-point values" shows them: ``columns`` (the
+        point number, the scanned positions, then each value), ``points``,
+        and ``values`` {column: list}, at most ``limit`` rows. Empty columns
+        when the file recorded none (COOX's files)."""
+        data = self.A.load_dataset(self._key(name))
+        table = getattr(getattr(data, "scan", None), "per_point", None) or {}
+        columns = [k for k in table if not str(k).startswith("_")]
+        points = max((len(table[k]) for k in columns), default=0)
+        return _plain({"columns": columns, "points": points,
+                       "values": {k: [float(v) for v in table[k][:int(limit)]] for k in columns}})
+
+    @operation("Looking at data")
     def picture(self, name: str, x, y, path: str, ranges=None,
                 colormap: str = "gray", flip: bool = False, levels=None,
                 gamma: float = 1.0, width: int = 700, height: int = 520) -> dict:

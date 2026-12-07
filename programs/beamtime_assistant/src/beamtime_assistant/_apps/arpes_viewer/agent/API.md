@@ -191,6 +191,15 @@ A row's metadata (photon energy, temperature, polarisation,
 manipulator, the history of how it was made ...), the keys
 containing ``contains`` if given.
 
+#### `L.per_point(name, limit=5000)`
+
+The values a scan recorded at EVERY point (e.g. the sample
+temperature, the ring current; ANTARES Python Control's Data format),
+as Experiment info's "Per-point values" shows them: ``columns`` (the
+point number, the scanned positions, then each value), ``points``,
+and ``values`` {column: list}, at most ``limit`` rows. Empty columns
+when the file recorded none (COOX's files).
+
 #### `L.picture(name, x, y, path, ranges=None, colormap='gray', flip=False, levels=None, gamma=1.0, width=700, height=520)`
 
 Write a picture of ``y`` against ``x`` (axis labels, indices, or
@@ -827,6 +836,7 @@ The tool panel's buttons, for what has no operation of its own above. The window
 - **`op_save`** -- [The list] Write rows to one file: ``.nxs`` (the program's own format, which it opens again) or ``.itx`` for Igor Pro; ``fmt`` "nxs"/"igor" if the extension does not say. Never overwrites: an existing file is refused. (Needs the program open with --agent-bridge.)
 - **`op_describe`** -- [Looking at data] A row's kind, shape and axes (label, range, step, points). (Needs the program open with --agent-bridge.)
 - **`op_metadata`** -- [Looking at data] A row's metadata (photon energy, temperature, polarisation, manipulator, the history of how it was made ...), the keys containing ``contains`` if given. (Needs the program open with --agent-bridge.)
+- **`op_per_point`** -- [Looking at data] The values a scan recorded at EVERY point (e.g. the sample temperature, the ring current; ANTARES Python Control's Data format), as Experiment info's "Per-point values" shows them: ``columns`` (the point number, the scanned positions, then each value), ``points``, and ``values`` {column: list}, at most ``limit`` rows. Empty columns when the file recorded none (COOX's files). (Needs the program open with --agent-bridge.)
 - **`op_picture`** -- [Looking at data] Write a picture of ``y`` against ``x`` (axis labels, indices, or "energy") to the PNG ``path``, integrating the other axes over ``ranges`` ({axis: (lo, hi)}); for looking at data without reading the screen. Returns what was drawn. (Needs the program open with --agent-bridge.)
 - **`op_profile`** -- [Looking at data] An EDC or MDC as numbers: the values along one axis, the others integrated over ``ranges`` ({axis: (lo, hi)}). Hundreds of numbers cost many tokens: ``summary=True`` gives only the axis range and step, the maximum (where), the minimum, and the steepest fall and rise; ``path`` writes the whole curve to a CSV file (then read it with your own code); ``max_points`` thins what is returned. (Needs the program open with --agent-bridge.)
 - **`op_open`** -- [Looking at data] Open the row's viewer window on screen (as a double-click does). Returns the window's title. (Needs the program open with --agent-bridge.)
@@ -922,6 +932,6 @@ Qt-free functions, for a computation of your own on `L.data(row).values` / `.axe
 - **`crystal.planecut`** -- A calculation cut by any plane of k-space, the way the Brillouin-zone tool cuts the zone: a surface normal given as Miller indices (hkl), an offset along it (st. `contours`, `named_points`, `plane_of`, `sample`, `spectral_map`, `through_points`, `to_model_frame`, `zone_outlines`
 - **`crystal.structure`** -- A crystal in real space: the cell, the atoms in it, and planes through it. `atomic_layers`, `cartesian_atoms`, `coordination_polyhedra`, `covalent_radius`, `element_colour`, `element_of`, `expand`, `lattice_point_atoms`, `parse_cif`, `parse_symop`, `plane_normal`, `plane_outline`, `read_cif`, `space_group_number`
 - **`crystal.tightbinding`** -- A one-band tight-binding model fitted to measured band points. `design_matrix`, `evaluate`, `fit`, `fit_azimuth`, `fit_two_band`, `integer_coordinates`, `lattice_2d`, `lattice_symmetry`, `read_points`, `rotate`, `shells`, `two_band_energies`
-- **`output.explog`** -- The experiment log: one CSV row per measurement, written from the data files' own metadata instead of typed in by hand during the beamtime. `antares_template`, `append`, `available_fields`, `axis_range`, `cell`, `default_header`, `default_scan`, `default_template`, `focus_optic`, `generic_template`, `load_settings`, `load_template`, `logged_names`, `number`, `plain`, `read_log`, `reformat`, `reformat_plan`, `resolve`, `row`, `save_settings`, `save_template`, `sniff_delimiter`, `template_from_header`
+- **`output.explog`** -- The experiment log: one CSV row per measurement, written from the data files' own metadata instead of typed in by hand during the beamtime. `antares_template`, `append`, `available_fields`, `axis_range`, `cell`, `default_header`, `default_scan`, `default_template`, `first_last`, `focus_optic`, `generic_template`, `load_settings`, `load_template`, `logged_names`, `number`, `per_point_temperature_k`, `plain`, `read_log`, `reformat`, `reformat_plan`, `resolve`, `row`, `save_settings`, `save_template`, `sniff_delimiter`, `template_from_header`
 - **`output.figure`** -- The model behind the figure composer: what a publication figure *is*, laid out in millimetres, with no Qt in sight. `empty_data`, `parse_markup`, `picture_data`, `pt_to_mm`, `text_width_mm`
 - **`output.igor`** -- Datasets written for Igor Pro: an Igor text file (``.itx``) holding any number of waves, or one Igor binary wave (``.ibw``, version 5) per dataset. `axis_specs`, `ibw_bytes`, `igor_name`, `itx_text`, `split_label`, `wave_from_dataset`, `write_datasets`, `write_ibw`, `write_itx`

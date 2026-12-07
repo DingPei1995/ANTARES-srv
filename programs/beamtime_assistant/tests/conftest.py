@@ -40,3 +40,4 @@ def _own_link_file(tmp_path, monkeypatch):
     # Python Control's global optic in use (Current optics) and data connection state: the test's own files
     monkeypatch.setenv("ANTARES_OPTICS_FILE", str(tmp_path / "current_optics.json"))
     monkeypatch.setenv("ANTARES_RUCHE_LINK_FILE", str(tmp_path / "ruche_link.json"))
+    monkeypatch.setenv("ANTARES_LAST_PROJECT_FILE", str(tmp_path / "last_project.json"))

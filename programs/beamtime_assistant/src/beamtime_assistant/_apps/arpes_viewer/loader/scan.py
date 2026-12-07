@@ -611,6 +611,10 @@ class NxsScan:
     #: spem_4d only: the (y, x, k, E) cube. A :class:`LazyCube` reading from
     #: the still-open file, not a numpy array -- index it as usual.
     value4d: object = None
+    #: values recorded at every scan point (a temperature, the ring current
+    #: ...): {column: 1-D array}, one row per point, positions first; empty
+    #: for most files. Shown by Experiment info's "Per-point values".
+    per_point: dict = field(default_factory=dict)
     #: spem_4d only: {name: (dataset, perm)} for the reduced preview cubes,
     #: left unread; see NxsData.spatial_overview.
     previews: dict = field(default_factory=dict)

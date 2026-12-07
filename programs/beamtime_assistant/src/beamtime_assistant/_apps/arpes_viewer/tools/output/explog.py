@@ -741,6 +741,41 @@ def _stem(record: dict, data) -> str:
     return root if ext and len(ext) <= 6 and ext[1:].isalnum() else name
 
 
+#: The sample thermocouples (ANTARES), as Tango attributes, in the order
+#: the reader takes the sample temperature from (TC1, then TC2).
+SAMPLE_THERMOCOUPLES = ("i12-m-cx1/ex/tc.1/temperature",
+                        "i12-m-cx1/ex/tc.2/temperature")
+
+
+def per_point_temperature_k(scan):
+    """The sample temperature at every point in K, when the file recorded it
+    point by point (``scan.per_point``, the ANTARES reader; in degC there),
+    else None. The log then writes its range (``first..last``) instead of
+    the single value of the scan's start."""
+    table = getattr(scan, "per_point", None) or {}
+    columns = {str(k).lower(): v for k, v in table.items()
+               if not str(k).startswith("_")}
+    for name in SAMPLE_THERMOCOUPLES:
+        values = columns.get(name)
+        if values is not None:
+            values = np.asarray(values, dtype=float) + 273.15
+            if np.isfinite(values).any():
+                return values
+    return None
+
+
+def first_last(values) -> str:
+    """A value that drifted during a scan (not a scanned axis): ``first..last``,
+    or the one value when it did not change."""
+    values = np.asarray(values, dtype=float).ravel()
+    values = values[np.isfinite(values)]
+    if values.size == 0:
+        return ""
+    if values.size == 1 or np.ptp(values) <= 1e-9 * max(1.0, abs(values[0])):
+        return number(values[0])
+    return f"{number(values[0])}..{number(values[-1])}"
+
+
 def _derived(field_id: str, data, record: dict, style: str) -> str:
     record = record or {}
     scan = data.scan
@@ -755,6 +790,10 @@ def _derived(field_id: str, data, record: dict, style: str) -> str:
         return _dwell(data)
     if field_id == "@focus":
         return _focus(data, style)
+    if field_id == "@temperature":
+        moving = per_point_temperature_k(scan)
+        if moving is not None:                  # recorded at every point
+            return first_last(moving)
     if field_id in STANDARD:
         return plain(_standard(field_id, data)[1], style)
     if field_id == "@entry":
@@ -822,6 +861,10 @@ def cell(column: Column, data, record: dict = None,
         return _with_decimal(_focus(data, style, optic), decimal)
     if column.field == "@dwell":
         return _with_decimal(_dwell(data), decimal)
+    if column.field == "@temperature":
+        moving = per_point_temperature_k(data.scan)
+        if moving is not None:                  # recorded at every point
+            return _with_decimal(first_last(moving), decimal)
     if column.field in STANDARD:
         key, value = _standard(column.field, data)
         return _value_cell(column, key, value, data, style, decimal)

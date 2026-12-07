@@ -819,15 +819,16 @@ def data_format_checks(tmp):
             sd, antares = fh["MapCut_0001/scan_data"], fh["MapCut_0001/ANTARES"]
             names = {str(sd[k].attrs.get("long_name", "")): k for k in sd if k.startswith("data_1") and k > "data_12"}
             got = (sorted(names), sd[names.get(tc, "data_11")].shape, bool(np.isfinite(sd[names[tc]][()]).all()),
-                   "i12-m-cx1-ex-tc.2" in antares,
+                   "i12-m-cx1-ex-tc.2/temperature" in antares
+                   and float(antares["i12-m-cx1-ex-tc.2/temperature"][()]) == float(sd[names[tc]][0]),
                    "i12-m-c04-op-mono1" in antares, json.loads(fh.attrs["data_format"])["per_point"][0]["attribute"],
                    json.loads(fh["MapCut_0001/pythoncontrol/record_json"][0])["recorded"].get(tc) is not None)
         log_text = "\n".join(manager.status()["log"])
         check("Data format saved: a Map reads tc.2, the ring current and any attribute typed at every point as "
-              "data_13.. (one per point, long_name the attribute), in the point records too; the start snapshot "
-              "without the temperature; the choice in the file's attributes; the scan log says what is read",
+              "data_13.. (one per point, long_name the attribute), in the point records too; the temperature (not in the start list) "
+              "also once in the ANTARES group (its first value: ARPES viewer's Exp info); the choice in the file's attributes; the scan log says what is read",
               status["state"] == "finished" and got == (sorted([tc, ring, "i12-m-cx1/ex/nothing/here"]), (3,), True,
-                                                        False, True, "temperature", True)
+                                                        True, True, "temperature", True)
               and "read at every point (Data format)" in log_text, (got, status["message"]))
         manager.start("spem", {"mode": "fine", "x_from": 140, "x_to": 160, "x_step": 10, "y_from": 140, "y_to": 150,
                                "y_step": 10, "step_time_ms": 20, "fix_energy": 95.0, "n_scans": 1,
@@ -888,6 +889,28 @@ def data_format_checks(tmp):
         page.pickers["per_point"].setEditText("not/an/attribute")
         page.tables["per_point"].setRowCount(page.tables["per_point"].rowCount())
         saved = page.save() and data_format.current(cfg)["per_point"]
+        page.default()
+        from ui.data_format_page import TangoBrowser
+        browser = TangoBrowser(page, gw, "per_point")
+        top = [browser.tree.topLevelItem(i).text(0) for i in range(browser.tree.topLevelItemCount())]
+        closed = all(browser.tree.topLevelItem(i).childCount() and not browser.tree.topLevelItem(i).isExpanded()
+                     for i in range(browser.tree.topLevelItemCount()))
+        browser.filter.setText("cx1/ex/tc.2")
+        browser.fill()
+        domain = browser.tree.topLevelItem(0)
+        device = domain.child(0).child(0)
+        before = device.child(0).text(0)
+        device.setExpanded(True)
+        attrs = [device.child(i).text(0) for i in range(device.childCount())]
+        device.child(attrs.index("current")).setSelected(True)       # temperature: already in the default list
+        browser.add("snapshot")
+        browser_ok = (len(top) > 5 and "i12-m-cx1" in top and closed, domain.text(0), domain.child(0).text(0),
+                      device.text(0), before.startswith("("), "temperature" in attrs and "current" in attrs,
+                      page.tables["snapshot"].item(page.tables["snapshot"].rowCount() - 1, 1).text())
+        check("Browse...: the Tango database as Jive, grouped domain / family / member, closed; a device's attributes "
+              "read only when it is opened; Add puts the chosen one in a table",
+              browser_ok == ((True, "i12-m-cx1", "ex", "tc.2", True, True, "i12-m-cx1/ex/tc.2/current")),
+              browser_ok)
         page.default()
         app.processEvents()
         check("window Data format: shows the saved choice, Read now fills the values, Default removes the choice, "

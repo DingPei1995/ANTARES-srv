@@ -45,9 +45,13 @@ from .workbench import ask_setup, choose_sample_config, heights_question, sample
 TITLE = "ANTARES Beamtime Assistant — main panel"
 CLOSE_TEXT = ("Closing the main panel closes everything opened from it: Samples & devices, Targets & positions, "
               "ARPES viewer with the AI assistant (datasets computed there and not saved are lost), Motor positions "
-              "and Data acquisition with its windows; the data connection is closed.\n\n"
+              "and Data acquisition with its windows.\n\n"
               "It sends nothing to the beamline.\n\n"
               "Close the main panel?")
+PROJECT_TEXT = ("\n\nThe project folder %s:\n"
+                "  Keep the project: the next start goes back to it (com-antares at once; a proposal when its "
+                "password is typed: it is never stored).\n"
+                "  Disconnect: the project is forgotten (as the Disconnect button of Data storage).")
 SCAN_TEXT = ("\n\nA SCAN IS RUNNING in Data acquisition: closing stops the scan loop (the axes stay where they are, "
              "the analyser is asked to stop; the points measured stay in the file).")
 RAISE_VIEWER = ("w = A.win\n"
@@ -125,6 +129,7 @@ class MainPanel(QtWidgets.QMainWindow):
         self.heights, self.confirm, self._closing = heights, confirm, False
         self.ask_setup = ask_setup                          # (kept for the twin's tools; the plate is the config's)
         self.ask_config = self._ask_config                  # replaced in tests and screenshots (no dialog)
+        self.ask_close = self._ask_close                    # closing with a project connected (keep / disconnect)
         self.setAttribute(QtCore.Qt.WA_QuitOnClose, True)
         self.setWindowTitle(TITLE)
         st = assistant.settings
@@ -792,16 +797,39 @@ class MainPanel(QtWidgets.QMainWindow):
         if self._closing:
             event.accept()
             return
-        if (self.confirm and self.children_open()) or self.scan_running():
+        link = self.acq.link() if self.acq is not None else None
+        connected = bool(link is not None and link.connected)
+        forget = False
+        if connected and (self.confirm or self.scan_running()):
+            # always asked while a project is connected (owner, 2026-12-07): keep it for the next start, or not
+            answer = self.ask_close(os.path.join(link.root, link.sample).rstrip("/"))
+            if answer not in ("keep", "disconnect"):
+                event.ignore()
+                return
+            forget = answer == "disconnect"
+        elif (self.confirm and self.children_open()) or self.scan_running():
             text = CLOSE_TEXT + (SCAN_TEXT if self.scan_running() else "")
             answer = QtWidgets.QMessageBox.question(self, "Close", text, QtWidgets.QMessageBox.Yes |
                                                     QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No)
             if answer != QtWidgets.QMessageBox.Yes:
                 event.ignore()
                 return
-        self.shutdown()
+        self.shutdown(forget=forget)
         event.accept()
         QtCore.QTimer.singleShot(0, QtWidgets.QApplication.quit)
+
+    def _ask_close(self, where: str) -> str:
+        """Close with a project connected: "keep" (the next start goes back to it), "disconnect" or "" (cancel)."""
+        box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Question, "Close",
+                                    CLOSE_TEXT + (SCAN_TEXT if self.scan_running() else "") + PROJECT_TEXT % where,
+                                    parent=self)
+        keep = box.addButton("Close, keep the project", QtWidgets.QMessageBox.AcceptRole)
+        drop = box.addButton("Close and disconnect", QtWidgets.QMessageBox.DestructiveRole)
+        cancel = box.addButton(QtWidgets.QMessageBox.Cancel)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        box.exec_()
+        return {id(keep): "keep", id(drop): "disconnect"}.get(id(box.clickedButton()), "")
 
     def busy_elsewhere(self) -> str:
         """What the person runs now that the AI agent must not cross: a scan of Data acquisition (in this program),
@@ -814,8 +842,9 @@ class MainPanel(QtWidgets.QMainWindow):
             return "Go to position is moving the motors"
         return ""
 
-    def shutdown(self):
-        """Close every window opened from the panel, stop what they read, end ARPES viewer and Data acquisition."""
+    def shutdown(self, forget=False):
+        """Close every window opened from the panel, stop what they read, end ARPES viewer and Data acquisition.
+        forget: the person chose "Close and disconnect" (the project is not resumed at the next start)."""
         if self._closing:
             return
         self._closing = True
@@ -833,11 +862,11 @@ class MainPanel(QtWidgets.QMainWindow):
         if self.storage is not None:
             self.storage.timer.stop()
         if self.acq is not None:
-            self.acq.shutdown()                            # Data acquisition, its scan loop, the data connection
+            self.acq.shutdown(forget=forget)               # Data acquisition, its scan loop, the data connection
         self.positions.shutdown()
         self.server.close()
         self.link.close()                                  # ARPES viewer's process, with its AI assistant
         self.viewer_up = False
         if self.guard is not None:
             self.guard.close()
-        self.a.journal.add("end", reason="main panel closed")
+        self.a.journal.add("end", reason="main panel closed", project_kept=not forget)

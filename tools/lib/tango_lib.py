@@ -42,7 +42,10 @@ def newest(paths=None):
             glob.glob(os.path.join(REPO, "reports", "tango_lib_*.json.gz"))
     if not paths:
         return None
-    return max(paths, key=lambda p: (re.sub(r"^tango_lib_[^_]+_", "", os.path.basename(p)), os.path.getmtime(p)))
+    def stamp(p):                                       # tango_lib[_all]_<server>_<YYYY-MM-DD_HHMMSS>.json.gz
+        found = re.search(r"\d{4}-\d{2}-\d{2}_\d{6}", os.path.basename(p))
+        return (found.group(0) if found else "", os.path.getmtime(p))
+    return max(paths, key=stamp)
 
 
 def load(path=None):

@@ -255,7 +255,12 @@ one value per point as `scan_data/data_NN` (from `data_13` in the entries with a
 `long_name` = the Tango attribute; SPEM on the grid [y][x]), also in the point records; a photon-energy entry has it
 in its ANTARES group. Default: `nexus_file.snapshot` / `nexus_file.per_point` (empty: as before); the choice is
 kept in `~/.antares_data_format.json` (shared by srv11 / srv12), *Default* removes it; the file attribute
-`data_format` records what applied. Written point by point: the file is opened, one point written and closed at every point, so
+`data_format` records what applied. The first value read at every point also goes into the ANTARES group when the
+start list lacks it (Experiment info and the experiment log of ARPES viewer keep one value; its 1.4.0 shows the whole
+series in *Per-point values*). *Browse...* opens every Tango device as a tree domain / family / member (the
+database live, else the Tango library `data/tango_lib/`), the attributes of a device read only when it is opened;
+`tools/test_recording_config.sh` (read only) reports the RecordingManager's configurations and the whole database
+for that library. Written point by point: the file is opened, one point written and closed at every point, so
 a scan stopped, failed or cut by a crash keeps every point measured (file attribute `state`). The points are written
 from a background thread (the scan never waits for the disk). WITHOUT the SOLEIL recording chain (nothing is read from or sent to the RecordingManager): the file goes to the
 folder of the data connection (page Data storage, `acquisition/ruche_link.py`): `<project folder on
@@ -362,7 +367,10 @@ the project folder on Ruche, `/nfs/ruche-antares/antares-users/<proposal>/<sampl
 checked); project `com-antares` (no password) writes straight into `antares-soleil/com-antares/<sample>`. The srv5
 spool keeps the file list of the project; the ARPES viewer's *Quick add* (Beamtime Assistant) asks for a fresh list of a folder (`refresh` request with `folder`), shows it and fetches the files opened
 (deleted when it closes). On the beamline servers the measurement cards stay grey until connected
-(`ruche_link.required`). Below it, the RecordingManager `storage/management/recordingmanager.1`, as the Data Storage
+(`ruche_link.required`). The **last project** (project, folder of the new files, prefix:
+`~/.antares_last_project.json`) is kept until the *Disconnect* button: at the next start the card connects again to
+com-antares by itself, or shows the proposal with its password field ready and, after *Connect*, goes straight back
+to the same folder (`RucheLink.resume`). Below it, the RecordingManager `storage/management/recordingmanager.1`, as the Data Storage
 window of the COOX main screen.
 
 **Motors that are not ready** (`config/acquisition.json`, `motors`): before every move the scan reads the axis

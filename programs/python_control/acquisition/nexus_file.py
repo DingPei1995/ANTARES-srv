@@ -42,7 +42,9 @@ ANTARES/i12-m-cx1-ex-pi/x, y, z), the sample temperature (i12-m-cx1-ex-tc.2/temp
 the scan itself sets replaces the one read at the start. The attributes read at EVERY point (card Data format,
 acquisition/data_format.py; none by default): scan_data/data_NN, one value per point on the grid of the scan
 (from data_13 in the entries with a cut, after the sensors otherwise; long_name = the Tango attribute; NaN when not
-read); a photon-energy entry (one point) has them in its ANTARES group. pythoncontrol/: the point records as JSON (the read-back
+read; the first value also in the entry's ANTARES group when the start snapshot has not got it, so ARPES viewer's
+Exp info and Auto Exp. Log keep one value as in COOX's files); a photon-energy entry (one point) has them in its
+ANTARES group. pythoncontrol/: the point records as JSON (the read-back
 positions of every point), and, for scans that keep the EDC without the cut, the EDCs (edc_energy, and edc
 [point][energy] against one motor, [x][y][energy] against two, as the sensors), which ARPES viewer opens as
 <entry>#edc: a cut (motor, energy), or a map (x, y, energy) for an EDC-based SPEM. File attributes: scan, title, state (running / finished /
@@ -596,7 +598,18 @@ class NexusFile(object):
                     del target[attribute.lower()]
                 if value is not None:
                     target.create_dataset(attribute.lower(), data=value if isinstance(value, str) else number(value))
+                    target[attribute.lower()].attrs["recorded"] = "every point (Data format)"
+                    target[attribute.lower()].attrs["long_name"] = name
             return
+        if "recorded" not in entry:                     # the first value also in the ANTARES group (COOX's single
+            antares = g.require_group("ANTARES")        # value: ARPES viewer's Exp info and Auto Exp. Log read it),
+            for name, value in recorded.items():        # unless the start snapshot already wrote it
+                if value is None:
+                    continue
+                device, attribute = name.rsplit("/", 1)
+                target = antares.require_group(group_name(device))
+                if attribute.lower() not in target:
+                    target.create_dataset(attribute.lower(), data=value if isinstance(value, str) else number(value))
         sd = g.require_group("scan_data")
         if "recorded" not in entry:                     # data_NN of each attribute, at the first point of the entry
             k = self.recorded_from if kind in ("spem", "map") else len(entry.get("sensors") or {}) + 1

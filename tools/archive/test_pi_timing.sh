@@ -5,7 +5,7 @@
 # reads the stage's own read-back (Xmao / Ymao, State) after every write, puts both back where they were, and the
 # report proposes the delay after a PI move set by the step size (motors.axes.PI X / PI Y .settle). Refused when the
 # access switch is READ or a scan runs. Report: reports/pi_timing_<server>_<time>.txt (ANTARES_REPORTS: elsewhere).
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
 REPORT="$REPORTS/pi_timing_$(hostname -s)_$(date +%F_%H%M%S).txt"
