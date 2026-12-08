@@ -3,7 +3,8 @@ tools/processing/dataops.py
 ===========================
 Three bulk operations, as plain numpy functions with no Qt: **truncate**,
 **self-normalisation** and **compress** (binning -- resampling is
-deliberately left out, see below).
+deliberately left out, see below) -- and :func:`swap_axes`, which
+exchanges two axes of a dataset.
 
 All three take an array plus its axes and return the same, so they work the
 same way on a 2D cut, a 3D map and a 4D spatial scan: the axis *meanings*
@@ -233,6 +234,39 @@ def compress(values, axes, factors):
 # What a dataset looks like, for the browser's "Data Information" panel and
 # for deciding whether several datasets can be operated on together
 # --------------------------------------------------------------------------
+def swap_axes(values, axes, first: int, second: int, labels=None, slots=None):
+    """Exchange two axes of a dataset: the array's dimensions ``first`` and
+    ``second`` (array order, as :data:`ARRAY_AXES`), their axis vectors, and
+    -- given ``labels`` keyed by axis slot and the ``slots`` in array order --
+    their titles. Returns ``(values, axes)``, or ``(values, axes, labels)``
+    with labels.
+
+    Any two axes may be exchanged; the kind of the data is kept, so a tool
+    that expects, say, the energy as a cut's second axis then reads whatever
+    axis has been put there -- which is what a person swapping the energy
+    away asks for.
+    """
+    values = np.asarray(values)
+    count = values.ndim
+    first, second = int(first), int(second)
+    for index in (first, second):
+        if not 0 <= index < count:
+            raise ValueError(f"axis {index} out of range: the data has {count} axes")
+    if first == second:
+        raise ValueError("choose two different axes")
+    swapped = np.swapaxes(values, first, second)
+    new_axes = list(axes)
+    new_axes[first], new_axes[second] = new_axes[second], new_axes[first]
+    if labels is None:
+        return swapped, new_axes
+    new_labels = dict(labels)
+    if slots is not None:
+        a, b = slots[first], slots[second]
+        new_labels[a], new_labels[b] = labels.get(b), labels.get(a)
+        new_labels = {k: v for k, v in new_labels.items() if v is not None}
+    return swapped, new_axes, new_labels
+
+
 def axis_summary(axis):
     """``(min, max, num, step)`` for one axis, or None if it has none."""
     if axis is None:

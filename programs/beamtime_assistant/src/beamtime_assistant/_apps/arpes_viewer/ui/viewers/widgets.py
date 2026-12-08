@@ -325,6 +325,10 @@ def strip_stock_menu(plot_item) -> None:
             title = action.text().replace("&", "").strip().lower()
             if action.menu() is not None and title in STOCK_SUBMENUS:
                 menu.removeAction(action)
+            # "View All" (owner, 2026-12-08): the view's Reset (top row) does
+            # the same, and with no drag moving the data it is rarely needed.
+            elif title == "view all":
+                menu.removeAction(action)
     except Exception:
         pass
 
@@ -1223,6 +1227,8 @@ class _InteractiveImageBase(pg.ImageView):
     #: emitted when a box drawn by dragging (see enable_drag_select) is
     #: released
     selectionDrawn = pyqtSignal()
+    #: emitted when such a box is dismissed by a click on the picture
+    selectionDismissed = pyqtSignal()
     #: emitted with the readout cursor's (ix, iy) array indices whenever it
     #: moves, so the EDC/MDC curves under the panel can follow it.
     readoutMoved = pyqtSignal(int, int)
@@ -1231,9 +1237,6 @@ class _InteractiveImageBase(pg.ImageView):
     #: emitted when the user asks to snapshot the current position into its
     #: own window (spatial panel only).
     popoutRequested = pyqtSignal()
-    #: emitted when the user asks for the two displayed axes to be exchanged
-    #: (spatial panel only).
-    swapToggled = pyqtSignal(bool)
 
     def __init__(self, parent=None, name="view"):
         self.plot = pg.PlotItem()
@@ -1551,37 +1554,8 @@ class _InteractiveImageBase(pg.ImageView):
         self.action_popout.setVisible(False)
         self.action_popout.triggered.connect(self.popoutRequested.emit)
 
-        # Likewise: exchanging the two axes only means something on a map
-        # whose axes are the same kind of quantity.
-        self.action_swap = _menu_action(menu, "Swap X and Y")
-        self.action_swap.setCheckable(True)
-        self.action_swap.setVisible(False)
-        self.action_swap.toggled.connect(self.swapToggled.emit)
-
-        # Export lives here and nowhere else. It belongs to the panel being
-        # looked at rather than to the window -- a window may hold two -- and
-        # right-clicking the picture you want is the least ambiguous way to
-        # say which one.
-        menu.addSeparator()
-        # Made here, not by addMenu(): see _menu_action.
-        export_menu = QMenu("Export", menu)
-        menu.addMenu(export_menu)
-        self._export_menu = export_menu
-        self.action_export_nxs = _menu_action(export_menu, "Data (.nxs, Igor)...")
-        self.action_export_nxs.setToolTip(
-            "Write this panel's data, axes and metadata as a dataset this "
-            "program opens again, or for Igor Pro (.itx / .ibw).")
-        self.action_export_nxs.triggered.connect(self.export_dataset)
-        self.action_export_image = _menu_action(export_menu, "Image...")
-        self.action_export_image.setToolTip(
-            "Render what is on screen at a chosen size and format, with or "
-            "without the axes around it.")
-        self.action_export_image.triggered.connect(self.export_image)
-        self.action_export_eps = _menu_action(export_menu, "Axes only (.eps)...")
-        self.action_export_eps.setToolTip(
-            "The frame, ticks and labels as vector PostScript, to edit in "
-            "Illustrator with the image placed inside.")
-        self.action_export_eps.triggered.connect(self.export_axes)
+        # Exporting is in the window's Functions menu (Export), not here;
+        # exchanging axes is a dataset operation (Datasets -> Swap axes...).
 
     # -- export ----------------------------------------------------------
     def export_arrays(self):
@@ -1839,11 +1813,6 @@ class _InteractiveImageBase(pg.ImageView):
                               width=float(layer.get("width", 1.4)))
         self.set_bz_labels([tuple(label) for label in state.get("labels") or []],
                            color=state.get("label_color", "#ffd166"))
-
-    def enable_swap_action(self, enabled: bool, text: str = None):
-        self.action_swap.setVisible(enabled)
-        if text:
-            self.action_swap.setText(text)
 
     # -- axes ------------------------------------------------------------
     def _store_axes(self, xarray, yarray):
@@ -2205,6 +2174,8 @@ class _InteractiveImageBase(pg.ImageView):
         like a desktop selection; it stays until it is used. No drag pans
         the data (see :func:`strip_stock_menu`); the wheel still zooms, and
         the readout cursor is dragged as before (it takes the drag first).
+        A single left click on the picture dismisses the box
+        (:attr:`selectionDismissed`).
         :attr:`selectionDrawn` is emitted when the button is released."""
         self._drag_select = bool(on)
         box = self.view_box
@@ -2218,6 +2189,22 @@ class _InteractiveImageBase(pg.ImageView):
                 if axis is not None or view is None or not view._box_drag(event):
                     stock(event, axis=axis)
             box.mouseDragEvent = drag
+
+            # A single left click on the picture dismisses the box, as a
+            # click beside a desktop selection does.
+            stock_click = box.mouseClickEvent
+
+            def click(event, owner=owner, stock=stock_click):
+                view = owner()
+                if (view is not None and getattr(view, "_drag_select", False)
+                        and event.button() == Qt.LeftButton
+                        and view.selection_roi is not None):
+                    view.set_selection_visible(False)
+                    view.selectionDismissed.emit()
+                    event.accept()
+                    return
+                stock(event)
+            box.mouseClickEvent = click
 
     def _box_drag(self, event) -> bool:
         """One step of a drag on the view box; False to leave it to
@@ -4465,7 +4452,7 @@ class DragBox(QObject):
     (see :meth:`_InteractiveImageBase.enable_drag_select`) -- no checkbox,
     no corner boxes, no grips -- and nothing is computed while it is drawn.
     The picture's right-click menu says what to do with it; once used, the
-    box goes:
+    box goes, and a single click on the picture dismisses it unused:
 
     - *apply_text* (e.g. "Update the spectrum with this box"): emits
       :attr:`applied`, which is when the owner integrates. On a large
@@ -4473,7 +4460,6 @@ class DragBox(QObject):
       run when asked for, not on every pixel the mouse crosses;
     - *reset_text* (e.g. "Spectrum at the cursor again"): leave the
       integration (:attr:`reset`); enabled while one is shown;
-    - "Remove the box": the box goes unused; an integration shown stays.
     """
 
     #: "update the other picture" was chosen, with a box on the picture
@@ -4499,22 +4485,17 @@ class DragBox(QObject):
             "Integrate over the box drawn on this picture and show the sum "
             "in the other one. Draw the box by dragging on the picture.")
         self.action_reset = QAction(reset_text, menu)
-        self.action_remove = QAction("Remove the box", menu)
         self._separator = QAction(menu)
         self._separator.setSeparator(True)
-        for action in (self.action_apply, self.action_reset,
-                       self.action_remove, self._separator):
+        for action in (self.action_apply, self.action_reset, self._separator):
             menu.insertAction(first, action)
         self.action_apply.triggered.connect(lambda *_: self.apply())
         self.action_reset.triggered.connect(lambda *_: self.clear_result())
-        self.action_remove.triggered.connect(lambda *_: self.remove())
         menu.aboutToShow.connect(self._sync_menu)
         self._sync_menu()
 
     def _sync_menu(self):
-        has_box = self.view.selection_roi is not None
-        self.action_apply.setEnabled(has_box)
-        self.action_remove.setEnabled(has_box)
+        self.action_apply.setEnabled(self.view.selection_roi is not None)
         self.action_reset.setEnabled(self.result_shown)
 
     def corners(self):
@@ -4550,7 +4531,8 @@ class DragBox(QObject):
         self.reset.emit()
 
     def remove(self):
-        """Take the box off the picture; an integration shown stays."""
+        """Take the box off the picture unused (as a click on the picture
+        does); an integration shown stays."""
         self.view.set_selection_visible(False)
         self._sync_menu()
 
@@ -4831,6 +4813,21 @@ class FrameWindow(QWidget):
             "export at a journal's column width.")
         self.figure_button.clicked.connect(self.open_figure)
         bar.addWidget(self.figure_button)
+        # Export: data, image or axes of this panel (a viewer window has the
+        # same three in its Functions menu).
+        self.export_button = QPushButton("Export")
+        export_menu = QMenu(self.export_button)
+        for text, page, tip in (
+                ("Data (.nxs, Igor)...", 0, "This panel's data, axes and metadata."),
+                ("Image...", 1, "This panel as an image, with or without its axes."),
+                ("Axes only (.eps)...", 2, "Frame, ticks and labels as vector PostScript.")):
+            action = _menu_action(export_menu, text)
+            action.setToolTip(tip)
+            action.triggered.connect(lambda *_, page=page: self.view._open_export_dialog(page))
+        export_menu.setToolTipsVisible(True)
+        self.export_button.setMenu(export_menu)
+        self._export_menu = export_menu
+        bar.addWidget(self.export_button)
         bar.addStretch(1)
         layout.addLayout(bar)
         #: {"entries": callable, "loader": callable} so the figure composer

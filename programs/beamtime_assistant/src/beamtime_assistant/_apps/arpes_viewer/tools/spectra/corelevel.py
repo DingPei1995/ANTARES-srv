@@ -1173,3 +1173,291 @@ def check(binding, intensity, elements, reference: EnergyReference, *,
     return assign(peaks, elements, reference, tolerance=tolerance,
                   uncertain=uncertain, chemical_states=chemical_states,
                   window=window)
+
+
+# --------------------------------------------------------------------------
+# Guessing the elements from peaks marked by hand
+# --------------------------------------------------------------------------
+#: How far a marked peak may be from a level and still count for it (eV):
+#: wider than the automatic check's tolerance, because a peak is marked by
+#: eye and a chemical state can move it.
+GUESS_EV = 1.0
+#: Components of a doublet closer than this (eV) are one peak on the data.
+UNRESOLVED_SPLIT_EV = 0.3
+
+GUESS_ROLES = ("sample", "contamination", "candidate", "unexplained")
+GUESS_ROLE_LABELS = {"sample": "sample", "contamination": "contamination?",
+                     "candidate": "candidate", "unexplained": "unexplained"}
+
+
+def _partner_energy(line: Line):
+    """The tabulated energy of ``line``'s doublet partner, or None."""
+    orbital = line.partner_orbital()
+    if orbital is None:
+        return None
+    if line.source == "table":
+        return BINDING_ENERGIES.get(line.element, {}).get(orbital)
+    return next((v for e, o, v, s in CHEMICAL_STATES
+                 if e == line.element and o == orbital and s == line.source), None)
+
+
+@dataclass
+class ElementGuess:
+    """How well one element explains the marked peaks."""
+    element: str
+    score: float
+    #: "sample" (typed as the sample's), "contamination" (not the sample's,
+    #: with a sample given) or "candidate" (no sample given)
+    role: str
+    #: (peak index, Match) for every peak one of its levels explains
+    matches: list = field(default_factory=list)
+    #: (peak index, partner peak index, shell) of each doublet found whole
+    doublets: list = field(default_factory=list)
+    #: (peak index, partner Line, expected eV) of each doublet whose other
+    #: component should be in the window and has no peak
+    missing: list = field(default_factory=list)
+    note: str = ""
+
+    def summary(self) -> str:
+        parts = [f"{m.line.label} → peak {i + 1} (Δ {m.delta:+.2f})"
+                 for i, m in self.matches]
+        parts += [f"{shell} doublet: peaks {i + 1} + {j + 1}"
+                  for i, j, shell in self.doublets]
+        parts += [f"{line.label} expected at {energy:.1f} eV, not marked"
+                  for _, line, energy in self.missing]
+        return "; ".join(parts) or "no marked peak"
+
+
+@dataclass
+class PeakGuess:
+    """What one marked peak most likely is."""
+    index: int
+    binding: float
+    role: str
+    best: object = None              # Match or None
+    #: the next best levels of other elements, nearest first
+    alternatives: list = field(default_factory=list)
+    partner: object = None           # index of the doublet partner peak
+
+    @property
+    def label(self) -> str:
+        return self.best.line.label if self.best is not None else "?"
+
+
+@dataclass
+class GuessReport:
+    elements: list                   # ElementGuess, likeliest first
+    peaks: list                      # PeakGuess, in the peaks' order
+    sample: list
+    tolerance: float
+
+    def text(self) -> str:
+        rows = [f"Sample: {', '.join(self.sample) or '(not given)'}; "
+                f"levels within ±{self.tolerance:g} eV."]
+        for p in self.peaks:
+            rows.append(f"Peak {p.index + 1} at {p.binding:.2f} eV: "
+                        + (f"{p.best.line.label} (Δ {p.best.delta:+.2f})"
+                           if p.best else "nothing within the tolerance")
+                        + f" [{GUESS_ROLE_LABELS[p.role]}]"
+                        + (f", doublet with peak {p.partner + 1}"
+                           if p.partner is not None else ""))
+        rows.append("Elements:")
+        for g in self.elements:
+            rows.append(f"  {g.element} ({GUESS_ROLE_LABELS[g.role]}, "
+                        f"score {g.score:.1f}): {g.summary()}")
+        return "\n".join(rows)
+
+
+def guess_elements(peaks, *, sample=(), tolerance: float = GUESS_EV,
+                   chemical_states: bool = True, window=None) -> GuessReport:
+    """Which elements the marked ``peaks`` (binding energies, eV) come from.
+
+    Every element that is neither radioactive nor highly toxic (and every
+    element of ``sample``, whatever it is) is tried: a peak within
+    ``tolerance`` of one of its levels counts for it, the closer the more.
+    **Spin-orbit doublets** weigh in both ways: a p, d or f level whose
+    partner (2p1/2 beside 2p3/2, 3p, 3d, 4f...) is also marked, at the
+    tabulated splitting, adds to the element; a partner that should be
+    inside ``window`` (lo, hi eV) and is not marked counts against it --
+    a 3p line on its own is less likely the element's 3p. Components closer
+    than :data:`UNRESOLVED_SPLIT_EV` are one peak and expected as one.
+
+    ``sample`` (symbols or a formula) are the sample's elements: they come
+    first and are called "sample"; every other element explaining a peak is
+    then "contamination". Each peak gets the level of the best-scoring
+    element that explains it, and the nearest levels of the others.
+    """
+    if isinstance(sample, str):
+        sample = parse_elements(sample)[0]
+    sample = [s for s in sample if s in SYMBOLS]
+    energies = [float(e) for e in peaks]
+    if window is None and energies:
+        window = (min(energies) - 5.0, max(energies) + 5.0)
+    lo, hi = window if window is not None else (-np.inf, np.inf)
+    tried = list(dict.fromkeys(sample + common_elements(exclude=sample)))
+
+    guesses = []
+    for symbol in tried:
+        lines = element_lines(symbol, chemical_states=chemical_states)
+        matches = []
+        for i, energy in enumerate(energies):
+            near = _matches(energy, lines, tolerance)
+            if near:
+                matches.append((i, min(near, key=_rank)))
+        in_sample = symbol in sample
+        if not matches and not in_sample:
+            continue
+        doublets, missing, used = [], [], set()
+        # the closest matches pair first; a peak is in one doublet at most
+        for i, match in sorted(matches, key=lambda im: abs(im[1].delta)):
+            partner = _partner_energy(match.line)
+            if partner is None or abs(partner - match.line.energy) < UNRESOLVED_SPLIT_EV:
+                continue
+            expected = energies[i] + (partner - match.line.energy)
+            if i in used:
+                continue
+            near = [j for j, e in enumerate(energies)
+                    if j != i and abs(e - expected) <= min(tolerance, 0.5)]
+            found = [j for j in near if j not in used]
+            if found:
+                j = min(found, key=lambda j: abs(energies[j] - expected))
+                used.update((i, j))
+                doublets.append((min(i, j), max(i, j), match.line.shell))
+            elif not near and lo <= expected <= hi:
+                other = Line(symbol, match.line.partner_orbital(), float(partner),
+                             match.line.source)
+                missing.append((i, other, float(expected)))
+        closeness = sum(1.0 - 0.5 * abs(m.delta) / tolerance for _, m in matches)
+        score = (closeness + 1.0 * len(doublets) - 0.6 * len(missing)
+                 + (2.0 if in_sample else 0.0)
+                 + (0.3 if symbol in LIKELY_CONTAMINANTS else 0.0))
+        role = "sample" if in_sample else ("contamination" if sample else "candidate")
+        guesses.append(ElementGuess(symbol, float(score), role, matches, doublets,
+                                    missing, LIKELY_CONTAMINANTS.get(symbol, "")))
+    guesses.sort(key=lambda g: (g.role != "sample", -g.score))
+
+    peak_guesses = []
+    for i, energy in enumerate(energies):
+        options = [(g, m) for g in guesses for k, m in g.matches if k == i]
+        if not options:
+            peak_guesses.append(PeakGuess(i, energy, "unexplained"))
+            continue
+        # a sample element first; then a level whose doublet partner is
+        # marked too; then the closer level, the element's score breaking ties
+        def rank(option, i=i):
+            guess, match = option
+            whole = any(i in (k, j) for k, j, _ in guess.doublets)
+            return (guess.role == "sample", whole,
+                    -round(abs(match.delta) / tolerance, 1), guess.score)
+        best_guess, best = max(options, key=rank)
+        partner = next((j if k == i else k for k, j, _ in best_guess.doublets
+                        if i in (k, j)), None)
+        others = sorted((m for g, m in options if g is not best_guess),
+                        key=lambda m: abs(m.delta))
+        peak_guesses.append(PeakGuess(i, energy, best_guess.role, best,
+                                      others[:4], partner))
+    # elements that explain no peak better than another one are dropped,
+    # but the sample's are always listed
+    used = {p.best.line.element for p in peak_guesses if p.best is not None}
+    guesses = [g for g in guesses if g.role == "sample" or g.element in used
+               or (g.doublets and g.score > 1.5)]
+    return GuessReport(guesses, peak_guesses, list(sample), float(tolerance))
+
+
+# --------------------------------------------------------------------------
+# A multi-peak fit (the zoom window)
+# --------------------------------------------------------------------------
+@dataclass
+class MultipletFit:
+    """Gaussians on a sloping background fitted together over a range."""
+    peaks: list                      # Peak, one per component, by energy
+    offset: float
+    slope: float
+    centre: float                    # where the background's slope is taken
+    window: tuple
+    #: area of each component (counts x eV)
+    areas: list = field(default_factory=list)
+    residual: float = float("nan")   # reduced chi-square-like misfit
+
+    def background(self, x):
+        x = np.asarray(x, dtype=float)
+        return self.offset + self.slope * (x - self.centre)
+
+    def components(self, x):
+        x = np.asarray(x, dtype=float)
+        return [p.prominence * np.exp(-0.5 * ((x - p.binding) / (p.fwhm / 2.3548)) ** 2)
+                for p in self.peaks]
+
+    def model(self, x):
+        return self.background(x) + sum(self.components(x), np.zeros(np.shape(x)))
+
+
+def fit_multiplet(binding, intensity, centres, *, window=None,
+                  max_shift: float = 1.5) -> MultipletFit:
+    """Fit one Gaussian per entry of ``centres`` (eV binding, the starting
+    positions) plus a sloping background, all together, over ``window``
+    (lo, hi; default the centres +- 3 eV). Overlapping peaks -- a doublet,
+    a shoulder, two chemical states -- are separated this way where a fit
+    of each on its own is pulled by the others. A centre may move at most
+    ``max_shift`` eV from its start."""
+    from scipy.optimize import least_squares
+
+    b = np.asarray(binding, dtype=float)
+    y = np.asarray(intensity, dtype=float)
+    centres = sorted(float(c) for c in centres)
+    if not centres:
+        raise ValueError("no peak to fit: mark at least one")
+    if window is None:
+        window = (centres[0] - 3.0, centres[-1] + 3.0)
+    lo, hi = sorted(float(v) for v in window)
+    keep = np.isfinite(b) & np.isfinite(y) & (b >= lo) & (b <= hi)
+    b, y = b[keep], y[keep]
+    order = np.argsort(b)
+    b, y = b[order], y[order]
+    n = len(centres)
+    if b.size < 3 * n + 2:
+        raise ValueError("too few points in the range for that many peaks")
+    step = float(np.median(np.diff(b)))
+    middle = 0.5 * (lo + hi)
+    base = float(np.percentile(y, 10))
+    start, lower, upper = [base, 0.0], [-np.inf, -np.inf], [np.inf, np.inf]
+    for c in centres:
+        height = max(float(np.interp(c, b, y)) - base, 1e-9)
+        start += [height, c, max(0.3, 2 * step)]
+        lower += [0.0, c - max_shift, step * 0.5]
+        upper += [np.inf, c + max_shift, max(hi - lo, 4 * step)]
+    start = np.clip(start, np.array(lower) + 1e-12, np.array(upper) - 1e-12)
+    weights = 1.0 / np.sqrt(np.clip(y, 1.0, None)) if _looks_like_counts(y) \
+        else np.full(y.shape, 1.0 / max(_noise(y), 1e-12))
+
+    def model(p, x):
+        out = p[0] + p[1] * (x - middle)
+        for k in range(n):
+            a, c, s = p[2 + 3 * k: 5 + 3 * k]
+            out = out + a * np.exp(-0.5 * ((x - c) / s) ** 2)
+        return out
+
+    result = least_squares(lambda p: (model(p, b) - y) * weights, start,
+                           bounds=(lower, upper), max_nfev=20000)
+    p = result.x
+    try:
+        jac = result.jac
+        cov = np.linalg.pinv(jac.T @ jac)
+        dof = max(b.size - p.size, 1)
+        misfit = float(np.sum(result.fun ** 2) / dof)
+        errors = np.sqrt(np.abs(np.diag(cov)) * max(misfit, 1.0))
+    except Exception:                                   # noqa: BLE001
+        misfit, errors = float("nan"), np.full(p.size, np.nan)
+    peaks, areas = [], []
+    for k in range(n):
+        a, c, s = (float(v) for v in p[2 + 3 * k: 5 + 3 * k])
+        noise = np.sqrt(max(float(np.interp(c, b, y)), 1.0)) \
+            if _looks_like_counts(y) else max(_noise(y), 1e-12)
+        peaks.append(Peak(c, float(model(p, np.array([c]))[0]), 2.3548 * s, a,
+                          error=float(errors[3 + 3 * k]), significance=a / noise,
+                          manual=True))
+        areas.append(a * s * np.sqrt(2 * np.pi))
+    order = np.argsort([q.binding for q in peaks])
+    return MultipletFit([peaks[i] for i in order], float(p[0]), float(p[1]),
+                        middle, (lo, hi), [float(areas[i]) for i in order],
+                        misfit)

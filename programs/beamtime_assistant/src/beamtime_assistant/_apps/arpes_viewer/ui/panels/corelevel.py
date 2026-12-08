@@ -1,30 +1,26 @@
 """
 ui/panels/corelevel.py
 ======================
-The core-level check of a cut, from the main list's right-click menu: what
-element and orbital each peak of the angle-integrated EDC is.
+The core-level check of a cut, from the main list's right-click menu and
+the tool panel: what element and orbital each peak of the angle-integrated
+EDC is.
 
-Three steps, each the user can correct before the next one runs:
+Nothing is asked when it opens (:func:`start`): the energy reference is
+set by a fit of the Fermi edge (:func:`auto_reference`; hν − W where the
+window does not hold the edge), and :class:`CoreLevelWindow` shows the raw
+EDC on the binding-energy scale. The person marks the peaks -- a click
+adds one, refined by a local fit; its line can then be dragged -- and:
 
-1. :class:`ElementsDialog` -- which elements the sample is made of (a
-   formula is fine: ``NbSCl``), and how strict to be.
-2. :class:`EnergyReferenceDialog` -- the photon energy, the work function
-   and the Fermi level, found from the data where the window holds the
-   edge and otherwise put at hv - W. These are what the binding energies
-   hang on, so they are shown and editable rather than silently applied.
-3. :class:`CoreLevelWindow` -- the EDC on the binding-energy scale with
-   every peak marked, a table of what each one is (or might be), and what
-   is missing. The assignment column is the user's to overwrite. The count
-   axis can be logarithmic, so weak lines next to a strong one show; a peak
-   the search missed can be added by hand (click the plot, or type its
-   energy) and a false one removed; an added peak is named with the levels
-   within ±2 eV. Two helpers open from it:
-
-   * :class:`PeakTableDialog` -- every tabulated level, filtered by element
-     and binding-energy range, to look a peak up by eye; a level picked
-     there is shown on the plot and can be added as a peak.
-   * :class:`ZoomWindow` -- a range of the EDC in a window of its own, with
-     a cursor, a local fit and the second derivative, to place a peak.
+* :class:`ElementWindow`, beside it, guesses the elements from the marked
+  peaks (:func:`tools.spectra.corelevel.guess_elements`), spin-orbit
+  doublets included; the sample's elements are typed there, so the others
+  read as contamination. Its *Peak table...* opens :class:`PeakTableDialog`
+  -- every tabulated level, filtered by element and range.
+* :class:`ZoomWindow` -- a range of the EDC with a cursor and the second
+  derivative, where every peak of the range is fitted together
+  (:func:`tools.spectra.corelevel.fit_multiplet`).
+* :class:`EnergyReferenceDialog` -- the photon energy, the work function
+  and the Fermi level, to check or change (*Energy reference...*).
 
 The analysis itself is :mod:`tools.spectra.corelevel`, with no Qt in it.
 """
@@ -42,7 +38,7 @@ from PyQt5.QtWidgets import (QDialog, QMainWindow, QWidget, QVBoxLayout,
                              QPushButton, QCheckBox, QComboBox, QAbstractItemView,
                              QDialogButtonBox, QTableWidget, QTableWidgetItem,
                              QHeaderView, QSplitter, QPlainTextEdit,
-                             QMessageBox, QGroupBox)
+                             QMessageBox, QInputDialog)
 
 import arpes_viewer.tools.spectra.corelevel as CL
 from arpes_viewer.ui.panels.process import spin
@@ -55,6 +51,17 @@ FOUND_SYMBOL, MANUAL_SYMBOL = "o", "d"
 PREVIEW_COLOUR = "#b0228c"
 
 #: Marker colour of each status, on the plot and in the table.
+#: Colour of a guessed peak or element, by its role.
+ROLE_COLOURS = {
+    "sample": "#2f7a3f",
+    "contamination": "#bd4921",
+    "candidate": "#1f6f8b",
+    "unexplained": "#8a8a8a",
+}
+#: The components of a multi-peak fit.
+COMPONENT_COLOURS = ("#1f6f8b", "#2f7a3f", "#b0228c", "#c47f00", "#5a4fcf",
+                     "#bd4921")
+
 STATUS_COLOURS = {
     "sample": "#2f7a3f",
     "ambiguous": "#1f6f8b",
@@ -106,91 +113,7 @@ def save_last_used(settings: dict) -> None:
 
 
 # --------------------------------------------------------------------------
-# Step 1: the elements
-# --------------------------------------------------------------------------
-class ElementsDialog(QDialog):
-    """Ask what the sample is made of, and how strict the comparison is."""
-
-    def __init__(self, parent=None, *, elements: str = None, settings=None):
-        super().__init__(parent)
-        self.setWindowTitle("Core-level check: elements")
-        settings = dict(load_last_used() if settings is None else settings)
-        layout = QVBoxLayout(self)
-        intro = QLabel(
-            "Which elements does the sample contain? Symbols in any order "
-            "(Nb, S, Cl) or a formula (NbSCl, Bi2Se3). Each peak of the "
-            "angle-integrated EDC is compared with their tabulated binding "
-            "energies (X-ray Data Booklet, Table 1-1).")
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
-
-        form = QFormLayout()
-        self.elements_box = QLineEdit(elements if elements is not None
-                                      else settings.get("elements", ""))
-        self.elements_box.setPlaceholderText("e.g. NbSCl  or  Nb S Cl")
-        self.elements_box.textChanged.connect(self._update_parsed)
-        form.addRow("Elements", self.elements_box)
-        self.parsed = QLabel("")
-        self.parsed.setWordWrap(True)
-        form.addRow("", self.parsed)
-        self.tolerance = spin(float(settings.get("tolerance", CL.TOLERANCE_EV)),
-                              0.05, 5.0, 0.05, 2, " eV")
-        self.tolerance.setToolTip(
-            "A peak this close to a tabulated level of the sample is taken "
-            "as that level.")
-        form.addRow("Match within", self.tolerance)
-        self.uncertain = spin(float(settings.get("uncertain", CL.UNCERTAIN_EV)),
-                              0.1, 10.0, 0.1, 2, " eV")
-        self.uncertain.setToolTip(
-            "Further than the tolerance but within this, a peak may still be "
-            "the sample's, chemically shifted or charged: it is marked "
-            "'uncertain' and left to you.")
-        form.addRow("Uncertain within", self.uncertain)
-        self.chemical = QCheckBox("Compare typical chemical-state values too")
-        self.chemical.setChecked(bool(settings.get("chemical_states", True)))
-        self.chemical.setToolTip(
-            "Oxides, chlorides, sulfides, adventitious carbon... The table "
-            "gives O, N, F and Cl as free gases against the vacuum level, "
-            "several eV from where they sit in a solid.")
-        form.addRow("", self.chemical)
-        layout.addLayout(form)
-
-        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        self.buttons.button(QDialogButtonBox.Ok).setText("Next")
-        self.buttons.accepted.connect(self._accept)
-        self.buttons.rejected.connect(self.reject)
-        layout.addWidget(self.buttons)
-        self._update_parsed()
-
-    def elements(self):
-        return CL.parse_elements(self.elements_box.text())
-
-    def settings(self) -> dict:
-        return {"elements": self.elements_box.text().strip(),
-                "tolerance": self.tolerance.value(),
-                "uncertain": self.uncertain.value(),
-                "chemical_states": self.chemical.isChecked()}
-
-    def _update_parsed(self):
-        elements, unknown = self.elements()
-        text = ("Read as: " + ", ".join(elements)) if elements else \
-            "No element yet."
-        if unknown:
-            text += "  —  not an element: " + ", ".join(unknown)
-        self.parsed.setText(text)
-        self.buttons.button(QDialogButtonBox.Ok).setEnabled(bool(elements)
-                                                            and not unknown)
-
-    def _accept(self):
-        elements, unknown = self.elements()
-        if not elements or unknown:
-            return
-        save_last_used({**load_last_used(), **self.settings()})
-        self.accept()
-
-
-# --------------------------------------------------------------------------
-# Step 2: the energy reference
+# The energy reference
 # --------------------------------------------------------------------------
 class EnergyReferenceDialog(QDialog):
     """Show, and let the user change, what the binding energies hang on."""
@@ -393,42 +316,51 @@ class EnergyReferenceDialog(QDialog):
 
 
 # --------------------------------------------------------------------------
-# Step 3: the results
+# The core-level window and its element window
 # --------------------------------------------------------------------------
 class CoreLevelWindow(QMainWindow):
-    """The EDC on the binding-energy scale, its peaks and what they are."""
+    """The angle-integrated EDC on the binding-energy scale, and the peaks
+    the person marks on it.
+
+    It opens on the raw EDC, its energy reference set by a fit of the Fermi
+    edge (:func:`auto_reference`): nothing is searched for or assigned on
+    its own. A peak is added by a click (*Click to add peak*, or a
+    double-click at any time), refined by a local fit, and can then be
+    dragged. What the marked peaks are is guessed in a window of its own,
+    :class:`ElementWindow`, beside this one -- where the sample's elements
+    are typed, so the other elements found read as contamination.
+    """
 
     datasetsCreated = pyqtSignal(list)
     closed = pyqtSignal(object)
-    #: after every analysis, so the zoom windows follow
+    #: the peaks changed (added, moved, removed) or the reference did
     analysed = pyqtSignal()
     #: (binding energy or None, label): the level picked in the peak table
     previewChanged = pyqtSignal(object, str)
 
-    COLUMNS = ("#", "E_B (eV)", "FWHM (eV)", "σ", "Status",
-               "Assignment (editable)", "Candidates and notes")
+    COLUMNS = ("#", "E_B (eV)", "Counts", "Guess")
 
-    def __init__(self, energy, intensity, energy_label: str, elements,
+    def __init__(self, energy, intensity, energy_label: str,
                  reference: CL.EnergyReference, label: str, parent=None, *,
-                 settings=None, info=None, source_path="", temperature=30.0):
+                 settings=None, info=None, source_path="", temperature=30.0,
+                 fermi_message: str = ""):
         super().__init__(parent)
         self.setWindowTitle(f"Core-level check — {label}")
         self.energy = np.asarray(energy, dtype=float)
         self.intensity = np.asarray(intensity, dtype=float)
         self.energy_label = energy_label
-        self.elements = list(elements)
         self.reference = reference
         self.label = label
         self.info = dict(info or {})
         self.source_path = source_path
         self.temperature = temperature
-        self.report = None
         settings = dict(settings or {})
-        self._items = []
-        #: peaks added by hand and found peaks removed, as positions on the
-        #: data's own axis so they follow a change of the energy reference
+        #: the marked peaks, as positions on the data's own energy axis, so
+        #: they follow a change of the energy reference
         self.manual = []
-        self.ignored = []
+        self.guess = None
+        self._lines = []                 # one draggable line per peak
+        self._items = []
         self.zooms = []
         self.peak_table = None
         self.preview_energy = None
@@ -437,106 +369,35 @@ class CoreLevelWindow(QMainWindow):
         self.setCentralWidget(central)
         layout = QVBoxLayout(central)
 
-        # -- controls -------------------------------------------------------
-        controls = QGroupBox("Comparison")
-        row = QHBoxLayout(controls)
-        self.elements_label = QLabel("")
-        row.addWidget(self.elements_label)
-        self.elements_button = QPushButton("Elements...")
-        self.elements_button.clicked.connect(self.change_elements)
-        row.addWidget(self.elements_button)
-        self.reference_button = QPushButton("Energy reference...")
-        self.reference_button.clicked.connect(self.change_reference)
-        row.addWidget(self.reference_button)
-        row.addSpacing(12)
-        row.addWidget(QLabel("Match within"))
-        self.tolerance = spin(float(settings.get("tolerance", CL.TOLERANCE_EV)),
-                              0.05, 5.0, 0.05, 2, " eV")
-        row.addWidget(self.tolerance)
-        row.addWidget(QLabel("Uncertain within"))
-        self.uncertain = spin(float(settings.get("uncertain", CL.UNCERTAIN_EV)),
-                              0.1, 10.0, 0.1, 2, " eV")
-        row.addWidget(self.uncertain)
-        row.addWidget(QLabel("Peak threshold"))
-        self.sensitivity = spin(float(settings.get("sensitivity", CL.SENSITIVITY)),
-                                1.0, 100.0, 0.5, 1, " σ")
-        self.sensitivity.setToolTip(
-            "How far above the noise a maximum must stand to count as a "
-            "peak. Lower it for weak lines, raise it if noise is marked.")
-        row.addWidget(self.sensitivity)
-        row.addWidget(QLabel("Min height"))
-        self.min_relative = spin(
-            100 * float(settings.get("min_relative", CL.MIN_RELATIVE)),
-            0.0, 20.0, 0.1, 2, " %")
-        self.min_relative.setToolTip(
-            "Smallest peak kept, in % of the strongest one. The noise "
-            "threshold already rejects noise; raise this only to hide weak "
-            "structure next to a strong line.")
-        row.addWidget(self.min_relative)
-        self.chemical = QCheckBox("Chemical states")
-        self.chemical.setChecked(bool(settings.get("chemical_states", True)))
-        self.chemical.setToolTip("Compare typical solid-state values (oxides, "
-                                 "chlorides, carbon species...) too.")
-        row.addWidget(self.chemical)
-        self.analyse_button = QPushButton("Re-analyse")
-        self.analyse_button.clicked.connect(self.analyse)
-        row.addWidget(self.analyse_button)
-        row.addStretch(1)
-        layout.addWidget(controls)
-
-        # -- the peaks by hand ------------------------------------------------
-        manual = QGroupBox("Peaks by hand")
-        rows = QVBoxLayout(manual)
         row = QHBoxLayout()
-        rows.addLayout(row)
+        self.click_add = QPushButton("Click to add peak")
+        self.click_add.setCheckable(True)
+        self.click_add.setChecked(True)
+        self.click_add.setToolTip(
+            "While pressed, a click on the plot marks a peak there (a "
+            "double-click always does). Its position is refined by a local "
+            "fit; drag its line to move it.")
+        self.click_add.toggled.connect(
+            lambda on: on and self.range_button.setChecked(False))
+        row.addWidget(self.click_add)
+        self.remove_button = QPushButton("Remove selected")
+        self.remove_button.setToolTip("Drop the peaks selected in the table.")
+        self.remove_button.clicked.connect(self.remove_selected)
+        row.addWidget(self.remove_button)
+        self.reset_button = QPushButton("Clear")
+        self.reset_button.setToolTip("Remove every marked peak.")
+        self.reset_button.clicked.connect(self.reset_peaks)
+        row.addWidget(self.reset_button)
+        row.addStretch(1)
         self.log_scale = QCheckBox("Log counts")
         self.log_scale.setChecked(bool(settings.get("log_scale", False)))
         self.log_scale.setToolTip(
             "Logarithmic count axis: weak lines next to a strong one show.")
         self.log_scale.toggled.connect(lambda *_: self._draw())
         row.addWidget(self.log_scale)
-        row.addSpacing(12)
-        self.click_add = QPushButton("Click to add peak")
-        self.click_add.setCheckable(True)
-        self.click_add.setToolTip(
-            "While pressed, a click on the plot puts a peak there (a "
-            "double-click always does). Its position is refined by a local "
-            "fit, and it is named with the levels within "
-            f"±{CL.HINT_EV:g} eV.")
-        self.click_add.toggled.connect(
-            lambda on: on and self.range_button.setChecked(False))
-        row.addWidget(self.click_add)
-        row.addWidget(QLabel("or at"))
-        self.add_energy = spin(0.0, -100.0, 20000.0, 0.1, 2, " eV")
-        self.add_energy.setToolTip("Binding energy of a peak to add.")
-        row.addWidget(self.add_energy)
-        self.add_button = QPushButton("Add")
-        self.add_button.clicked.connect(
-            lambda: self.add_peak(self.add_energy.value()))
-        row.addWidget(self.add_button)
-        row.addSpacing(12)
-        self.remove_button = QPushButton("Remove selected")
-        self.remove_button.setToolTip(
-            "Drop the selected peaks: one added by hand goes, a found one "
-            "is ignored until Reset.")
-        self.remove_button.clicked.connect(self.remove_selected)
-        row.addWidget(self.remove_button)
-        self.reset_button = QPushButton("Reset peaks")
-        self.reset_button.setToolTip("Forget the peaks added by hand and "
-                                     "bring back the ones removed.")
-        self.reset_button.clicked.connect(self.reset_peaks)
-        row.addWidget(self.reset_button)
-        row.addStretch(1)
+        layout.addLayout(row)
 
         row = QHBoxLayout()
-        rows.addLayout(row)
-        self.table_button = QPushButton("Peak table...")
-        self.table_button.setToolTip(
-            "Every tabulated level, filtered by element and binding-energy "
-            "range: look a peak up, show a level on the plot, add it.")
-        self.table_button.clicked.connect(lambda: self.open_peak_table())
-        row.addWidget(self.table_button)
-        row.addSpacing(12)
         self.range_button = QPushButton("Select range")
         self.range_button.setCheckable(True)
         self.range_button.setToolTip(
@@ -547,18 +408,31 @@ class CoreLevelWindow(QMainWindow):
         self.zoom_button = QPushButton("Zoom window...")
         self.zoom_button.setToolTip(
             "Open the selected range (or, with no range shown, what the "
-            "plot shows now) in a window of its own.")
+            "plot shows now) in a window of its own, to fit several peaks.")
         self.zoom_button.clicked.connect(lambda: self.open_zoom())
         row.addWidget(self.zoom_button)
+        self.elements_button = QPushButton("Elements...")
+        self.elements_button.setToolTip(
+            "The window guessing the elements from the marked peaks, where "
+            "the sample's elements are typed.")
+        self.elements_button.clicked.connect(lambda: self.show_elements())
+        row.addWidget(self.elements_button)
+        self.reference_button = QPushButton("Energy reference...")
+        self.reference_button.setToolTip(
+            "Photon energy, work function and Fermi level: what the binding "
+            "energies hang on. Fitted on the Fermi edge when the window "
+            "opened.")
+        self.reference_button.clicked.connect(self.change_reference)
+        row.addWidget(self.reference_button)
         row.addStretch(1)
-        layout.addWidget(manual)
-        self.hint = QLabel("")
+        layout.addLayout(row)
+
+        self.hint = QLabel(fermi_message)
         self.hint.setWordWrap(True)
         self.hint.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.hint.setStyleSheet("color: #555555;")
         layout.addWidget(self.hint)
 
-        # -- plot, table, notes -------------------------------------------
         splitter = QSplitter(Qt.Vertical)
         self.plot = pg.PlotWidget()
         self.plot.setLabel("bottom", "Binding energy (eV)")
@@ -566,10 +440,8 @@ class CoreLevelWindow(QMainWindow):
         self.plot.invertX(True)          # the XPS convention: deeper to the left
         strip_stock_menu(self.plot.getPlotItem())
         self.curve = self.plot.plot(pen=pg.mkPen("#33415c", width=1.3))
-        self.markers = pg.ScatterPlotItem(size=10)
-        self.plot.addItem(self.markers)
-        self.highlight = pg.InfiniteLine(angle=90, pen=pg.mkPen("#888888",
-                                                                style=Qt.DotLine))
+        self.highlight = pg.InfiniteLine(angle=90, pen=pg.mkPen(
+            "#888888", style=Qt.DotLine))
         self.highlight.setVisible(False)
         self.plot.addItem(self.highlight, ignoreBounds=True)
         self.preview = pg.InfiniteLine(angle=90, pen=pg.mkPen(
@@ -581,9 +453,6 @@ class CoreLevelWindow(QMainWindow):
         self.region.setVisible(False)
         self.plot.addItem(self.region, ignoreBounds=True)
         self.plot.scene().sigMouseClicked.connect(self._mouse_clicked)
-        self.show_lines = QCheckBox("Show the sample's tabulated levels")
-        self.show_lines.setChecked(True)
-        self.show_lines.toggled.connect(lambda *_: self._draw())
         splitter.addWidget(self.plot)
 
         self.table = QTableWidget(0, len(self.COLUMNS))
@@ -592,121 +461,135 @@ class CoreLevelWindow(QMainWindow):
         for column in range(len(self.COLUMNS) - 1):
             header.setSectionResizeMode(column, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(len(self.COLUMNS) - 1, QHeaderView.Stretch)
-        # one line per peak; the whole story of the selected one is in the
-        # pane below, and in each cell's tooltip
         self.table.setWordWrap(False)
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.itemSelectionChanged.connect(self._row_selected)
         splitter.addWidget(self.table)
-
-        self.notes = QPlainTextEdit()
-        self.notes.setReadOnly(True)
-        splitter.addWidget(self.notes)
-        splitter.setSizes([440, 230, 150])
+        splitter.setSizes([480, 170])
         layout.addWidget(splitter, stretch=1)
 
-        buttons = QHBoxLayout()
-        buttons.addWidget(self.show_lines)
-        buttons.addStretch(1)
-        self.shift_button = QPushButton("Apply suggested shift")
-        self.shift_button.setToolTip(
-            "Move E_F by the rigid shift the check found, as for a charged "
-            "sample, and analyse again.")
-        self.shift_button.clicked.connect(self.apply_shift)
-        buttons.addWidget(self.shift_button)
+        row = QHBoxLayout()
+        row.addStretch(1)
         self.list_button = QPushButton("Add EDC to list")
         self.list_button.setToolTip("List the integrated EDC, on the binding-"
                                     "energy scale, as a dataset of its own.")
         self.list_button.clicked.connect(self.edc_to_list)
-        buttons.addWidget(self.list_button)
+        row.addWidget(self.list_button)
         self.copy_button = QPushButton("Copy report")
         self.copy_button.clicked.connect(self.copy_report)
-        buttons.addWidget(self.copy_button)
-        layout.addLayout(buttons)
+        row.addWidget(self.copy_button)
+        layout.addLayout(row)
 
         self.statusBar()
-        self.resize(1100, 860)
-        self.analyse()
+        # Narrow enough for half a screen; every row can shrink with it.
+        self.setMinimumWidth(360)
+        self.resize(760, 760)
+        self.elements = ElementWindow(self, settings)
+        self.refresh()
 
-    # -- analysis ----------------------------------------------------------
+    # -- the peaks -----------------------------------------------------------
     def binding(self):
         return self.reference.binding(self.energy)
 
-    def analyse(self):
-        own = self._own_assignments()
-        self.report = CL.check(self.binding(), self.intensity, self.elements,
-                               self.reference,
-                               sensitivity=self.sensitivity.value(),
-                               tolerance=self.tolerance.value(),
-                               uncertain=self.uncertain.value(),
-                               chemical_states=self.chemical.isChecked(),
-                               min_relative=self.min_relative.value() / 100,
-                               manual=self.reference.binding(self.manual),
-                               ignored=self.reference.binding(self.ignored))
-        self.elements_label.setText("Sample: " + ", ".join(self.elements))
+    def peak_energies(self):
+        """The marked peaks' binding energies, low to high."""
+        return sorted(float(e) for e in self.reference.binding(np.asarray(self.manual, dtype=float))) \
+            if self.manual else []
+
+    def _sort(self):
+        b = self.reference.binding(np.asarray(self.manual, dtype=float))
+        self.manual = [self.manual[i] for i in np.argsort(b)]
+
+    def refresh(self):
+        """Guess the elements again and redraw everything."""
+        self._sort()
+        b = self.binding()
+        finite = b[np.isfinite(b)]
+        window = (float(finite.min()), float(finite.max())) if finite.size else None
+        settings = self.elements.settings()
+        self.guess = CL.guess_elements(self.peak_energies(), sample=settings["sample"],
+                                       tolerance=settings["tolerance"],
+                                       chemical_states=settings["chemical_states"],
+                                       window=window)
         self._draw()
-        self._fill_table(own)
-        self.notes.setPlainText(self._notes_text())
-        self.shift_button.setEnabled(self.report.shift is not None)
-        counts = {s: sum(a.status == s for a in self.report.assignments)
-                  for s in CL.STATUSES}
-        by_hand = sum(p.manual for p in self.report.peaks)
+        self._fill_table()
+        self.elements.show_guess(self.guess)
+        n = len(self.manual)
         self.statusBar().showMessage(
-            f"{len(self.report.peaks)} peak(s): {counts['sample']} sample, "
-            f"{counts['ambiguous']} ambiguous, {counts['uncertain']} uncertain, "
-            f"{counts['unexplained']} not the sample"
-            + (f"; {by_hand} added by hand" if by_hand else "")
-            + (f"; {len(self.ignored)} removed" if self.ignored else ""))
+            f"{n} peak(s) marked" if n else
+            "Click on the plot to mark a peak; drag its line to move it.")
         self.analysed.emit()
-        return self.report
+        return self.guess
 
-    def _own_assignments(self) -> dict:
-        """Binding energy -> what the user typed, for every row whose
-        assignment is no longer the automatic one, so a re-analysis keeps
-        it."""
-        own = {}
-        if self.report is None:
-            return own
-        for row, a in enumerate(self.report.assignments):
-            item = self.table.item(row, 5)
-            if item is not None and item.text() != self._assignment_text(a):
-                own[a.peak.binding] = item.text()
-        return own
+    # kept for the zoom window and scripts
+    analyse = refresh
 
-    def _notes_text(self) -> str:
-        report, rows = self.report, []
-        ref = report.reference
-        rows.append(f"E_F at {ref.fermi_level:.3f} eV on the axis "
-                    f"({CL.SCALE_LABELS[ref.scale]})"
-                    + (f", hν = {ref.photon_energy:g} eV" if ref.photon_energy
-                       else ", hν unknown")
-                    + f", W = {ref.work_function:g} eV.")
-        if report.missing:
-            rows.append("Sample levels in the window with no peak: "
-                        + "; ".join(f"{line.label} {line.energy:g} eV{why}"
-                                    for line, why in report.missing))
-        for symbol, text in report.out_of_window.items():
-            rows.append(f"{symbol}: {text}")
-        rows += report.notes
-        rows.append("Peaks marked ◆ were added by hand. Peak table... lists "
-                    "every tabulated level; Zoom window... looks at a range "
-                    "closely.")
-        rows.append("Status: sample = within the tolerance of a level of the "
-                    "sample; uncertain = within a chemical shift, check it; "
-                    "not the sample = the candidates listed are common "
-                    "elements (contamination?), higher-order light or Auger "
-                    "lines. A core level stays put in binding energy when hν "
-                    "changes; an Auger line and higher-order light do not.")
-        return "\n".join(rows)
+    def add_peak(self, binding: float, label: str = None, refine: bool = True):
+        """Mark a peak at ``binding`` eV -- refined by a local fit unless
+        ``refine`` is False -- and guess again. Returns the peak's index in
+        :meth:`peak_energies`, or None (outside the window, or already
+        marked: the second click of a double-click)."""
+        binding = float(binding)
+        b = self.binding()
+        if not np.nanmin(b) <= binding <= np.nanmax(b):
+            self.statusBar().showMessage(
+                f"{binding:.2f} eV is outside the window "
+                f"({np.nanmin(b):.2f} to {np.nanmax(b):.2f} eV)")
+            return None
+        if refine:
+            peak = CL.peak_at(b, self.intensity, binding)
+            binding = float(peak.binding)
+        if any(abs(binding - e) < 0.05 for e in self.peak_energies()):
+            return None
+        self.manual.append(float(self.reference.axis(binding)))
+        self.refresh()
+        index = int(np.argmin(np.abs(np.array(self.peak_energies()) - binding)))
+        self.table.selectRow(index)
+        self.hint.setText(f"Peak {index + 1} at {binding:.2f} eV — "
+                          + CL.describe_candidates(
+                              binding, self.elements.settings()["sample"],
+                              chemical_states=self.elements.settings()["chemical_states"]))
+        return index
 
+    def move_peak(self, index: int, binding: float):
+        """Put peak ``index`` at ``binding`` eV (as dragging its line
+        does) and guess again."""
+        self._sort()
+        self.manual[int(index)] = float(self.reference.axis(float(binding)))
+        return self.refresh()
+
+    def remove_peaks(self, indices):
+        keep = set(range(len(self.manual))) - {int(i) for i in indices}
+        self._sort()
+        self.manual = [self.manual[i] for i in sorted(keep)]
+        return self.refresh()
+
+    def remove_selected(self):
+        rows = sorted({index.row() for index in self.table.selectedIndexes()})
+        if not rows:
+            self.statusBar().showMessage("Select the peaks to remove first")
+            return None
+        return self.remove_peaks(rows)
+
+    def reset_peaks(self):
+        self.manual = []
+        return self.refresh()
+
+    # -- drawing ---------------------------------------------------------------
     def _y(self, values):
         return plotted_counts(values, self.intensity, self.log_scale.isChecked())
 
+    def _peak_colour(self, index):
+        if self.guess is None or index >= len(self.guess.peaks):
+            return ROLE_COLOURS["unexplained"]
+        return ROLE_COLOURS[self.guess.peaks[index].role]
+
     def _draw(self):
-        for item in self._items:
+        for item in self._items + self._lines:
             self.plot.removeItem(item)
-        self._items = []
+        self._items, self._lines = [], []
         log = self.log_scale.isChecked()
         self.plot.getAxis("left").setLogMode(log)
         self.plot.setLabel("left", "counts (log scale)" if log
@@ -714,145 +597,67 @@ class CoreLevelWindow(QMainWindow):
         b = self.binding()
         order = np.argsort(b)
         self.curve.setData(b[order], self._y(self.intensity[order]))
-        report = self.report
-        if report is None:
-            return
-        spots = []
-        for n, a in enumerate(report.assignments, 1):
-            colour = STATUS_COLOURS[a.status]
-            y = float(self._y(a.peak.height))
-            spots.append({"pos": (a.peak.binding, y),
-                          "brush": pg.mkBrush(colour), "pen": pg.mkPen("w"),
-                          "symbol": MANUAL_SYMBOL if a.peak.manual
-                          else FOUND_SYMBOL,
-                          "size": 12 if a.peak.manual else 10,
-                          "data": n - 1})
-            text = pg.TextItem(f"{n}: {a.label}", color=colour, anchor=(0.5, 1.2))
-            text.setPos(a.peak.binding, y)
-            self.plot.addItem(text, ignoreBounds=True)
-            self._items.append(text)
-        self.markers.setData(spots)
-        finite = self._y(self.intensity[np.isfinite(self.intensity)])
-        if finite.size:
-            # room above the tallest peak for its label
-            lo, hi = float(finite.min()), float(finite.max())
-            self.plot.setYRange(lo, hi + 0.15 * (hi - lo), padding=0.02)
-        if self.show_lines.isChecked():
-            lo, hi = report.window
-            for line in CL.reference_lines(self.elements, chemical_states=False,
-                                           window=(lo, hi)):
-                item = pg.InfiniteLine(
-                    line.energy, angle=90,
-                    pen=pg.mkPen("#9aa5b8", width=1, style=Qt.DashLine))
-                # named on hover: printed labels pile up where a doublet's
-                # two lines and a peak's own label all sit
+        for n, energy in enumerate(self.peak_energies()):
+            colour = self._peak_colour(n)
+            best = self.guess.peaks[n].best if self.guess else None
+            guess = best.line.name if best is not None else "?"
+            line = pg.InfiniteLine(
+                energy, angle=90, movable=True,
+                pen=pg.mkPen(colour, width=2),
+                hoverPen=pg.mkPen(colour, width=4),
+                label=f"{n + 1}: {guess}",
+                # staggered, so neighbouring peaks' labels do not overlap
+                labelOpts={"position": 0.94 - 0.08 * (n % 4), "color": colour,
+                           "fill": (255, 255, 255, 180)})
+            line.setToolTip(f"Peak {n + 1}: drag to move it")
+            line.sigPositionChangeFinished.connect(
+                lambda item, n=n: self.move_peak(n, float(item.value())))
+            self.plot.addItem(line, ignoreBounds=True)
+            self._lines.append(line)
+        if self.elements.show_levels.isChecked():
+            lo, hi = float(np.nanmin(b)), float(np.nanmax(b))
+            for line in CL.reference_lines(self.elements.settings()["sample"],
+                                           chemical_states=False, window=(lo, hi)):
+                item = pg.InfiniteLine(line.energy, angle=90, pen=pg.mkPen(
+                    "#9aa5b8", width=1, style=Qt.DashLine))
                 item.setToolTip(f"{line.name}: {line.energy:g} eV (Table 1-1)")
                 item.setZValue(-10)
                 self.plot.addItem(item, ignoreBounds=True)
                 self._items.append(item)
 
-    def _fill_table(self, own=None):
-        report = self.report
-        own = dict(own or {})
-        self.table.blockSignals(True)
-        self.table.setRowCount(len(report.assignments))
-        for row, a in enumerate(report.assignments):
-            p = a.peak
-            details = self._candidates_text(a)
-            assigned = self._assignment_text(a)
-            if own:
-                # what the user typed for this peak before the re-analysis
-                previous = min(own, key=lambda e: abs(e - p.binding))
-                if abs(previous - p.binding) <= 0.15:
-                    assigned = own.pop(previous)
-            values = (f"{row + 1} ◆" if p.manual else str(row + 1),
-                      f"{p.binding:.2f}"
-                      + (f" ± {p.error:.2f}" if np.isfinite(p.error) else ""),
-                      f"{p.fwhm:.2f}" if np.isfinite(p.fwhm) else "—",
-                      f"{p.significance:.0f}" if np.isfinite(p.significance)
-                      else "—",
-                      CL.STATUS_LABELS[a.status], assigned,
-                      details.replace("\n", "  |  "))
-            for column, value in enumerate(values):
+    def _fill_table(self):
+        energies = self.peak_energies()
+        b = self.binding()
+        order = np.argsort(b)
+        self.table.setRowCount(len(energies))
+        for row, energy in enumerate(energies):
+            g = self.guess.peaks[row] if self.guess else None
+            guess = (f"{g.label} — {CL.GUESS_ROLE_LABELS[g.role]}" if g and g.best
+                     else "?")
+            counts = float(np.interp(energy, b[order], self.intensity[order]))
+            for column, value in enumerate((str(row + 1), f"{energy:.2f}",
+                                            f"{counts:.0f}", guess)):
                 item = QTableWidgetItem(value)
-                if column == 0 and p.manual:
-                    item.setToolTip("Added by hand")
-                if column == 6 and details:
-                    item.setToolTip(details)
-                if column != 5:
-                    item.setFlags(item.flags() & ~Qt.ItemIsEditable)
-                if column == 4:
-                    item.setForeground(QColor(STATUS_COLOURS[a.status]))
+                if column == 3:
+                    item.setForeground(QColor(self._peak_colour(row)))
+                    if g is not None and g.alternatives:
+                        item.setToolTip("also: " + "; ".join(
+                            m.describe() for m in g.alternatives))
                 self.table.setItem(row, column, item)
-        self.table.blockSignals(False)
-
-    @staticmethod
-    def _assignment_text(a) -> str:
-        if a.status == "sample":
-            m = a.matches[0]
-            return f"{m.line.label} (Δ {m.delta:+.2f})"
-        if a.status == "ambiguous":
-            return " or ".join(f"{m.line.label} (Δ {m.delta:+.2f})"
-                               for m in a.matches[:3])
-        return ""
-
-    @staticmethod
-    def _candidates_text(a) -> str:
-        parts = []
-        if a.status in ("sample", "ambiguous"):
-            doublet = [m for m in a.matches if m.partner is not None]
-            if doublet:
-                parts.append(f"doublet partner: peak {doublet[0].partner + 1}")
-            extra = a.matches[1:] if a.status == "sample" else []
-            if extra:
-                parts.append("also within tolerance: "
-                             + ", ".join(m.describe() for m in extra[:2]))
-        if a.nearby:
-            parts.append("nearest sample levels: "
-                         + "; ".join(m.describe() for m in a.nearby[:3]))
-        if a.contaminants:
-            parts.append("possible contamination: "
-                         + "; ".join(m.describe() for m in a.contaminants))
-        if a.higher_order:
-            parts.append("higher-order light: "
-                         + "; ".join(m.describe() for m in a.higher_order))
-        parts += a.notes
-        sample, others = a.suggestions
-        if sample:
-            parts.append(f"sample within ±{CL.HINT_EV:g} eV: "
-                         + "; ".join(m.describe() for m in sample))
-        if others:
-            parts.append(f"other elements within ±{CL.HINT_EV:g} eV: "
-                         + "; ".join(m.describe() for m in others))
-        return "\n".join(parts)
 
     def _row_selected(self):
         rows = {index.row() for index in self.table.selectedIndexes()}
-        if len(rows) != 1 or self.report is None:
+        energies = self.peak_energies()
+        if len(rows) != 1 or not energies:
             self.highlight.setVisible(False)
-            self.notes.setPlainText(self._notes_text())
             return
         row = rows.pop()
-        a = self.report.assignments[row]
-        self.highlight.setValue(a.peak.binding)
-        self.highlight.setVisible(True)
-        p = a.peak
-        head = (f"Peak {row + 1} at {p.binding:.2f} eV (FWHM {p.fwhm:.2f} eV, "
-                f"{p.significance:.0f}σ): {CL.STATUS_LABELS[a.status]}"
-                + (" — added by hand" if p.manual else ""))
-        assigned = self._assignment_text(a)
-        body = ([f"Assignment: {assigned}"] if assigned else []) + \
-            [self._candidates_text(a) or "Nothing near it in the tables."]
-        if not p.manual:
-            body.append(f"Within ±{CL.HINT_EV:g} eV: " + CL.describe_candidates(
-                p.binding, self.elements,
-                chemical_states=self.chemical.isChecked()))
-        self.notes.setPlainText("\n".join([head] + body + ["", "—" * 20,
-                                                          self._notes_text()]))
+        if row < len(energies):
+            self.highlight.setValue(energies[row])
+            self.highlight.setVisible(True)
+            self.elements.select_peak(row)
 
-    # -- the peaks by hand --------------------------------------------------
     def _view_x(self, scene_pos):
-        """The binding energy under a scene position, or None off the plot."""
         box = self.plot.getPlotItem().vb
         if not box.sceneBoundingRect().contains(scene_pos):
             return None
@@ -868,67 +673,12 @@ class CoreLevelWindow(QMainWindow):
             event.accept()
             self.add_peak(energy)
 
-    def add_peak(self, binding: float, label: str = None):
-        """Put a peak at ``binding`` eV and analyse again; the new peak's
-        row is selected, so its hints show. ``label`` (a level picked in
-        the peak table) is written in as its assignment."""
-        binding = float(binding)
-        b = self.binding()
-        if not np.nanmin(b) <= binding <= np.nanmax(b):
-            self.statusBar().showMessage(
-                f"{binding:.2f} eV is outside the window "
-                f"({np.nanmin(b):.2f} to {np.nanmax(b):.2f} eV)")
-            return None
-        position = float(self.reference.axis(binding))
-        if any(abs(position - e) < 0.05 for e in self.manual):
-            return self.report      # the second click of a double-click
-        self.manual.append(position)
-        report = self.analyse()
-        rows = [n for n, a in enumerate(report.assignments) if a.peak.manual]
-        if rows:
-            row = min(rows, key=lambda n: abs(
-                report.assignments[n].peak.binding - binding))
-            self.table.selectRow(row)
-            a = report.assignments[row]
-            if label:
-                self.table.item(row, 5).setText(label)
-            self.hint.setText(f"Added peak {row + 1} at {a.peak.binding:.2f} eV "
-                              "— " + CL.describe_candidates(
-                                  a.peak.binding, self.elements,
-                                  chemical_states=self.chemical.isChecked()))
-        return report
-
-    def remove_selected(self):
-        """Drop the selected peaks: one added by hand is forgotten, a found
-        one is ignored until :meth:`reset_peaks`."""
-        if self.report is None:
-            return None
-        rows = sorted({index.row() for index in self.table.selectedIndexes()})
-        if not rows:
-            self.statusBar().showMessage("Select the peaks to remove first")
-            return None
-        for row in rows:
-            p = self.report.assignments[row].peak
-            if p.manual:
-                if self.manual:
-                    positions = self.reference.binding(self.manual)
-                    del self.manual[int(np.argmin(np.abs(positions - p.binding)))]
-            else:
-                self.ignored.append(float(self.reference.axis(p.binding)))
-        return self.analyse()
-
-    def reset_peaks(self):
-        self.manual, self.ignored = [], []
-        return self.analyse()
-
-    # -- the peak table and the zoom windows ---------------------------------
+    # -- ranges, the peak table, the zoom windows, the element window ----------
     def view_range(self):
-        """The binding-energy range the plot shows now, low to high."""
         lo, hi = self.plot.getPlotItem().vb.viewRange()[0]
         return min(lo, hi), max(lo, hi)
 
     def selected_range(self):
-        """The band's range when it is shown, else what the plot shows."""
         if self.region.isVisible():
             lo, hi = self.region.getRegion()
             return min(lo, hi), max(lo, hi)
@@ -942,14 +692,18 @@ class CoreLevelWindow(QMainWindow):
             self.region.setRegion((middle - half, middle + half))
         self.region.setVisible(on)
 
+    def window_range(self):
+        b = self.binding()
+        return float(np.nanmin(b)), float(np.nanmax(b))
+
     def open_peak_table(self, window=None):
-        """The peak table, filtered to ``window`` (binding, lo-hi) when
-        given; one table per results window, raised if already open."""
         if self.peak_table is None:
             self.peak_table = PeakTableDialog(
-                self.elements, self, window=window or self.window_range(),
-                chemical_states=self.chemical.isChecked())
-            self.peak_table.addRequested.connect(self.add_peak)
+                self.elements.settings()["sample"], self.elements,
+                window=window or self.window_range(),
+                chemical_states=self.elements.settings()["chemical_states"])
+            self.peak_table.addRequested.connect(
+                lambda energy, label: self.add_peak(energy, label, refine=False))
             self.peak_table.previewRequested.connect(self.show_preview)
         elif window is not None:
             self.peak_table.set_range(*window)
@@ -957,12 +711,7 @@ class CoreLevelWindow(QMainWindow):
         self.peak_table.raise_()
         return self.peak_table
 
-    def window_range(self):
-        b = self.binding()
-        return float(np.nanmin(b)), float(np.nanmax(b))
-
     def show_preview(self, energy, label: str = ""):
-        """Mark a tabulated level (from the peak table) on the plots."""
         self.preview_energy = None if energy is None else float(energy)
         if energy is None:
             self.preview.setVisible(False)
@@ -973,8 +722,6 @@ class CoreLevelWindow(QMainWindow):
         self.previewChanged.emit(self.preview_energy, label)
 
     def open_zoom(self, lo: float = None, hi: float = None):
-        """A zoom window on ``lo``-``hi`` eV binding, by default the
-        selected range."""
         if lo is None or hi is None:
             lo, hi = self.selected_range()
         zoom = ZoomWindow(self, lo, hi)
@@ -983,18 +730,24 @@ class CoreLevelWindow(QMainWindow):
         zoom.show()
         return zoom
 
-    # -- the buttons --------------------------------------------------------
-    def change_elements(self):
-        dialog = ElementsDialog(self, elements=" ".join(self.elements),
-                                settings=self._settings())
-        if dialog.exec_() != QDialog.Accepted:
-            return None
-        self.elements = dialog.elements()[0]
-        self.tolerance.setValue(dialog.tolerance.value())
-        self.uncertain.setValue(dialog.uncertain.value())
-        self.chemical.setChecked(dialog.chemical.isChecked())
-        return self.analyse()
+    def show_elements(self):
+        """Show the element window, beside this one the first time."""
+        window = self.elements
+        if not window.isVisible():
+            if not window.placed:
+                frame = self.frameGeometry()
+                window.move(frame.right() + 8, frame.top())
+                window.placed = True
+            window.show()
+        window.raise_()
+        return window
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.elements.placed:
+            self.show_elements()
+
+    # -- the buttons -----------------------------------------------------------
     def change_reference(self):
         dialog = EnergyReferenceDialog(self.energy, self.intensity,
                                        self.energy_label, self.info, self,
@@ -1002,25 +755,12 @@ class CoreLevelWindow(QMainWindow):
                                        reference=self.reference)
         if dialog.exec_() != QDialog.Accepted:
             return None
-        self.reference = dialog.reference()
-        return self.analyse()
+        return self.set_reference(dialog.reference())
 
-    def apply_shift(self):
-        if self.report is None or self.report.shift is None:
-            return None
-        shift = self.report.shift[0]
-        ref = self.reference
-        # E_B = E_F - E (or E - E_F): moving E_F by -shift (+shift) moves
-        # every binding energy by -shift
-        level = ref.fermi_level - shift if ref.scale != "binding" \
-            else ref.fermi_level + shift
-        self.reference = CL.EnergyReference(ref.scale, level, ref.photon_energy,
-                                            ref.work_function)
-        report = self.analyse()
-        self.statusBar().showMessage(
-            f"Every binding energy moved by {-shift:+.2f} eV; "
-            + self.statusBar().currentMessage())
-        return report
+    def set_reference(self, reference):
+        """A new energy reference; the peaks keep their places on the data."""
+        self.reference = reference
+        return self.refresh()
 
     def edc_to_list(self):
         from arpes_viewer.ui.viewers.curves import curve_dataset
@@ -1034,10 +774,11 @@ class CoreLevelWindow(QMainWindow):
             x_label="Binding energy (eV)",
             value_label="Intensity (angle-integrated)", name=name,
             step="core_level_edc",
-            parameters={"elements": ", ".join(self.elements),
+            parameters={"elements": ", ".join(self.elements.settings()["sample"]),
                         "scale": ref.scale, "fermi_level": ref.fermi_level,
                         "photon_energy": ref.photon_energy or 0.0,
-                        "work_function": ref.work_function},
+                        "work_function": ref.work_function,
+                        "peaks": ", ".join(f"{e:.2f}" for e in self.peak_energies())},
             prefix="corelevel", source_info=self.info,
             source_path=self.source_path, source=self.label)
         self.datasetsCreated.emit([data])
@@ -1051,26 +792,15 @@ class CoreLevelWindow(QMainWindow):
         return text
 
     def report_text(self) -> str:
-        text = self.report.text()
-        own = []
-        for row, a in enumerate(self.report.assignments):
-            item = self.table.item(row, 5)
-            if item is not None and item.text() != self._assignment_text(a):
-                own.append(f"Peak {row + 1}: {item.text()}")
-        if self.ignored:
-            text += ("\n\nRemoved by hand (found, but not peaks): "
-                     + ", ".join(f"{e:.2f} eV" for e in
-                                 self.reference.binding(self.ignored)))
-        if own:
-            text += "\n\nAssigned by hand:\n" + "\n".join(own)
-        return text
+        ref = self.reference
+        head = (f"Core-level check of {self.label}: E_F at {ref.fermi_level:.3f} eV "
+                f"on the axis ({CL.SCALE_LABELS[ref.scale]})"
+                + (f", hν = {ref.photon_energy:g} eV" if ref.photon_energy else "")
+                + f", W = {ref.work_function:g} eV.")
+        return head + "\n" + (self.guess.text() if self.guess else "")
 
     def _settings(self) -> dict:
-        return {"tolerance": self.tolerance.value(),
-                "uncertain": self.uncertain.value(),
-                "chemical_states": self.chemical.isChecked(),
-                "sensitivity": self.sensitivity.value(),
-                "min_relative": self.min_relative.value() / 100,
+        return {**self.elements.settings_to_save(),
                 "log_scale": self.log_scale.isChecked()}
 
     def closeEvent(self, event):
@@ -1078,9 +808,199 @@ class CoreLevelWindow(QMainWindow):
             zoom.close()
         if self.peak_table is not None:
             self.peak_table.close()
+        self.elements.close()
         save_last_used({**load_last_used(), **self._settings()})
         self.closed.emit(self)
         super().closeEvent(event)
+
+
+class ElementWindow(QWidget):
+    """Beside the core-level window: what the marked peaks are.
+
+    The sample's elements are typed here (symbols or a formula); the
+    elements the peaks point to are listed with their evidence -- which
+    peaks, which doublets (a 3p, 3d or 4f is two peaks at a tabulated
+    splitting; both marked counts for the element, one missing counts
+    against it) -- as *sample* or, for the others, *contamination?*. Below,
+    each peak with its best level and the alternatives.
+    """
+
+    ELEMENT_COLUMNS = ("Element", "Role", "Score", "Evidence")
+    PEAK_COLUMNS = ("#", "E_B (eV)", "Guess", "Role", "Also possible")
+
+    def __init__(self, owner: CoreLevelWindow, settings=None):
+        super().__init__(owner, Qt.Window)
+        self.owner = owner
+        self.placed = False
+        settings = dict(settings or {})
+        self.setWindowTitle(f"Elements — {owner.label}")
+        layout = QVBoxLayout(self)
+
+        form = QFormLayout()
+        self.sample_box = QLineEdit(str(settings.get("elements", "")))
+        self.sample_box.setPlaceholderText("the sample's elements, e.g. NbSCl")
+        self.sample_box.setToolTip(
+            "Symbols in any order (Nb, S, Cl) or a formula (NbSCl, Bi2Se3). "
+            "Peaks of these elements are the sample's; the others' read as "
+            "contamination.")
+        self.sample_box.textChanged.connect(lambda *_: self._changed())
+        form.addRow("Sample", self.sample_box)
+        self.parsed = QLabel("")
+        self.parsed.setWordWrap(True)
+        form.addRow("", self.parsed)
+        row = QHBoxLayout()
+        self.tolerance = spin(float(settings.get("guess_tolerance", CL.GUESS_EV)),
+                              0.05, 5.0, 0.05, 2, " eV")
+        self.tolerance.setToolTip("How far a marked peak may be from a level "
+                                  "and still count for it.")
+        self.tolerance.valueChanged.connect(lambda *_: self._changed())
+        row.addWidget(self.tolerance)
+        self.chemical = QCheckBox("Chemical states")
+        self.chemical.setChecked(bool(settings.get("chemical_states", True)))
+        self.chemical.setToolTip("Compare typical solid-state values (oxides, "
+                                 "chlorides, carbon species...) too.")
+        self.chemical.toggled.connect(lambda *_: self._changed())
+        row.addWidget(self.chemical)
+        row.addStretch(1)
+        form.addRow("Match within", row)
+        layout.addLayout(form)
+
+        row = QHBoxLayout()
+        self.show_levels = QCheckBox("Sample's levels on the plot")
+        self.show_levels.setChecked(True)
+        self.show_levels.toggled.connect(lambda *_: owner.refresh())
+        row.addWidget(self.show_levels)
+        row.addStretch(1)
+        self.table_button = QPushButton("Peak table...")
+        self.table_button.setToolTip(
+            "Every tabulated level, filtered by element and binding-energy "
+            "range: look a peak up, show a level on the plot, add it.")
+        self.table_button.clicked.connect(lambda: owner.open_peak_table())
+        row.addWidget(self.table_button)
+        layout.addLayout(row)
+
+        splitter = QSplitter(Qt.Vertical)
+        self.element_table = self._table(self.ELEMENT_COLUMNS)
+        splitter.addWidget(self.element_table)
+        self.peak_table = self._table(self.PEAK_COLUMNS)
+        self.peak_table.itemSelectionChanged.connect(self._peak_selected)
+        splitter.addWidget(self.peak_table)
+        self.notes = QPlainTextEdit()
+        self.notes.setReadOnly(True)
+        self.notes.setMaximumHeight(120)
+        splitter.addWidget(self.notes)
+        layout.addWidget(splitter, stretch=1)
+        self.setMinimumWidth(320)
+        self.resize(520, 700)
+        self._update_parsed()
+
+    @staticmethod
+    def _table(columns):
+        table = QTableWidget(0, len(columns))
+        table.setHorizontalHeaderLabels(columns)
+        header = table.horizontalHeader()
+        for column in range(len(columns) - 1):
+            header.setSectionResizeMode(column, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(len(columns) - 1, QHeaderView.Stretch)
+        table.setWordWrap(False)
+        table.verticalHeader().setVisible(False)
+        table.setSelectionBehavior(QTableWidget.SelectRows)
+        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        return table
+
+    def settings(self) -> dict:
+        return {"sample": CL.parse_elements(self.sample_box.text())[0],
+                "tolerance": self.tolerance.value(),
+                "chemical_states": self.chemical.isChecked()}
+
+    def settings_to_save(self) -> dict:
+        return {"elements": self.sample_box.text(),
+                "guess_tolerance": self.tolerance.value(),
+                "chemical_states": self.chemical.isChecked()}
+
+    def set_sample(self, text: str):
+        self.sample_box.setText(text)
+
+    def _update_parsed(self):
+        elements, unknown = CL.parse_elements(self.sample_box.text())
+        text = ("Sample: " + ", ".join(elements)) if elements else \
+            "No sample given: every element is a candidate."
+        if unknown:
+            text += "  ⚠ not an element: " + ", ".join(unknown)
+        self.parsed.setText(text)
+
+    def _changed(self):
+        self._update_parsed()
+        if self.owner.peak_table is not None:
+            self.owner.peak_table.sample = self.settings()["sample"]
+            self.owner.peak_table.refresh()
+        self.owner.refresh()
+
+    def show_guess(self, guess):
+        self.guess = guess
+        rows = guess.elements if guess else []
+        self.element_table.setRowCount(len(rows))
+        for row, g in enumerate(rows):
+            colour = QColor(ROLE_COLOURS[g.role])
+            for column, value in enumerate(
+                    (g.element, CL.GUESS_ROLE_LABELS[g.role], f"{g.score:.1f}",
+                     g.summary())):
+                item = QTableWidgetItem(value)
+                if column in (0, 1):
+                    item.setForeground(colour)
+                if column == 3:
+                    item.setToolTip(g.summary().replace("; ", "\n")
+                                    + (f"\n({g.note})" if g.note else ""))
+                self.element_table.setItem(row, column, item)
+        peaks = guess.peaks if guess else []
+        self.peak_table.setRowCount(len(peaks))
+        for row, p in enumerate(peaks):
+            best = (f"{p.best.line.label} (Δ {p.best.delta:+.2f})" if p.best else "?")
+            if p.partner is not None:
+                best += f", pair of {p.partner + 1}"
+            also = "; ".join(m.describe() for m in p.alternatives)
+            for column, value in enumerate(
+                    (str(row + 1), f"{p.binding:.2f}", best,
+                     CL.GUESS_ROLE_LABELS[p.role], also)):
+                item = QTableWidgetItem(value)
+                if column == 3:
+                    item.setForeground(QColor(ROLE_COLOURS[p.role]))
+                if column == 4 and also:
+                    item.setToolTip(also.replace("; ", "\n"))
+                self.peak_table.setItem(row, column, item)
+        self.notes.setPlainText(
+            "Mark the peaks on the core-level window; each is compared with "
+            "the tabulated levels of every element. A doublet (p, d, f) "
+            "found whole counts for its element, a missing partner against "
+            "it. Type the sample's elements above: the other elements' "
+            "peaks then read as contamination." if not peaks else
+            self._notes(guess))
+
+    @staticmethod
+    def _notes(guess) -> str:
+        rows = []
+        for g in guess.elements:
+            if g.missing:
+                rows.append(f"{g.element}: " + "; ".join(
+                    f"{line.label} expected at {energy:.1f} eV (partner of "
+                    f"peak {i + 1}) is not marked" for i, line, energy in g.missing))
+        unexplained = [p for p in guess.peaks if p.role == "unexplained"]
+        if unexplained:
+            rows.append("No level within the tolerance: peak(s) "
+                        + ", ".join(str(p.index + 1) for p in unexplained)
+                        + " — higher-order light, an Auger line or a satellite?")
+        return "\n".join(rows) or "Every marked peak has a level near it."
+
+    def select_peak(self, index: int):
+        if 0 <= index < self.peak_table.rowCount():
+            self.peak_table.blockSignals(True)
+            self.peak_table.selectRow(index)
+            self.peak_table.blockSignals(False)
+
+    def _peak_selected(self):
+        rows = {i.row() for i in self.peak_table.selectedIndexes()}
+        if len(rows) == 1:
+            self.owner.table.selectRow(rows.pop())
 
 
 # --------------------------------------------------------------------------
@@ -1284,19 +1204,22 @@ class PeakTableDialog(QDialog):
 # A zoom window
 # --------------------------------------------------------------------------
 class ZoomWindow(QMainWindow):
-    """A range of the results window's EDC on its own, to place a peak by
-    eye: a movable cursor, the smoothed curve and its negative second
-    derivative (a shoulder with no maximum of its own is a maximum there),
-    a Gaussian fit at the cursor, and the peaks and sample levels of the
-    results window, which it follows."""
+    """A range of the core-level window's EDC on its own: a movable
+    cursor, the smoothed curve and its negative second derivative (a
+    shoulder with no maximum of its own is a maximum there), and a fit of
+    **every peak in the range together** -- Gaussians on a sloping
+    background, started from the peaks marked there (or, with none, from
+    the maxima of the second derivative). The fitted positions can be
+    taken back to the core-level window."""
 
     closed = pyqtSignal(object)
 
     def __init__(self, owner: CoreLevelWindow, lo: float, hi: float):
         super().__init__(owner)
         self.owner = owner
-        self.setWindowTitle(f"Zoom — {owner.label}")
+        self.fit = None
         self._items = []
+        self._component_curves = []
         central = QWidget()
         self.setCentralWidget(central)
         layout = QVBoxLayout(central)
@@ -1311,11 +1234,12 @@ class ZoomWindow(QMainWindow):
         apply_button = QPushButton("Show")
         apply_button.clicked.connect(lambda: self.set_range(
             self.lo_box.value(), self.hi_box.value()))
-        # Enter in From / to shows the range, as Show does
         self.enter_redraws = lambda: self.set_range(self.lo_box.value(),
                                                     self.hi_box.value())
         row.addWidget(apply_button)
-        row.addSpacing(12)
+        row.addStretch(1)
+        layout.addLayout(row)
+        row = QHBoxLayout()
         self.log_scale = QCheckBox("Log counts")
         self.log_scale.setChecked(owner.log_scale.isChecked())
         self.log_scale.toggled.connect(lambda *_: self.redraw())
@@ -1337,14 +1261,9 @@ class ZoomWindow(QMainWindow):
         self.relative.setChecked(True)
         self.relative.setToolTip(
             "Divide the second derivative by the smoothed intensity, so a "
-            "weak peak shows as clearly as a strong one (for a Gaussian it "
-            "is 1/σ² at the centre whatever the height).")
+            "weak peak shows as clearly as a strong one.")
         self.relative.toggled.connect(lambda *_: self.redraw())
         row.addWidget(self.relative)
-        table_button = QPushButton("Peak table...")
-        table_button.setToolTip("The tabulated levels in this range.")
-        table_button.clicked.connect(lambda: owner.open_peak_table(self.range()))
-        row.addWidget(table_button)
         row.addStretch(1)
         layout.addLayout(row)
 
@@ -1356,7 +1275,7 @@ class ZoomWindow(QMainWindow):
         self.smooth = self.plot.plot(pen=pg.mkPen("#33415c", width=1.5))
         self.markers = pg.ScatterPlotItem(size=10)
         self.plot.addItem(self.markers)
-        self.fit_curve = self.plot.plot(pen=pg.mkPen("#bd4921", width=1.5))
+        self.fit_curve = self.plot.plot(pen=pg.mkPen("#bd4921", width=1.8))
         self.preview = pg.InfiniteLine(angle=90, pen=pg.mkPen(
             PREVIEW_COLOUR, width=1.5, style=Qt.DashLine))
         self.preview.setVisible(False)
@@ -1387,26 +1306,62 @@ class ZoomWindow(QMainWindow):
         splitter = QSplitter(Qt.Vertical)
         splitter.addWidget(self.plot)
         splitter.addWidget(self.d2_plot)
-        splitter.setSizes([480, 160])
+        self.fit_table = QTableWidget(0, 5)
+        self.fit_table.setHorizontalHeaderLabels(
+            ("#", "E_B (eV)", "FWHM (eV)", "Area", "σ"))
+        self.fit_table.verticalHeader().setVisible(False)
+        self.fit_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.fit_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        splitter.addWidget(self.fit_table)
+        splitter.setSizes([420, 140, 120])
         layout.addWidget(splitter, stretch=1)
 
-        row = QHBoxLayout()
         self.readout = QLabel("")
+        self.readout.setWordWrap(True)
         self.readout.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        row.addWidget(self.readout, stretch=1)
-        fit_button = QPushButton("Fit at cursor")
-        fit_button.setToolTip("A Gaussian on a sloping background over 1 eV "
-                              "either side of the cursor.")
-        fit_button.clicked.connect(self.fit_at_cursor)
-        row.addWidget(fit_button)
+        layout.addWidget(self.readout)
+        row = QHBoxLayout()
         add_button = QPushButton("Add peak at cursor")
+        add_button.setToolTip("Mark a peak at the cursor in the core-level "
+                              "window; the fit starts from the marked peaks.")
         add_button.clicked.connect(self.add_at_cursor)
         row.addWidget(add_button)
+        fit_button = QPushButton("Fit peaks")
+        fit_button.setToolTip(
+            "Fit every peak marked in this range together: one Gaussian "
+            "each on a sloping background. With none marked, the maxima of "
+            "the second derivative are the starts.")
+        fit_button.clicked.connect(self.fit_peaks)
+        row.addWidget(fit_button)
+        self.take_button = QPushButton("Use fitted positions")
+        self.take_button.setToolTip("Move the marked peaks of this range to "
+                                    "the fitted centres (or mark them).")
+        self.take_button.setEnabled(False)
+        self.take_button.clicked.connect(self.use_fit)
+        row.addWidget(self.take_button)
+        row.addStretch(1)
+        layout.addLayout(row)
+        row = QHBoxLayout()
+        self.list_button = QPushButton("Add to list")
+        self.list_button.setToolTip(
+            "Add the range to the main list as an EDC row: the counts and, "
+            "after a fit, the total, the background and each component as "
+            "further channels (the fitted values in its parameters).")
+        self.list_button.clicked.connect(lambda: self.to_list())
+        row.addWidget(self.list_button)
+        self.figure_button = QPushButton("To figure composer...")
+        self.figure_button.setToolTip(
+            "Put the range as it is drawn -- counts, fit and components -- "
+            "as a panel of a figure composer (an open one, or a new one).")
+        self.figure_button.clicked.connect(lambda: self.to_figure())
+        row.addWidget(self.figure_button)
+        row.addStretch(1)
         layout.addLayout(row)
 
         owner.analysed.connect(self.redraw)
         owner.previewChanged.connect(self._preview)
-        self.resize(900, 700)
+        self.setMinimumWidth(360)
+        self.resize(760, 760)
         self.set_range(lo, hi)
         self._preview(owner.preview_energy, "")
 
@@ -1444,6 +1399,27 @@ class ZoomWindow(QMainWindow):
             d2 = d2 / np.maximum(level, floor)
         return grid, smooth, d2
 
+    def marked(self):
+        """The core-level window's peaks inside the range, with their
+        indices there: ``[(index, eV), ...]``."""
+        lo, hi = self._range
+        return [(n, e) for n, e in enumerate(self.owner.peak_energies())
+                if lo <= e <= hi]
+
+    def starts(self):
+        """Where the fit starts: the marked peaks of the range, else the
+        clear maxima of the second derivative (at most six)."""
+        marked = [e for _, e in self.marked()]
+        if marked:
+            return marked
+        grid, _, d2 = self.smoothed()
+        if grid.size < 5:
+            return []
+        inner = np.flatnonzero((d2[1:-1] > d2[:-2]) & (d2[1:-1] >= d2[2:])) + 1
+        inner = [i for i in inner if d2[i] > 0.2 * np.nanmax(d2)]
+        inner = sorted(inner, key=lambda i: -d2[i])[:6]
+        return sorted(float(grid[i]) for i in inner)
+
     # -- drawing -------------------------------------------------------------
     def set_range(self, lo: float, hi: float):
         lo, hi = sorted((float(lo), float(hi)))
@@ -1455,26 +1431,34 @@ class ZoomWindow(QMainWindow):
             box.setValue(value)
             box.blockSignals(False)
         self.setWindowTitle(f"Zoom {lo:.1f}–{hi:.1f} eV — {self.owner.label}")
-        self.fit_curve.setData([], [])
+        self._clear_fit()
         self.redraw()
         self.cursor.setValue(0.5 * (lo + hi))
         self._cursor_moved()
+
+    def _clear_fit(self):
+        self.fit = None
+        self.fit_curve.setData([], [])
+        for curve in self._component_curves:
+            self.plot.removeItem(curve)
+        self._component_curves = []
+        self.fit_table.setRowCount(0)
+        self.take_button.setEnabled(False)
+
+    def _y(self, values):
+        return plotted_counts(values, self.owner.intensity, self.log_scale.isChecked())
 
     def redraw(self):
         for item in self._items:
             self.plot.removeItem(item)
         self._items = []
         log = self.log_scale.isChecked()
-        intensity = self.owner.intensity
-
-        def y(values):
-            return plotted_counts(values, intensity, log)
         self.plot.getAxis("left").setLogMode(log)
         self.plot.setLabel("left", "counts (log scale)" if log else "counts")
         b, counts = self._data()
-        self.raw.setData(b, y(counts))
+        self.raw.setData(b, self._y(counts))
         grid, smooth, d2 = self.smoothed()
-        self.smooth.setData(grid, y(smooth))
+        self.smooth.setData(grid, self._y(smooth))
         self.d2_plot.setVisible(self.derivative.isChecked())
         self.relative.setEnabled(self.derivative.isChecked())
         self.d2_plot.setLabel("left", "−d²I/dE² ÷ I" if self.relative.isChecked()
@@ -1482,23 +1466,20 @@ class ZoomWindow(QMainWindow):
         self.d2_curve.setData(grid, d2)
         lo, hi = self._range
         spots = []
-        report = self.owner.report
-        for n, a in enumerate(report.assignments if report else [], 1):
-            if not lo <= a.peak.binding <= hi:
-                continue
-            colour = STATUS_COLOURS[a.status]
-            h = float(y(a.peak.height))
-            spots.append({"pos": (a.peak.binding, h), "brush": pg.mkBrush(colour),
-                          "pen": pg.mkPen("w"), "size": 12 if a.peak.manual else 10,
-                          "symbol": MANUAL_SYMBOL if a.peak.manual
-                          else FOUND_SYMBOL})
-            text = pg.TextItem(f"{n}: {a.label}", color=colour, anchor=(0.5, 1.2))
-            text.setPos(a.peak.binding, h)
+        guess = self.owner.guess
+        for n, energy in self.marked():
+            colour = self.owner._peak_colour(n)
+            h = float(self._y(np.interp(energy, b, counts))) if b.size else 0.0
+            spots.append({"pos": (energy, h), "brush": pg.mkBrush(colour),
+                          "pen": pg.mkPen("w"), "size": 11, "symbol": MANUAL_SYMBOL})
+            name = guess.peaks[n].label if guess and n < len(guess.peaks) else ""
+            text = pg.TextItem(f"{n + 1}: {name}", color=colour, anchor=(0.5, 1.2))
+            text.setPos(energy, h)
             self.plot.addItem(text, ignoreBounds=True)
             self._items.append(text)
         self.markers.setData(spots)
-        for line in CL.reference_lines(self.owner.elements, chemical_states=False,
-                                       window=(lo, hi)):
+        for line in CL.reference_lines(self.owner.elements.settings()["sample"],
+                                       chemical_states=False, window=(lo, hi)):
             item = pg.InfiniteLine(line.energy, angle=90, pen=pg.mkPen(
                 "#9aa5b8", width=1, style=Qt.DashLine),
                 label=line.name, labelOpts={"position": 0.85, "rotateAxis": (1, 0),
@@ -1507,7 +1488,7 @@ class ZoomWindow(QMainWindow):
             self.plot.addItem(item, ignoreBounds=True)
             self._items.append(item)
         self.plot.setXRange(lo, hi, padding=0.01)
-        finite = y(counts)
+        finite = self._y(counts)
         if finite.size:
             bottom, top = float(np.nanmin(finite)), float(np.nanmax(finite))
             self.plot.setYRange(bottom, top + 0.15 * (top - bottom), padding=0.02)
@@ -1534,7 +1515,8 @@ class ZoomWindow(QMainWindow):
         text = f"Cursor {energy:.2f} eV"
         if b.size:
             text += f", {np.interp(energy, b, counts):.0f} counts"
-        self.readout.setText(text)
+        if self.fit is None:
+            self.readout.setText(text)
 
     def _mouse_clicked(self, event):
         if event.button() != Qt.LeftButton:
@@ -1548,31 +1530,164 @@ class ZoomWindow(QMainWindow):
         if event.double():
             self.add_at_cursor()
 
-    def fit_at_cursor(self):
-        """Fit a Gaussian at the cursor, draw it and move the cursor to its
-        centre; the peak, or None when the fit did not settle."""
-        b, counts = self._data()
-        peak = CL.peak_at(b, counts, self.cursor_energy())
-        if not np.isfinite(peak.fwhm):
-            self.fit_curve.setData([], [])
-            self.readout.setText(f"No peak fits at {self.cursor_energy():.2f} eV.")
+    # -- the fit -----------------------------------------------------------
+    def fit_peaks(self):
+        """Fit every peak of the range together (:func:`CL.fit_multiplet`);
+        the fit, or None when there is nothing to start from or it fails."""
+        self._clear_fit()
+        starts = self.starts()
+        if not starts:
+            self.readout.setText("No peak to fit: mark one (double-click, or "
+                                 "Add peak at cursor).")
             return None
-        self.cursor.setValue(peak.binding)
-        sigma = peak.fwhm / 2.3548
-        near = (b >= peak.binding - 3 * sigma) & (b <= peak.binding + 3 * sigma)
-        x = b[near]
-        base = peak.height - peak.prominence
-        model = base + peak.prominence * np.exp(-0.5 * ((x - peak.binding)
-                                                        / sigma) ** 2)
-        self.fit_curve.setData(x, plotted_counts(model, self.owner.intensity,
-                                                 self.log_scale.isChecked()))
+        b, counts = self._data()
+        try:
+            fit = CL.fit_multiplet(b, counts, starts, window=self._range)
+            if not self.marked():
+                # starts from the second derivative may be noise (it is
+                # sharpest where the counts are lowest, with ÷ I): keep the
+                # components that stand out, and fit again
+                kept = [p.binding for p in fit.peaks
+                        if p.significance >= CL.SENSITIVITY]
+                if kept and len(kept) < len(fit.peaks):
+                    fit = CL.fit_multiplet(b, counts, kept, window=self._range)
+        except Exception as exc:                            # noqa: BLE001
+            self.readout.setText(f"The fit failed: {exc}")
+            return None
+        self.fit = fit
+        x = np.linspace(*self._range, 600)
+        self.fit_curve.setData(x, self._y(fit.model(x)))
+        background = fit.background(x)
+        for n, component in enumerate(fit.components(x)):
+            curve = self.plot.plot(x, self._y(background + component), pen=pg.mkPen(
+                COMPONENT_COLOURS[n % len(COMPONENT_COLOURS)], width=1.2,
+                style=Qt.DashLine))
+            self._component_curves.append(curve)
+        self.fit_table.setRowCount(len(fit.peaks))
+        for row, (peak, area) in enumerate(zip(fit.peaks, fit.areas)):
+            values = (str(row + 1), f"{peak.binding:.3f} ± {peak.error:.3f}",
+                      f"{peak.fwhm:.2f}", f"{area:.4g}", f"{peak.significance:.0f}")
+            for column, value in enumerate(values):
+                self.fit_table.setItem(row, column, QTableWidgetItem(value))
+        self.take_button.setEnabled(True)
         self.readout.setText(
-            f"Fit: {peak.binding:.2f} ± {peak.error:.2f} eV, FWHM "
-            f"{peak.fwhm:.2f} eV, {peak.significance:.0f}σ")
-        return peak
+            f"{len(fit.peaks)} peak(s) fitted together"
+            + (f" (from the {len(starts)} marked)" if self.marked() else
+               " (started from the second derivative)")
+            + f"; misfit {fit.residual:.2f}.")
+        return fit
+
+    def use_fit(self):
+        """Move the marked peaks of the range to the fitted centres; with
+        none marked, mark them."""
+        if self.fit is None:
+            return None
+        marked = self.marked()
+        centres = [p.binding for p in self.fit.peaks]
+        owner = self.owner
+        if marked and len(marked) == len(centres):
+            owner._sort()
+            for (n, _), centre in zip(marked, centres):
+                owner.manual[n] = float(owner.reference.axis(centre))
+            owner.refresh()
+        else:
+            for centre in centres:
+                owner.add_peak(centre, refine=False)
+        return owner.peak_energies()
 
     def add_at_cursor(self):
         return self.owner.add_peak(self.cursor_energy())
+
+    # -- out to the list and the figure composer ----------------------------
+    def curves(self):
+        """``(binding, [(name, counts, colour)])`` of the range: the data
+        and, after a fit, the total, the background and each component
+        (background included), on the data's own energies."""
+        b, counts = self._data()
+        columns = [("Data", counts, "#202020")]
+        if self.fit is not None:
+            background = self.fit.background(b)
+            columns.append(("Fit", self.fit.model(b), "#c23b22"))
+            columns.append(("Background", background, "#8a8a8a"))
+            for n, (peak, component) in enumerate(zip(self.fit.peaks,
+                                                      self.fit.components(b))):
+                columns.append((f"Peak {n + 1} ({peak.binding:.2f} eV)",
+                                background + component,
+                                COMPONENT_COLOURS[n % len(COMPONENT_COLOURS)]))
+        return b, columns
+
+    def fit_parameters(self) -> dict:
+        lo, hi = self._range
+        parameters = {"range": f"{lo:.2f} to {hi:.2f}"}
+        if self.fit is not None:
+            parameters["peaks"] = "; ".join(
+                f"{p.binding:.3f}±{p.error:.3f} eV, FWHM {p.fwhm:.3f}, area {a:.4g}"
+                for p, a in zip(self.fit.peaks, self.fit.areas))
+            parameters["misfit"] = float(self.fit.residual)
+        return parameters
+
+    def to_list(self):
+        """The range (and its fit) as an EDC row of the main list."""
+        from arpes_viewer.ui.viewers.curves import curve_dataset
+
+        b, columns = self.curves()
+        if b.size < 2:
+            self.readout.setText("Nothing to add: the range holds no data.")
+            return None
+        owner = self.owner
+        lo, hi = self._range
+        name = (f"{owner.label} [core level {lo:.1f}-{hi:.1f} eV"
+                + (" fit]" if self.fit is not None else "]"))
+        data = curve_dataset(
+            "edc", b, np.column_stack([y for _, y, _ in columns]),
+            [n for n, _, _ in columns], x_label="Binding energy (eV)",
+            value_label="Intensity (angle-integrated)", name=name,
+            step="core_level_fit" if self.fit is not None else "core_level_edc",
+            parameters=self.fit_parameters(), prefix="corelevel",
+            source_info=owner.info, source_path=owner.source_path,
+            source=owner.label)
+        owner.datasetsCreated.emit([data])
+        self.statusBar().showMessage(f"Added “{name}” to the list")
+        return data
+
+    def figure_panel(self):
+        from arpes_viewer.ui.viewers.curves import curve_panel
+
+        b, columns = self.curves()
+        if b.size < 2:
+            return None
+        lo, hi = self._range
+        return curve_panel(b, columns, x_label="Binding energy (eV)",
+                           y_label="Intensity (counts)",
+                           name=f"{self.owner.label} {lo:.1f}-{hi:.1f} eV")
+
+    def to_figure(self, target=None, ask: bool = True):
+        """The range as drawn, as a panel of a figure composer: an open one
+        (asked for), or a new one. The composer, or None."""
+        from arpes_viewer.ui.panels.figure import FigureWindow, open_figure_windows
+
+        panel = self.figure_panel()
+        if panel is None:
+            return None
+        if target is None and ask:
+            windows = open_figure_windows()
+            if windows:
+                names = ["A new figure"] + [w.windowTitle() for w in windows]
+                choice, ok = QInputDialog.getItem(
+                    self, "To figure composer", "Add the range to:", names, 0,
+                    False)
+                if not ok:
+                    return None
+                index = names.index(choice)
+                target = windows[index - 1] if index > 0 else None
+        if target is None:
+            # the core-level window's, so the figure outlives this zoom
+            target = FigureWindow([panel], parent=self.owner)
+            target.show()
+        else:
+            target.add_panels([panel])
+            target.raise_()
+        return target
 
     def closeEvent(self, event):
         try:
@@ -1596,28 +1711,34 @@ def cut_edc(data):
     return energy, intensity, scan.labels.get("y", "Energy (eV)")
 
 
-def start(data, label: str, parent=None, *, temperature: float = 30.0,
-          elements_dialog=None, reference_dialog=None):
-    """Run the three steps on a cut; the results window, or None if the
-    user stopped on the way. The two ``*_dialog`` arguments let a test
-    stand in for the modal dialogs."""
+def auto_reference(energy, intensity, energy_label: str, info: dict, *,
+                   temperature: float = 30.0):
+    """The energy reference with no question asked: the scale read from the
+    axis, hν and W from the file, and E_F fitted on the Fermi edge where
+    the window holds it (else hν − W). ``(reference, message)``."""
+    energy = np.asarray(energy, dtype=float)
+    hv = CL.photon_energy_of(info)
+    work = CL.work_function_of(info)
+    scale = CL.detect_scale(energy, energy_label, hv)
+    estimate = CL.locate_fermi_edge(energy, intensity, scale, photon_energy=hv,
+                                    work_function=work, temperature=temperature)
+    level = estimate.level
+    if level is None or not np.isfinite(level):
+        level = float(energy[-1]) if scale == "kinetic" else 0.0
+    message = ("" if estimate.found else "⚠ ") + estimate.message + \
+        " Energy reference... changes it."
+    return CL.EnergyReference(scale, float(level), hv, work), message
+
+
+def start(data, label: str, parent=None, *, temperature: float = 30.0):
+    """The core-level window of a cut: its angle-integrated EDC on the
+    binding-energy scale (E_F fitted on the Fermi edge), with nothing
+    asked first. Opens beside it the element window."""
     energy, intensity, energy_label = cut_edc(data)
     info = dict(getattr(data.scan, "info", {}) or {})
-
-    dialog = elements_dialog or ElementsDialog(parent)
-    if elements_dialog is None and dialog.exec_() != QDialog.Accepted:
-        return None
-    elements = dialog.elements()[0]
-    # the results window's own settings (threshold, log axis...) as last used
-    settings = {**load_last_used(), **dialog.settings()}
-
-    ref_dialog = reference_dialog or EnergyReferenceDialog(
-        energy, intensity, energy_label, info, parent, temperature=temperature)
-    if reference_dialog is None and ref_dialog.exec_() != QDialog.Accepted:
-        return None
-    reference = ref_dialog.reference()
-
-    return CoreLevelWindow(energy, intensity, energy_label, elements,
-                           reference, label, parent, settings=settings,
-                           info=info, source_path=getattr(data, "path", ""),
-                           temperature=temperature)
+    reference, message = auto_reference(energy, intensity, energy_label, info,
+                                        temperature=temperature)
+    return CoreLevelWindow(energy, intensity, energy_label, reference, label,
+                           parent, settings=load_last_used(), info=info,
+                           source_path=getattr(data, "path", ""),
+                           temperature=temperature, fermi_message=message)

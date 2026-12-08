@@ -12,6 +12,17 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-08
 
+**ARPES viewer 1.4.2 copied into the Beamtime Assistant (`_apps/arpes_viewer`).** Owner's requests. The pictures'
+right-click menu keeps only the readout cursor and the pop-out: *View all* is gone (nothing drags the data any
+more), *Export* moved to each viewer's **Functions → Export** (and a pop-out's *Export* button), and a SPEM box is
+dismissed by a single click on the picture, as on a desktop. The spatial map's *Swap X Y* became **Swap axes...** in
+the Datasets box, exchanging any two axes of any dataset into a new row. The **core-level check** no longer asks for
+the elements: E_F is fitted and the raw EDC shown; peaks are marked by clicking and dragged to move; a separate
+*Elements* window guesses the elements from them (spin-orbit doublets counted, the sample's elements typed there so
+the others read as contamination); its zoom window fits several peaks together and sends the range and fit to the
+main list or the figure composer. Synced with `devtools/sync_upstream.py --only viewer`; the Assistant's tool keys
+are unchanged.
+
 **ARPES viewer 1.4.1 copied into the Beamtime Assistant (`_apps/arpes_viewer`).** Owner: the integration box of a
 spatial (SPEM) scan was awkward to use. In the viewer's spatial map and its spectrum a left drag now draws the box as
 a desktop selection does (dashed, see-through, no grips); right-click *Update the spectrum with this box* / *Update

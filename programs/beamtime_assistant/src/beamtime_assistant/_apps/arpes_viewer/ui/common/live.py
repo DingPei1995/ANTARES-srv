@@ -971,8 +971,9 @@ class Live:
     # Processing
     # ==================================================================
     def _derive(self, name, values, axes, step: str, parameters: dict,
-                new_name: str = "", labels=None, kind=None) -> str:
-        """A new row from ``values`` on ``axes`` made from row ``name``."""
+                new_name: str = "", labels=None, kind=None, info=None) -> str:
+        """A new row from ``values`` on ``axes`` made from row ``name``;
+        ``info`` adds to the metadata."""
         from arpes_viewer.loader.scan import NxsScan
         from arpes_viewer.tools.processing.process import Step, record_step
         source = self._scan(name)
@@ -983,6 +984,7 @@ class Live:
                                         Step(step, _plain(parameters),
                                              source=self._name(self._key(name)))),
                        value=np.asarray(values))
+        scan.info.update(info or {})
         for slot, axis in zip(slots, axes):
             setattr(scan, slot, np.asarray(axis, dtype=float))
         from arpes_viewer.tools.runtime.naming import tagged
@@ -999,6 +1001,25 @@ class Live:
         values, axes = truncate(data.values, data.axes, bounds)
         return self._derive(name, values, axes, "truncate",
                             {"bounds": bounds}, new_name)
+
+    @operation("Processing")
+    @_keeps_selection
+    def swap_axes(self, name: str, first: int = 0, second: int = 1,
+                  new_name: str = "") -> str:
+        """Exchange two axes of a cut, map or spatial scan -- array axes
+        ``first`` and ``second`` (0 = the first axis :meth:`describe` lists):
+        the data, the axis values and their titles, as the Datasets box's
+        *Swap axes...* does. The kind is kept, so tools read the axes in
+        their new places. Returns the new row."""
+        from arpes_viewer.tools.processing.dataops import swap_axes
+        scan = self._scan(name)
+        slots = scan.axis_slots("array")
+        data = self.data(name)
+        values, axes, labels = swap_axes(data.values, data.axes, first, second,
+                                         labels=dict(scan.labels or {}), slots=slots)
+        return self._derive(name, values, axes, "swap_axes",
+                            {"axes": f"{slots[int(first)]}<->{slots[int(second)]}"},
+                            new_name, labels=labels)
 
     @operation("Processing")
     @_keeps_selection
@@ -1210,18 +1231,10 @@ class Live:
         return _plain({"row": row, "regions": boxes,
                        "keystone": shape.as_dict() if shape else None})
 
-    @operation("Energy")
-    def core_levels(self, name: str, elements, fermi_level: float = None,
-                    photon_energy: float = None, work_function: float = None,
-                    sensitivity: float = None) -> dict:
-        """Core-level check (tool panel, Core-level check): which element
-        and orbital each peak of the angle-integrated EDC of a cut (or an
-        EDC row) is, against tabulated binding energies. ``elements`` are
-        the sample's ("Bi2Se3", "Bi Se", ["Bi", "Se"]); E_F is found on the
-        data, or given as ``fermi_level`` on the row's energy axis;
-        ``photon_energy`` and ``work_function`` default to the metadata's.
-        Returns the peaks with their assignments, the sample's lines with no
-        peak, a suggested energy shift, and the report as text."""
+    def _core_level_edc(self, name, fermi_level=None, photon_energy=None,
+                        work_function=None):
+        """``(energy, intensity, reference)`` of a cut's angle-integrated
+        EDC (or an EDC row), E_F fitted unless given."""
         from arpes_viewer.tools.spectra import corelevel as CL
         data = self.data(name)
         values = np.asarray(data.values, dtype=float)
@@ -1229,16 +1242,11 @@ class Live:
             energy, intensity = CL.integrated_edc(values, data.axes[1], energy_dim=1)
             label = data.labels[1]
         elif data.kind in ("edc", "spin_edc"):
-            energy, intensity = data.axes[0], np.nansum(values.reshape(len(data.axes[0]), -1), axis=1)
+            energy = np.asarray(data.axes[0], dtype=float)
+            intensity = values.reshape(len(energy), -1)[:, 0]
             label = data.labels[0]
         else:
             raise ValueError(f"{name!r} is a {data.kind}: a cut or an EDC is checked")
-        listed = elements if isinstance(elements, str) else " ".join(elements)
-        symbols, unknown = CL.parse_elements(listed)
-        if not symbols:
-            raise ValueError(f"no element recognised in {elements!r}")
-        if unknown:
-            raise ValueError(f"not element symbols: {', '.join(unknown)}")
         hv = photon_energy if photon_energy is not None else CL.photon_energy_of(data.info)
         w = work_function if work_function is not None else CL.work_function_of(data.info)
         scale = CL.detect_scale(energy, label, hv)
@@ -1249,7 +1257,30 @@ class Live:
             if not np.isfinite(fermi_level):
                 raise ValueError("E_F could not be placed on this axis; give "
                                  "fermi_level (or the photon energy)")
-        reference = CL.EnergyReference(scale, float(fermi_level), hv, w)
+        return energy, intensity, CL.EnergyReference(scale, float(fermi_level), hv, w)
+
+    @operation("Energy")
+    def core_levels(self, name: str, elements, fermi_level: float = None,
+                    photon_energy: float = None, work_function: float = None,
+                    sensitivity: float = None) -> dict:
+        """An automatic core-level check (the Core-level check window now
+        takes its peaks by hand: see guess_elements and fit_core_levels):
+        the peaks of the angle-integrated EDC of a cut (or an EDC row)
+        found and named against tabulated binding energies. ``elements``
+        are the sample's ("Bi2Se3", "Bi Se", ["Bi", "Se"]); E_F is fitted
+        on the data, or given as ``fermi_level`` on the row's energy axis;
+        ``photon_energy`` and ``work_function`` default to the metadata's.
+        Returns the peaks with their assignments, the sample's lines with no
+        peak, a suggested energy shift, and the report as text."""
+        from arpes_viewer.tools.spectra import corelevel as CL
+        listed = elements if isinstance(elements, str) else " ".join(elements)
+        symbols, unknown = CL.parse_elements(listed)
+        if not symbols:
+            raise ValueError(f"no element recognised in {elements!r}")
+        if unknown:
+            raise ValueError(f"not element symbols: {', '.join(unknown)}")
+        energy, intensity, reference = self._core_level_edc(
+            name, fermi_level, photon_energy, work_function)
         options = {} if sensitivity is None else {"sensitivity": float(sensitivity)}
         report = CL.check(reference.binding(energy), intensity, symbols, reference,
                           **options)
@@ -1260,10 +1291,84 @@ class Live:
                           "matches": [str(m) for m in a.matches][:3],
                           "nearby": [str(m) for m in a.nearby][:3],
                           "contaminants": [str(m) for m in a.contaminants][:3]})
-        return _plain({"scale": scale, "fermi_level": float(fermi_level),
+        return _plain({"scale": reference.scale,
+                       "fermi_level": reference.fermi_level,
                        "elements": list(symbols), "peaks": found,
                        "missing": [str(line) for line, _why in report.missing],
                        "shift": report.shift, "report": report.text()})
+
+    @operation("Energy")
+    def guess_elements(self, peaks, sample="", tolerance: float = 1.0,
+                       chemical_states: bool = True, window=None) -> dict:
+        """The Core-level check's element window: which elements the peaks
+        at binding energies ``peaks`` (eV) come from. Spin-orbit doublets
+        count -- both components of a p, d or f level marked add to the
+        element, a partner inside ``window`` (lo, hi eV; default the peaks
+        ± 5 eV) that is not marked counts against it. ``sample`` (symbols
+        or a formula) are the sample's elements: the others' peaks are then
+        "contamination". Returns each peak's best level and role, the
+        elements with their evidence, and the report as text."""
+        from arpes_viewer.tools.spectra import corelevel as CL
+        if not isinstance(sample, str):
+            sample = " ".join(sample)
+        report = CL.guess_elements([float(p) for p in peaks], sample=sample,
+                                   tolerance=float(tolerance),
+                                   chemical_states=bool(chemical_states),
+                                   window=window)
+        return _plain({
+            "peaks": [{"binding_eV": p.binding, "level": p.label, "role": p.role,
+                       "delta_eV": p.best.delta if p.best else None,
+                       "doublet_with": p.partner,
+                       "also": [m.describe() for m in p.alternatives]}
+                      for p in report.peaks],
+            "elements": [{"element": g.element, "role": g.role, "score": g.score,
+                          "evidence": g.summary()} for g in report.elements],
+            "report": report.text()})
+
+    @operation("Energy")
+    @_keeps_selection
+    def fit_core_levels(self, name: str, centres, window=None,
+                        fermi_level: float = None, photon_energy: float = None,
+                        work_function: float = None, add: bool = True,
+                        new_name: str = "") -> dict:
+        """The Core-level check's zoom-window fit: one Gaussian per entry of
+        ``centres`` (binding energies, eV, the starts) on a sloping
+        background, all fitted together over ``window`` (lo, hi eV; default
+        the centres ± 3 eV), on the angle-integrated EDC of a cut or an EDC
+        row (E_F as in core_levels). ``add`` puts the range in the list as
+        an EDC row with channels Data, Fit, Background and one per peak (as
+        the zoom window's Add to list). Returns the fitted peaks (centre,
+        error, FWHM, area), the misfit and the new row."""
+        from arpes_viewer.tools.spectra import corelevel as CL
+        energy, intensity, reference = self._core_level_edc(
+            name, fermi_level, photon_energy, work_function)
+        binding = reference.binding(energy)
+        fit = CL.fit_multiplet(binding, intensity, [float(c) for c in centres],
+                               window=window)
+        result = {"peaks": [{"binding_eV": p.binding, "error_eV": p.error,
+                             "fwhm_eV": p.fwhm, "area": area}
+                            for p, area in zip(fit.peaks, fit.areas)],
+                  "misfit": fit.residual, "window": list(fit.window),
+                  "fermi_level": reference.fermi_level}
+        if add:
+            lo, hi = fit.window
+            inside = np.isfinite(binding) & (binding >= lo) & (binding <= hi)
+            order = np.argsort(binding[inside])
+            b = binding[inside][order]
+            counts = intensity[inside][order]
+            background = fit.background(b)
+            columns = [counts, fit.model(b), background] + [
+                background + c for c in fit.components(b)]
+            names = ["Data", "Fit", "Background"] + [
+                f"Peak {n + 1} ({p.binding:.2f} eV)" for n, p in enumerate(fit.peaks)]
+            from arpes_viewer.tools.spectra import curves as C
+            result["row"] = self._derive(
+                name, np.column_stack(columns),
+                [b, np.arange(len(columns), dtype=float)], "core_level_fit",
+                {"window": [lo, hi], "peaks": result["peaks"]}, new_name,
+                labels={"x": "Binding energy (eV)", "y": "Channel"}, kind="edc",
+                info=C.curve_info(names, "Intensity (angle-integrated)"))
+        return _plain(result)
 
     @operation("Looking at data")
     @_keeps_selection

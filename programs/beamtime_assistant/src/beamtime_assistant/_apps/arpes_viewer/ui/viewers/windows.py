@@ -54,6 +54,7 @@ from arpes_viewer.tools.spectra.fermi import (PARAMETERS, PARAMETER_LABELS, K_B,
                                  measured_channels, plan_channel_fit,
                                  channel_fit_error)
 from arpes_viewer.tools.processing.dataops import (truncate, self_normalize, compress,
+                                      swap_axes,
                                       ARRAY_AXES, CONSTRUCTOR_AXES,
                                       normalise_presets)
 from arpes_viewer.loader.cubecache import CubeCache
@@ -128,6 +129,22 @@ def close_child_windows(owner):
             pass
 
 
+#: The Functions menu's Export section: (entry, export-window page, tooltip).
+#: The same three a frozen slice's Export button offers.
+EXPORT_ENTRIES = (
+    ("Export data (.nxs, Igor)...", 0,
+     "Write the data of a picture -- exactly the range shown -- with its axes "
+     "and metadata, as a dataset this program opens again, or for Igor Pro "
+     "(.itx / .ibw)."),
+    ("Export image...", 1,
+     "Render a picture at a chosen size and format, with or without its axes, "
+     "the Plot tools guides and the Brillouin zone."),
+    ("Export axes (.eps)...", 2,
+     "A picture's frame, ticks and labels as vector PostScript, to place the "
+     "image in, in Illustrator."),
+)
+
+
 class ViewerWindow(FunctionsMenuMixin, QMainWindow):
     """Shared scaffolding for every viewer: title, colormap propagation,
     export of whatever this window currently shows, and deregistration on
@@ -154,6 +171,27 @@ class ViewerWindow(FunctionsMenuMixin, QMainWindow):
         self.root.setContentsMargins(4, 4, 4, 4)
 
         self.statusBar()
+
+    def export_panel(self, page: int, index: int = None):
+        """Open the export window (``page`` 0: data, 1: image, 2: axes) for
+        one of :meth:`image_panels` -- ``index``, or, with several and no
+        index, the one the person picks. Returns the dialog, or None."""
+        panels = list(self.image_panels())
+        if not panels:
+            QMessageBox.information(self, "Export", "Nothing to export here.")
+            return None
+        if index is None:
+            index = 0
+            if len(panels) > 1:
+                names = [(panel.title_label.text() if hasattr(panel, "title_label")
+                          else "") or f"Panel {n + 1}" for n, panel in enumerate(panels)]
+                names = [f"{n + 1}. {name}" for n, name in enumerate(names)]
+                choice, ok = QInputDialog.getItem(
+                    self, "Export", "Which picture?", names, 0, False)
+                if not ok:
+                    return None
+                index = names.index(choice)
+        return panels[index].view._open_export_dialog(page)
 
     # -- subclasses implement these ------------------------------------
     def image_panels(self):
@@ -183,9 +221,9 @@ class ViewerWindow(FunctionsMenuMixin, QMainWindow):
         cannot be made narrow -- and a contour wants to open at its data's
         aspect ratio. New tools go in the menu too (:meth:`add_function`).
 
-        Exporting is deliberately *not* here: it belongs to the panel being
-        looked at, not to the window, and a window can hold two of them. It
-        lives in each panel's own right-click menu instead.
+        Exporting a panel is in the menu's **Export** section (asking which
+        panel when the window has several); the right-click menu keeps only
+        what acts on the picture under the mouse.
 
         The colormap lives here rather than in the launcher so two windows can
         be tinted differently -- useful when comparing a faint map against a
@@ -214,6 +252,10 @@ class ViewerWindow(FunctionsMenuMixin, QMainWindow):
             "while this one moves on -- to compare two positions side by "
             "side, or to make a figure of it (Figure composer).",
             section="Slice")
+
+        for text, page, tip in EXPORT_ENTRIES:
+            self.add_function(text, lambda page=page: self.export_panel(page),
+                              tip, section="Export")
 
         bar.addWidget(self.make_functions_button())
         self.functions_button.setToolTip(
@@ -1655,8 +1697,6 @@ class SpatialScanWindow(ViewerWindow):
 
         if is_4d:
             self._set_spatial_map(data.spatial_overview)
-            self.spatial_view.enable_swap_action(True)
-            self.spatial_view.swapToggled.connect(self.set_swap_xy)
         else:  # spem_1d
             self.spatial_view.set_axis_labels(labels.get("x"), labels.get("y"))
             self.spatial_view.set_data(data.line_kmap.T, scan.x, scan.y)
@@ -1826,11 +1866,6 @@ class SpatialScanWindow(ViewerWindow):
         self.spatial_panel.sync_level_range()
         self.set_colormap(self.colormap, self.flip)
         self.spatial_view.fit_to_data()
-        action = self.spatial_view.action_swap
-        if action.isChecked() != on:
-            action.blockSignals(True)
-            action.setChecked(on)
-            action.blockSignals(False)
         view_bar = getattr(self, "view_bar", None)
         if view_bar is not None and view_bar.panels:
             view_bar.sync_from_view()
@@ -7730,6 +7765,89 @@ def run_channel_fit(parent, angles, energy, frame, *, temperature, fixed=("tempe
 # --------------------------------------------------------------------------
 # Bulk operations on the datasets picked in the launcher
 # --------------------------------------------------------------------------
+def swapped_dataset(data, name: str, first: int, second: int):
+    """A new dataset: ``data`` with its array axes ``first`` and ``second``
+    exchanged (see :func:`tools.processing.dataops.swap_axes`), named
+    ``name [swap a-b]``."""
+    scan = data.scan
+    slots = ARRAY_AXES.get(data.kind)
+    if not slots:
+        raise ValueError(f"a {data.kind} has no axes to swap")
+    values = scan.value4d if data.kind == "spem_4d" else scan.value
+    if hasattr(values, "materialise"):
+        values = values.materialise()
+    axes = [np.asarray(getattr(scan, slot), dtype=float) for slot in slots]
+    values, axes, labels = swap_axes(values, axes, first, second,
+                                     labels=dict(scan.labels or {}), slots=slots)
+    by_slot = dict(zip(slots, axes))
+    order = CONSTRUCTOR_AXES.get(data.kind, slots)
+    names = [str((scan.labels or {}).get(slot) or slot).split(" (")[0] for slot in slots]
+    return MemoryData(
+        data.kind, tuple(by_slot[slot] for slot in order), np.asarray(values, dtype=float),
+        labels, source_label=f"{name} [swap {names[first]}-{names[second]}]",
+        parameters={"axes": f"{slots[first]}<->{slots[second]}"}, prefix="swap",
+        source_path=getattr(data, "path", ""), source_info=dict(scan.info or {}),
+        source_motors=dict(getattr(scan, "fourd_info", {}) or {}))
+
+
+class SwapAxesDialog(QDialog):
+    """**Swap axes...** (tool panel, Datasets box): pick two axes of the
+    selected dataset; **Swap** lists a copy with the two exchanged -- the
+    data, the axis values and their titles. The original stays as it was."""
+
+    datasetCreated = pyqtSignal(object)
+
+    def __init__(self, data, name: str, parent=None):
+        super().__init__(parent)
+        self.data, self.name = data, name
+        self.setWindowTitle("Swap axes")
+        scan = data.scan
+        self.slots = ARRAY_AXES.get(data.kind, ())
+        layout = QVBoxLayout(self)
+        intro = QLabel(f"<b>{name}</b> ({data.kind}): choose two axes to exchange. "
+                       "A copy is added to the list; tools then read the axes "
+                       "in their new places.")
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        form = QFormLayout()
+        self.boxes = []
+        for text in ("Axis", "with"):
+            box = QComboBox()
+            for slot in self.slots:
+                axis = np.asarray(getattr(scan, slot))
+                box.addItem(f"{(scan.labels or {}).get(slot) or slot}  "
+                            f"[{axis.size} points]")
+            form.addRow(text, box)
+            self.boxes.append(box)
+        if len(self.slots) > 1:
+            self.boxes[1].setCurrentIndex(1)
+        layout.addLayout(form)
+        buttons = QDialogButtonBox()
+        self.swap_button = buttons.addButton("Swap", QDialogButtonBox.AcceptRole)
+        buttons.addButton(QDialogButtonBox.Close)
+        buttons.accepted.connect(self.apply)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def apply(self, first: int = None, second: int = None):
+        """Swap the two axes chosen (or ``first``/``second``) and emit the
+        new dataset; returns it."""
+        first = self.boxes[0].currentIndex() if first is None else int(first)
+        second = self.boxes[1].currentIndex() if second is None else int(second)
+        if first == second:
+            QMessageBox.warning(self, "Swap axes", "Choose two different axes.")
+            return None
+        try:
+            result = jobs.busy_work(self, "Swapping the axes", swapped_dataset,
+                                    self.data, self.name, first, second)
+        except Exception as exc:                            # noqa: BLE001
+            QMessageBox.warning(self, "Swap axes", str(exc))
+            return None
+        self.datasetCreated.emit(result)
+        self.accept()
+        return result
+
+
 class DataOperationsDialog(QDialog):
     """Truncate, self-normalise or compress the selected datasets.
 

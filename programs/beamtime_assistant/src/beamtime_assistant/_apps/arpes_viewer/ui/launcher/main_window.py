@@ -417,6 +417,10 @@ DATASET_ACTIONS = (
     ("rename", "Rename",
      "Rename: change the name the dataset is listed (and saved) under. The "
      "file on disk keeps its name."),
+    ("swapaxes", "Swap axes...",
+     "Exchange two axes of the selected dataset -- any two: the data, the "
+     "axis values and their titles. A copy is added to the list; the "
+     "original stays as it was."),
     ("save", "Save",
      "Save the selected datasets: to a .nxs file of your own, which this "
      "program opens again, or for Igor Pro (.itx text, or one .ibw binary "
@@ -430,10 +434,10 @@ DATASET_ACTIONS = (
 )
 
 #: How the Datasets box lays them out: one row each, but the log's format
-#: and the log itself side by side, and the three short row operations --
-#: Rename, Save, Remove -- on one line.
+#: and the log itself side by side, the three short row operations --
+#: Rename, Save, Remove -- on one line, and Swap axes beside the session log.
 DATASET_ROWS = (("info",), ("explogformat", "explog"),
-                ("rename", "save", "remove"), ("log",))
+                ("rename", "save", "remove"), ("swapaxes", "log"))
 
 #: Every tool of the tool panel: action -> (button text, tooltip). The
 #: action names are list_actions' and ARPES_viewer.run_list_action()'s.
@@ -495,10 +499,10 @@ TOOLS = {
              "with the Fermi cut-off in the model. Any cut; v_F and m* from "
              "the fitted band need a cut in momentum."),
     "corelevel": ("Core-level check...",
-             "Which element and orbital each peak of the angle-integrated "
-             "EDC is: the sample's elements against tabulated binding "
-             "energies, after checking E_F and the photon energy; "
-             "unexplained peaks get possible contaminants."),
+             "The angle-integrated EDC on a binding-energy scale (E_F "
+             "fitted): click the peaks, and a window beside it guesses "
+             "their elements, doublets included -- the sample's or "
+             "contamination; a zoom window fits overlapping peaks together."),
     "arithmetic": ("Cut arithmetic (two cuts)...",
              "Combine two cuts: linear or circular dichroism, dividing by a "
              "reference, A \u2212 B, A / B, (A \u2212 B)/(A + B), A + B. The "

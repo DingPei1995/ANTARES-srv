@@ -309,14 +309,37 @@ highest power first, and the number of points).
 
 #### `L.core_levels(name, elements, fermi_level=None, photon_energy=None, work_function=None, sensitivity=None)`
 
-Core-level check (tool panel, Core-level check): which element
-and orbital each peak of the angle-integrated EDC of a cut (or an
-EDC row) is, against tabulated binding energies. ``elements`` are
-the sample's ("Bi2Se3", "Bi Se", ["Bi", "Se"]); E_F is found on the
-data, or given as ``fermi_level`` on the row's energy axis;
+An automatic core-level check (the Core-level check window now
+takes its peaks by hand: see guess_elements and fit_core_levels):
+the peaks of the angle-integrated EDC of a cut (or an EDC row)
+found and named against tabulated binding energies. ``elements``
+are the sample's ("Bi2Se3", "Bi Se", ["Bi", "Se"]); E_F is fitted
+on the data, or given as ``fermi_level`` on the row's energy axis;
 ``photon_energy`` and ``work_function`` default to the metadata's.
 Returns the peaks with their assignments, the sample's lines with no
 peak, a suggested energy shift, and the report as text.
+
+#### `L.guess_elements(peaks, sample='', tolerance=1.0, chemical_states=True, window=None)`
+
+The Core-level check's element window: which elements the peaks
+at binding energies ``peaks`` (eV) come from. Spin-orbit doublets
+count -- both components of a p, d or f level marked add to the
+element, a partner inside ``window`` (lo, hi eV; default the peaks
+± 5 eV) that is not marked counts against it. ``sample`` (symbols
+or a formula) are the sample's elements: the others' peaks are then
+"contamination". Returns each peak's best level and role, the
+elements with their evidence, and the report as text.
+
+#### `L.fit_core_levels(name, centres, window=None, fermi_level=None, photon_energy=None, work_function=None, add=True, new_name='')`
+
+The Core-level check's zoom-window fit: one Gaussian per entry of
+``centres`` (binding energies, eV, the starts) on a sloping
+background, all fitted together over ``window`` (lo, hi eV; default
+the centres ± 3 eV), on the angle-integrated EDC of a cut or an EDC
+row (E_F as in core_levels). ``add`` puts the range in the list as
+an EDC row with channels Data, Fit, Background and one per peak (as
+the zoom window's Add to list). Returns the fitted peaks (centre,
+error, FWHM, area), the misfit and the new row.
 
 ### Processing
 
@@ -324,6 +347,14 @@ peak, a suggested energy shift, and the report as text.
 
 Cut out a box: ``bounds`` is one (lo, hi) per axis in the axes'
 own units, None for "to the end". Returns the new row.
+
+#### `L.swap_axes(name, first=0, second=1, new_name='')`
+
+Exchange two axes of a cut, map or spatial scan -- array axes
+``first`` and ``second`` (0 = the first axis :meth:`describe` lists):
+the data, the axis values and their titles, as the Datasets box's
+*Swap axes...* does. The kind is kept, so tools read the axes in
+their new places. Returns the new row.
 
 #### `L.bin(name, factors, new_name='')`
 
@@ -763,7 +794,7 @@ The tool panel's buttons, for what has no operation of its own above. The window
 | `detcorr` | Detector corrections... | a cut, or a map or kz map before its k conversion | Before anything else, on the detector's own pixels: make a trapezoidal (keystone) image rectangular again, and patch dead or bad regions of the detector from their neighbours. A cut, or every slice of a map at once. |
 | `background` | Background subtraction... | cuts | Remove the intensity that is not the bands: Shirley or Tougaard inelastic background, a floor common to every angle, a smooth polynomial -- or divide out the Fermi cut-off. |
 | `kcut` | k conversion (cut)... | a cut in angle | Convert a cut to momentum. By default a vertical line on the cut picks Γ's slit angle (Γ taken to lie on the cut); Advanced inherits Γ from a converted map. Starts from the last conversion of a cut of the same size. |
-| `corelevel` | Core-level check... | a cut | Which element and orbital each peak of the angle-integrated EDC is: the sample's elements against tabulated binding energies, after checking E_F and the photon energy; unexplained peaks get possible contaminants. |
+| `corelevel` | Core-level check... | a cut | The angle-integrated EDC on a binding-energy scale (E_F fitted): click the peaks, and a window beside it guesses their elements, doublets included -- the sample's or contamination; a zoom window fits overlapping peaks together. |
 | `kmap` | k conversion (map)... | an angle map (one in k or a kz map is not converted this way) | Convert an angle map to momentum (Å⁻¹). It opens on its constant-energy contour, where the readout cursor picks Γ; the settings start from the last conversion of a map of the same size. |
 | `kzalign` | Align Fermi levels (kz)... | a photon-energy scan (kz map) before its k conversion | Put every spectrum of a photon-energy scan on its own Fermi level, one of three ways: its edge fitted over a box on the slit cut (the default); E_F clicked on the Scan-axis cut, a function through the points (one by default, or one per segment); or the E_F against hv of a kz map aligned before, as a reference. Then crop to the energy range they all still cover. Before the kz conversion. |
 | `kzconv` | kz conversion... | a photon-energy scan (kz map) not yet in momentum | Convert a photon-energy scan to (k_z, k_par), choosing the inner potential against the lattice's own period. Flatten the Fermi edge first. Starts from the last conversion of a scan of the same size. |
@@ -846,8 +877,11 @@ The tool panel's buttons, for what has no operation of its own above. The window
 - **`op_shift_energy`** -- [Energy] A copy on E - E_F: ``ef`` (on the row's own energy axis) is subtracted. Returns the new row's name. (Needs the program open with --agent-bridge.)
 - **`op_kz_align_fermi`** -- [Energy] Align a photon-energy scan (kz map) on its Fermi level (tool panel, Align Fermi levels (kz)), one of three ways: * ``angle_range``/``energy_range`` (lo, hi, inclusive indices of the slit cut): one Fermi-edge fit per photon energy over that box (``temperature``, ``hold_temperature``); * ``points``, [(hv, E_F), ...] read off the Scan-axis cut (photon energy against energy) where the edge is: a polynomial of ``order`` through them gives E_F(hv) -- one function over the scan by default, or ``segments`` > 1 functions, each fitted to its own points, split at ``breaks`` (photon energies; automatic when None); * ``reference``, another kz map aligned before (any way): its E_F(hv) interpolated onto this scan; spectra outside its photon energies are cut off. Each spectrum is shifted to put its own E_F at zero, cropped to the common range, optionally normalised by its total. Adds the aligned row (E_F per hv kept in ``kz.fermi_level_eV``, which the kz conversion's hv calibration uses, and as a reference for later scans). Returns the new row and the Fermi levels. (Needs the program open with --agent-bridge.)
 - **`op_fs_correction`** -- [Energy] Fermi-surface correction (tool panel, Basic). Either by hand: ``points``, [(angle, E), ...] on the Fermi edge in the row's own units (at least ``order`` + 1); a polynomial of ``order`` through them is flattened, every angle column shifted. Or from a ``reference``: another row whose Fermi edge has been fitted (``fermi_edge``, or the Fermi edge fit tool), its fit applied -- ``mode="offset"``, the energy axis shifted by its E_F; ``mode="channels"``, every channel on its own E - E_F from its channel-by-channel fit (blank borders and unfitted channels cut off). A map (or kz map) is corrected whole, along its slit. Before the k conversion. Returns the new row (and, by hand, the polynomial, highest power first, and the number of points). (Needs the program open with --agent-bridge.)
-- **`op_core_levels`** -- [Energy] Core-level check (tool panel, Core-level check): which element and orbital each peak of the angle-integrated EDC of a cut (or an EDC row) is, against tabulated binding energies. ``elements`` are the sample's ("Bi2Se3", "Bi Se", ["Bi", "Se"]); E_F is found on the data, or given as ``fermi_level`` on the row's energy axis; ``photon_energy`` and ``work_function`` default to the metadata's. Returns the peaks with their assignments, the sample's lines with no peak, a suggested energy shift, and the report as text. (Needs the program open with --agent-bridge.)
+- **`op_core_levels`** -- [Energy] An automatic core-level check (the Core-level check window now takes its peaks by hand: see guess_elements and fit_core_levels): the peaks of the angle-integrated EDC of a cut (or an EDC row) found and named against tabulated binding energies. ``elements`` are the sample's ("Bi2Se3", "Bi Se", ["Bi", "Se"]); E_F is fitted on the data, or given as ``fermi_level`` on the row's energy axis; ``photon_energy`` and ``work_function`` default to the metadata's. Returns the peaks with their assignments, the sample's lines with no peak, a suggested energy shift, and the report as text. (Needs the program open with --agent-bridge.)
+- **`op_guess_elements`** -- [Energy] The Core-level check's element window: which elements the peaks at binding energies ``peaks`` (eV) come from. Spin-orbit doublets count -- both components of a p, d or f level marked add to the element, a partner inside ``window`` (lo, hi eV; default the peaks ± 5 eV) that is not marked counts against it. ``sample`` (symbols or a formula) are the sample's elements: the others' peaks are then "contamination". Returns each peak's best level and role, the elements with their evidence, and the report as text. (Needs the program open with --agent-bridge.)
+- **`op_fit_core_levels`** -- [Energy] The Core-level check's zoom-window fit: one Gaussian per entry of ``centres`` (binding energies, eV, the starts) on a sloping background, all fitted together over ``window`` (lo, hi eV; default the centres ± 3 eV), on the angle-integrated EDC of a cut or an EDC row (E_F as in core_levels). ``add`` puts the range in the list as an EDC row with channels Data, Fit, Background and one per peak (as the zoom window's Add to list). Returns the fitted peaks (centre, error, FWHM, area), the misfit and the new row. (Needs the program open with --agent-bridge.)
 - **`op_crop`** -- [Processing] Cut out a box: ``bounds`` is one (lo, hi) per axis in the axes' own units, None for "to the end". Returns the new row. (Needs the program open with --agent-bridge.)
+- **`op_swap_axes`** -- [Processing] Exchange two axes of a cut, map or spatial scan -- array axes ``first`` and ``second`` (0 = the first axis :meth:`describe` lists): the data, the axis values and their titles, as the Datasets box's *Swap axes...* does. The kind is kept, so tools read the axes in their new places. Returns the new row. (Needs the program open with --agent-bridge.)
 - **`op_bin`** -- [Processing] Sum blocks of neighbouring points: one factor per axis (1 keeps it). Counts are preserved. Returns the new row. (Needs the program open with --agent-bridge.)
 - **`op_normalise`** -- [Processing] Divide the data by its own intensity: every line along axis ``axes`` (an index; 1 = energy for a cut) by that line's total, or every plane spanned by two axes (``axes=(0, 1)``) by its total; the sums taken inside ``window`` (lo, hi, on the first of them) if given; ``to_peak`` divides by the maximum. Never before a Fermi fit: fit the raw data first. For a map (axes 0 = deflector/polar, 1 = slit, 2 = energy): ``axes=(1, 2)`` divides every cut of the map (one slit x energy plane per deflector angle) by its own total -- what evens out the intensity from cut to cut; ``axes=2`` divides every EDC by its total; ``axes=(0, 1)`` every constant-energy plane. ``map_to_k`` can do the E - E_F shift and this in the same call (``ef``, ``normalise_axes``) so no intermediate rows are listed. (Needs the program open with --agent-bridge.)
 - **`op_smooth`** -- [Processing] Gaussian smoothing, NaN-aware; ``widths`` one sigma per axis in the axis's units (0 leaves it). Returns the new row (tagged smoothed). (Needs the program open with --agent-bridge.)
@@ -896,7 +930,7 @@ The tool panel's buttons, for what has no operation of its own above. The window
 
 Qt-free functions, for a computation of your own on `L.data(row).values` / `.axes`, or in a script (route 2). `L.functions("spectra.peaks")` prints a module's signatures and first lines; `help(function)` the whole description.
 
-- **`spectra.corelevel`** -- A quick core-level check of a cut, as plain numpy/scipy with no Qt: which element and orbital each peak of the angle-integrated EDC comes from. `assign`, `candidates_near`, `check`, `common_elements`, `describe_candidates`, `detect_scale`, `element_lines`, `expected_fermi_level`, `find_peaks`, `info_number`, `integrated_edc`, `locate_fermi_edge`, `parse_elements`, `peak_at`, `photon_energy_of`, `reference_lines`, `suggest_shift`, `work_function_of`
+- **`spectra.corelevel`** -- A quick core-level check of a cut, as plain numpy/scipy with no Qt: which element and orbital each peak of the angle-integrated EDC comes from. `assign`, `candidates_near`, `check`, `common_elements`, `describe_candidates`, `detect_scale`, `element_lines`, `expected_fermi_level`, `find_peaks`, `fit_multiplet`, `guess_elements`, `info_number`, `integrated_edc`, `locate_fermi_edge`, `parse_elements`, `peak_at`, `photon_energy_of`, `reference_lines`, `suggest_shift`, `work_function_of`
 - **`spectra.curves`** -- One-dimensional data: EDCs, MDCs, spin EDCs -- as tables, with no Qt. `channel_names`, `crop`, `curve_info`, `data_channels`, `is_sigma`, `looks_like_counts`, `normalise`, `rebin`, `shift_x`, `sigma_name`, `sigma_of`, `subtract_background`, `table`, `value_label`, `with_poisson_sigma`
 - **`spectra.dispersion`** -- What comes out of a fitted band: the dispersion, the Fermi velocity, the effective mass, and the self-energy. `bare_band_from_anchors`, `bare_band_line`, `fermi_crossing`, `fit_dispersion`, `kramers_kronig`, `line_crossing`, `self_energy`, `suggest_bare_velocity`, `window_scan`
 - **`spectra.fermi`** -- Fermi-edge fitting, as plain numpy/scipy with no Qt -- the same split as ``tools.momentum.kspace`` and ``tools.processing.analysis``. `broadened_fermi`, `channel_fit_error`, `divide_fermi`, `edge_candidates`, `edge_problems`, `fermi_edge_model`, `fermi_function`, `fit_channels`, `fit_fermi_edge`, `initial_guess`, `levels_along`, `measured_channels`, `plan_channel_fit`, `steepest_drop`
@@ -911,7 +945,7 @@ Qt-free functions, for a computation of your own on `L.data(row).values` / `.axe
 - **`processing.analysis`** -- Two analysis operations, as plain numpy/scipy functions with no Qt anywhere -- the same split as ``tools/momentum/kspace.py``, so both can be tested (and reused. `arbitrary_cut`, `fit_feature`, `fs_correction`, `line_samples`, `offset_per_channel`, `shift_bins`
 - **`processing.combine`** -- Datasets measured in pieces, joined back into one. `interp_axis`, `join`, `plan`
 - **`processing.cutops`** -- Arithmetic between two cuts: dichroism, asymmetries, and dividing by a reference. `axis_unit`, `combine`, `looks_like_counts`, `metadata_differences`, `polarisation_warnings`
-- **`processing.dataops`** -- Three bulk operations, as plain numpy functions with no Qt: **truncate**, **self-normalisation** and **compress** (binning -- resampling is deliberately left ou. `axis_index`, `axis_summary`, `compress`, `normalise_presets`, `resolve_bounds`, `same_format`, `self_normalize`, `truncate`
+- **`processing.dataops`** -- Three bulk operations, as plain numpy functions with no Qt: **truncate**, **self-normalisation** and **compress** (binning -- resampling is deliberately left ou. `axis_index`, `axis_summary`, `compress`, `normalise_presets`, `resolve_bounds`, `same_format`, `self_normalize`, `swap_axes`, `truncate`
 - **`processing.degrid`** -- Removing the detector grid from ARPES images, with no Qt. `degrid_cut_notch`, `degrid_cut_with_grid`, `degrid_map`, `estimate_map_grid`, `find_regions`, `fit_to`, `grid_contrast`, `illuminated_box`, `model_from_pattern`, `not_pixel_locked`
 - **`processing.detector`** -- Corrections made on the detector's own pixels, before anything else: a trapezoidal (keystone) image made rectangular again, and dead or bad regions patched from. `apply_to`, `detector_frames`, `find_bad_regions`, `keystone_correct`, `not_on_detector`, `patch_regions`
 - **`processing.process`** -- The 2-D data operations, as plain numpy functions with no Qt: smoothing, derivatives, curvature, symmetrisation, background subtraction, normalisation and despi. `axis_step`, `box_smooth`, `curvature`, `derivative`, `despike`, `divide_fermi_edge`, `gaussian_smooth`, `gradient_enhance`, `gradient_modulus`, `history_of`, `is_smoothed`, `laplacian`, `minimum_gradient`, `normalise`, `normalise_unit`, `percentile_background`, `polynomial_background`, `record_step`, `savgol_smooth`, `shirley_background`, `subtract_background`, `suggest_a0`, `symmetrise`, `symmetry_operations`, `tags_of`, `tougaard_background`

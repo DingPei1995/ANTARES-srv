@@ -42,6 +42,9 @@ RULES = {
     "open": ("one", None, "a dataset"),
     "info": ("one", None, "a dataset"),
     "rename": ("one", None, "a dataset"),
+    # Any two axes of an image or a cube; a curve's second axis numbers
+    # channels, which is not an axis to exchange.
+    "swapaxes": ("one", PLANES | {"spem"}, "a cut, a map or a spatial scan"),
     "slit_cut": ("any", CUBES, "maps"),
     "deflector_cut": ("any", CUBES, "maps"),
     # Nothing selected opens a blank page of empty panels.

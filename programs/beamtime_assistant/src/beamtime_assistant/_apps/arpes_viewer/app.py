@@ -708,6 +708,7 @@ def run_list_action(name):
         "deflector_cut": lambda: open_map_cuts("deflector"),
         "info": show_information,
         "rename": rename_selected,
+        "swapaxes": swap_axes_selected,
         "figure": plot_selected_as_figure,
         "stack": open_stack_plot,
         "mdcfit": lambda: open_curve_fit("mdc"),
@@ -867,6 +868,33 @@ def rename_selected():
     if item is not None:
         item.setText(_row_label(key))
     ui.statusbar.showMessage(f"Renamed to {new_name}")
+
+
+def swap_axes_selected():
+    """Datasets -> Swap axes...: exchange two axes of the selected dataset,
+    as a new row (:class:`SwapAxesDialog`)."""
+    keys = selected_keys()
+    if len(keys) != 1:
+        QMessageBox.information(win, "Swap axes", "Select one dataset first.")
+        return None
+    key = keys[0]
+    try:
+        data = load_dataset(key)
+    except Exception as exc:                                # noqa: BLE001
+        traceback.print_exc()
+        QMessageBox.warning(win, "Swap axes", f"Could not read it:\n{exc}")
+        return None
+    if data.kind not in ARRAY_AXES or data.kind in CURVE_KINDS:
+        QMessageBox.information(win, "Swap axes",
+                                f"A {data.kind} has no two axes to exchange.")
+        return None
+    dialog = viewer_windows_module.SwapAxesDialog(data, label_for(key), win)
+    dialog.datasetCreated.connect(lambda result: _list_computed([result]))
+    dialog.show()
+    dialog.raise_()
+    global swap_axes_dialog
+    swap_axes_dialog = dialog
+    return dialog
 
 
 def remove_selected():
@@ -2228,10 +2256,10 @@ def open_curve_fit(mode: str = "mdc"):
 def open_core_level_check():
     """Name the peaks of the selected cut's angle-integrated EDC.
 
-    Asks for the sample's elements, then for the energy reference (E_F
-    found from the data where the window holds the edge, else hν − W), and
-    opens the results window; see ui.panels.corelevel. The window keeps its own
-    copy of the EDC, so the dataset is released straight away.
+    Asks nothing: E_F is fitted on the data (hν − W where the window does
+    not hold the edge) and the raw EDC opens in the core-level window, with
+    the element window beside it; see ui.panels.corelevel. The window keeps
+    its own copy of the EDC, so the dataset is released straight away.
     """
     from arpes_viewer.ui.panels.corelevel import start
     from arpes_viewer.ui.viewers.windows import metadata_temperature
