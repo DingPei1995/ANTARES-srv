@@ -38,13 +38,27 @@ holds is what someone chose to keep.
 
 Nothing is read whole: on a map left in its file only the frames looked at
 are read, one at a time.
+
+A spatial (SPEM) scan stopped part-way is a raster with a hole at its end:
+the lines before the one being measured are complete, that one is half
+done, the rest empty. :func:`trim_incomplete_raster` keeps the complete
+lines -- whole rows if the scan moved along x fastest, whole columns if along
+y -- and drops the rest, so that every pixel shown is a measurement and a sum
+over a region never meets an empty one. A pixel counts as measured when its
+spectrum has counts (not all zero, not all NaN). A line is complete when its
+two end pixels are measured, which holds for a scan in either direction and
+for a back-and-forth (serpentine) one; the lines are looked at by bisection,
+so a few dozen spectra are read, not the cube. When both rows and columns
+give a complete block (the scan stopped on its last line) the larger is
+kept.
 """
 from __future__ import annotations
 
 import numpy as np
 
 __all__ = ["WEAK_FRACTION", "REFERENCE_FRAMES", "MIN_KEPT", "TRIMMED_KINDS",
-           "frame_total", "incomplete_tail", "trim_incomplete"]
+           "frame_total", "incomplete_tail", "trim_incomplete",
+           "complete_lines", "trim_incomplete_raster"]
 
 #: A last frame with less than this fraction of the median total of the
 #: frames before it is taken as stopped part-way. A half is "clearly lower":
@@ -60,8 +74,9 @@ REFERENCE_FRAMES = 5
 #: Never trim a scan below this many frames.
 MIN_KEPT = 2
 
-#: The kinds whose first axis is a scanned (acquisition) axis.
-TRIMMED_KINDS = ("map", "kz_map")
+#: The kinds whose first axis is a scanned (acquisition) axis. (A spatial
+#: line, ``spem_1d``, loses only its empty steps; see trim_incomplete.)
+TRIMMED_KINDS = ("map", "kz_map", "spem_1d")
 
 
 def frame_total(array, index: int) -> float:
@@ -165,7 +180,10 @@ def trim_incomplete(scan, weak_fraction: float = WEAK_FRACTION):
     steps and why, in words). A scan with nothing to cut is returned as it
     came, with nothing added.
     """
-    if getattr(scan, "kind", None) not in TRIMMED_KINDS:
+    kind = getattr(scan, "kind", None)
+    if kind == "spem_4d":
+        return trim_incomplete_raster(scan)
+    if kind not in TRIMMED_KINDS:
         return scan
     info = scan.info if isinstance(scan.info, dict) else {}
     if info.get("_case") == 5:
@@ -177,6 +195,10 @@ def trim_incomplete(scan, weak_fraction: float = WEAK_FRACTION):
     axis0 = scan.x
     if axis0 is not None and np.size(axis0) != n:
         axis0 = None
+    if kind == "spem_1d":
+        # A line across a sample: a weaker end is the edge of the sample,
+        # not an interruption. Only the steps never reached go.
+        weak_fraction = 0.0
     dropped, reasons, totals = incomplete_tail(array, axis0,
                                                weak_fraction=weak_fraction)
     if not dropped:
@@ -196,4 +218,129 @@ def trim_incomplete(scan, weak_fraction: float = WEAK_FRACTION):
     info["incomplete.note"] = (
         f"the scan was stopped before its end: the last {dropped} of {n} "
         f"steps were left out -- {steps}")
+    return scan
+
+
+# --------------------------------------------------------------------------
+# Spatial scans: keep the complete rows or columns
+# --------------------------------------------------------------------------
+def _pixel_measured(cube, y: int, x: int) -> bool:
+    """Whether the spectrum at pixel (y, x) of a (y, x, k, E) cube has
+    counts. Reads that one spectrum."""
+    spectrum = np.asarray(cube[y, x], dtype=float)
+    finite = spectrum[np.isfinite(spectrum)]
+    return finite.size > 0 and bool(np.any(finite != 0))
+
+
+def _leading(n: int, complete) -> int:
+    """How many of lines 0..n-1 are complete, the complete ones coming
+    first: a bisection on ``complete(i)``."""
+    if n == 0 or not complete(0):
+        return 0
+    lo, hi = 0, n                    # complete(lo) holds; hi: none known past
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if complete(mid):
+            lo = mid
+        else:
+            hi = mid
+    return lo + 1
+
+
+def complete_lines(cube):
+    """``(rows, columns)``: how many leading rows, and how many leading
+    columns, of a (y, x, ...) cube are completely measured -- ``(ny, nx)``
+    for a complete scan. Reads a few spectra, not the cube."""
+    ny, nx = (int(n) for n in np.shape(cube)[:2])
+    if ny == 0 or nx == 0:
+        return ny, nx
+    seen = {}
+
+    def measured(y, x):
+        if (y, x) not in seen:
+            seen[(y, x)] = _pixel_measured(cube, y, x)
+        return seen[(y, x)]
+
+    if measured(ny - 1, nx - 1) and measured(ny - 1, 0) and measured(0, nx - 1):
+        return ny, nx
+    rows = _leading(ny, lambda y: measured(y, 0) and measured(y, nx - 1))
+    columns = _leading(nx, lambda x: measured(0, x) and measured(ny - 1, x))
+    return rows, columns
+
+
+def _cut_cube(cube, rows: int, columns: int):
+    """The first ``rows`` x ``columns`` pixels of a (y, x, ...) cube, left in
+    its file when it is there; None when this kind of cube cannot be cut
+    without reading it."""
+    ny, nx = (int(n) for n in np.shape(cube)[:2])
+    if isinstance(cube, np.ndarray):
+        return cube[:rows, :columns]
+    if rows < ny:
+        if not hasattr(cube, "head"):
+            return None
+        cube = cube.head(rows)
+    if columns < nx:
+        if not hasattr(cube, "first_columns"):
+            return None
+        cube = cube.first_columns(columns)
+    return cube
+
+
+def trim_incomplete_raster(scan, min_kept: int = MIN_KEPT):
+    """Cut a spatial (``spem_4d``) scan stopped part-way to its complete
+    rows or columns (see the module's docstring), in place, and return it.
+
+    Written into ``scan.info``: ``incomplete.pixels_planned`` ("ny x nx"),
+    ``incomplete.pixels_kept`` and ``incomplete.note``. A complete scan, or
+    one with fewer than ``min_kept`` complete lines either way (nothing
+    sensible to keep), is returned as it came.
+    """
+    info = scan.info if isinstance(scan.info, dict) else {}
+    if info.get("_case") == 5:
+        return scan                 # this program's own dataset
+    cube = scan.value4d
+    if cube is None or np.ndim(cube) != 4:
+        return scan
+    ny, nx = (int(n) for n in np.shape(cube)[:2])
+    rows, columns = complete_lines(cube)
+    if (rows, columns) == (ny, nx):
+        return scan
+    options = []
+    if rows >= min_kept:
+        options.append((rows * nx, rows, nx))
+    if columns >= min_kept:
+        options.append((ny * columns, ny, columns))
+    if not options:
+        return scan
+    _, keep_y, keep_x = max(options)
+    cut = _cut_cube(cube, keep_y, keep_x)
+    if cut is None:
+        return scan
+    if scan.value is cube:
+        scan.value = cut
+    scan.value4d = cut
+    if scan.y is not None and np.size(scan.y) == ny:
+        scan.y = np.asarray(scan.y)[:keep_y]
+    if scan.x is not None and np.size(scan.x) == nx:
+        scan.x = np.asarray(scan.x)[:keep_x]
+    # The reduced cubes the overview comes from: cut the same way (they are
+    # small, so read now).
+    previews = {}
+    for name, (dset, perm) in getattr(scan, "previews", {}).items():
+        try:
+            preview = np.transpose(dset[()], perm)
+            previews[name] = (preview[:keep_y, :keep_x], tuple(range(preview.ndim)))
+        except Exception:
+            continue                 # the overview is then read from the cube
+    scan.previews = previews
+    if keep_y < ny:
+        lost = (f"the last {ny - keep_y} of {ny} rows were left out "
+                f"(the row being measured and any after it)")
+    else:
+        lost = (f"the last {nx - keep_x} of {nx} columns were left out "
+                f"(the column being measured and any after it)")
+    info["incomplete.pixels_planned"] = f"{ny} x {nx}"
+    info["incomplete.pixels_kept"] = f"{keep_y} x {keep_x}"
+    info["incomplete.note"] = (
+        f"the spatial scan was stopped before its end: {lost}")
     return scan

@@ -302,7 +302,8 @@ class LazyCube:
     finished with (``NxsData`` does this).
     """
 
-    def __init__(self, dataset, perm: "tuple[int, ...]", frames: int = None):
+    def __init__(self, dataset, perm: "tuple[int, ...]", frames: int = None,
+                 columns: int = None):
         self._dset = dataset
         self._perm = perm
         shape = [dataset.shape[ax] for ax in perm]
@@ -311,6 +312,10 @@ class LazyCube:
         self._frames = None if frames is None else int(frames)
         if self._frames is not None:
             shape[0] = self._frames
+        #: The same for the second axis (see first_columns).
+        self._columns = None if columns is None else int(columns)
+        if self._columns is not None:
+            shape[1] = self._columns
         self.shape = tuple(shape)
         self.dtype = dataset.dtype
         self.ndim = len(self.shape)
@@ -319,7 +324,13 @@ class LazyCube:
         """The first ``frames`` entries of the first axis, still on disk:
         what is left of a scan stopped before its end
         (:mod:`loader.incomplete`)."""
-        return LazyCube(self._dset, self._perm, frames)
+        return LazyCube(self._dset, self._perm, frames, self._columns)
+
+    def first_columns(self, columns: int) -> "LazyCube":
+        """The first ``columns`` entries of the second axis (x), still on
+        disk: a spatial scan stopped part-way, measured column by column
+        (:mod:`loader.incomplete`)."""
+        return LazyCube(self._dset, self._perm, self._frames, columns)
 
     def __len__(self):
         return self.shape[0]
@@ -341,6 +352,8 @@ class LazyCube:
         key = self._normalise(key)
         if self._frames is not None:
             key = (_first_axis_key(key[0], self._frames),) + key[1:]
+        if self._columns is not None:
+            key = (key[0], _first_axis_key(key[1], self._columns)) + key[2:]
         # Reorder the selection into the dataset's own axis order, read, then
         # put the surviving axes back into (y, x, k, E) order.
         src_key = [None] * self.ndim

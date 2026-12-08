@@ -802,6 +802,20 @@ def _drawable(image):
     return image
 
 
+def measured_sum(block, axis) -> np.ndarray:
+    """``block`` summed over ``axis``, the points never measured (NaN: the
+    pixels of a spatial scan stopped part-way, when it was not trimmed at
+    load) left out -- a region touching one stays the sum of the others,
+    rather than turning wholly NaN. Where nothing along ``axis`` was
+    measured the result is NaN, not a false zero."""
+    block = np.asarray(block, dtype=np.float64)
+    total = np.nansum(block, axis=axis)
+    if np.isnan(block).any():
+        nothing = np.isnan(block).all(axis=axis)
+        total = np.where(nothing, np.nan, total)
+    return total
+
+
 def spatial_profile(value4d, along: str, index: int, kslice, eslice,
                     keep: str) -> np.ndarray:
     """A spectrum against one spatial axis of a (y, x, k, E) spatial scan.
@@ -1035,9 +1049,9 @@ class NxsData:
         rows = range(*yslice.indices(self.scan.value4d.shape[0]))
         total = None
         for yi in rows:
-            block = np.asarray(self.scan.value4d[yi, xslice], dtype=np.float64)
-            block = block.sum(axis=0)
-            total = block if total is None else total + block
+            block = measured_sum(self.scan.value4d[yi, xslice], axis=0)
+            total = block if total is None else measured_sum(
+                np.stack([total, block]), axis=0)
         return total
 
     def spatial_over_region(self, kslice, eslice, progress=None) -> np.ndarray:
@@ -1208,8 +1222,7 @@ class MemoryData:
 
     def frame_over_region(self, yslice, xslice) -> np.ndarray:
         assert self.kind == "spem_4d", self.kind
-        return np.asarray(self.scan.value4d[yslice, xslice],
-                          dtype=np.float64).sum(axis=(0, 1))
+        return measured_sum(self.scan.value4d[yslice, xslice], axis=(0, 1))
 
     def spatial_over_region(self, kslice, eslice, progress=None) -> np.ndarray:
         assert self.kind == "spem_4d", self.kind
@@ -1308,6 +1321,10 @@ class _InteractiveImageBase(pg.ImageView):
     readoutMoved = pyqtSignal(int, int)
     #: emitted when the readout cursor is switched on or off.
     readoutToggled = pyqtSignal(bool)
+    #: the window around the readout cursor was dragged (or switched on or
+    #: off from the menu): its half-widths ``(x, y)`` along the picture's
+    #: axes, in data units; (0, 0) = the single point
+    readoutWindowDragged = pyqtSignal(float, float)
     #: emitted when the user asks to snapshot the current position into its
     #: own window (spatial panel only).
     popoutRequested = pyqtSignal()
@@ -1342,6 +1359,13 @@ class _InteractiveImageBase(pg.ImageView):
         self.readout_vline = self.readout_hline = None
         self.readout_vband = self.readout_hband = None
         self._band_half = {}        # band -> half-width it was last given
+        #: the dashed box drawn around the cursor (set_readout_box) and its
+        #: half-widths, (x, y) in data units; (0, 0) = none
+        self.readout_box = None
+        self._box_half = (0.0, 0.0)
+        #: set while the program itself moves the bands or the box, so only
+        #: a drag by the person reports readoutWindowDragged
+        self._placing_window = False
         self.selection_roi = None
         self._value_lookup = None   # callable(ix, iy) -> value, set by subclass
         self._smooth_on = False     # display interpolation + optional blur
@@ -1621,6 +1645,15 @@ class _InteractiveImageBase(pg.ImageView):
         self.action_readout = _menu_action(menu, "Readout cursor")
         self.action_readout.setCheckable(True)
         self.action_readout.toggled.connect(self.set_readout_cursor_visible)
+        # What the cursor reads, summed over a window around it (the EDC and
+        # MDC of a cut, the spectrum of a spatial map). Only on the views
+        # that ask for it (enable_cursor_integration); greyed while the
+        # cursor is off.
+        self.action_integrate = _menu_action(menu, "Integrate around the cursor")
+        self.action_integrate.setCheckable(True)
+        self.action_integrate.setVisible(False)
+        self.action_integrate.setEnabled(False)
+        self.action_integrate.toggled.connect(self._integration_toggled)
 
         # Only advertised on panels where it means something (the spatial
         # overview); enable_popout_action() turns it on.
@@ -1987,9 +2020,15 @@ class _InteractiveImageBase(pg.ImageView):
             self.readout_vline = self.readout_hline = None
             self.readout_vband = self.readout_hband = None
             self._band_half = {}
+            if self.readout_box is not None:
+                self.plot.removeItem(self.readout_box)
+                self.readout_box = None
         if self.action_readout.isChecked() != visible:
             self.action_readout.setChecked(visible)
+        self.action_integrate.setEnabled(self.readout_cursor is not None)
         self.readoutToggled.emit(visible)
+        if self.readout_cursor is not None and any(self._box_half):
+            self.set_readout_box(*self._box_half)
 
     def _build_readout_cursor(self):
         if self._xarray is None:
@@ -2015,6 +2054,15 @@ class _InteractiveImageBase(pg.ImageView):
             # bands would never be seen.
             band.setZValue(5)
             band.hide()
+            # The edges are dragged to widen or narrow the window; the other
+            # edge follows, so the band stays centred on the cursor. The band
+            # itself does not move (the cursor does that).
+            for line in band.lines:
+                line.setMovable(True)
+                line.setCursor(Qt.SizeHorCursor if band is self.readout_vband
+                               else Qt.SizeVerCursor)
+                line.sigPositionChanged.connect(
+                    lambda line, band=band: self._band_edge_dragged(band, line))
         self.readout_vline.setZValue(10)
         self.readout_hline.setZValue(10)
         self._apply_readout_colors()
@@ -2060,6 +2108,8 @@ class _InteractiveImageBase(pg.ImageView):
             band.setBrush(pg.mkBrush(*_rgba(color, BAND_ALPHA)))
             for line in band.lines:
                 line.setPen(pg.mkPen(color, width=1, style=Qt.DashLine))
+                # thicker under the mouse: an edge that can be dragged
+                line.setHoverPen(pg.mkPen(color, width=3))
             band.update()
 
     def readout_position(self):
@@ -2166,14 +2216,31 @@ class _InteractiveImageBase(pg.ImageView):
         if self.readout_cursor is None or self._xarray is None:
             return
         x, y = self.readout_cursor.pos()
-        for band, centre, half in ((vband, x, x_half_width), (hband, y, y_half_width)):
-            half = float(half or 0.0)
-            self._band_half[band] = half
-            if half > 0:
-                band.setRegion((centre - half, centre + half))
-                band.show()
-            else:
-                band.hide()
+        self._placing_window = True
+        try:
+            for band, centre, half in ((vband, x, x_half_width), (hband, y, y_half_width)):
+                half = float(half or 0.0)
+                self._band_half[band] = half
+                if half > 0:
+                    band.setRegion((centre - half, centre + half))
+                    band.show()
+                else:
+                    band.hide()
+        finally:
+            self._placing_window = False
+
+    def _band_edge_dragged(self, band, line):
+        """An edge of an integration band dragged: the half-width is its
+        distance from the cursor."""
+        if self._placing_window or self.readout_cursor is None:
+            return
+        x, y = self.readout_cursor.pos()
+        vertical = band is self.readout_vband
+        half = abs(float(line.value()) - (x if vertical else y))
+        widths = [self._band_half.get(self.readout_vband, 0.0),
+                  self._band_half.get(self.readout_hband, 0.0)]
+        widths[0 if vertical else 1] = half
+        self.readoutWindowDragged.emit(*widths)
 
     def _update_readout(self):
         if self.readout_cursor is None or self._xarray is None:
@@ -2234,10 +2301,89 @@ class _InteractiveImageBase(pg.ImageView):
     def _reposition_bands(self, x, y):
         """Keep the integration bands centred on the crosshair as it moves,
         preserving each band's current width."""
-        for band, centre in ((self.readout_vband, x), (self.readout_hband, y)):
-            half = self._band_half.get(band, 0.0)
-            if half > 0:
-                band.setRegion((centre - half, centre + half))
+        self._placing_window = True
+        try:
+            for band, centre in ((self.readout_vband, x), (self.readout_hband, y)):
+                half = self._band_half.get(band, 0.0)
+                if half > 0:
+                    band.setRegion((centre - half, centre + half))
+            if self.readout_box is not None:
+                hx, hy = self._box_half
+                self.readout_box.setPos((x - hx, y - hy), update=False)
+                self.readout_box.setSize((2 * hx, 2 * hy))
+        finally:
+            self._placing_window = False
+
+    def set_readout_box(self, x_half_width: float, y_half_width: float):
+        """A dashed box of these half-widths (data units) around the cursor,
+        following it: the area a spatial map's spectrum is summed over. Its
+        handles -- corners and edge middles -- resize it about the cursor
+        (:attr:`readoutWindowDragged`, when let go). Both 0 takes it away."""
+        self._box_half = (max(float(x_half_width or 0.0), 0.0),
+                          max(float(y_half_width or 0.0), 0.0))
+        if not any(self._box_half):
+            if self.readout_box is not None:
+                self.plot.removeItem(self.readout_box)
+                self.readout_box = None
+            return
+        if self.readout_cursor is None:
+            return                         # drawn when the cursor comes back
+        if self.readout_box is None:
+            colour = self._readout_colors[0]
+            pen = pg.mkPen(colour, width=1.5, style=Qt.DashLine)
+            box = pg.ROI((0, 0), (1, 1), pen=pen, movable=False,
+                         rotatable=False, resizable=False,
+                         handlePen=pg.mkPen(colour, width=2),
+                         handleHoverPen=pg.mkPen("#ffffff", width=2))
+            # every handle scales about the middle: the box stays centred
+            # on the cursor; an edge's middle changes one width only
+            for where in ((0, 0), (1, 1), (0, 1), (1, 0),
+                          (0.5, 0), (0.5, 1), (0, 0.5), (1, 0.5)):
+                box.addScaleHandle(where, (0.5, 0.5))
+            box.setZValue(15)              # under the cursor, which stays grabbable
+            box.sigRegionChangeFinished.connect(self._box_dragged)
+            self.plot.addItem(box, ignoreBounds=True)
+            self.readout_box = box
+        self._reposition_bands(*self.readout_position())
+
+    def _box_dragged(self, box):
+        if self._placing_window or box is not self.readout_box:
+            return
+        size = box.size()
+        self._box_half = (abs(float(size[0])) / 2, abs(float(size[1])) / 2)
+        self.readoutWindowDragged.emit(*self._box_half)
+
+    # -- "Integrate around the cursor" --------------------------------------
+    def enable_cursor_integration(self, on: bool = True):
+        """Offer "Integrate around the cursor" in this picture's right-click
+        menu, just under "Readout cursor" (greyed while the cursor is off).
+        Ticked, a window a couple of points wide opens around the cursor,
+        whose edges (the bands of a cut, the box of a spatial map) are
+        dragged to size it; unticked, the single point again. The owner
+        hears :attr:`readoutWindowDragged` and draws the window back
+        (:meth:`set_readout_bands` or :meth:`set_readout_box`), telling
+        this entry whether it is on (:meth:`set_integration_checked`)."""
+        self.action_integrate.setVisible(bool(on))
+        self.action_integrate.setEnabled(bool(on) and self.readout_cursor is not None)
+
+    def set_integration_checked(self, on: bool):
+        """Tick or untick the menu entry without asking for a window."""
+        action = self.action_integrate
+        if action.isChecked() != bool(on):
+            action.blockSignals(True)
+            action.setChecked(bool(on))
+            action.blockSignals(False)
+
+    def default_window(self):
+        """Where a newly ticked window starts: two points either way."""
+        return tuple(2.0 * self._step(values) if values is not None and len(values) > 1
+                     else 0.0 for values in (self._xarray, self._yarray))
+
+    def _integration_toggled(self, on: bool):
+        if on and self.readout_cursor is None:
+            self.set_integration_checked(False)
+            return
+        self.readoutWindowDragged.emit(*(self.default_window() if on else (0.0, 0.0)))
 
     # -- rectangle selection ---------------------------------------------
     def enable_drag_select(self, on: bool = True):
@@ -4138,6 +4284,10 @@ class ImagePanel(QWidget):
         view.readoutMoved.connect(lambda *_: self._sync_cursor_row())
         self.set_axis_colors(*view._readout_colors)
         if self.curves is not None:
+            # Right-click -> Integrate around the cursor: the EDC/MDC windows
+            # as bands whose edges are dragged (the +/- boxes, kept in step)
+            view.enable_cursor_integration(True)
+            view.readoutWindowDragged.connect(self._window_dragged)
             view.readoutToggled.connect(self._on_readout_toggled)
             view.readoutMoved.connect(self.curves.set_cursor)
             view.readoutMoved.connect(lambda *_: self._sync_readout_bands())
@@ -4332,8 +4482,17 @@ class ImagePanel(QWidget):
         bands around the crosshair."""
         if self.curves is None:
             return
-        self.view.set_readout_bands(self.curves.edc_width.value(),
-                                    self.curves.mdc_width.value())
+        edc, mdc = self.curves.edc_width.value(), self.curves.mdc_width.value()
+        self.view.set_readout_bands(edc, mdc)
+        self.view.set_integration_checked(edc > 0 or mdc > 0)
+
+    def _window_dragged(self, x_half, y_half):
+        """A band's edge dragged (or the menu entry ticked): the EDC and MDC
+        windows, as the +/- boxes."""
+        if self.curves is None:
+            return
+        self.curves.edc_width.setValue(float(x_half))
+        self.curves.mdc_width.setValue(float(y_half))
 
     def sync_curve_source(self):
         """Re-point the curves at whatever the view is currently showing.
@@ -4532,8 +4691,9 @@ class DragBox(QObject):
       :attr:`applied`, which is when the owner integrates. On a large
       spatial scan an integration reads a good part of the file, so it is
       run when asked for, not on every pixel the mouse crosses;
-    - *reset_text* (e.g. "Spectrum at the cursor again"): leave the
-      integration (:attr:`reset`); enabled while one is shown;
+    There is no menu entry to leave the integration: the owner leaves it
+    (:meth:`clear_result`, which emits :attr:`reset`) when the cursor that
+    drives the other picture is moved.
     """
 
     #: "update the other picture" was chosen, with a box on the picture
@@ -4543,7 +4703,7 @@ class DragBox(QObject):
     #: a box was drawn (the mouse released)
     drawn = pyqtSignal()
 
-    def __init__(self, view, apply_text: str, reset_text: str, parent=None):
+    def __init__(self, view, apply_text: str, parent=None):
         super().__init__(parent)
         self.view = view
         #: whether the owner is showing an integration made with this box;
@@ -4558,19 +4718,16 @@ class DragBox(QObject):
         self.action_apply.setToolTip(
             "Integrate over the box drawn on this picture and show the sum "
             "in the other one. Draw the box by dragging on the picture.")
-        self.action_reset = QAction(reset_text, menu)
         self._separator = QAction(menu)
         self._separator.setSeparator(True)
-        for action in (self.action_apply, self.action_reset, self._separator):
+        for action in (self.action_apply, self._separator):
             menu.insertAction(first, action)
         self.action_apply.triggered.connect(lambda *_: self.apply())
-        self.action_reset.triggered.connect(lambda *_: self.clear_result())
         menu.aboutToShow.connect(self._sync_menu)
         self._sync_menu()
 
     def _sync_menu(self):
         self.action_apply.setEnabled(self.view.selection_roi is not None)
-        self.action_reset.setEnabled(self.result_shown)
 
     def corners(self):
         """The box's ``(x0, y0, x1, y1)``, or None with no box drawn."""
@@ -4597,7 +4754,8 @@ class DragBox(QObject):
             self._sync_menu()
 
     def clear_result(self):
-        """Back to the plain view (:attr:`reset`)."""
+        """Back to the plain view (:attr:`reset`): the owner calls it when
+        the cursor is moved."""
         if not self.result_shown:
             return
         self.result_shown = False

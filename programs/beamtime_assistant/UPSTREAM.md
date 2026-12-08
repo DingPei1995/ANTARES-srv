@@ -10,7 +10,7 @@ programs/python_control of ANTARES-srv (`src/beamtime_assistant/python_control.p
 | Program | Repository | Commit |
 |---|---|---|
 | ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 8677842 2026-11-29 Add files via upload |
-| ARPES-viewer | DingPei1995/ARPES-viewer | b220dba 2026-12-08 Core-level check asks for E_F again, peak lines end at the spectrum; wheel zooms out no further than the whole picture |
+| ARPES-viewer | DingPei1995/ARPES-viewer | 4fa0bd0 2026-12-08 Integrate around the cursor by dragging; trim stopped SPEM scans at load |
 
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;
 stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);

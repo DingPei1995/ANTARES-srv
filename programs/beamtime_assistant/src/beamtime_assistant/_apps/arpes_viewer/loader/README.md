@@ -355,7 +355,7 @@ A scan stopped by hand, by a beam loss or by a crash leaves a file of the
 size it *planned*: at ANTARES the unmeasured images are zeros and the
 deflector readback 0 or NaN; elsewhere NaN, or a missing file. The step
 running at the moment it stopped may be there with part of its sweeps.
-`registry.load` hands every `map` and `kz_map` to
+`registry.load` hands every `map`, `kz_map` and spatial scan to
 `loader/incomplete.py`, which cuts from the **end** of the scanned axis:
 
 1. the steps never measured -- no counts (all zero or NaN), or no finite
@@ -372,6 +372,19 @@ What was cut is in `info`: `incomplete.frames_dropped`, `.frames_kept`,
 `.frames_planned` and `.note` (`"steps 101-151 (no counts)"`), which the
 status bar shows. The program's own saved datasets are never trimmed, and
 `LoadOptions(trim_incomplete=False)` reads every frame the file holds.
+
+A **spatial line** (`spem_1d`) loses only its empty steps at the end: a
+weaker end there is the edge of the sample. A **spatial scan** (`spem_4d`)
+stopped part-way is a raster with a hole at its end, and keeps only its
+**complete rows** (scanned along x fastest) **or complete columns** (along y),
+whichever block is larger -- `incomplete.trim_incomplete_raster`. A pixel is
+measured when its spectrum has counts; a line is complete when both its end
+pixels are, which holds in either scan direction and for a back-and-forth
+scan; the lines are bisected, so a few dozen spectra are read. The cube stays
+in its file (`LazyCube.head`, `LazyCube.first_columns`), the preview cubes
+are cut with it, and `info` gets `incomplete.pixels_planned`,
+`.pixels_kept` ("ny x nx") and `.note`. With fewer than two complete lines
+either way the scan is left whole.
 
 ## Data kinds
 
