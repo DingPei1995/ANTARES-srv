@@ -2256,9 +2256,9 @@ def open_curve_fit(mode: str = "mdc"):
 def open_core_level_check():
     """Name the peaks of the selected cut's angle-integrated EDC.
 
-    Asks nothing: E_F is fitted on the data (hν − W where the window does
-    not hold the edge) and the raw EDC opens in the core-level window, with
-    the element window beside it; see ui.panels.corelevel. The window keeps
+    Asks for the Fermi level only (fitted on the data, or hν − W where the
+    window does not hold the edge, to check or change), then opens the raw
+    EDC in the core-level window, with the element window beside it; see ui.panels.corelevel. The window keeps
     its own copy of the EDC, so the dataset is released straight away.
     """
     from arpes_viewer.ui.panels.corelevel import start

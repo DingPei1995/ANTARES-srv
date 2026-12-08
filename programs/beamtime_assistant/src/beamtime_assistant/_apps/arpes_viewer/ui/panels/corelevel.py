@@ -5,10 +5,10 @@ The core-level check of a cut, from the main list's right-click menu and
 the tool panel: what element and orbital each peak of the angle-integrated
 EDC is.
 
-Nothing is asked when it opens (:func:`start`): the energy reference is
-set by a fit of the Fermi edge (:func:`auto_reference`; hν − W where the
-window does not hold the edge), and :class:`CoreLevelWindow` shows the raw
-EDC on the binding-energy scale. The person marks the peaks -- a click
+On opening (:func:`start`) only the Fermi level is asked for:
+:class:`EnergyReferenceDialog` comes with E_F fitted on the edge (hν − W
+where the window does not hold it), to check or change; then
+:class:`CoreLevelWindow` shows the raw EDC on the binding-energy scale. The person marks the peaks -- a click
 adds one, refined by a local fit; its line can then be dragged -- and:
 
 * :class:`ElementWindow`, beside it, guesses the elements from the marked
@@ -138,7 +138,7 @@ class EnergyReferenceDialog(QDialog):
             "The binding energies are measured from the Fermi level. E_F was "
             "looked for in the integrated EDC; where the window does not hold "
             "the edge it is put at hν − W. Check the numbers, change any that "
-            "are wrong, then press Analyse.")
+            "are wrong, then press Continue.")
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
@@ -208,7 +208,7 @@ class EnergyReferenceDialog(QDialog):
         self.scale_box.currentIndexChanged.connect(lambda *_: self.find_edge())
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        buttons.button(QDialogButtonBox.Ok).setText("Analyse")
+        buttons.button(QDialogButtonBox.Ok).setText("Continue")
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -453,6 +453,11 @@ class CoreLevelWindow(QMainWindow):
         self.region.setVisible(False)
         self.plot.addItem(self.region, ignoreBounds=True)
         self.plot.scene().sigMouseClicked.connect(self._mouse_clicked)
+        # room above the tallest peak for its label
+        self.plot.getPlotItem().vb.setDefaultPadding(0.12)
+        # a peak's line reaches up to the spectrum only: refit on zoom
+        self.plot.getPlotItem().vb.sigRangeChanged.connect(
+            lambda *_: self._fit_spans())
         splitter.addWidget(self.plot)
 
         self.table = QTableWidget(0, len(self.COLUMNS))
@@ -606,12 +611,16 @@ class CoreLevelWindow(QMainWindow):
                 pen=pg.mkPen(colour, width=2),
                 hoverPen=pg.mkPen(colour, width=4),
                 label=f"{n + 1}: {guess}",
-                # staggered, so neighbouring peaks' labels do not overlap
-                labelOpts={"position": 0.94 - 0.08 * (n % 4), "color": colour,
+                # at the top of the line, above the peak; neighbours lean
+                # opposite ways so a doublet's labels do not overlap
+                labelOpts={"position": 1.0, "color": colour,
+                           "anchors": [(0.0, 1.0), (0.0, 1.0)] if n % 2 == 0
+                           else [(1.0, 1.0), (1.0, 1.0)],
                            "fill": (255, 255, 255, 180)})
             line.setToolTip(f"Peak {n + 1}: drag to move it")
             line.sigPositionChangeFinished.connect(
                 lambda item, n=n: self.move_peak(n, float(item.value())))
+            line.sigPositionChanged.connect(lambda item: self._fit_span(item))
             self.plot.addItem(line, ignoreBounds=True)
             self._lines.append(line)
         if self.elements.show_levels.isChecked():
@@ -624,6 +633,34 @@ class CoreLevelWindow(QMainWindow):
                 item.setZValue(-10)
                 self.plot.addItem(item, ignoreBounds=True)
                 self._items.append(item)
+        self._fit_spans()
+
+    def _fit_span(self, line):
+        """Let ``line`` (a peak's, vertical) run from the bottom of the plot
+        up to the spectrum at its energy, not across the whole plot."""
+        lo, hi = self.plot.getPlotItem().vb.viewRange()[1]
+        if not hi > lo:
+            return
+        b = self.binding()
+        order = np.argsort(b)
+        counts = float(np.interp(line.value(), b[order], self.intensity[order]))
+        top = float(self._y(np.array([counts]))[0])
+        if not np.isfinite(top):
+            top = lo
+        line.setSpan(0.0, float(np.clip((top - lo) / (hi - lo), 0.03, 1.0)))
+        # setSpan keeps the cached extent: recompute it (as a zoom does)
+        line.viewTransformChanged()
+        line.boundingRect()
+        # the label sits at the line's top: tell it the end moved
+        for child in line.childItems():
+            if hasattr(child, "updatePosition"):
+                child.updatePosition()
+
+    def _fit_spans(self):
+        for line in self._lines:
+            self._fit_span(line)
+        if self.highlight.isVisible():
+            self._fit_span(self.highlight)
 
     def _fill_table(self):
         energies = self.peak_energies()
@@ -655,6 +692,7 @@ class CoreLevelWindow(QMainWindow):
         if row < len(energies):
             self.highlight.setValue(energies[row])
             self.highlight.setVisible(True)
+            self._fit_span(self.highlight)
             self.elements.select_peak(row)
 
     def _view_x(self, scene_pos):
@@ -1730,14 +1768,32 @@ def auto_reference(energy, intensity, energy_label: str, info: dict, *,
     return CL.EnergyReference(scale, float(level), hv, work), message
 
 
-def start(data, label: str, parent=None, *, temperature: float = 30.0):
+def start(data, label: str, parent=None, *, temperature: float = 30.0,
+          ask: bool = True, reference_dialog=None):
     """The core-level window of a cut: its angle-integrated EDC on the
-    binding-energy scale (E_F fitted on the Fermi edge), with nothing
-    asked first. Opens beside it the element window."""
+    binding-energy scale, with the element window beside it.
+
+    First the Fermi level is asked for: :class:`EnergyReferenceDialog`
+    opens with E_F fitted on the edge (hν − W where the window does not
+    hold it) to check or change; Cancel opens nothing (None). A
+    ``reference_dialog`` already set up is taken as it is, and ``ask``
+    False takes the fitted reference with no question (scripts, tests)."""
     energy, intensity, energy_label = cut_edc(data)
     info = dict(getattr(data.scan, "info", {}) or {})
-    reference, message = auto_reference(energy, intensity, energy_label, info,
-                                        temperature=temperature)
+    if reference_dialog is None and ask:
+        reference_dialog = EnergyReferenceDialog(
+            energy, intensity, energy_label, info, parent,
+            temperature=temperature)
+        if reference_dialog.exec_() != QDialog.Accepted:
+            return None
+    if reference_dialog is not None:
+        reference = reference_dialog.reference()
+        message = (f"E_F at {reference.fermi_level:.3f} eV on the axis "
+                   f"({CL.SCALE_LABELS[reference.scale]}), as checked on "
+                   "opening. Energy reference... changes it.")
+    else:
+        reference, message = auto_reference(energy, intensity, energy_label,
+                                            info, temperature=temperature)
     return CoreLevelWindow(energy, intensity, energy_label, reference, label,
                            parent, settings=load_last_used(), info=info,
                            source_path=getattr(data, "path", ""),

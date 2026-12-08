@@ -20,7 +20,9 @@ the Datasets box, exchanging any two axes of any dataset into a new row. The **c
 the elements: E_F is fitted and the raw EDC shown; peaks are marked by clicking and dragged to move; a separate
 *Elements* window guesses the elements from them (spin-orbit doublets counted, the sample's elements typed there so
 the others read as contamination); its zoom window fits several peaks together and sends the range and fit to the
-main list or the figure composer. Synced with `devtools/sync_upstream.py --only viewer`; the Assistant's tool keys
+main list or the figure composer. Later the same day: the core-level check asks for the Fermi level again on
+opening (fitted on the edge, to check), a peak's line ends at the spectrum instead of crossing the plot, and in every
+viewer plot the wheel zooms out no further than the whole picture as it opened. Synced with `devtools/sync_upstream.py --only viewer`; the Assistant's tool keys
 are unchanged.
 
 **ARPES viewer 1.4.1 copied into the Beamtime Assistant (`_apps/arpes_viewer`).** Owner: the integration box of a

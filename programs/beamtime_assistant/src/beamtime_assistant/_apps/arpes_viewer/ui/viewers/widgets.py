@@ -306,6 +306,7 @@ def strip_stock_menu(plot_item) -> None:
         # by dragging, enable_drag_select); items on the picture (cursors,
         # boxes, lines) take their drags first and still move.
         view_box.mouseDragEvent = _no_data_drag
+        bound_wheel_zoom(view_box)
     try:
         # pyqtgraph's scene appends its own "Export..." (its exporter dialog)
         # to every context menu. This program has its own Export submenu,
@@ -581,6 +582,79 @@ def disable_data_drag(plot) -> None:
     view_box = getattr(plot, "vb", plot)
     if type(view_box) is pg.ViewBox:
         view_box.mouseDragEvent = _no_data_drag
+        bound_wheel_zoom(view_box)
+
+
+def home_rect(view_box):
+    """The whole of what ``view_box`` shows -- its items' bounds (cursors
+    and other items added with ignoreBounds left out) with the padding
+    auto-range gives them: where zooming out stops. None while empty."""
+    bounds = view_box.childrenBounds()
+    if bounds is None or any(b is None for b in bounds):
+        return None
+    (x0, x1), (y0, y1) = bounds
+    if not all(np.isfinite(v) for v in (x0, x1, y0, y1)):
+        return None
+    out = []
+    for axis, (lo, hi) in enumerate(((x0, x1), (y0, y1))):
+        width = hi - lo
+        if width <= 0:
+            width = abs(lo) * 0.1 or 1.0
+            lo, hi = lo - 0.5 * width, hi + 0.5 * width
+        pad = view_box.suggestPadding(axis) * width
+        out.append((lo - pad, hi + pad))
+    return out
+
+
+def _clamp_to_home(view_box, before):
+    """After a wheel step out: no further out than the whole picture (then
+    exactly the whole picture, where it opened), and no blank beyond its
+    edges. ``before`` is the range before the step."""
+    home = home_rect(view_box)
+    if home is None:
+        return
+    now = view_box.viewRange()
+    widths = [r[1] - r[0] for r in now]
+    if all(w <= b[1] - b[0] + 1e-12 for w, b in zip(widths, before)):
+        return                                    # zoomed in: nothing to do
+    full = [h[1] - h[0] for h in home]
+    locked = view_box.state.get("aspectLocked")
+    covers = [w >= f * (1 - 1e-9) for w, f in zip(widths, full)]
+    if all(covers):
+        view_box.setRange(xRange=home[0], yRange=home[1], padding=0)
+        return
+    ranges = []
+    for (lo, hi), (h0, h1), width, cover in zip(now, home, widths, covers):
+        if cover and not locked:
+            ranges.append((h0, h1))
+        elif cover:                       # aspect-locked: centred on it
+            middle = 0.5 * (h0 + h1)
+            ranges.append((middle - width / 2, middle + width / 2))
+        elif lo < h0:
+            ranges.append((h0, h0 + width))
+        elif hi > h1:
+            ranges.append((h1 - width, h1))
+        else:
+            ranges.append((lo, hi))
+    view_box.setRange(xRange=ranges[0], yRange=ranges[1], padding=0)
+
+
+def bound_wheel_zoom(view_box) -> None:
+    """The wheel of ``view_box`` zooms out no further than the whole picture
+    (owner, 2026-12-08): zoomed out all the way it is the picture as it
+    opened, not a speck in an empty plot that is hard to zoom back to."""
+    import weakref
+    ref = weakref.ref(view_box)
+
+    def wheel(event, axis=None):
+        box = ref()
+        if box is None:
+            return
+        before = box.viewRange()
+        pg.ViewBox.wheelEvent(box, event, axis)
+        _clamp_to_home(box, before)
+
+    view_box.wheelEvent = wheel
 
 
 def strip_mouse_mode(view_box) -> None:
