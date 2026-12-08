@@ -52,7 +52,7 @@ from arpes_viewer.tools.spectra import curves as C
 from arpes_viewer.tools.processing import process as P
 from arpes_viewer.tools.spectra import spin as S
 from arpes_viewer.ui.viewers.functions_menu import FunctionsMenuMixin
-from arpes_viewer.ui.viewers.widgets import (add_button, ButtonRow, MemoryData, _is_energy_label,
+from arpes_viewer.ui.viewers.widgets import (add_button, ButtonRow, disable_data_drag, MemoryData, _is_energy_label,
                                 section_label, separator)
 
 __all__ = ["CurveWindow", "CurveFitDialog", "SpinAnalysisDialog",
@@ -279,6 +279,7 @@ class CurveWindow(FunctionsMenuMixin, QMainWindow):
         splitter.addWidget(self.channel_list)
 
         self.plot = pg.PlotWidget()
+        disable_data_drag(self.plot)
         self.plot.setBackground("w")
         self.plot.showGrid(x=True, y=True, alpha=0.25)
         self.plot.setLabel("bottom", self.x_label)
@@ -708,6 +709,8 @@ class CurveFitDialog(QDialog):
         self.plot.setLabel("left", viewer.value_label)
         self.plot.scene().sigMouseClicked.connect(self._clicked)
         self.residual_plot = pg.PlotWidget()
+        for plot in (self.plot, self.residual_plot):
+            disable_data_drag(plot)
         self.residual_plot.setBackground("w")
         self.residual_plot.setMaximumHeight(140)
         self.residual_plot.showGrid(x=True, y=True, alpha=0.25)
@@ -1177,6 +1180,7 @@ class SpinAnalysisDialog(QDialog):
         for plot, label in ((self.raw_plot, "Counts"),
                             (self.p_plot, "Polarisation"),
                             (self.ud_plot, "Spin-resolved")):
+            disable_data_drag(plot)
             plot.setBackground("w")
             plot.showGrid(x=True, y=True, alpha=0.25)
             plot.setLabel("left", label)

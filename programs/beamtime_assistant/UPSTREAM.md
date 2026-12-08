@@ -10,7 +10,7 @@ programs/python_control of ANTARES-srv (`src/beamtime_assistant/python_control.p
 | Program | Repository | Commit |
 |---|---|---|
 | ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 8677842 2026-11-29 Add files via upload |
-| ARPES-viewer | DingPei1995/ARPES-viewer | 16d6226 2026-12-07 ANTARES loader: values recorded at every scan point (Data format) |
+| ARPES-viewer | DingPei1995/ARPES-viewer | a655430 2026-12-08 1.4.1: SPEM box drawn by dragging, applied from the right-click menu; no drag moves the data |
 
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;
 stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);

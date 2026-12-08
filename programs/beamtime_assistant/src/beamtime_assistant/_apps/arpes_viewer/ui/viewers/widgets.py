@@ -9,9 +9,9 @@ What each data ``kind`` (see loader.scan.NxsScan.kind) gets:
 - ``spem_4d`` / ``spem_1d`` (real-space scan): :class:`SpatialImageView`
   (spatial overview, drag the red target to move the readout pixel) next to
   a :class:`FrameImageView` showing the **E-vs-k spectrum** there. Both
-  panels support a drag-out rectangle selection: select a box on either
-  one, right-click -> "Integrate selection into the other panel", and the
-  opposite panel shows the sum over that box.
+  panels support a drag-out rectangle selection (:class:`DragBox`): drag on
+  either one to draw a box, right-click -> "Update the ... with this box",
+  and the other panel shows the sum over that box.
 - ``cut``: a single :class:`FrameImageView` of the one E-vs-k spectrum.
 - ``map``: :class:`KCubeExplorer`, three linked orthogonal slices through
   the (deflector angle, slit angle, E) cube, each with its own integration
@@ -50,7 +50,7 @@ from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
                               QPushButton, QComboBox, QFrame, QSizePolicy,
                               QScrollArea, QSpinBox, QDialog, QTabWidget,
                               QFormLayout, QLineEdit, QFileDialog, QMessageBox,
-                              QMenu, QAction)
+                              QMenu, QAction, QGraphicsRectItem)
 
 from arpes_viewer.tools.output import colormaps
 from arpes_viewer.tools.output import export
@@ -293,11 +293,19 @@ def strip_stock_menu(plot_item) -> None:
     except Exception:
         pass
     try:
-        # The mouse is always draggable now, so the switch that could turn
-        # it off is gone rather than left in a state nothing exposes.
+        # The wheel zooms on both axes; the switch that could turn it off is
+        # gone rather than left in a state nothing exposes.
         view_box.setMouseEnabled(x=True, y=True)
     except Exception:
         pass
+    if type(view_box) is pg.ViewBox:
+        # No dragging of the data (owner, 2026-12-08): a drag -- left (pan),
+        # right (stretch) or on an axis -- slid the picture off to odd axis
+        # ranges that only "View all" brought back. A drag on the picture
+        # does nothing now, except where a view asks for it (the box drawn
+        # by dragging, enable_drag_select); items on the picture (cursors,
+        # boxes, lines) take their drags first and still move.
+        view_box.mouseDragEvent = _no_data_drag
     try:
         # pyqtgraph's scene appends its own "Export..." (its exporter dialog)
         # to every context menu. This program has its own Export submenu,
@@ -553,6 +561,22 @@ class AspectBox(QWidget):
             return
         self._retries -= 1
         QTimer.singleShot(0, self.relayout)
+
+
+def _no_data_drag(event, axis=None):
+    """A view box's drag that moves nothing (see :func:`strip_stock_menu`)."""
+    event.accept()
+
+
+def disable_data_drag(plot) -> None:
+    """No drag moves the data of ``plot`` (a PlotWidget, PlotItem or
+    ViewBox) -- what :func:`strip_stock_menu` does, for a plot that keeps
+    pyqtgraph's menu."""
+    if hasattr(plot, "getPlotItem"):
+        plot = plot.getPlotItem()
+    view_box = getattr(plot, "vb", plot)
+    if type(view_box) is pg.ViewBox:
+        view_box.mouseDragEvent = _no_data_drag
 
 
 def strip_mouse_mode(view_box) -> None:
@@ -1196,6 +1220,9 @@ class _InteractiveImageBase(pg.ImageView):
     #: emitted whenever the selection rectangle moves or is created/removed,
     #: so the coordinate boxes below the panel can follow it.
     selectionChanged = pyqtSignal()
+    #: emitted when a box drawn by dragging (see enable_drag_select) is
+    #: released
+    selectionDrawn = pyqtSignal()
     #: emitted with the readout cursor's (ix, iy) array indices whenever it
     #: moves, so the EDC/MDC curves under the panel can follow it.
     readoutMoved = pyqtSignal(int, int)
@@ -2170,6 +2197,43 @@ class _InteractiveImageBase(pg.ImageView):
                 band.setRegion((centre - half, centre + half))
 
     # -- rectangle selection ---------------------------------------------
+    def enable_drag_select(self, on: bool = True):
+        """Draw the selection box by dragging, as on a desktop: a left drag
+        on an empty part of the picture opens a box from where the button
+        went down to where it is, replacing any box there was. The box is a
+        dashed see-through rectangle with no grips (:meth:`_build_drag_band`),
+        like a desktop selection; it stays until it is used. No drag pans
+        the data (see :func:`strip_stock_menu`); the wheel still zooms, and
+        the readout cursor is dragged as before (it takes the drag first).
+        :attr:`selectionDrawn` is emitted when the button is released."""
+        self._drag_select = bool(on)
+        box = self.view_box
+        if on and getattr(self, "_stock_drag", None) is None:
+            self._stock_drag = box.mouseDragEvent
+            # weak: the view box must not keep this view alive (see __init__)
+            owner = weakref.ref(self)
+
+            def drag(event, axis=None, owner=owner, stock=self._stock_drag):
+                view = owner()
+                if axis is not None or view is None or not view._box_drag(event):
+                    stock(event, axis=axis)
+            box.mouseDragEvent = drag
+
+    def _box_drag(self, event) -> bool:
+        """One step of a drag on the view box; False to leave it to
+        pyqtgraph (panning)."""
+        if (not getattr(self, "_drag_select", False) or self._xarray is None
+                or event.button() != Qt.LeftButton):
+            return False
+        event.accept()
+        box = self.view_box
+        start = box.mapToView(event.buttonDownPos())
+        end = box.mapToView(event.pos())
+        self.set_selection_corners(start.x(), start.y(), end.x(), end.y())
+        if event.isFinish():
+            self.selectionDrawn.emit()
+        return True
+
     def set_selection_visible(self, visible: bool):
         if visible and self.selection_roi is None:
             self._build_selection_roi()
@@ -2180,6 +2244,9 @@ class _InteractiveImageBase(pg.ImageView):
 
     def _build_selection_roi(self):
         if self._xarray is None:
+            return
+        if getattr(self, "_drag_select", False):
+            self._build_drag_band()
             return
         # default box: the middle half of each axis, so it is immediately
         # visible and grabbable rather than a zero-size box in a corner
@@ -2200,6 +2267,30 @@ class _InteractiveImageBase(pg.ImageView):
         self.selection_roi.addScaleHandle([0, 0], [1, 1])
         self.plot.addItem(self.selection_roi, ignoreBounds=True)
         self.selection_roi.sigRegionChanged.connect(lambda *_: self.selectionChanged.emit())
+
+    def _build_drag_band(self):
+        """The box of :meth:`enable_drag_select`: a desktop-style selection
+        rectangle, dashed and see-through, with no grips and not draggable,
+        so a drag on it draws a new one and a right-click on it reaches the
+        picture's menu. It goes once it has been used (see DragBox)."""
+        x0, y0 = float(self._xarray[0]), float(self._yarray[0])
+        roi = pg.ROI([x0, y0], [abs(self._step(self._xarray)), abs(self._step(self._yarray))],
+                     movable=False, rotatable=False, resizable=False, removable=False,
+                     pen=pg.mkPen("#2ca6cd", width=2, style=Qt.DashLine))
+        roi.setAcceptedMouseButtons(Qt.NoButton)
+        fill = QGraphicsRectItem(0, 0, 1, 1, roi)
+        fill.setBrush(pg.mkBrush(44, 166, 205, 50))
+        fill.setPen(pg.mkPen(None))
+        fill.setAcceptedMouseButtons(Qt.NoButton)
+
+        def follow(*_):
+            size = roi.size()
+            fill.setRect(0, 0, float(size[0]), float(size[1]))
+        roi.sigRegionChanged.connect(follow)
+        follow()
+        self.selection_roi = roi
+        self.plot.addItem(roi, ignoreBounds=True)
+        roi.sigRegionChanged.connect(lambda *_: self.selectionChanged.emit())
 
     def selection_corners(self):
         """The two draggable corners as ``(x0, y0, x1, y1)`` in data
@@ -3800,9 +3891,9 @@ class ImagePanel(QWidget):
     there and re-runs the integration. That makes an exact region (e.g.
     x 110..120, y 110..120) reproducible, which dragging by eye is not.
 
-    ``selectionApplied`` fires for the Refresh button. A window that puts a
-    :class:`SelectionBar` above the panel turns this row off
-    (:attr:`selection_row_enabled`), since the bar carries the same boxes.
+    ``selectionApplied`` fires for the Refresh button. A panel whose box is
+    a :class:`DragBox` (drawn by dragging, applied from the right-click
+    menu) has this row off (:attr:`selection_row_enabled`).
     """
 
     selectionApplied = pyqtSignal()
@@ -3873,7 +3964,7 @@ class ImagePanel(QWidget):
         #: (see :meth:`set_side_views`)
         self.side_views = ()
         #: whether the selection coordinates show under the image; a window
-        #: with a :class:`SelectionBar` above the panel turns this off
+        #: whose box is a :class:`DragBox` turns this off
         self.selection_row_enabled = True
         if self.curves is not None:
             plot_grid.addWidget(self.curves.edc_plot, 0, 1)
@@ -4366,182 +4457,110 @@ class ImagePanel(QWidget):
         self.view.set_selection_corners(*values)
         self.selectionApplied.emit()
 
-class SelectionBar(QWidget):
-    """``[ ] Selection box  x0 [..] y0 [..] x1 [..] y1 [..]  [Refresh]``,
-    in a row above a panel.
+class DragBox(QObject):
+    """The selection box of a picture whose integration goes to another
+    picture (the two windows of a spatial scan).
 
-    Ticking the box puts the selection rectangle on the panel; dragging it
-    or typing its corners computes nothing -- the boxes only follow, and
-    the note says the result is out of date. **Refresh** (or Enter in a
-    corner box) moves the rectangle to the typed corners and emits
-    :attr:`applied`, which is when the owner does the integration. On a
-    large spatial scan an integration reads a good part of the file, so it
-    is run when asked for, not on every pixel the mouse crosses.
+    The box is drawn by dragging on the picture, like a desktop selection
+    (see :meth:`_InteractiveImageBase.enable_drag_select`) -- no checkbox,
+    no corner boxes, no grips -- and nothing is computed while it is drawn.
+    The picture's right-click menu says what to do with it; once used, the
+    box goes:
 
-    The panel's own coordinate row under the image is turned off: the
-    corners are here instead.
+    - *apply_text* (e.g. "Update the spectrum with this box"): emits
+      :attr:`applied`, which is when the owner integrates. On a large
+      spatial scan an integration reads a good part of the file, so it is
+      run when asked for, not on every pixel the mouse crosses;
+    - *reset_text* (e.g. "Spectrum at the cursor again"): leave the
+      integration (:attr:`reset`); enabled while one is shown;
+    - "Remove the box": the box goes unused; an integration shown stays.
     """
 
-    #: Refresh was pressed with the box on
+    #: "update the other picture" was chosen, with a box on the picture
     applied = pyqtSignal()
-    #: the box was ticked (True) or unticked (False)
-    toggled = pyqtSignal(bool)
-    #: Reset was pressed: go back from the integration to the plain view
+    #: back from the integration to the plain view
     reset = pyqtSignal()
+    #: a box was drawn (the mouse released)
+    drawn = pyqtSignal()
 
-    def __init__(self, panel, refresh_tip: str = "", parent=None):
+    def __init__(self, view, apply_text: str, reset_text: str, parent=None):
         super().__init__(parent)
-        self.panel = panel
-        self.view = panel.view
-        panel.selection_row_enabled = False
-        self._pending = False
-        #: the corners the box had when it was last unticked: ticking it
-        #: again puts it back there
-        self._remembered = None
+        self.view = view
         #: whether the owner is showing an integration made with this box;
-        #: it stays when the box is unticked, until Reset
+        #: it stays when the box is removed, until reset
         self.result_shown = False
+        view.enable_drag_select(True)
+        view.selectionDrawn.connect(self.drawn.emit)
+        menu = view.view_box.menu
+        first = menu.actions()[0] if menu.actions() else None
+        # Made from Python and kept (see _menu_action); first in the menu.
+        self.action_apply = QAction(apply_text, menu)
+        self.action_apply.setToolTip(
+            "Integrate over the box drawn on this picture and show the sum "
+            "in the other one. Draw the box by dragging on the picture.")
+        self.action_reset = QAction(reset_text, menu)
+        self.action_remove = QAction("Remove the box", menu)
+        self._separator = QAction(menu)
+        self._separator.setSeparator(True)
+        for action in (self.action_apply, self.action_reset,
+                       self.action_remove, self._separator):
+            menu.insertAction(first, action)
+        self.action_apply.triggered.connect(lambda *_: self.apply())
+        self.action_reset.triggered.connect(lambda *_: self.clear_result())
+        self.action_remove.triggered.connect(lambda *_: self.remove())
+        menu.aboutToShow.connect(self._sync_menu)
+        self._sync_menu()
 
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(6)
-        self.checkbox = QCheckBox("Selection box")
-        self.checkbox.setToolTip(
-            "Put a rectangle on the picture below. Drag it or type its corners, "
-            "then press Refresh to integrate over it.")
-        row.addWidget(self.checkbox)
-        self.corner_spins = []
-        for label in ("x0", "y0", "x1", "y1"):
-            row.addWidget(QLabel(label))
-            spin = QDoubleSpinBox()
-            spin.setDecimals(4)
-            spin.setRange(-1e9, 1e9)
-            spin.setMaximumWidth(90)
-            spin.setKeyboardTracking(False)
-            row.addWidget(spin)
-            self.corner_spins.append(spin)
-        self.refresh_button = QPushButton("Refresh")
-        self.refresh_button.setToolTip(refresh_tip or
-                                       "Apply the corners and integrate over the box.")
-        row.addWidget(self.refresh_button)
-        self.reset_button = QPushButton("Reset")
-        self.reset_button.setToolTip(
-            "Leave the integration and go back to the plain view. Unticking the "
-            "box does not: the result stays until Reset.")
-        self.reset_button.setEnabled(False)
-        row.addWidget(self.reset_button)
-        self.note = QLabel("")
-        self.note.setStyleSheet("color: #b9770e;")
-        row.addWidget(self.note)
-        row.addStretch(1)
-        # Enter in a corner box applies it, as Refresh does
-        self.enter_redraws = self.refresh
+    def _sync_menu(self):
+        has_box = self.view.selection_roi is not None
+        self.action_apply.setEnabled(has_box)
+        self.action_remove.setEnabled(has_box)
+        self.action_reset.setEnabled(self.result_shown)
 
-        self.checkbox.toggled.connect(self._on_toggled)
-        self.refresh_button.clicked.connect(self.refresh)
-        self.reset_button.clicked.connect(self.clear_result)
-        self.view.selectionChanged.connect(self._follow)
-        self._enable(False)
+    def corners(self):
+        """The box's ``(x0, y0, x1, y1)``, or None with no box drawn."""
+        return self.view.selection_corners()
 
-    def _enable(self, on: bool):
-        for spin in self.corner_spins:
-            spin.setEnabled(on)
-        self.refresh_button.setEnabled(on)
+    def set_corners(self, x0, y0, x1, y1, apply: bool = True):
+        """Put the box at these corners and (``apply``) update the other
+        picture -- the scripted equivalent of dragging it out and choosing
+        the menu entry."""
+        self.view.set_selection_corners(x0, y0, x1, y1)
+        if apply:
+            self.apply()
 
-    def is_on(self) -> bool:
-        return self.checkbox.isChecked()
-
-    def _on_toggled(self, on: bool):
-        if not on:
-            corners = self.view.selection_corners()
-            if corners is not None:
-                self._remembered = corners
-        self.view.set_selection_visible(bool(on))
-        if on and self._remembered is not None:
-            self.view.set_selection_corners(*self._remembered)
-        self._enable(on)
-        if on:
-            self._follow()
-            self._mark(True)
-        else:
-            self._mark(False)
-        self.toggled.emit(bool(on))
-
-    def _mark(self, pending: bool):
-        self._pending = bool(pending)
-        if pending:
-            text = "press Refresh to update"
-        elif self.result_shown and not self.is_on():
-            text = "integration kept — Reset to leave it"
-        else:
-            text = ""
-        self.note.setText(text)
-
-    def _follow(self, *_):
-        """The boxes follow the rectangle; nothing is computed."""
-        corners = self.view.selection_corners()
-        if corners is None:
-            if self.checkbox.isChecked():     # removed from elsewhere
-                self.checkbox.blockSignals(True)
-                self.checkbox.setChecked(False)
-                self.checkbox.blockSignals(False)
-                self._enable(False)
-                self._mark(False)
+    def apply(self):
+        """Emit :attr:`applied` if there is a box; the box goes once the
+        owner has integrated over it."""
+        if self.view.selection_roi is None:
             return
-        for spin, value in zip(self.corner_spins, corners):
-            spin.blockSignals(True)
-            spin.setValue(value)
-            spin.blockSignals(False)
-        self._mark(True)
+        self.result_shown = True
+        try:
+            self.applied.emit()
+        finally:
+            self.view.set_selection_visible(False)
+            self._sync_menu()
+
+    def clear_result(self):
+        """Back to the plain view (:attr:`reset`)."""
+        if not self.result_shown:
+            return
+        self.result_shown = False
+        self._sync_menu()
+        self.reset.emit()
+
+    def remove(self):
+        """Take the box off the picture; an integration shown stays."""
+        self.view.set_selection_visible(False)
+        self._sync_menu()
 
     def transpose(self):
-        """Exchange the box's x and y (the picture's two axes were swapped),
-        on screen and in what is remembered."""
-        if self._remembered is not None:
-            x0, y0, x1, y1 = self._remembered
-            self._remembered = (y0, x0, y1, x1)
+        """Exchange the box's x and y (the picture's two axes were
+        swapped)."""
         corners = self.view.selection_corners()
         if corners is not None:
             x0, y0, x1, y1 = corners
             self.view.set_selection_corners(y0, x0, y1, x1)
-
-    def corners(self):
-        """The rectangle's ``(x0, y0, x1, y1)``, or None while it is off."""
-        return self.view.selection_corners() if self.is_on() else None
-
-    def set_corners(self, x0, y0, x1, y1, apply: bool = True):
-        """Tick the box, put the rectangle at these corners and (``apply``)
-        refresh -- the scripted equivalent of typing them and pressing
-        Refresh."""
-        if not self.is_on():
-            self.checkbox.setChecked(True)
-        for spin, value in zip(self.corner_spins, (x0, y0, x1, y1)):
-            spin.blockSignals(True)
-            spin.setValue(float(value))
-            spin.blockSignals(False)
-        if apply:
-            self.refresh()
-        else:
-            self.view.set_selection_corners(x0, y0, x1, y1)
-
-    def refresh(self):
-        """Move the rectangle to the typed corners and emit :attr:`applied`."""
-        if not self.is_on():
-            return
-        self.view.set_selection_corners(*[spin.value() for spin in self.corner_spins])
-        self.result_shown = True
-        self.reset_button.setEnabled(True)
-        self._mark(False)
-        self.applied.emit()
-
-    def clear_result(self):
-        """Reset: the owner goes back to the plain view (:attr:`reset`)."""
-        if not self.result_shown:
-            return
-        self.result_shown = False
-        self.reset_button.setEnabled(False)
-        self._mark(self._pending and self.is_on())
-        self.reset.emit()
 
 
 # --------------------------------------------------------------------------

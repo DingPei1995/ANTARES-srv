@@ -10,6 +10,16 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-08
+
+**ARPES viewer 1.4.1 copied into the Beamtime Assistant (`_apps/arpes_viewer`).** Owner: the integration box of a
+spatial (SPEM) scan was awkward to use. In the viewer's spatial map and its spectrum a left drag now draws the box as
+a desktop selection does (dashed, see-through, no grips); right-click *Update the spectrum with this box* / *Update
+the map with this box* integrates, and the box then disappears (*Spectrum at the cursor again* / *Full map again*
+leave the integration). The old *Selection box* row (checkbox, corners, Refresh, Reset) is gone. In every viewer
+plot a mouse drag no longer moves the data (it used to slide the picture to odd axis ranges until *View all*); the
+wheel zooms. Synced with `devtools/sync_upstream.py --only viewer`; nothing in the Assistant itself used the old box.
+
 ## 2026-12-07
 
 **Data acquisition: new card "Data format": choose what the NeXus file records about the beamline, also at every

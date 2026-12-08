@@ -65,7 +65,7 @@ from arpes_viewer.ui.viewers.widgets import (SpatialImageView, FrameImageView, I
                                 _SliceControl, ViewOptionsBar, apply_colormap,
                                 separator, section_label, scroll_strip,
                                 strip_stock_menu, add_button, ButtonRow,
-                                SelectionBar, _menu_action,
+                                DragBox, _menu_action,
                                 AXIS_COLORS, COLORMAP_NAMES)
 
 
@@ -1331,12 +1331,13 @@ class SpemCutWindow(CutWindow):
     to the map window (a weak one only), so neither keeps the other alive
     once they are closed.
 
-    Above the spectrum: a **Selection box** that, on Refresh, integrates the
-    spatial map over the box's k and E (:attr:`selectionApplied`;
-    :attr:`selectionCleared` on Reset, for the full map again -- unticking
-    the box keeps the integrated map),
-    and -- while the map draws a spectrum against position -- the two lines
-    of the band that spectrum is integrated over (:attr:`rangeChanged`).
+    A box dragged out on the spectrum (:class:`DragBox`), and its
+    right-click entry "Update the map with this box", integrate the spatial
+    map over the box's k and E (:attr:`selectionApplied`; "Full map again"
+    gives :attr:`selectionCleared` -- removing the box keeps the integrated
+    map). While the map draws a spectrum against position, the two lines of
+    the band that spectrum is integrated over are drawn here too
+    (:attr:`rangeChanged`).
     """
 
     selectionApplied = pyqtSignal()
@@ -1375,31 +1376,32 @@ class SpemCutWindow(CutWindow):
         self.panel.title_label.setText(
             f"{labels.get('z') or 'E'} vs {x_label} at the cursor")
         self.statusBar().showMessage(
-            "The spectrum at the map's cursor. Selection box: drag, then Refresh "
-            "to integrate the map over it.")
+            "The spectrum at the map's cursor. Drag on it to draw a box, then "
+            "right-click: Update the map with this box.")
         #: None, or "E"/"k": which spectrum against position the map draws
         self.range_mode = None
         self.range_region = None
         self._ranges = {}            # the band last used in each mode
-        self.selection_bar = None
+        self.selection_box = None
         if not is_4d:
             return
 
+        self.panel.selection_row_enabled = False
+        self.selection_box = DragBox(self.view, "Update the map with this box",
+                                     "Full map again", parent=self)
+        self.selection_box.applied.connect(self.selectionApplied.emit)
+        # removing the box keeps the integrated map; "Full map again" leaves it
+        self.selection_box.reset.connect(self.selectionCleared.emit)
+        self.selection_box.drawn.connect(lambda: self.statusBar().showMessage(
+            "Box drawn: right-click, Update the map with this box."))
         strip = QWidget()
         row = QHBoxLayout(strip)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
-        self.selection_bar = SelectionBar(
-            self.panel, "Integrate the map over the k and E inside the box.")
-        self.selection_bar.applied.connect(self.selectionApplied.emit)
-        # unticking the box keeps the integrated map; Reset leaves it
-        self.selection_bar.reset.connect(self.selectionCleared.emit)
-        row.addWidget(self.selection_bar)
         self.range_widget = QWidget()
         band = QHBoxLayout(self.range_widget)
         band.setContentsMargins(0, 0, 0, 0)
         band.setSpacing(4)
-        band.addWidget(separator())
         self.range_caption = section_label("Band")
         band.addWidget(self.range_caption)
         self.range_boxes = []
@@ -1414,9 +1416,11 @@ class SpemCutWindow(CutWindow):
             band.addWidget(spin)
             self.range_boxes.append(spin)
         row.addWidget(self.range_widget)
-        self.range_widget.setVisible(False)
         row.addStretch(1)
-        self.root.insertWidget(1, scroll_strip(strip))
+        self.range_strip = scroll_strip(strip)
+        self.root.insertWidget(1, self.range_strip)
+        # the row holds only the band: shown with it
+        self.range_strip.setVisible(False)
 
     def slice_label(self) -> str:
         return self.frame_label
@@ -1444,9 +1448,9 @@ class SpemCutWindow(CutWindow):
             self.view.view_box.removeItem(self.range_region)
             self.range_region = None
         self.range_mode = mode
-        if self.selection_bar is None:
+        if self.selection_box is None:
             return
-        self.range_widget.setVisible(mode is not None)
+        self.range_strip.setVisible(mode is not None)
         if mode is None:
             return
         axis = self._range_axis()
@@ -1460,8 +1464,8 @@ class SpemCutWindow(CutWindow):
         region.setZValue(30)
         # Only the two lines take the mouse. The shaded band sits above the
         # selection box, so with the band transparent to the mouse a drag
-        # there reaches the box underneath; the band itself moves by its
-        # lines or by the typed from/to.
+        # there reaches the box underneath (or draws a new one); the band
+        # itself moves by its lines or by the typed from/to.
         region.setMovable(False)
         for line in region.lines:
             line.setMovable(True)
@@ -1567,11 +1571,12 @@ class SpatialScanWindow(ViewerWindow):
     can be sized and placed on its own; the two open together and close
     together.
 
-    Above the map: a **Selection box** whose integration goes to the
-    spectrum window when Refresh is pressed, and two mutually exclusive
-    boxes that draw, beside and under the map, energy (or k) against
-    position through the cursor -- integrated over the band between the two
-    lines drawn on the spectrum.
+    A box dragged out on the map (:class:`DragBox`) is integrated into the
+    spectrum window when its right-click entry "Update the spectrum with
+    this box" is chosen. Above the map, two mutually exclusive boxes draw,
+    beside and under the map, energy (or k) against position through the
+    cursor -- integrated over the band between the two lines drawn on the
+    spectrum.
     """
 
     def __init__(self, data, filename, colormap, flip):
@@ -1585,7 +1590,8 @@ class SpatialScanWindow(ViewerWindow):
         self.build_toolbar()
         self.statusBar().showMessage(
             "Drag the readout cursor to move the spectrum's pixel (the spectrum "
-            "has its own window). Selection box: drag, then Refresh to integrate.")
+            "has its own window). Drag elsewhere to draw a box, then right-click: "
+            "Update the spectrum with this box.")
 
         self.spatial_view = SpatialImageView()
         self.spatial_panel = ImagePanel("Spatial overview", self.spatial_view,
@@ -1606,7 +1612,7 @@ class SpatialScanWindow(ViewerWindow):
         #: None, or which spectrum against position is drawn: "E" or "k"
         self.profile_mode = None
         self.profile_boxes = {}
-        self.selection_bar = None
+        self.selection_box = None
         self.right_profile = self.bottom_profile = None
         #: the line spectra beyond the side pictures (see line_cursor)
         self.far_right_curve = self.far_bottom_curve = None
@@ -1623,11 +1629,10 @@ class SpatialScanWindow(ViewerWindow):
         self._profile_timer.timeout.connect(self.refresh_profiles)
 
         if is_4d:
-            self.selection_bar = SelectionBar(
-                self.spatial_panel,
-                "Integrate the spectra inside the box and show the sum in the "
-                "spectrum window.")
-            self.root.addWidget(scroll_strip(self.selection_bar))
+            self.spatial_panel.selection_row_enabled = False
+            self.selection_box = DragBox(
+                self.spatial_view, "Update the spectrum with this box",
+                "Spectrum at the cursor again", parent=self)
             strip = QWidget()
             row = QHBoxLayout(strip)
             row.setContentsMargins(0, 0, 0, 0)
@@ -1665,10 +1670,10 @@ class SpatialScanWindow(ViewerWindow):
         self.cut_window.selectionApplied.connect(self._on_frame_selection)
         self.cut_window.selectionCleared.connect(self._restore_overview)
         self.cut_window.rangeChanged.connect(self._schedule_profiles)
-        if self.selection_bar is not None:
-            self.selection_bar.applied.connect(self._on_spatial_selection)
-            self.selection_bar.toggled.connect(self._on_spatial_box_toggled)
-            self.selection_bar.reset.connect(self._follow_cursor_again)
+        if self.selection_box is not None:
+            self.selection_box.applied.connect(self._on_spatial_selection)
+            self.selection_box.drawn.connect(self._on_spatial_box_drawn)
+            self.selection_box.reset.connect(self._follow_cursor_again)
         if is_4d:
             self._show_frame_at(*self._pixel)
         else:
@@ -1816,8 +1821,8 @@ class SpatialScanWindow(ViewerWindow):
         # selection box, on screen and as remembered.
         if cursor is not None:
             self.spatial_view.set_cursor_position(cursor[1], cursor[0])
-        if self.selection_bar is not None:
-            self.selection_bar.transpose()
+        if self.selection_box is not None:
+            self.selection_box.transpose()
         self.spatial_panel.sync_level_range()
         self.set_colormap(self.colormap, self.flip)
         self.spatial_view.fit_to_data()
@@ -1870,28 +1875,24 @@ class SpatialScanWindow(ViewerWindow):
             self._show_frame_at_x(col)
             return
         self._pixel = self._data_pixel(row, col)
-        # While the spectrum is the box's sum (Refresh, until Reset -- ticked
-        # or not), the cursor does not replace it.
-        if self.selection_bar is None or not self.selection_bar.result_shown:
+        # While the spectrum is the box's sum (until "Spectrum at the cursor
+        # again" -- box removed or not), the cursor does not replace it.
+        if self.selection_box is None or not self.selection_box.result_shown:
             self._show_frame_at(*self._pixel)
         self._schedule_profiles()
 
-    # -- region integration (on Refresh only) -----------------------------
-    def _on_spatial_box_toggled(self, on: bool):
-        if on:
-            self.statusBar().showMessage(
-                "Place the box, then Refresh: the spectrum window shows its sum.")
-        elif self.selection_bar.result_shown:
-            self.statusBar().showMessage(
-                "The spectrum stays the box's sum; Reset to follow the cursor again.")
+    # -- region integration (from the right-click menu only) ---------------
+    def _on_spatial_box_drawn(self):
+        self.statusBar().showMessage(
+            "Box drawn: right-click, Update the spectrum with this box.")
 
     def _follow_cursor_again(self):
-        """Reset on the map's box: the spectrum follows the cursor again."""
+        """"Spectrum at the cursor again": the spectrum follows the cursor."""
         if self.data.kind == "spem_4d":
             self._show_frame_at(*self._pixel)
 
     def _on_spatial_selection(self):
-        """Refresh on the map's box: the spectrum summed over it."""
+        """The map's box applied: the spectrum summed over it."""
         if self.data.kind != "spem_4d" or self.cut_window is None:
             return None
         ranges = self.spatial_view.selection_index_ranges()
@@ -1915,7 +1916,7 @@ class SpatialScanWindow(ViewerWindow):
         return frame
 
     def _on_frame_selection(self):
-        """Refresh on the spectrum's box: the map summed over its (k, E)."""
+        """The spectrum's box applied: the map summed over its (k, E)."""
         if self.data.kind != "spem_4d" or self.cut_window is None:
             return None
         ranges = self.cut_window.view.selection_index_ranges()
@@ -1935,7 +1936,7 @@ class SpatialScanWindow(ViewerWindow):
         return smap
 
     def _restore_overview(self):
-        """Reset on the spectrum's box: the full map again."""
+        """"Full map again" on the spectrum: the full map again."""
         if self.data.kind != "spem_4d":
             return
         self._set_spatial_map(self.data.spatial_overview, reset_cursor=False)
