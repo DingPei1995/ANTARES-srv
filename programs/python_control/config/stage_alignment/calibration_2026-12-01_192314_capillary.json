@@ -1,0 +1,90 @@
+{
+  "created": "2026-12-01 19:23:14",
+  "comment": "Gating plate + capillary, 2026-12-01, for quick checks: the capillary moved to CPX 56.53, ZPZ 3.24 (was CPX 56.562, ZPZ 3.329 in 2026-11-29 18:59:58 capillary); not measured, computed from that configuration with the capillary working distance unchanged and the 1:1 translation rules checked 2026-11-29 (memo 2026-11-29_capillary_memo): ST0 -sqrt2*dCPX (+0.0453), SZ0 +dZPZ (-0.0890), CPS reference +dCPX (-0.0320; CPS at the analyzer focus 60.8937 -> 60.8617). Mechanics (SN_f, SRn / SRz axes, plate tilt) and the reference feature (D1 of 20261129.json, plate 2.9961 / 4.6558, H 1.0) as in 18:59:58. Check D1 with the capillary and redo an optics-mode calibration if it is off.",
+  "stage_config": {
+    "st0": -0.8936209302939017,
+    "sz0": 41.05754147503638,
+    "sn_f": -1.0517,
+    "srn_ref": 120.0,
+    "pi_center": 150.0,
+    "srn_axis_u": -0.2807,
+    "srn_axis_v": 0.0676,
+    "srz_offset_t": -0.2825,
+    "srz_offset_n": 2.2529,
+    "plate_tilt_u": -0.2634,
+    "plate_tilt_v": 1.5952
+  },
+  "optics": {
+    "enabled": true,
+    "motors": {
+      "st": -3.8298,
+      "sn": -0.052,
+      "sz": 36.518,
+      "srn": 120.0,
+      "srz": 0.0,
+      "pix": 156.0,
+      "piy": 148.0
+    },
+    "surface_w": 6.0,
+    "optic_position": 60.69799999999999,
+    "optic_sign": 1,
+    "optic_type": "capillary",
+    "last_position": null,
+    "photon_energy": 95.0
+  },
+  "check": {
+    "type": "translated configuration (not measured)",
+    "mode": "optics",
+    "kept": {
+      "sn_f": -1.0517,
+      "srn_axis_u": -0.2807,
+      "srn_axis_v": 0.0676,
+      "srz_offset_t": -0.2825,
+      "srz_offset_n": 2.2529
+    },
+    "plate": "gating",
+    "reference_uvw": [
+      2.9961,
+      4.6558,
+      6.0
+    ],
+    "sets": [
+      {
+        "name": "1 reference",
+        "srn": 120.0,
+        "srz": 0.0,
+        "st": -3.8298,
+        "sz": 36.518,
+        "sn": -0.052,
+        "pix": 156.0,
+        "piy": 148.0,
+        "use": true,
+        "optic": 60.73,
+        "sn_kept": false
+      }
+    ],
+    "fitted": [
+      "st0",
+      "sz0",
+      "optic_focus"
+    ],
+    "optic_focus": 60.8936828953698,
+    "rms_mm": 0.0,
+    "test_rounds": 0,
+    "test_points": [],
+    "test_points_fitted": 0,
+    "previous": "2026-11-29 13:47:47 zone plate (mechanics); 2026-11-29 16:19:27 capillary (optic)",
+    "translated_from": "2026-11-29 18:59:58 capillary",
+    "capillary_move": {
+      "cpx": [
+        56.562,
+        56.53
+      ],
+      "zpz": [
+        3.329,
+        3.24
+      ]
+    },
+    "rules": "ST0 -= sqrt2*dCPX, SZ0 += dZPZ, CPS reference += dCPX (capillary working distance unchanged)"
+  }
+}

@@ -40,7 +40,7 @@ PLATE_OFFSET_WARNING = 2.5  # mm; the plate goes into the holder 0-2 mm off in S
 FOCUS_WARNING = 0.05  # mm from the analyzer focus; farther, the spectra would be distorted
 # |SRz| (deg) beyond which the copper braid can pull the sample stage: seen 2026-11-29 (gating plate, zone plate) as a
 # one-off displacement of ~0.1 mm, mostly along the beam (stage offset dSN ~ -0.10, dST ~ +0.04 mm), from SRz -15 /
-# -25 on, kept at large |SRz| and mostly released back at SRz 0 (report 2026-11-29_srz_sn_drift_report)
+# -25 on, kept at large |SRz| and mostly released back at SRz 0 (report 2026-11-29_srz_sn_drift_report_en)
 BRAID_SRZ = 15.0
 BRAID_FOCUS_HINT = 0.03  # mm along the beam: optic and motor readings disagreeing by more hint at a displaced stage
 TRAVEL = {name: MOTOR_SPECS[name][1:3] for name in ("st", "sn", "sz")}  # kept up to date by set_motor_limits

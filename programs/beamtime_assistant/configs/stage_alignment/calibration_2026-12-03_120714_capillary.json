@@ -1,0 +1,83 @@
+{
+  "created": "2026-12-03 12:07:14",
+  "comment": "Standard plate + capillary (CPX 56.53, ZPZ 3.24 as since 2026-12-01), 95 eV, optics mode on device D1 of sample S4 (Si wafer 0.525 mm, nothing under it: H 0.525 exact; plate x 0.491, y -0.974), one set at SRn 120 / SRz 0: ST -1.1042, SZ 41.828, SN -0.302, PIX 220, PIY 120, CPS 60.5. Same data as 2026-12-03 11:36:32 capillary, refitted with a new SN_f -0.7954 (was -0.9574): with H 0.525 exact, the S4 top surface was on the camera reference line (analyzer focal plane) at SN -0.3, SRn 120, SRz 0, by eye (about +-0.05), worked out at D1 with the plate tilt (at the S4 centre: -0.8059). SRn / SRz axes and plate tilt kept from 2026-12-03 10:06:17 zone plate. ST0 -0.5428, SZ0 40.8698, CPS at the analyzer focus 60.5029 (2026-12-03 11:36:32 capillary: -0.3809 / 40.8698). One set: axes not checked.",
+  "stage_config": {
+    "st0": -0.5428122081081539,
+    "sz0": 40.86982556847555,
+    "sn_f": -0.7954,
+    "srn_ref": 120.0,
+    "pi_center": 150.0,
+    "srn_axis_u": -0.2807,
+    "srn_axis_v": 0.0676,
+    "srz_offset_t": -0.2825,
+    "srz_offset_n": 2.2529,
+    "plate_tilt_u": -0.2634,
+    "plate_tilt_v": 1.5952
+  },
+  "optics": {
+    "enabled": true,
+    "motors": {
+      "st": -1.1042,
+      "sn": -0.302,
+      "sz": 41.828,
+      "srn": 120.0,
+      "srz": 0.0,
+      "pix": 220.0,
+      "piy": 120.0
+    },
+    "surface_w": 5.525,
+    "optic_position": 60.5,
+    "optic_sign": 1,
+    "optic_type": "capillary",
+    "last_position": null,
+    "photon_energy": 95.0
+  },
+  "check": {
+    "type": "real-sample calibration",
+    "mode": "optics",
+    "kept": {
+      "sn_f": -0.7954,
+      "srn_axis_u": -0.2807,
+      "srn_axis_v": 0.0676,
+      "srz_offset_t": -0.2825,
+      "srz_offset_n": 2.2529
+    },
+    "plate": "standard",
+    "reference_uvw": [
+      0.4910000000000001,
+      -0.9740000000000002,
+      5.525
+    ],
+    "sets": [
+      {
+        "name": "1 reference",
+        "srn": 120.0,
+        "srz": 0.0,
+        "st": -1.1042,
+        "sz": 41.828,
+        "sn": -0.302,
+        "pix": 220.0,
+        "piy": 120.0,
+        "use": true,
+        "optic": 60.5,
+        "sn_kept": false
+      }
+    ],
+    "fitted": [
+      "st0",
+      "sz0",
+      "optic_focus"
+    ],
+    "optic_focus": 60.50285747467596,
+    "rms_mm": 0.0,
+    "test_rounds": 0,
+    "test_points": [],
+    "test_points_fitted": 0,
+    "previous": "2026-12-03 11:36:32 capillary",
+    "sn_f_from": {
+      "value": -0.7954,
+      "previous": -0.9573503828651178,
+      "how": "SN_f -0.7954 (was -0.9574): with H 0.525 exact, the S4 top surface was on the camera reference line (analyzer focal plane) at SN -0.3, SRn 120, SRz 0, by eye (about +-0.05), worked out at D1 with the plate tilt (at the S4 centre: -0.8059). SRn / SRz axes and plate tilt kept from 2026-12-03 10:06:17 zone plate."
+    }
+  }
+}

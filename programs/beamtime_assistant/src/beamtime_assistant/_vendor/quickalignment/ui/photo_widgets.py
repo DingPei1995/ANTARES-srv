@@ -77,20 +77,6 @@ def read_photo(path: str, parent=None) -> np.ndarray | None:
     return qimage_to_array(image)
 
 
-def lab_to_rgb(lab) -> tuple[int, int, int]:
-    """CIELAB (D65) -> sRGB, for colour swatches."""
-    lum, a, b = (float(x) for x in lab)
-    fy = (lum + 16) / 116
-    f = np.array([fy + a / 500, fy, fy - b / 200])
-    xyz = np.where(f ** 3 > 216 / 24389, f ** 3, (116 * f - 16) / (24389 / 27)) * np.array([0.95047, 1.0, 1.08883])
-    m = np.array([[3.2404542, -1.5371385, -0.4985314], [-0.9692660, 1.8760108, 0.0415560],
-                  [0.0556434, -0.2040259, 1.0572252]])
-    c = np.clip(m @ xyz, 0, 1)
-    c = np.where(c > 0.0031308, 1.055 * c ** (1 / 2.4) - 0.055, 12.92 * c)
-    r, g, bl = (int(round(x * 255)) for x in c)
-    return r, g, bl
-
-
 class ZoomView(QtWidgets.QGraphicsView):
     """Wheel = zoom, middle drag = pan, right click = fit; left click / drag reported in scene coordinates."""
 
@@ -390,12 +376,6 @@ class PhotoRegistration(QtWidgets.QWidget):
         if hasattr(self, "cursor_label"):
             self._update_markers()
 
-    def zoom_to(self, rect: Rect) -> None:
-        """Show this plate rectangle in the right view."""
-        u0, v0, u1, v1 = rect
-        self.plate_view.fitInView(QtCore.QRectF(u0, -v1, u1 - u0, v1 - v0), Qt.KeepAspectRatio)
-        self.plate_view._zoomed = True
-
     def model_rects(self) -> list[Rect]:
         rects = [self.plate.riser_bounds()] + ([self.plate.contact_block] if self.plate.contact_block else [])
         return rects + ([self.ref_rect] if self.ref_rect not in rects else [])
@@ -573,12 +553,6 @@ class PhotoRegistration(QtWidgets.QWidget):
     def photo_to_plate(self, x: float, y: float) -> tuple[float, float]:
         u, v = apply_homography(np.linalg.inv(self.h), [(x, y)])[0]
         return float(u), float(v)
-
-    def place_on_rectified(self, item: QtWidgets.QGraphicsPixmapItem) -> None:
-        """Put a pixmap made on the rectified grid at its place in the plate view."""
-        r = self.rectified
-        item.setScale(1 / r.px_per_mm)
-        item.setPos(r.u0, -r.v1)
 
     # -- photo overlay: plate model + shapes given by the dialog --------------------
     def set_photo_overlay(self, shapes) -> None:

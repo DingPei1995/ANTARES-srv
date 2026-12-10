@@ -19,6 +19,7 @@ from __future__ import annotations
 import math
 
 from ._qt import QtCore, QtGui, QtWidgets, Signal
+from .wafer_presets import WaferPresetCombo
 from ..core.geometry import X_EDGES, Y_EDGES, Device, PlateGeometry, Sample, SampleLayout
 
 Qt = QtCore.Qt
@@ -425,6 +426,7 @@ class PlateEditor(QtWidgets.QWidget):
         self.height_box.setToolTip("Height H given to newly drawn samples. Default: Si wafer substrate, "
                                    f"{SI_WAFER_THICKNESS * 1000:.0f} µm (standard 100 mm wafer).")
         self.height_box.setMaximumWidth(self.height_box.sizeHint().width())
+        self.wafer_combo = WaferPresetCombo(self.height_box)
 
         add_btn = QtWidgets.QPushButton("Add sample")
         add_btn.clicked.connect(self.add_default_sample)
@@ -505,9 +507,7 @@ class PlateEditor(QtWidgets.QWidget):
         form = QtWidgets.QHBoxLayout()
         form.addWidget(QtWidgets.QLabel("Default H"))
         form.addWidget(self.height_box)
-        si = QtWidgets.QLabel("(Si wafer substrate)")
-        si.setStyleSheet("color: #555;")
-        form.addWidget(si)
+        form.addWidget(self.wafer_combo)
         form.addStretch(1)
         buttons = QtWidgets.QHBoxLayout()
         for b in (add_btn, photo_btn, dev_btn, dev_photo_btn):

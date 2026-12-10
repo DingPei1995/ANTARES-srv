@@ -10,6 +10,17 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-10
+
+**Capillary data from the vendor (QuickAlignment c3d9382, copied into Python Control and the Beamtime Assistant).**
+The capillary is a Sigray achromatic ellipsoidal X-ray mirror lens: source-to-sample 1.5 m, semi-minor axis 4.3 mm,
+mirror length 14 mm, working distance 7.4 mm, entrance / exit aperture 2.01 / 1.18 mm, 30 nm Pt coating
+(`CAPILLARY_SPEC` in the stage model's `collision.py`). The anti-collision model now puts the capillary front at
+7.4 mm from the focus (was 7.2 mm, the earlier beamline value), so the limits of ST / SN / SZ near the capillary are
+0.2 mm less tight. The same copy brings the upstream changes not copied yet (stage model, session, plate editor,
+the calibrations of 2026-12-01 / 12-03). `devtools/sync_upstream.py` of the assistant: `bz_target_dialog` removed
+from the copied windows (deleted upstream, used nowhere), `wafer_presets` added (the plate editor imports it).
+
 ## 2026-12-08
 
 **ARPES viewer 1.4.2 copied into the Beamtime Assistant (`_apps/arpes_viewer`).** Owner's requests. The pictures'

@@ -116,7 +116,7 @@ class RotationPanel(QtWidgets.QWidget):
         right_scroll = QtWidgets.QScrollArea()  # step 5 unfolded may not fit in the window
         right_scroll.setWidget(right)
         right_scroll.setWidgetResizable(True)
-        right_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)  # as wide as before: only scrolls down
+        right_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)  # only scrolls down
         right_scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
         splitter = QtWidgets.QSplitter()
         splitter.addWidget(left)

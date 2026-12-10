@@ -151,14 +151,29 @@ ANALYZER_A1 = SolidBody("analyzer (MBS A1)", distance=_A1_FRONT, tip_radius=roun
 # (3) bent upstream on the analyzer side, 20° off the beam axis, so that it stays out of the analyzer acceptance
 # cone (30° from the beam axis seen from the focus); (4) bent again, 15° off the beam axis. 0.2 mm thick, 20 mm tall
 # (estimates).
-# Capillary (Sigray, 5 µm spot): working distance 7.2 mm (beamline). Shape from the design top and side views of the
-# capillary, sizes from the chamber top view (scale from the plate, 18 × 5 mm there: 4.4 px/mm, ±10 %). From the
-# focus: a round nose 3.7 mm wide, 0.7 mm long, front at 7.2 mm; the head, chamfered on both sides from 5.4 mm wide at
-# 7.9 mm to 10 mm wide at 11.4 mm; the body, 10 mm wide and 8 mm tall, to 18.3 mm; a ring 6.8 mm wide, 2.6 mm long.
+# Capillary: Sigray achromatic ellipsoidal X-ray mirror lens (5 µm spot), 30 nm Pt coating; vendor data (2026-12-10):
+# source-to-sample distance 1.5 m, semi-minor axis b 4.3 mm, mirror length 14 mm, working distance 7.4 mm, entrance
+# aperture Ø2.01 mm, exit aperture Ø1.18 mm (CAPILLARY_SPEC). The working distance was 7.2 mm (beamline) before. Shape
+# from the design top and side views of the capillary, sizes from the chamber top view (scale from the plate,
+# 18 × 5 mm there: 4.4 px/mm, ±10 %). From the focus: a round nose 3.7 mm wide, 0.7 mm long, front at 7.4 mm; the
+# head, chamfered on both sides from 5.4 mm wide at 8.1 mm to 10 mm wide at 11.6 mm; the body, 10 mm wide and 8 mm
+# tall, to 18.5 mm; a ring 6.8 mm wide, 2.6 mm long (ends at 21.1 mm, about the mirror's entrance end at 7.4 + 14).
 # The post and base plate below it (about 20 mm under the beam) are out of reach of the plate and not modelled.
 # One assembly: a single working distance (its front), all parts move together.
 # At 45° incidence a front face of (half) width r at distance d from the focus clears the surface only if
 # r + margin < d - margin, and a cone only if its half angle is below the angle between beam and surface.
+CAPILLARY_SPEC = {
+    "product": "Sigray achromatic ellipsoidal X-ray mirror lens",
+    "source_to_sample_mm": 1500.0,
+    "semi_minor_axis_mm": 4.3,
+    "mirror_length_mm": 14.0,
+    "working_distance_mm": 7.4,
+    "entrance_aperture_mm": 2.01,
+    "exit_aperture_mm": 1.18,
+    "coating": "30 nm Pt",
+}
+CAPILLARY_WORKING_DISTANCE = CAPILLARY_SPEC["working_distance_mm"]
+_CWD = CAPILLARY_WORKING_DISTANCE
 DEFAULT_OPTIC_BODIES = {
     "zone plate + OSA": (
         SheetBody("OSA", distance=3.5, points=((0.71, -1.86), (0.0, -1.15), (0.0, 1.15), (4.13, 2.65), (6.74, 3.35)),
@@ -166,12 +181,12 @@ DEFAULT_OPTIC_BODIES = {
         SolidBody("zone plate", distance=24.32, tip_radius=5.0, length=0.5, square=True),
     ),
     "capillary": (
-        SolidBody("capillary nose", distance=7.2, tip_radius=1.85, length=0.7, group="capillary"),
-        SolidBody("capillary head", distance=7.9, tip_radius=2.7, half_angle=33.0, length=3.5, square=True,
+        SolidBody("capillary nose", distance=_CWD, tip_radius=1.85, length=0.7, group="capillary"),
+        SolidBody("capillary head", distance=round(_CWD + 0.7, 3), tip_radius=2.7, half_angle=33.0, length=3.5,
+                  square=True, group="capillary"),
+        SolidBody("capillary body", distance=round(_CWD + 4.2, 3), tip_radius=5.0, length=6.9, square=True, height=8.0,
                   group="capillary"),
-        SolidBody("capillary body", distance=11.4, tip_radius=5.0, length=6.9, square=True, height=8.0,
-                  group="capillary"),
-        SolidBody("capillary ring", distance=18.3, tip_radius=3.4, length=2.6, group="capillary"),
+        SolidBody("capillary ring", distance=round(_CWD + 11.1, 3), tip_radius=3.4, length=2.6, group="capillary"),
     ),
 }
 ACCEPTANCE_HALF_ANGLE = 15.0  # deg: MBS A1 lens acceptance about the analyzer axis (electrons from the focus)

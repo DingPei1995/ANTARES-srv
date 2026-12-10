@@ -51,7 +51,7 @@ class StageConfig:
     srz_offset_n: float = 0.0  # ... along +SN (mm)
     # Plate tilted in the holder (deg; rotates with SRn and the piezo, like the plate): the plate surface rises
     # towards the analyzer (+w) by sin(tilt) per mm along +u / +v, about the plate centre on the standard riser top
-    # (u = v = 0, w = SN_REFERENCE_W), so ST0, SZ0 and SN_f keep their meaning. 0: the plate sits flat (as before).
+    # (u = v = 0, w = SN_REFERENCE_W), so ST0, SZ0 and SN_f keep their meaning. 0: the plate sits flat.
     plate_tilt_u: float = 0.0
     plate_tilt_v: float = 0.0
 

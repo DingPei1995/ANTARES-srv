@@ -1,0 +1,118 @@
+{
+  "created": "2026-12-01 18:13:15",
+  "comment": "Gating plate + zone plate + OSA, 2026-12-01, after moving the zone plate (ZPX 0.47 -> 0.36, ZPZ 23.51 -> 23.36); optics mode on device D1 of 20261201.json (x 3.163, y 4.608, H 1.0 exact), SRn 120 / 130 / 110, SN -0.051, 95 eV. ZP working distance taken as unchanged: ZPS at the analyzer focus kept at 53.8927 (from 2026-11-29 13:47:47 zone plate), ST0, SZ0 and SN_f fitted (SN_f +0.0943 mm); rms 13.3 um. Test points not checked yet.",
+  "stage_config": {
+    "st0": -0.7937943366894341,
+    "sz0": 40.888075456554226,
+    "sn_f": -0.9573503828651178,
+    "srn_ref": 120.0,
+    "pi_center": 150.0,
+    "srn_axis_u": -0.2807,
+    "srn_axis_v": 0.0676,
+    "srz_offset_t": -0.2825,
+    "srz_offset_n": 2.2529,
+    "plate_tilt_u": -0.2634,
+    "plate_tilt_v": 1.5952
+  },
+  "optics": {
+    "enabled": true,
+    "motors": {
+      "st": -3.756,
+      "sn": -0.051,
+      "sz": 36.284,
+      "srn": 120,
+      "srz": 0.0,
+      "pix": 161,
+      "piy": 127
+    },
+    "surface_w": 6.0,
+    "optic_position": 53.5998494331217,
+    "optic_sign": 1,
+    "optic_type": "zone plate + OSA",
+    "last_position": null,
+    "photon_energy": 95.0
+  },
+  "check": {
+    "type": "real-sample calibration",
+    "mode": "optics",
+    "kept": {
+      "srn_axis_u": -0.2807,
+      "srn_axis_v": 0.0676,
+      "srz_offset_t": -0.2825,
+      "srz_offset_n": 2.2529
+    },
+    "plate": "gating",
+    "reference_uvw": [
+      3.163,
+      4.608,
+      6.0
+    ],
+    "sets": [
+      {
+        "name": "1 reference",
+        "srn": 120,
+        "srz": 0.0,
+        "st": -3.756,
+        "sz": 36.284,
+        "sn": -0.051,
+        "pix": 161,
+        "piy": 127,
+        "use": true,
+        "optic": 53.6,
+        "sn_kept": false
+      },
+      {
+        "name": "2 SRn 130",
+        "srn": 130,
+        "srz": 0.0,
+        "st": -2.8706,
+        "sz": 35.805,
+        "sn": -0.051,
+        "pix": 116,
+        "piy": 150,
+        "use": true,
+        "optic": 53.6,
+        "sn_kept": false
+      },
+      {
+        "name": "3 SRn 110",
+        "srn": 110,
+        "srz": 0.0,
+        "st": -4.5316,
+        "sz": 36.976,
+        "sn": -0.051,
+        "pix": 175,
+        "piy": 163,
+        "use": true,
+        "optic": 53.6,
+        "sn_kept": false
+      }
+    ],
+    "fitted": [
+      "st0",
+      "sz0",
+      "sn_f"
+    ],
+    "optic_focus": 53.89273270226602,
+    "rms_mm": 0.01330374496130574,
+    "test_rounds": 0,
+    "test_points": [],
+    "test_points_fitted": 0,
+    "previous": "2026-11-29 13:47:47 zone plate",
+    "optic_focus_fixed": {
+      "value": 53.89273270226602,
+      "from": "2026-11-29 13:47:47 zone plate",
+      "why": "zone plate moved across the beam only (ZPX, ZPZ): working distance unchanged, the ZPS shift goes to SN_f"
+    },
+    "zone_plate_move": {
+      "zpx": [
+        0.47,
+        0.36
+      ],
+      "zpz": [
+        23.51,
+        23.36
+      ]
+    }
+  }
+}

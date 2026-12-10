@@ -195,10 +195,6 @@ class Rectified:
     v1: float
     px_per_mm: float
 
-    def plate_bounds(self) -> Rect:
-        rows, cols = self.valid.shape
-        return (self.u0, self.v1 - rows / self.px_per_mm, self.u0 + cols / self.px_per_mm, self.v1)
-
     def index(self, u: float, v: float) -> tuple[int, int]:
         """(row, col) of the pixel holding the plate point (u, v)."""
         return int(np.floor((self.v1 - v) * self.px_per_mm)), int(np.floor((u - self.u0) * self.px_per_mm))

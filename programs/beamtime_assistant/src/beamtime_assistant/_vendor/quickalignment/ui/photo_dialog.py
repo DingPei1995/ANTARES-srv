@@ -27,6 +27,7 @@ from .device_match import DeviceMatchPanel, container
 from .photo_cache import PLATE, photo_cache
 from .photo_widgets import STEP_COLORS, PhotoRegistration, color_tabs, step_style
 from .plate_editor import COLOR_SAMPLE, cosmetic_pen
+from .wafer_presets import WaferPresetCombo
 from ..core.geometry import Device, PlateGeometry, Sample
 from ..alignment.photo import PX_PER_MM, Detection, overlap, plate_view_bounds
 
@@ -102,6 +103,7 @@ class PhotoImportDialog(QtWidgets.QDialog):
         self.height_box.setValue(default_height)
         self.height_box.setToolTip("Sample height H above the plate surface: it cannot be seen on a photo from "
                                    "above.\nIt can be changed per sample in the table.")
+        self.wafer_combo = WaferPresetCombo(self.height_box)
         height_all = QtWidgets.QPushButton("Set H of all")
         height_all.clicked.connect(self.set_height_of_all)
 
@@ -156,8 +158,9 @@ class PhotoImportDialog(QtWidgets.QDialog):
         height_row = QtWidgets.QHBoxLayout()
         height_row.addWidget(QtWidgets.QLabel("<b>Samples</b> (all are added)   height H"))
         height_row.addWidget(self.height_box)
+        height_row.addWidget(self.wafer_combo)
         height_row.addWidget(height_all)
-        note = QtWidgets.QLabel("(not visible from above; Si wafer substrate 0.525 mm)")
+        note = QtWidgets.QLabel("(not visible from above)")
         note.setStyleSheet("color: #555;")
         height_row.addWidget(note)
         height_row.addStretch(1)

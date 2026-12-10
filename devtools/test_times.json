@@ -16,6 +16,11 @@
    "date": "2026-12-08 13:43",
    "host": "vm",
    "seconds": 86.4
+  },
+  {
+   "date": "2026-12-10 15:17",
+   "host": "vm",
+   "seconds": 92.0
   }
  ],
  "python_control:test_acquisition_modes": [
@@ -23,6 +28,11 @@
    "date": "2026-12-07 15:07",
    "host": "vm",
    "seconds": 78.8
+  },
+  {
+   "date": "2026-12-10 15:16",
+   "host": "vm",
+   "seconds": 85.1
   }
  ],
  "python_control:test_ui_panels": [
@@ -30,6 +40,11 @@
    "date": "2026-12-07 15:10",
    "host": "vm",
    "seconds": 54.3
+  },
+  {
+   "date": "2026-12-10 15:18",
+   "host": "vm",
+   "seconds": 61.3
   }
  ],
  "srv:pytest tests": [
