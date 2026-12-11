@@ -13,7 +13,12 @@ hand go into the motor fields of Stage && Optics (schematic and anti-collision u
 the bottom (`show_answer`).
 
 Left out: the Samples tab (the plate is shown in Samples & devices), the quick rotation without pre-setup, New /
-Open / Save / Change plate (the plate is the sample configuration's). The optic is the global one (Current optics
+Open / Save / Change plate (the plate is the sample configuration's).
+
+Without a sample configuration (none chosen in Samples & devices, owner 2026-12-11) the window has only
+QuickAlignment's "Quick sample rotation (without pre-setup)" tab, as in ANTARES-stage-alignment: a sample found on
+the beam and in focus, nothing else known (`quick=True`). It is made again with the two tabs once a sample
+configuration is chosen. The optic is the global one (Current optics
 in the main panel): its choice in Stage & Optics is locked. The window is made when Samples and devices are done
 (and again for another sample configuration); closing it only hides it.
 """
@@ -28,9 +33,12 @@ TITLE = "ANTARES Beamtime Assistant — targets & positions (QuickAlignment)"
 KEPT_TOOLS = ("Configuration…",)
 
 
-def targets_window(assistant, optic: str, motors=None, actions=None, read_now=None):
+def targets_window(assistant, optic: str, motors=None, actions=None, read_now=None, quick=False):
     """QuickAlignment's window with its Stage & Optics and Rotate sample tabs on the Assistant's plate, and the strip
-    at the bottom: ARPES viewer's answers and (`actions`, ui/move_measure.py) Go to position…."""
+    at the bottom: ARPES viewer's answers and (`actions`, ui/move_measure.py) Go to position….
+    `quick`: no sample configuration yet, only the Quick sample rotation (without pre-setup) tab."""
+    if quick:
+        return quick_rotation_window(assistant, optic, motors, actions, read_now)
     from .._vendor.quickalignment.ui.main_window import MainWindow
     store = CalibrationStore(str(settings_module.resolve(assistant.settings["stage_configs"])))
     session = Session(layout=assistant.stage.session.layout)
@@ -84,6 +92,53 @@ def targets_window(assistant, optic: str, motors=None, actions=None, read_now=No
     qa.tabs.setCurrentWidget(qa.stage)
     qa.statusBar().showMessage("Stage & Optics: the targets of the plate (Bring target onto the beam); Rotate "
                                "sample; From a previous scan… reads the positions of an earlier scan.")
+    return qa
+
+
+QUICK_TAB = "Quick sample rotation (without pre-setup)"
+
+
+def quick_rotation_window(assistant, optic: str, motors=None, actions=None, read_now=None):
+    """No sample configuration: QuickAlignment's window with its Quick sample rotation (without pre-setup) tab only
+    (it reads only the configuration of the optic in use and the plate mounted); "Read the motors now" and "From a
+    previous scan…" in its 1. Current position, and (`actions`) the Go to strip at the bottom, as with a sample
+    configuration."""
+    from .._vendor.quickalignment.ui.main_window import MainWindow
+    store = CalibrationStore(str(settings_module.resolve(assistant.settings["stage_configs"])))
+    session = Session(layout=assistant.stage.session.layout)
+    if motors is not None:
+        session.motors = motors
+    qa = MainWindow(session, store=store, optic=optic)
+    record = getattr(assistant.stage.session, "record", None)
+    if record is not None:
+        qa._on_record(record)
+    qa.quick = True
+    qa.setWindowTitle(TITLE + " — without pre-setup")
+    qa.setAttribute(QtCore.Qt.WA_QuitOnClose, False)
+    for index in reversed(range(qa.tabs.count())):
+        if qa.tabs.widget(index) is not qa.quick_rotation:
+            qa.tabs.removeTab(index)
+    from .workbench import hide_tools
+    hide_tools(qa, KEPT_TOOLS)                          # Configuration… only
+    qa.stage.optic_type.setEnabled(False)               # the optic is the global one (Current optics)
+    if actions is not None:
+        from .move_measure import action_bar, add_read_buttons, previous_scans
+        read_now = read_now or assistant.exp.positions
+        add_read_buttons(qa, read_now, lambda: previous_scans(assistant.data))
+        dock = QtWidgets.QDockWidget("Go to position", qa)
+        dock.setObjectName("go_to_position")
+        dock.setFeatures(QtWidgets.QDockWidget.NoDockWidgetFeatures)
+        holder = QtWidgets.QWidget()
+        box = QtWidgets.QVBoxLayout(holder)
+        box.setContentsMargins(6, 2, 6, 4)
+        box.addWidget(action_bar(qa, actions, read_now))
+        box.addWidget(qa.move_status)
+        dock.setWidget(holder)
+        qa.addDockWidget(QtCore.Qt.BottomDockWidgetArea, dock)
+        qa.viewer_dock = dock
+    qa.tabs.setCurrentWidget(qa.quick_rotation)
+    qa.statusBar().showMessage("No sample configuration chosen (Samples & devices): only the quick sample rotation "
+                               "without pre-setup. Choose a sample configuration for Stage & Optics and Rotate sample.")
     return qa
 
 

@@ -21,6 +21,11 @@
    "date": "2026-12-10 15:17",
    "host": "vm",
    "seconds": 92.0
+  },
+  {
+   "date": "2026-12-11 10:41",
+   "host": "vm",
+   "seconds": 86.6
   }
  ],
  "python_control:test_acquisition_modes": [

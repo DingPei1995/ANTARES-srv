@@ -20,7 +20,8 @@ The parts:
   (display only, Set SN by eye kept; ui/workbench.py); Samples and devices done -> Targets & positions.
 * Targets & positions: QuickAlignment's own window with its Stage & Optics and Rotate sample tabs; ARPES viewer's
   buttons (Cursor -> Targets & positions, Line -> SRn, Cursor -> lens axis) put the next positions there (ui/targets.py); Go to
-  position… sends them to the motors (safety checks, approved in the agent window; ui/move_measure.py).
+  position… sends them to the motors (safety checks, approved in the agent window; ui/move_measure.py). Without a
+  sample configuration it opens with only QuickAlignment's Quick sample rotation (without pre-setup) tab.
 
 Every card opens one window, a child of the main panel. ARPES viewer is a program of its own (viewer_app.py), started
 and listed with the data; the AI assistant (ui/assistant_window.py) monitors all the cards; Motor positions is
@@ -61,6 +62,8 @@ RAISE_VIEWER = ("w = A.win\n"
 NEEDS_DATA = "Connect the project folder first (Data storage, at the top)."
 GATED = ("samples", "viewer", "acquisition")          # greyed until the data are connected
 NEEDS_CONFIG = "Choose a sample configuration first (Samples & devices)."
+QUICK_ONLY = ("No sample configuration yet: Targets & positions has only the Quick sample rotation (without "
+              "pre-setup); choose a sample configuration (Samples & devices) for Stage & Optics and Rotate sample.")
 
 
 def optics_module():
@@ -264,7 +267,8 @@ class MainPanel(QtWidgets.QMainWindow):
              "only); Set SN by eye, then Samples and devices done.", self.open_samples),
             ("positions", "Targets & positions",
              "QuickAlignment's Stage & Optics and Rotate sample on the plate of Samples & devices; ARPES viewer's "
-             "buttons (Cursor -> Targets & positions, Line → SRn, Cursor → lens axis) put the next positions there.",
+             "buttons (Cursor -> Targets & positions, Line → SRn, Cursor → lens axis) put the next positions there. "
+             "Without a sample configuration: the quick sample rotation (without pre-setup) only.",
              self.open_positions),
             ("viewer", "ARPES viewer",
              "SPEM images, maps and cuts (experimental version), with the Beamtime Assistant's buttons. A program "
@@ -420,11 +424,11 @@ class MainPanel(QtWidgets.QMainWindow):
             positions.facts.setToolTip(f"Sample configuration: {self.config_path}\n"
                                        f"{len(self.a.stage.target_names())} targets")
         else:
-            positions.set_facts("no sample configuration yet")
+            positions.set_facts("no sample configuration yet · quick rotation only")
             positions.facts.setStyleSheet("")
             positions.facts.setToolTip("")
-        positions.button.setEnabled(bool(self.config_path))
-        positions.button.setToolTip("" if self.config_path else NEEDS_CONFIG)
+        positions.button.setEnabled(True)
+        positions.button.setToolTip("" if self.config_path else QUICK_ONLY)
         if self.a.beamline.manual:
             c["acquisition"].set_facts("not on this PC (manual mode)")
         else:
@@ -533,6 +537,8 @@ class MainPanel(QtWidgets.QMainWindow):
                 self.targets.stage.goto_label.hide()        # computed with the old configuration
         else:
             self.a.stage.start(self.plate_key, model)
+            if self.targets is not None:                    # the quick rotation without pre-setup: the new optic
+                self.targets_window(rebuild=True, quick=bool(getattr(self.targets, "quick", False)))
         self.a.journal.add("optic", optic=name, before=old, by="person")
         note = (" = no optic: ZP, OSA and capillary parked (out of the anti-collision; QuickAlignment uses the zone "
                 "plate's stage constants; Data acquisition: setup Beam, no optic)") if name == co.MACRO_MIRROR else ""
@@ -612,7 +618,7 @@ class MainPanel(QtWidgets.QMainWindow):
                  "and ARPES viewer.")
 
     # ------------------------------------------------------------------ Targets & positions
-    def targets_window(self, rebuild=False):
+    def targets_window(self, rebuild=False, quick=False):
         """QuickAlignment's Stage & Optics and Rotate sample with the targets page (made when first needed)."""
         from .targets import targets_window
         if self.targets is not None and not rebuild:
@@ -628,7 +634,8 @@ class MainPanel(QtWidgets.QMainWindow):
                 motors = self.a.stage.motors(now)
         except Exception:                                   # noqa: BLE001 (no positions known)
             motors = None
-        self.targets = targets_window(self.a, qa_optic(self.optic), motors, self.move_measure)
+        self.targets = targets_window(self.a, qa_optic(self.optic), motors, self.move_measure,
+                                      quick=quick)
         self.targets.no_optic = self.optic == optics_module().MACRO_MIRROR
         return self.targets
 
@@ -640,13 +647,24 @@ class MainPanel(QtWidgets.QMainWindow):
         p.fresh = False
         html = p.result.toHtml() if result is not None else ""
         base = getattr(p, "last_file_motors", None) if result is not None else None
-        return show_answer(self.targets_window(), result, html, p.status.text(), base)
+        if not self.config_path:                            # the quick rotation only: no Stage & Optics to fill
+            window = self.raise_window(self._positions_window())
+            self.say(p.status.text() if result is not None else QUICK_ONLY)
+            return window
+        return show_answer(self._positions_window(), result, html, p.status.text(), base)
 
     def open_positions(self):
+        """Without a sample configuration: the Quick sample rotation (without pre-setup) tab only."""
         if not self.config_path:
-            self.say(NEEDS_CONFIG)
-            return None
-        return self.raise_window(self.targets_window())
+            self.say(QUICK_ONLY)
+        return self.raise_window(self._positions_window())
+
+    def _positions_window(self):
+        """The window of Targets & positions for the state: made again when it is the quick-rotation-only one and a
+        sample configuration has been chosen meanwhile (or the reverse)."""
+        quick = not self.config_path
+        rebuild = self.targets is not None and bool(getattr(self.targets, "quick", False)) != quick
+        return self.targets_window(rebuild=rebuild, quick=quick)
 
     # ------------------------------------------------------------------ ARPES viewer and its AI assistant
     def _async(self, work, then=None):

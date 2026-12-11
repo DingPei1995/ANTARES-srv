@@ -154,10 +154,12 @@ def test_main_chamber_on_the_file_backend(make_assistant):
     bare = dock.handle({"action": "prompt", "options": []})["prompt"]
     assert "Experiment log" not in bare and "Experiment update" in dock.handle(
         {"action": "prompt", "options": ["update"]})["prompt"]
-    # "positions": Targets & positions, QuickAlignment's own window (Stage & Optics, Rotate sample)
+    # "positions": Targets & positions, QuickAlignment's own window; no sample configuration chosen here: the Quick
+    # sample rotation (without pre-setup) only
     r = dock.handle({"action": "show", "window": "positions"})
     assert panel.targets is not None and panel.targets.isVisible() and not dock.isVisible()
-    assert panel.targets.tabs.currentWidget() is panel.targets.stage and "targets" in r["summary"]
+    assert panel.targets.tabs.currentWidget() is panel.targets.quick_rotation and "targets" in r["summary"]
+    assert panel.targets.tabs.count() == 1
     dock.handle({"action": "show", "window": "chamber"})
     assert window.isVisible()
     window.force_close = True
@@ -319,7 +321,7 @@ def test_cards_locked_until_the_project_folder_is_connected(make_assistant, monk
     panel.ask_config = lambda parent: asked.append(1)
     panel.refresh()
     locked = {k for k, c in panel.cards.items() if not c.button.isEnabled()}
-    assert locked == {"samples", "viewer", "acquisition", "positions"}      # positions: no configuration yet
+    assert locked == {"samples", "viewer", "acquisition"}    # positions: the quick rotation without a configuration
     assert panel.open_samples() is None and panel.open_acquisition() is None and not asked
     assert "Data storage" in panel.info.text()
     state["connected"] = True
@@ -794,8 +796,9 @@ def test_targets_and_positions_go_to_position(make_assistant, monkeypatch):
 
 
 def test_targets_card_waits_for_a_sample_configuration_and_names_it(make_assistant, tmp_path):
-    """Targets & positions: greyed until a sample configuration is chosen in Samples & devices; then its card shows,
-    in blue at the bottom left, '<sub folder>/<file>' of that configuration, and the window has its samples."""
+    """Targets & positions: without a sample configuration, only QuickAlignment's Quick sample rotation (without
+    pre-setup) tab; once one is chosen in Samples & devices its card shows, in blue at the bottom left,
+    '<sub folder>/<file>' of that configuration, and the window has its samples (Stage & Optics, Rotate sample)."""
     import shutil
     from beamtime_assistant.ui.main_panel import MainPanel
     app()
@@ -808,8 +811,21 @@ def test_targets_card_waits_for_a_sample_configuration_and_names_it(make_assista
     panel = MainPanel(a, confirm=False, guard=None)
     panel.refresh()
     card = panel.cards["positions"]
-    assert not card.button.isEnabled() and card.facts.text() == "no sample configuration yet"
-    assert panel.open_positions() is None and "sample configuration" in panel.info.text()
+    assert card.button.isEnabled() and card.facts.text().startswith("no sample configuration yet")
+    quick = panel.open_positions()
+    assert quick is not None and quick.isVisible() and "quick" in panel.info.text().lower()
+    assert quick.tabs.count() == 1 and quick.tabs.widget(0) is quick.quick_rotation
+    assert "without pre-setup" in quick.tabs.tabText(0)
+    # the same Read the motors now / From a previous scan… and Go to position… as with a sample configuration
+    assert quick.read_quick_button.text() == "Read the motors now" and quick.move_button.text() == "Go to position…"
+    now = a.exp.positions()
+    quick.read_quick_button.click()
+    m = quick.quick_rotation.measured.value()
+    assert abs(m.st - now["st"]) < 1e-3 and abs(m.srn - now["srn"]) < 1e-3
+    from beamtime_assistant.ui.move_measure import positions_of
+    assert positions_of(quick) == {}
+    quick.move_button.click()
+    assert "Nothing to go to yet" in quick.move_status.text()
     panel.ask_config = lambda parent: config
     qa = panel.open_samples()
     panel.refresh()
@@ -818,6 +834,7 @@ def test_targets_card_waits_for_a_sample_configuration_and_names_it(make_assista
     assert panel.positions.target.count() >= 2                   # its samples, before Samples and devices done
     t = panel.open_positions()
     assert t is not None and t.isVisible() and t.editor.layout_model is a.stage.session.layout
+    assert t is not quick and [t.tabs.widget(i) for i in range(t.tabs.count())] == [t.stage, t.rotation]
     qa.close()
     panel.shutdown()
 

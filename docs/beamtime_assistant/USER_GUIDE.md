@@ -71,9 +71,9 @@ connection is needed, so a local data folder is shown under Data storage.)
 | **AI assistant** | its own window, apart from ARPES viewer: monitors all the cards, the prompt and steps of the agent (section 9) |
 
 **Until the project folder is connected** (Data storage), *Samples & devices*, *ARPES viewer* and *Data
-acquisition* are greyed out (on the beamline servers; elsewhere no connection is needed). *Targets & positions* is greyed
-until a sample configuration is chosen in Samples & devices; then the bottom left of its card shows, in blue, which
-one: `<sub folder>/<file>.json`.
+acquisition* are greyed out (on the beamline servers; elsewhere no connection is needed). *Targets & positions* opens at
+any time: without a sample configuration it has only the quick sample rotation (section 5); once one is chosen in
+Samples & devices the bottom left of its card shows, in blue, which one: `<sub folder>/<file>.json`.
 
 Every window is a child of the main panel:
 
@@ -215,6 +215,13 @@ or the SN set by eye), the stage and optic positions with the schematic and the 
 tunings by ZPS/CPS*, and the rotations that keep a target on the beam. Its *Configuration…* button chooses the
 calibration configuration; the optic is the Current optics (locked here). It opens by itself after *Samples and
 devices done*.
+
+**Without a sample configuration** (nothing loaded in Samples & devices), Targets & positions opens with only
+QuickAlignment's **Quick sample rotation (without pre-setup)** tab, as in ANTARES-stage-alignment: for a sample found
+on the beam and in focus, nothing else known. Its *1. Current position* has the same *Read the motors now* and *From a
+previous scan…* buttons, and the Go to strip at the bottom sends the new position it computed (step 4 if computed,
+else step 3) with **Go to position…**, as above. Once a sample configuration is chosen, the window is made again with
+Stage && Optics and Rotate sample.
 
 ![Targets & positions: FlakeA brought onto the beam, the Go to strip at the bottom](images/04_first_position.png)
 

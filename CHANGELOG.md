@@ -10,6 +10,16 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-11
+
+**Beamtime Assistant: Targets & positions without a sample configuration.** The card is no longer greyed until a
+sample configuration is loaded in Samples & devices: without one, the window opens with only QuickAlignment's
+"Quick sample rotation (without pre-setup)" tab, as in ANTARES-stage-alignment (owner: a sample found on the beam
+with nothing prepared). Its "1. Current position" has Read the motors now / From a previous scan…, and the Go to
+strip sends the new position computed there (step 4, else step 3) with Go to position…, as with a configuration.
+Once a configuration is chosen the window is made again with Stage & Optics and Rotate sample
+(`ui/targets.py` `quick_rotation_window`, `ui/move_measure.py` `quick_positions`, `ui/main_panel.py`).
+
 ## 2026-12-10
 
 **Capillary data from the vendor (QuickAlignment c3d9382, copied into Python Control and the Beamtime Assistant).**

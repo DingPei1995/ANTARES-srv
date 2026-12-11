@@ -844,7 +844,7 @@ BLOCKS = [
     ("table", ["Card", "Opens", "Greyed until"], [
         ["Current optics", "no window: a choice (Zone plate + OSA, Capillary, Macro mirror)", "-"],
         ["Samples & devices", "a sample configuration of the project, shown (section 17)", "the project is connected"],
-        ["Targets & positions", "QuickAlignment's Stage & Optics and Rotate sample (section 18)", "a sample configuration is chosen"],
+        ["Targets & positions", "QuickAlignment's Stage & Optics and Rotate sample (section 18); without a sample configuration its Quick sample rotation (without pre-setup) only", "always"],
         ["ARPES viewer", "the experimental version, its own process (section 20)", "the project is connected"],
         ["Data acquisition", "Python Control's Data acquisition, in this process (section 21)", "the project is connected (never in manual mode)"],
         ["Motor positions", "Python Control's Main Chamber Positions (on the servers its own program)", "-"],
@@ -901,7 +901,10 @@ BLOCKS = [
           "same layout object as the stage service), with its **Stage & Optics** and **Rotate sample** tabs; its "
           "Samples tab and quick rotation are removed, its toolbar keeps *Configuration...* only, and its optic choice "
           "is locked to Current optics. It is made when a sample configuration is chosen (again after Done) and is "
-          "hidden, not destroyed, when closed."),
+          "hidden, not destroyed, when closed. Without a sample configuration (`quick_rotation_window`) it has only "
+          "QuickAlignment's **Quick sample rotation (without pre-setup)** tab, with Read the motors now / From a "
+          "previous scan... in its step 1 and the same Go to panel (`move_measure.quick_positions`: step 4, else step "
+          "3); it is made again with the two tabs once a sample configuration is chosen."),
     ("fig", "bta_targets.png", 1.0, "Figure 19 - Targets & positions: QuickAlignment's Stage & Optics; at the bottom the answers of ARPES viewer and the Go to panel (now / go to / change) with Go to position..."),
     ("h2", "Where the positions come from"),
     ("table", ["Source", "Goes to"], [

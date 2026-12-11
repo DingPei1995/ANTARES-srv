@@ -13,7 +13,9 @@ started by a person is confirmed where it is started. Measurements are started i
 
 Where the positions come from (`positions_of`): the Rotate sample tab when it is shown and has a new position, else
 the motor and optic fields of Stage && Optics (where ARPES viewer's answers and Rotate sample's "Send to Stage &&
-Optics tab" put theirs).
+Optics tab" put theirs). Without a sample configuration (the window with only the Quick sample rotation (without
+pre-setup) tab, `qa.quick`): the new position computed there (its step 4 if computed, else step 3), nothing before;
+its "1. Current position" has the same "Read the motors now" and "From a previous scan…" buttons.
 """
 from __future__ import annotations
 
@@ -53,11 +55,34 @@ def rotation_positions(qa) -> dict | None:
     return out
 
 
+def quick_positions(qa) -> dict | None:
+    """The new position of Quick sample rotation (without pre-setup): its step 4 if computed, else step 3 (SN
+    corrected or not as chosen there); None before it was computed."""
+    quick = qa.quick_rotation
+    piezo = getattr(quick.piezo, "result", None)
+    if piezo is not None:
+        motors, optic = piezo.new, piezo.optic_new
+    else:
+        r = quick.chosen()
+        if r is None:
+            return None
+        motors, optic = r.new, r.optic_new
+    out = {k: float(v) for k, v in dataclasses.asdict(motors).items() if k in MOTORS}
+    if optic is not None:
+        out["optic"] = float(optic)
+    return out
+
+
 def positions_of(qa) -> dict:
     """The positions Go to position sends: those shown in its table (the last operation of the tabs above, see
     GotoPanel); the macro mirror (no optic) moves no optic axis."""
     panel = getattr(qa, "goto", None)
-    out = dict(panel.positions) if panel is not None and panel.positions else stage_positions(qa)
+    if panel is not None and panel.positions:
+        out = dict(panel.positions)
+    elif getattr(qa, "quick", False):
+        out = quick_positions(qa) or {}
+    else:
+        out = stage_positions(qa)
     if getattr(qa, "no_optic", False):
         out.pop("optic", None)
     return out
@@ -126,6 +151,10 @@ class MoveMeasure:
             self.say(qa, "A move is running: wait for its end, or Stop.")
             return None
         target = positions_of(qa)
+        if not target:
+            self.say(qa, "Nothing to go to yet: compute the new position first (Locate the sample and compute the "
+                     "new position).")
+            return None
         if self.a.beamline.manual:
             self.say(qa, "Manual mode: nothing is sent from this PC; set these positions by hand on the beamline PC: "
                      + ", ".join(f"{k.upper()} {v:.4f}" for k, v in target.items()))
@@ -282,6 +311,14 @@ class GotoPanel(QtWidgets.QWidget):
         self.live.setInterval(LIVE_PERIOD_MS)
         self.live.timeout.connect(self.read_live)
         self.live.start()
+        if getattr(qa, "quick", False):                 # Quick sample rotation (without pre-setup) only
+            self.text = QUICK_TEXT
+            for b in qa.quick_rotation.findChildren(QtWidgets.QPushButton):   # compute, step 4
+                if b.text() not in (READ_NOW, PREVIOUS):
+                    b.clicked.connect(lambda *_: self.set_source("quick", QUICK_TEXT))
+            qa.quick_rotation.correct_sn.toggled.connect(lambda *_: self.set_source("quick", QUICK_TEXT))
+            self.set_source("quick", self.text)
+            return
         for spin in list(qa.stage.motors.boxes.values()) + [qa.stage.optic_pos]:
             spin.valueChanged.connect(lambda *_: self.set_source("stage", "Stage & Optics (its motor fields)"))
         keep = ("From Stage tab", "Send to Stage && Optics tab", READ_NOW)
@@ -301,7 +338,10 @@ class GotoPanel(QtWidgets.QWidget):
 
     def set_source(self, kind, text):
         self.kind, self.text = kind, text
-        self.positions = (rotation_positions(self.qa) if kind == "rotation" else None) or stage_positions(self.qa)
+        if kind == "quick":
+            self.positions = quick_positions(self.qa) or {}
+        else:
+            self.positions = (rotation_positions(self.qa) if kind == "rotation" else None) or stage_positions(self.qa)
         self.timer.start()
 
     def read_live(self):
@@ -349,6 +389,7 @@ class GotoPanel(QtWidgets.QWidget):
 
 
 PREVIOUS = "From a previous scan…"
+QUICK_TEXT = "Quick sample rotation (its new position)"
 READ_NOW = "Read the motors now"
 
 
@@ -435,10 +476,10 @@ def add_read_buttons(qa, read_now, previous=None, choose=None):
         if getattr(qa, "goto", None) is not None:
             qa.goto.set_source("stage", source)
 
-    def fill_rotation(now):
+    def fill_rotation(now, rot=None):
         if not now:
             return
-        rot = qa.rotation
+        rot = rot or qa.rotation
         rot.measured.set_value(dataclasses.replace(rot.measured.value(),
                                                    **{k: float(now[k]) for k in MOTORS if k in now}))
         if now.get("optic") is not None:
@@ -449,6 +490,19 @@ def add_read_buttons(qa, read_now, previous=None, choose=None):
         b.setToolTip(tip)
         b.clicked.connect(lambda *_: action())
         return b
+
+    if getattr(qa, "quick", False):                     # Quick sample rotation (without pre-setup) only
+        quick = qa.quick_rotation
+        read_button = button(READ_NOW, "The stage and the optic as read from the beamline now, into 1. Current "
+                             "position", lambda: fill_rotation(read(), quick))
+        prev_button = button(PREVIOUS, "Choose an earlier scan: its stage positions go into 1. Current position "
+                             "(nothing moves)", lambda: fill_rotation(earlier(), quick))
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(read_button)
+        row.addWidget(prev_button)
+        quick.measured.parentWidget().layout().addLayout(row)
+        qa.read_quick_button, qa.previous_quick_button = read_button, prev_button
+        return
 
     stage_button = button(READ_NOW, "The stage, the optic and the photon energy as read from the beamline now, into "
                           "the fields", lambda: fill_stage(read(), "Stage & Optics (the motors as read now)"))
