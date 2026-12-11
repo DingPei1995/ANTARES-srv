@@ -1,24 +1,24 @@
 {
-  "_doc": "Default motor limits of the staff card 'Motor limits' (config/motor_limits.py). min / max in the unit of the axis (config/acquisition.json motors.axes); null: not known. Used only when a staff member switches them on in that card (off by default); what the staff enters is kept in ~/.antares_motor_limits.json, not here. source: where each default comes from.",
+  "_doc": "Default motor limits of the staff card 'Motor limits' (config/motor_limits.py). min / max in the unit of the axis (config/acquisition.json motors.axes); null: not known. Checked against Tango on srv12 on 2026-12-11 (reports/motor_limits_srv12_2026-12-11_121303.txt): the same values; the axes with null have no limit in Tango (attribute min/max not specified, controller software limits 0 / 0 or none): the staff types them in the card. Used only when a staff member switches them on in that card (off by default); what the staff enters is kept in ~/.antares_motor_limits.json, not here. source: where each default comes from.",
   "enabled": false,
   "axes": {
     "S-T":   {"min": -7.0,  "max": 7.0,   "source": "scan limits of config/acquisition.json (beamline scientist, 2026-11-12)"},
     "S-Z":   {"min": 34.0,  "max": 46.0,  "source": "scan limits of config/acquisition.json (beamline scientist, 2026-11-12)"},
     "S-N":   {"min": -12.0, "max": 65.0,  "source": "travel of SN (beamline, 2026-11-17; QuickAlignment); Tango has no software limit (0 / 0)"},
-    "S-Rn":  {"min": -1.0,  "max": 183.1, "source": "PowerPMAC software limits min/maxPositionSoftwareLimit (Tango library srv12, 2026-12-07)"},
-    "S-Rz":  {"min": -63.5, "max": 47.0,  "source": "PowerPMAC software limits min/maxPositionSoftwareLimit (Tango library srv12, 2026-12-07)"},
+    "S-Rn":  {"min": -1.0,  "max": 183.1, "source": "PowerPMAC software limits min/maxPositionSoftwareLimit (Tango, srv12 2026-12-07 and 2026-12-11)"},
+    "S-Rz":  {"min": -63.5, "max": 47.0,  "source": "PowerPMAC software limits min/maxPositionSoftwareLimit (Tango, srv12 2026-12-07 and 2026-12-11); tighter than the attribute max 60"},
     "PI X":  {"min": 0.0,   "max": 300.0, "source": "Tango attribute min/max (i12-m-cx1/ex/pi X) and scan limits"},
     "PI Y":  {"min": 0.0,   "max": 300.0, "source": "Tango attribute min/max (i12-m-cx1/ex/pi Y) and scan limits"},
     "PI Z":  {"min": 0.0,   "max": 300.0, "source": "Tango attribute min/max (i12-m-cx1/ex/pi Z)"},
-    "ZP X":  {"min": null,  "max": null,  "source": "not known: no Tango limit (min/max not specified, software limits 0 / 0)"},
-    "ZP Z":  {"min": null,  "max": null,  "source": "not known: no Tango limit (min/max not specified, software limits 0 / 0)"},
-    "ZP S":  {"min": -20.0, "max": 60.0,  "source": "Tango attribute min/max of i12-m-cx1/op/zp-mt_zs position (Tango library srv12, 2026-12-07)"},
-    "OSA X": {"min": null,  "max": null,  "source": "not known: no Tango limit (min/max not specified, software limits 0 / 0)"},
-    "OSA Z": {"min": null,  "max": null,  "source": "not known: no Tango limit (min/max not specified, software limits 0 / 0)"},
-    "OSA S": {"min": null,  "max": null,  "source": "not known: no Tango limit (min/max not specified, software limits 0 / 0)"},
-    "M1A":   {"min": -60000.0, "max": 100000.0, "source": "Tango attribute min/max of i12-m-c02/op/mir1-mt_rz.2 position (Tango library srv12, 2026-12-07)"},
-    "CAP S": {"min": null,  "max": 100.0, "source": "Tango attribute max of i12-m-cx1/op/cap-mt-ts position (min not specified)"},
-    "CAP X": {"min": null,  "max": null,  "source": "not known: no Tango limit (min/max not specified)"},
-    "CAP RZ": {"min": null, "max": null,  "source": "not known: no Tango limit (min/max not specified)"}
+    "ZP X":  {"min": null,  "max": null,  "source": "no limit in Tango (srv12 2026-12-11: min/max not specified, software limits 0 / 0): to type by the staff"},
+    "ZP Z":  {"min": null,  "max": null,  "source": "no limit in Tango (srv12 2026-12-11: min/max not specified, software limits 0 / 0): to type by the staff"},
+    "ZP S":  {"min": -20.0, "max": 60.0,  "source": "Tango attribute min/max of i12-m-cx1/op/zp-mt_zs position (Tango, srv12 2026-12-07 and 2026-12-11)"},
+    "OSA X": {"min": null,  "max": null,  "source": "no limit in Tango (srv12 2026-12-11: min/max not specified, software limits 0 / 0): to type by the staff"},
+    "OSA Z": {"min": null,  "max": null,  "source": "no limit in Tango (srv12 2026-12-11: min/max not specified, software limits 0 / 0): to type by the staff"},
+    "OSA S": {"min": null,  "max": null,  "source": "no limit in Tango (srv12 2026-12-11: min/max not specified, software limits 0 / 0): to type by the staff"},
+    "M1A":   {"min": -60000.0, "max": 100000.0, "source": "Tango attribute min/max of i12-m-c02/op/mir1-mt_rz.2 position (Tango, srv12 2026-12-07 and 2026-12-11)"},
+    "CAP S": {"min": null,  "max": 100.0, "source": "Tango attribute max of i12-m-cx1/op/cap-mt-ts position (srv12 2026-12-11; min not specified)"},
+    "CAP X": {"min": null,  "max": null,  "source": "no limit in Tango (srv12 2026-12-11: min/max not specified, no software limit): to type by the staff"},
+    "CAP RZ": {"min": null, "max": null,  "source": "no limit in Tango (srv12 2026-12-11: min/max not specified, no software limit): to type by the staff"}
   }
 }

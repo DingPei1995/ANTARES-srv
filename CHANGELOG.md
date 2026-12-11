@@ -35,6 +35,11 @@ of 2026-12-07 (S-Rn / S-Rz software limits, PI 0..300, ZP S -20..60, M1A, CAP S 
 OSA X / Z / S, CAP X / RZ: server test `tools/test_motor_limits.sh` (read only) reads them from Tango. The staff's
 values go to `~/.antares_motor_limits.json` (shared by srv11 / srv12; git pull never stops).
 
+**Motor limits read from Tango (srv12 12:13, `reports/motor_limits_srv12_2026-12-11_121303.txt`).** The same values
+as the defaults; no limit in Tango for ZP X / Z, OSA X / Z / S, CAP X / RZ, nor the min of CAP S (their defaults stay
+empty: the staff types them in the card); S-Rz keeps the controller's software limits -63.5 .. 47 (tighter than its
+attribute max 60). The test is archived (`tools/archive/test_motor_limits.sh`).
+
 ## 2026-12-10
 
 **Capillary data from the vendor (QuickAlignment c3d9382, copied into Python Control and the Beamtime Assistant).**

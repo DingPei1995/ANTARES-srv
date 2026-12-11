@@ -1,11 +1,11 @@
 #!/bin/bash -l
 # Server test (2026-12-11): the limits of the motors as Tango knows them - READ ONLY (nothing written, no command).
-# Double-click this file, or the desktop icon "ANTARES server test" (tools/lib/server_test.sh) runs it.
+# Done (srv12 2026-12-11 12:13, reports/motor_limits_srv12_2026-12-11_121303.txt; archived); can be run again by hand.
 # tools/motor_limits_read.py reads, for every axis of config/acquisition.json, the attribute configuration of its
 # position (min / max), the position now, the attributes and properties about limits (software limits, limit
 # switches), and proposes the defaults of the staff card "Motor limits" (config/motor_limits.json).
 # Report: reports/motor_limits_<server>_<time>.txt (upload it). About 1 minute.
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
 REPORT="$REPORTS/motor_limits_$(hostname -s)_$(date +%F_%H%M%S).txt"
@@ -20,7 +20,7 @@ PY="${ANTARES_PYTHON:-$HOME/miniforge3/envs/antares/bin/python}"
     else
         (cd "$REPO/programs/python_control" && env -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
             PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 \
-            timeout 300 "$PY" -u "$REPO/tools/motor_limits_read.py" "$@" 2>&1)
+            timeout 300 "$PY" -u "$REPO/tools/archive/motor_limits_read.py" "$@" 2>&1)
         echo "exit code: $?"
     fi
     echo

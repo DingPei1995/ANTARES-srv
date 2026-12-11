@@ -1,5 +1,5 @@
 """Server test (2026-12-11): the limits of the motors as Tango knows them - READ ONLY. Run by
-tools/test_motor_limits.sh (double-click).
+tools/archive/test_motor_limits.sh (done on srv12 2026-12-11, archived).
 
 Why: the staff card "Motor limits" of Python Control (config/motor_limits.py, off by default) has defaults only where
 something is known (config/motor_limits.json). The Tango library of 2026-12-07 has no limit for ZP X, ZP Z, OSA X /
@@ -20,7 +20,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+ROOT = os.path.dirname(os.path.dirname(HERE))                  # tools/archive -> the repository
 ACQUISITION = os.path.join(ROOT, "programs", "python_control", "config", "acquisition.json")
 DEFAULTS = os.path.join(ROOT, "programs", "python_control", "config", "motor_limits.json")
 NOT_SET = ("not specified", "", "nan", "none")

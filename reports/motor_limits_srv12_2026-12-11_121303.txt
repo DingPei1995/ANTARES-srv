@@ -1,0 +1,269 @@
+=== Motor limits in Tango - READ ONLY
+Fri Dec 11 12:13:03 CET 2026
+srv12.antares.rcl
+TANGO_HOST=tangodb:20001,tangodb:20002  user com-antares
+
+TANGO_HOST=tangodb:20001,tangodb:20002
+
+=== S-N: i12-m-cx1/ex/sample-mt_sn/position
+default now: min -12.0, max 65.0 (travel of SN (beamline, 2026-11-17; QuickAlignment); Tango has no software limit (0 / 0))
+class: PowerPMACAxis   state: STANDBY
+attribute config: min_value=Not specified max_value=Not specified unit=' ' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: 0.29846875
+  forwardLimitSwitch = False
+  backwardLimitSwitch = False
+  maxPositionSoftwareLimit = 0.0
+  minPositionSoftwareLimit = 0.0
+  property AxisDefinition = ['9::AA']
+  property AxisInitPosition = ['-11.6703']
+  property AxisInitType = ['LSBWD:1']
+  property AxisInitVelocity = ['2.5']
+  property __maxPositionSoftwareLimit = ['0']
+  property __minPositionSoftwareLimit = ['0']
+PROPOSED: nothing (no limit in Tango)
+
+=== S-Z: i12-m-cx1/ex/sample-mt_sz/position
+default now: min 34.0, max 46.0 (scan limits of config/acquisition.json (beamline scientist, 2026-11-12))
+class: PowerPMACAxis   state: STANDBY
+attribute config: min_value=Not specified max_value=Not specified unit=' ' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: 37.302
+  forwardLimitSwitch = False
+  backwardLimitSwitch = False
+  maxPositionSoftwareLimit = 0.0
+  minPositionSoftwareLimit = 0.0
+  property AxisDefinition = ['11::AA']
+  property AxisInitPosition = ['-9.749']
+  property AxisInitType = ['LSBWD:1']
+  property AxisInitVelocity = ['2']
+  property __maxPositionSoftwareLimit = ['0']
+  property __minPositionSoftwareLimit = ['0']
+PROPOSED: nothing (no limit in Tango)
+
+=== S-T: i12-m-cx1/ex/sample-mt_st/position
+default now: min -7.0, max 7.0 (scan limits of config/acquisition.json (beamline scientist, 2026-11-12))
+class: PowerPMACAxis   state: STANDBY
+attribute config: min_value=Not specified max_value=Not specified unit=' ' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: -0.6987999999999971
+  forwardLimitSwitch = False
+  backwardLimitSwitch = False
+  maxPositionSoftwareLimit = 0.0
+  minPositionSoftwareLimit = 0.0
+  property AxisDefinition = ['10::AA']
+  property AxisInitPosition = ['-25.115']
+  property AxisInitType = ['LSBWD:1']
+  property AxisInitVelocity = ['5']
+PROPOSED: nothing (no limit in Tango)
+
+=== S-Rn: i12-m-cx1/ex/sample-mt_srn/position
+default now: min -1.0, max 183.1 (PowerPMAC software limits min/maxPositionSoftwareLimit (Tango library srv12, 2026-12-07))
+class: PowerPMACAxis   state: STANDBY
+attribute config: min_value=Not specified max_value=Not specified unit=' ' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: 120.001650408
+  forwardLimitSwitch = False
+  backwardLimitSwitch = False
+  maxPositionSoftwareLimit = 183.10000016175
+  minPositionSoftwareLimit = -1.000000028885742
+  property AxisDefinition = ['8::AA']
+  property AxisInitPosition = ['0']
+  property AxisInitType = ['LSBWD:1']
+  property AxisInitVelocity = ['5']
+  property __maxPositionSoftwareLimit = ['183.1']
+  property __minPositionSoftwareLimit = ['-1']
+PROPOSED: min -1.000000028885742, max 183.10000016175 (controller software limits)
+
+=== S-Rz: i12-m-cx1/ex/sample-mt_srz/position
+default now: min -63.5, max 47.0 (PowerPMAC software limits min/maxPositionSoftwareLimit (Tango library srv12, 2026-12-07))
+class: PowerPMACAxis   state: STANDBY
+attribute config: min_value=Not specified max_value=60.0 unit=' ' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: 0.003508689000001308
+  forwardLimitSwitch = False
+  backwardLimitSwitch = False
+  maxPositionSoftwareLimit = 47.00000080153125
+  minPositionSoftwareLimit = -63.500000666437494
+  property AxisDefinition = ['7::AA']
+  property AxisInitPosition = ['-63']
+  property AxisInitType = ['LSBWD:1']
+  property AxisInitVelocity = ['5']
+  property __maxPositionSoftwareLimit = ['47']
+  property __minPositionSoftwareLimit = ['-63.5']
+PROPOSED: min None, max 60.0 (Tango attribute min/max)
+
+=== PI X: i12-m-cx1/ex/pi/X
+default now: min 0.0, max 300.0 (Tango attribute min/max (i12-m-cx1/ex/pi X) and scan limits)
+class: TangoParser   state: ON
+attribute config: min_value=0.0 max_value=300.0 unit='um' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+Xmao now: 166.0
+PROPOSED: min 0.0, max 300.0 (Tango attribute min/max)
+
+=== PI Y: i12-m-cx1/ex/pi/Y
+default now: min 0.0, max 300.0 (Tango attribute min/max (i12-m-cx1/ex/pi Y) and scan limits)
+class: TangoParser   state: ON
+attribute config: min_value=0.0 max_value=300.0 unit='um' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+Ymao now: 76.0
+PROPOSED: min 0.0, max 300.0 (Tango attribute min/max)
+
+=== PI Z: i12-m-cx1/ex/pi/Z
+default now: min 0.0, max 300.0 (Tango attribute min/max (i12-m-cx1/ex/pi Z))
+class: TangoParser   state: ON
+attribute config: min_value=0.0 max_value=300.0 unit='um' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+Zmao now: 150.0
+PROPOSED: min 0.0, max 300.0 (Tango attribute min/max)
+
+=== ZP X: i12-m-cx1/op/zp-mt_zx/position
+default now: min None, max None (not known: no Tango limit (min/max not specified, software limits 0 / 0))
+class: PowerPMACAxis   state: STANDBY
+attribute config: min_value=Not specified max_value=Not specified unit=' mm' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: 0.3543
+  forwardLimitSwitch = False
+  backwardLimitSwitch = False
+  maxPositionSoftwareLimit = 0.0
+  minPositionSoftwareLimit = 0.0
+  property AxisDefinition = ['1::AA']
+  property AxisInitPosition = ['-0.976']
+  property AxisInitType = ['LSBWD:1']
+  property AxisInitVelocity = ['0.5']
+  property __minPositionSoftwareLimit = ['0']
+PROPOSED: nothing (no limit in Tango)
+
+=== ZP Z: i12-m-cx1/op/zp-mt_zz/position
+default now: min None, max None (not known: no Tango limit (min/max not specified, software limits 0 / 0))
+class: PowerPMACAxis   state: STANDBY
+attribute config: min_value=Not specified max_value=Not specified unit=' ' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: 23.361
+  forwardLimitSwitch = False
+  backwardLimitSwitch = False
+  maxPositionSoftwareLimit = 0.0
+  minPositionSoftwareLimit = 0.0
+  property AxisDefinition = ['3::AA']
+  property AxisInitPosition = ['-4.1227']
+  property AxisInitType = ['LSBWD:1']
+  property AxisInitVelocity = ['1.8']
+  property __maxPositionSoftwareLimit = ['0']
+  property __minPositionSoftwareLimit = ['0']
+PROPOSED: nothing (no limit in Tango)
+
+=== ZP S: i12-m-cx1/op/zp-mt_zs/position
+default now: min -20.0, max 60.0 (Tango attribute min/max of i12-m-cx1/op/zp-mt_zs position (Tango library srv12, 2026-12-07))
+class: PowerPMACAxis   state: STANDBY
+attribute config: min_value=-20.0 max_value=60.0 unit=' ' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: 54.10835
+  forwardLimitSwitch = False
+  backwardLimitSwitch = False
+  maxPositionSoftwareLimit = 0.0
+  minPositionSoftwareLimit = 0.0
+  property AxisDefinition = ['2::AA']
+  property AxisInitPosition = ['-22.3']
+  property AxisInitType = ['LSBWD:1']
+  property AxisInitVelocity = ['2']
+PROPOSED: min -20.0, max 60.0 (Tango attribute min/max)
+
+=== OSA X: i12-m-cx1/op/osa-mt_ox/position
+default now: min None, max None (not known: no Tango limit (min/max not specified, software limits 0 / 0))
+class: PowerPMACAxis   state: STANDBY
+attribute config: min_value=Not specified max_value=Not specified unit=' mm' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: -2.1902
+  forwardLimitSwitch = False
+  backwardLimitSwitch = False
+  maxPositionSoftwareLimit = 0.0
+  minPositionSoftwareLimit = 0.0
+  property AxisDefinition = ['4::AA']
+  property AxisInitPosition = ['-4.659']
+  property AxisInitType = ['LSBWD:1']
+  property AxisInitVelocity = ['0.5']
+PROPOSED: nothing (no limit in Tango)
+
+=== OSA Z: i12-m-cx1/op/osa-mt_oz/position
+default now: min None, max None (not known: no Tango limit (min/max not specified, software limits 0 / 0))
+class: PowerPMACAxis   state: STANDBY
+attribute config: min_value=Not specified max_value=Not specified unit=' ' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: -5.0029
+  forwardLimitSwitch = False
+  backwardLimitSwitch = False
+  maxPositionSoftwareLimit = 0.0
+  minPositionSoftwareLimit = 0.0
+  property AxisDefinition = ['6::AA']
+  property AxisInitPosition = ['-6.4656']
+  property AxisInitType = ['LSBWD:1']
+  property AxisInitVelocity = ['1']
+  property __maxPositionSoftwareLimit = ['0']
+  property __minPositionSoftwareLimit = ['0']
+PROPOSED: nothing (no limit in Tango)
+
+=== OSA S: i12-m-cx1/op/osa-mt_os/position
+default now: min None, max None (not known: no Tango limit (min/max not specified, software limits 0 / 0))
+class: PowerPMACAxis   state: STANDBY
+attribute config: min_value=Not specified max_value=Not specified unit=' ' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: 72.0034
+  forwardLimitSwitch = False
+  backwardLimitSwitch = False
+  maxPositionSoftwareLimit = 0.0
+  minPositionSoftwareLimit = 0.0
+  property AxisDefinition = ['5::AA']
+  property AxisInitPosition = ['-1.85']
+  property AxisInitType = ['LSBWD:1']
+  property AxisInitVelocity = ['2']
+  property __minPositionSoftwareLimit = ['0']
+PROPOSED: nothing (no limit in Tango)
+
+=== M1A: i12-m-c02/op/mir1-mt_rz.2/position
+default now: min -60000.0, max 100000.0 (Tango attribute min/max of i12-m-c02/op/mir1-mt_rz.2 position (Tango library srv12, 2026-12-07))
+class: GalilAxis   state: STANDBY
+attribute config: min_value=-60000.0 max_value=100000.0 unit='UU' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: -217.0
+  backwardLimitSwitch = False
+  forwardLimitSwitch = False
+  property AxisInitPosition = ['0']
+  property AxisInitType = ['LSBWD:1;FI:1']
+  property AxisInitVelocity = ['0']
+PROPOSED: min -60000.0, max 100000.0 (Tango attribute min/max)
+
+=== CAP S: i12-m-cx1/op/cap-mt-ts/position
+default now: min None, max 100.0 (Tango attribute max of i12-m-cx1/op/cap-mt-ts position (min not specified))
+class: GalilAxis   state: STANDBY
+attribute config: min_value=Not specified max_value=100.0 unit='mm' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: 0.0
+  backwardLimitSwitch = False
+  forwardLimitSwitch = False
+  property AxisInitPosition = ['-1']
+  property AxisInitType = ['LSBWD:1']
+  property AxisInitVelocity = ['0']
+PROPOSED: min None, max 100.0 (Tango attribute min/max)
+
+=== CAP X: i12-m-cx1/op/cap-mt-tx/position
+default now: min None, max None (not known: no Tango limit (min/max not specified))
+class: GalilAxis   state: STANDBY
+attribute config: min_value=Not specified max_value=Not specified unit='mm' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: 0.0
+  backwardLimitSwitch = False
+  forwardLimitSwitch = False
+  property AxisInitPosition = ['-1']
+  property AxisInitType = ['LSBWD:1']
+  property AxisInitVelocity = ['0']
+PROPOSED: nothing (no limit in Tango)
+
+=== CAP RZ: i12-m-cx1/op/cap-mt-rz/position
+default now: min None, max None (not known: no Tango limit (min/max not specified))
+class: GalilAxis   state: STANDBY
+attribute config: min_value=Not specified max_value=Not specified unit='deg' min_alarm=Not specified max_alarm=Not specified min_warning=Not specified max_warning=Not specified
+position now: -0.358
+  backwardLimitSwitch = False
+  forwardLimitSwitch = False
+  property AxisInitPosition = ['43']
+  property AxisInitType = ['LSFWD:1;FH:-1']
+  property AxisInitVelocity = ['0']
+PROPOSED: nothing (no limit in Tango)
+
+=== Proposed limits (copy into config/motor_limits.json where they are right)
+    "S-Rn": {"min": -1.000000028885742, "max": 183.10000016175, "source": "controller software limits (i12-m-cx1/ex/sample-mt_srn, 2026-12-11)"},
+    "S-Rz": {"min": null, "max": 60.0, "source": "Tango attribute min/max (i12-m-cx1/ex/sample-mt_srz, 2026-12-11)"},
+    "PI X": {"min": 0.0, "max": 300.0, "source": "Tango attribute min/max (i12-m-cx1/ex/pi, 2026-12-11)"},
+    "PI Y": {"min": 0.0, "max": 300.0, "source": "Tango attribute min/max (i12-m-cx1/ex/pi, 2026-12-11)"},
+    "PI Z": {"min": 0.0, "max": 300.0, "source": "Tango attribute min/max (i12-m-cx1/ex/pi, 2026-12-11)"},
+    "ZP S": {"min": -20.0, "max": 60.0, "source": "Tango attribute min/max (i12-m-cx1/op/zp-mt_zs, 2026-12-11)"},
+    "M1A": {"min": -60000.0, "max": 100000.0, "source": "Tango attribute min/max (i12-m-c02/op/mir1-mt_rz.2, 2026-12-11)"},
+    "CAP S": {"min": null, "max": 100.0, "source": "Tango attribute min/max (i12-m-cx1/op/cap-mt-ts, 2026-12-11)"},
+no limit in Tango: S-N, S-Z, S-T, ZP X, ZP Z, OSA X, OSA Z, OSA S, CAP X, CAP RZ
+exit code: 0
+
+=== Done
+Report: /home/experiences/antares/com-antares/Desktop/ANTARES-srv-main/reports/motor_limits_srv12_2026-12-11_121303.txt

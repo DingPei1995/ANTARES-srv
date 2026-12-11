@@ -8,10 +8,10 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
-**2026-12-11, Motor limits (Python Control, staff card, off by default):** server test now in `tools/`:
-`test_motor_limits.sh` (read only, about 1 min) reads the limits of every motor from Tango; upload
-`reports/motor_limits_<server>_<time>.txt`, then put the right values into `config/motor_limits.json` (the axes with
-null) and move the test to `tools/archive/`. To check on srv: staff mode -> Motor limits -> switch on, Save -> type a
+**2026-12-11, Motor limits (Python Control, staff card, off by default):** Tango read on srv12 12:13
+(`reports/motor_limits_srv12_2026-12-11_121303.txt`, test archived; `tools/` holds no test now): the defaults are
+confirmed; ZP X / Z, OSA X / Z / S, CAP X / RZ and the min of CAP S have no limit in Tango (to type by the staff in
+the card; S-N / S-Z / S-T: software limits 0 / 0, the defaults are the travel and scan limits). To check on srv: staff mode -> Motor limits -> switch on, Save -> type a
 value outside in Main Chamber Positions (refused, nothing sent) -> switch off again.
 **2026-12-11, Beamtime Assistant quick rotation:** Targets & positions without a sample configuration = the quick
 rotation only; Read the motors now asks to save the sample found (a configuration of one sample). To check on srv:
