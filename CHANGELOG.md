@@ -55,6 +55,21 @@ label (`slit_axis`: "Angle (deg)" or "Position along slit (mm)"; from the lens m
 `livedata.slit_axis_label`); the Data viewer labels the cut and the map with it; a Map (DeflX) in a spatial mode is
 warned in the form, the scan list and the start box (`ScanManager.lens_warnings`), and the scan log says SPATIAL.
 
+**Python Control: Beamline scan (staff), any motors x any detectors (owner: checks of the beamline optics, as COOX's
+ScanServer).** The motors of the beamline optics (M1 (A+B+C), V / H slits, monochromator Grating Rx / Mirror Rx /
+Grating Tx, Mono energy, exit slit aperture / position, Wolter M3Z / M4Z / Rz) and of the main chamber not used
+before (pinhole S / X / Z, Cap Rx) are axes now (`motors.axes`, marked `staff`: offered only in the staff scans,
+refused by Go to position of the scan list; recorded in every NeXus file as the other motors). The undulators are
+not axes: they follow the photon energy (axis hv). The new staff window **Beamline scan** scans one or two of these
+(or DeflX, hv) against any detectors read at every point: the analyser, the MCP of the CX0 camera, the photodiodes
+C05 / CX0, any Tango attribute (`generic.Plan.extras`, sensor "detectors"). Each detector is a curve in the Data
+viewer, and a 2D scan draws the one chosen, with *Image of* under the image to switch; each is a `data_NN` of the
+NeXus file named by its Tango attribute (actuators now carry `units`); at the end the axes go back to the start,
+stay, or go to the maximum. Data format's per-point values are merged with the scan's own (they were replaced).
+ARPES viewer (upstream 017d521, copied) titles these axes and detectors as the beamline names them (Grating Rx,
+Diode CX0, MCP (CX0)) and lists each detector of a 2D scan by name, only in Python Control's files: COOX's files
+read exactly as before (checked file by file on every ANTARES file of its tests, before / after).
+
 **ARPES viewer (upstream fee5fec, copied): the spatial lens mode.** ARPES viewer's ANTARES reader reads
 `MBSAcquisition_1/slit_axis` / `xscale_name` (else the lens mode): in L4MSpat5 the slit axis is "Position along slit
 (mm)" (Cut, Map, SPEM, photon-energy scans; DeflX stays an angle), `SlitAxis` is in the info table and the k

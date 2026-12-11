@@ -216,6 +216,8 @@ DATA ACQUISITION  (separate program: Data_Acquisition.pyw)
     - tab: Beamline Alignment
     - tab: Motor scan
     - tab: SigRay vs MCP (capillary alignment)
+    - tab: Beamline scan (staff): any 1-2 axes (beamline optics: M1, slits, monochromator, Wolter; main chamber;
+      DeflX, hv; no undulator) x any detectors (analyser, MCP, photodiodes C05 / CX0, any Tango attribute)
     - tab: Scan sequence (combine scans)
     - tab: Scan server and data recording
 

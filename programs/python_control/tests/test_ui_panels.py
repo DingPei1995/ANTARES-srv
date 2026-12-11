@@ -498,24 +498,24 @@ def main():
     pump(0.5)
     titles = [acq.titles_by_key[k] for k in acq.keys]
     check("windows in order: Analyser, SPEM, Focus, Map/Cut, Photon energy, Scan sequence, Beamline alignment "
-          "(then the Data viewer), Data format; Motor scan and SigRay; Data storage (no card) last", titles == [
+          "(then the Data viewer), Data format; Motor scan, SigRay and Beamline scan (staff); Data storage (no card) last", titles == [
               "Analyser (GenAcqTE.vi)", "SPEM", "Focus Scan", "Map/Cut Scan", "Photon Energy Scan",
               "Scan sequence (combine scans)", "Beamline Alignment", "Data format", "Motor scan",
-              "SigRay vs MCP (capillary alignment)", "Data storage"], titles)
+              "SigRay vs MCP (capillary alignment)", "Beamline scan (staff)", "Data storage"], titles)
     order = [e[0] for e in acq.entries]
     check("no Data storage card (set in the Beamtime Assistant); the Data viewer card before the staff cards; "
           "started alone, the data line has 'Connect the data ...'",
           "@viewer" in acq.buttons and "@viewer" not in acq.keys and "@recording" not in acq.cards
           and "@recording" not in order and order.index("@viewer") < order.index("motor_scan")
           and acq.data_button.text().startswith("Connect the data"), order)
-    staff_cards = [acq.cards[k] for k in ("motor_scan", "sigray_mcp")]
+    staff_cards = [acq.cards[k] for k in ("motor_scan", "sigray_mcp", "beamline_scan")]
     hidden_before = not any(c.isVisible() for c in staff_cards)
     acq.header.staff.click()                            # ctx.staff_ok: the staff question was answered
     pump(0.1)
     shown = all(c.isVisible() for c in staff_cards)
     acq.header.staff.click()
     pump(0.1)
-    check("Motor scan and SigRay vs MCP: shown only in staff mode", hidden_before and shown
+    check("Motor scan, SigRay vs MCP and Beamline scan: shown only in staff mode", hidden_before and shown
           and not any(c.isVisible() for c in staff_cards))
     check("setup: Normal by default; 'Test: no beam, no ZP / capillary' and 'Beam, no optic' can be chosen",
           acq.setup.currentData() == "normal" and acq.setup.count() == 3 and scans.setup == "normal")
@@ -706,7 +706,7 @@ def main():
     check("scan running: only Map/Cut and the settings (Analyser, Data viewer, Data format) can be opened",
           open_ == sorted(["map_cut", "@analyser", "@viewer", "@format"])
           and locked == sorted(["motor_scan", "photon_energy", "spem", "focus", "beamline_alignment",
-                                "sigray_mcp", "@custom"]), (open_, locked))
+                                "sigray_mcp", "beamline_scan", "@custom"]), (open_, locked))
     refused_window = acq.open_key("spem")
     allowed_window = acq.open_key("@analyser")
     pump(0.3)

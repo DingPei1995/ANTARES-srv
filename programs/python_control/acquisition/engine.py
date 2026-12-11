@@ -448,7 +448,8 @@ class ScanContext(object):
             record.setdefault("photon_energy", self.photon_energy)
         if getattr(self, "recorded", None) and not self.dry:     # Data format: read at every point
             reading = time.time()
-            record.setdefault("recorded", data_format.read_point(self.gateway, self.recorded))
+            # merged with what the scan itself recorded (the detectors of a Beamline scan)
+            record["recorded"] = dict(data_format.read_point(self.gateway, self.recorded), **(record.get("recorded") or {}))
             self.timing.add("recorded", time.time() - reading)
         saving = time.time()
         self.step_points = done

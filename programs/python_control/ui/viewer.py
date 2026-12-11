@@ -23,7 +23,9 @@ Layout
                   its cut on the right. Drawn as ARPES viewer draws ANTARES spatial scans
                   (spatial_orientation()): ST / PIX across, SZ / PIY up; ST, SZ and PIX reversed.
           cut     analyser test run: the spectrum (sum over the angles).
-          curve   other scans (beamline alignment...): the curves against the scanned value.
+          curve   other scans (beamline alignment...): the curves against the scanned value; a Beamline scan
+                  (staff): one curve per detector ("series").
+          A 2D Beamline scan draws one of its detectors (the "Image of" box under the image; the scan's choice first).
   below   progress, state and log of the running scan (they are not shown in the scan windows).
 Under each image: Min% / Max% / Gamma / Clip of its colour scale, as in ARPES viewer (ui/imageview.py).
 Right-click on the cut: the integrated EDC (the cut summed over all angles) instead, and back.
@@ -305,6 +307,12 @@ class ViewerWindow(QMainWindow):
         self.raster.clicked.connect(self._raster_clicked)
         raster_box.addWidget(self.raster, 1)
         raster_row = QHBoxLayout()
+        self.image_of = QComboBox()                     # Beamline scan: which detector is drawn
+        self.image_of.setToolTip("Several detectors were read at every point (Beamline scan): the one drawn. "
+                                 "The scan's choice first.")
+        self.image_of.setVisible(False)
+        self.image_of.currentIndexChanged.connect(lambda _i: self._draw_raster())
+        raster_row.addWidget(self.image_of)
         raster_row.addWidget(LevelBar(self.raster), 1)
         self.raster_goto = self._goto_button()
         raster_row.addWidget(self.raster_goto)
@@ -431,6 +439,10 @@ class ViewerWindow(QMainWindow):
         self.group.clear()
         self.group.blockSignals(False)
         self.group.setVisible(False)
+        self.image_of.blockSignals(True)
+        self.image_of.clear()
+        self.image_of.blockSignals(False)
+        self.image_of.setVisible(False)
         self.number.blockSignals(True)
         self.number.setRange(0, 0)
         self.number.blockSignals(False)
@@ -804,10 +816,17 @@ class ViewerWindow(QMainWindow):
         nx, ny = int(pts[-1].get("nx") or 1), int(pts[-1].get("ny") or 1)
         image = np.full((ny, nx), np.nan, dtype=np.float32)
         xs, ys = {}, {}
+        drawn = self._image_series(pts)
+
+        def value_of(p):
+            if drawn is None:
+                return float(p.get("total") or 0.0)
+            value = (p.get("series") or {}).get(drawn)
+            return float(value) if isinstance(value, (int, float)) else np.nan
         for p in pts:
             ix, iy = int(p["ix"]), int(p["iy"])
             if 0 <= ix < nx and 0 <= iy < ny:
-                image[iy, ix] = float(p.get("total") or 0.0)
+                image[iy, ix] = value_of(p)
                 xs[ix], ys[iy] = float(p.get("x") or ix), float(p.get("y") or iy)
 
         def spec(values, n):
@@ -820,7 +839,7 @@ class ViewerWindow(QMainWindow):
         x_label, y_label = pts[-1].get("x_label", "X"), pts[-1].get("y_label", "Y")
         swap, invert_x, invert_y = spatial_orientation(x_label, y_label)
         self._raster_swap = swap
-        title = "total intensity, %d of %d points" % (len(pts), nx * ny)
+        title = "%s, %d of %d points" % (drawn or "total intensity", len(pts), nx * ny)
         self.raster.set_inverted(invert_x, invert_y)
         if swap:                                        # the first scanned axis is SZ / PIY: drawn up, not across
             self.raster.set_data(image.T, spec(ys, ny), spec(xs, nx), y_label, x_label, title)
@@ -840,8 +859,38 @@ class ViewerWindow(QMainWindow):
                 if isinstance(p.get(key + "_read"), (int, float)):
                     part += " (read %.6g)" % p[key + "_read"]
                 text.append(part)
+            if drawn is not None:
+                return "   ".join(text) + "   " + "   ".join(
+                    "%s %s" % (k, "%.4g" % v if isinstance(v, (int, float)) else "-")
+                    for k, v in (p.get("series") or {}).items())
             return "   ".join(text) + "   total %.4g" % float(p.get("total") or 0.0)
         self.raster.describe = describe
+
+    def _image_series(self, pts):
+        """The detector drawn in the raster when the points carry several (Beamline scan: "series", the scan's choice
+        "image_of" first); None: the total intensity, as before."""
+        names = []
+        for p in pts:
+            for name in (p.get("series") or {}):
+                if name not in names:
+                    names.append(name)
+        if not names or not any(p.get("image_of") for p in pts):
+            self.image_of.setVisible(False)
+            return None
+        chosen = pts[-1].get("image_of")
+        if chosen in names:
+            names.remove(chosen)
+            names.insert(0, chosen)
+        current = [self.image_of.itemText(i) for i in range(self.image_of.count())]
+        if current != names:
+            keep = self.image_of.currentText()
+            self.image_of.blockSignals(True)
+            self.image_of.clear()
+            self.image_of.addItems(names)
+            self.image_of.setCurrentIndex(names.index(keep) if keep in names else 0)
+            self.image_of.blockSignals(False)
+        self.image_of.setVisible(True)
+        return self.image_of.currentText() or names[0]
 
     def _raster_tick(self):
         self._draw_raster()

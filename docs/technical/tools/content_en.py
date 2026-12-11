@@ -541,7 +541,7 @@ BLOCKS = [
           "On the servers it is opened **from the Beamtime Assistant** (in the Assistant's process, section 21); "
           "started alone (`run.sh control --module acquisition`) it serves the scan tests. Its launcher has one card "
           "per window: Analyser (GenAcqTE.vi), SPEM, Focus Scan, Map/Cut Scan, Photon Energy Scan, Scan sequence, "
-          "Beamline Alignment, Data viewer, and in staff mode Motor scan and SigRay vs MCP. Only one analyser "
+          "Beamline Alignment, Data viewer, and in staff mode Motor scan, SigRay vs MCP and Beamline scan. Only one analyser "
           "measurement window is open at a time; while a scan runs, the other measurement cards are locked."),
     ("shot", "20_acquisition.png", 0.9, "Figure 12 - Data acquisition's launcher: the acquisition mode, the Setup line, the Data storage line (the data connection, set in the Beamtime Assistant), the cards and STOP SCAN."),
     ("table", ["Line of the launcher", "Meaning"], [
@@ -564,6 +564,7 @@ BLOCKS = [
         ["Scan sequence", "The scans above combined, run one after the other"],
         ["Motor scan (staff)", "Any one or two axes; on S-Rn / S-Rz the sample point is kept on the beam (QuickAlignment model)"],
         ["Beamline Alignment, SigRay vs MCP", "M1A against two photodiodes; a raster read on the MCP camera"],
+        ["Beamline scan (staff)", "As COOX's ScanServer, for the checks of the beamline optics: one or two axes - any motor of `motors.axes`, the beamline optics included (M1, slits, monochromator motors and energy / exit slit, Wolter mirrors, pinhole, Cap Rx: axes marked `staff`, offered only in the staff scans), DeflX, hv; not the undulators, which follow hv - against any detectors read at every point: the analyser (its regions), the MCP of the CX0 camera, the photodiodes C05 / CX0, any Tango attribute (`generic.Plan.extras`). Each detector is a curve in the Data viewer (a 2D scan: the image of the one chosen, *Image of* under it) and a `data_NN` of the NeXus file named by its Tango attribute (ARPES viewer titles them Grating Rx, Diode CX0, MCP (CX0)...). At the end: back to the start, stay, or to the maximum. Moving the beamline optics is said in the start box and the log"],
     ], [1.6, 5]),
     ("h2", "Checks before a scan starts"),
     ("ul", [

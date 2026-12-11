@@ -354,8 +354,26 @@
         "device": "i12-m-cx1/op/cap-mt-rz",
         "attribute": "position",
         "_note": "capillary rotation Rz: the Galil motor CAP-MT-RZ (2026-11-30, the user: Cap Rz is this motor; the ANC350 piezo i12-m-cx1/op/cap_rz, in ALARM, is no longer used)"
-      }
+      },
+      "Pinhole S": {"device": "i12-m-cx1/op/pin-mt_ps", "attribute": "position", "staff": true, "group": "Main chamber"},
+      "Pinhole X": {"device": "i12-m-cx1/op/pin-mt_px", "attribute": "position", "staff": true, "group": "Main chamber"},
+      "Pinhole Z": {"device": "i12-m-cx1/op/pin-mt_pz", "attribute": "position", "staff": true, "group": "Main chamber"},
+      "CAP RX": {"device": "i12-m-cx1/op/cap_rx", "attribute": "position", "staff": true, "group": "Main chamber"},
+      "M1 (A+B+C)": {"device": "i12-m-c02/op/mir1-mt_rz.1", "attribute": "position", "staff": true, "group": "Beamline optics", "unit": "UU"},
+      "V slit gap": {"device": "i12-m-c04/op/fent_v.1-mt_ec", "attribute": "position", "staff": true, "group": "Beamline optics"},
+      "V slit position": {"device": "i12-m-c04/op/fent_v.1-mt_tx.1", "attribute": "position", "staff": true, "group": "Beamline optics"},
+      "H slit gap": {"device": "i12-m-c05/op/fent_h.1-mt_ec", "attribute": "position", "staff": true, "group": "Beamline optics", "unit": "mm"},
+      "Grating Rx": {"device": "i12-m-c04/op/mono1-mt_rx.1", "attribute": "position", "staff": true, "group": "Beamline optics"},
+      "Mirror Rx": {"device": "i12-m-c04/op/mono1-mt_rx.2", "attribute": "position", "staff": true, "group": "Beamline optics"},
+      "Grating Tx": {"device": "i12-m-c04/op/mono1-mt_tx.1", "attribute": "position", "staff": true, "group": "Beamline optics", "unit": "mm"},
+      "Mono energy": {"device": "i12-m-c04/op/mono1", "attribute": "energy", "staff": true, "group": "Beamline optics", "unit": "eV"},
+      "Exit slit aperture": {"device": "i12-m-c04/op/mono1", "attribute": "exitSlitAperture", "staff": true, "group": "Beamline optics", "unit": "um"},
+      "Exit slit position": {"device": "i12-m-c04/op/mono1", "attribute": "exitSlitPosition", "staff": true, "group": "Beamline optics", "unit": "mm"},
+      "M3Z": {"device": "i12-m-c08/op/wolt-mt_tz.1", "attribute": "position", "staff": true, "group": "Beamline optics", "unit": "UU"},
+      "M4Z": {"device": "i12-m-c08/op/wolt-mt_tz.2", "attribute": "position", "staff": true, "group": "Beamline optics", "unit": "UU"},
+      "Wolter Rz": {"device": "i12-m-c08/op/wolt-mt_rz.1", "attribute": "position", "staff": true, "group": "Beamline optics", "unit": "UU"}
     },
+    "_staff_axes": "Axes with \"staff\": true (2026-12-11, owner: checks of the beamline optics): the motors of the panels Beamline optics (M1, slits, monochromator, Wolter mirrors) and Main Chamber Positions (pinhole, Cap Rx) that are not used by the other scans. Offered only in the staff scans (Motor scan, SigRay vs MCP, Beamline scan); recorded in every NeXus file as the other motors. The undulators are left out: they change with the photon energy (axis hv, the beamline energy). Not verified on the beamline: the states of these devices during a move (MOVING, like the other axes?) and the mono1 attributes as axes. Limits: the staff card Motor limits (config/motor_limits.py).",
     "_limits": "limits: lowest and highest position a scan may ask for (motor limits given by the beamline scientist 2026-11-12). A scan with a value outside is refused before anything is sent."
   },
   "diodes": {

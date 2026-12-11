@@ -15,8 +15,13 @@ A Plan is:
     sensor      "mbs" (the analyser: energy regions, kept per point: E vs K cut / EDC / total; regions either OUTSIDE
                 the points - one region configured, then all its points: Map/Cut and every 2D scan - or INSIDE -
                 at every point each region in turn, configured only when it changes: Photon Energy, 1D scans),
-                "mcp" (the MCP of the CX0 camera, sum of its image or of a ROI) or "attributes" (Tango attributes
-                read after a dwell time, e.g. the photodiodes of the beamline alignment).
+                "mcp" (the MCP of the CX0 camera, sum of its image or of a ROI), "attributes" (Tango attributes
+                read after a dwell time, e.g. the photodiodes of the beamline alignment) or "detectors" (only the
+                extras below, after a dwell time: the Beamline scan without the analyser).
+    extras      what is read at every point besides the sensor (Beamline scan, staff): {"mcp": bool, "mcp_label",
+                "attributes": {label: {"device", "attribute"}}, "names": {label: Tango name}, "primary": label}:
+                into the point's "series" (the Data viewer's curves / images) and "recorded" (the NeXus file:
+                one data_NN each, long_name = the Tango attribute).
     before      moves made once before everything (SPEM rough image: the piezo stage to its centre).
     recording   kept for the callers; unused since 2026-12-01 (no SOLEIL RecordingManager: the NeXus file is
                 written by this program, acquisition/nexus_file.py),
@@ -149,7 +154,7 @@ class Plan(object):
                  region_loop="inside", outer=None, before=None, deflx=None, tracking=None, optic=None,
                  recording="standard", warn_energies=None, says=(), mcp=None, roi=None, attributes=None,
                  dwell_s=None, acquire_xy=False, post=None, size_regions=None, saved_slices=None,
-                 follow_energy=False):
+                 follow_energy=False, extras=None):
         self.scan_id, self.axes, self.sensor = scan_id, list(axes), sensor
         self.regions = list(regions)            # [(region number, region dict), ...]
         self.keep, self.detector, self.region_loop = keep, detector, region_loop
@@ -162,6 +167,11 @@ class Plan(object):
         self.size_regions = size_regions        # regions for the size estimate of a 2D scan (default: regions)
         self.saved_slices = saved_slices        # the slices of each cut combined to this many before saving
         self.follow_energy = follow_energy      # an energy-dependent scan: the exit slit aperture follows hv (exit_slit_for)
+        self.extras = extras                    # read at every point besides the sensor (Beamline scan)
+
+    @property
+    def uses_mcp(self):
+        return self.sensor == "mcp" or bool((self.extras or {}).get("mcp"))
 
     @property
     def two_d(self):
@@ -192,8 +202,11 @@ class Plan(object):
                     total += sum(_grid_size(self.axes, r) * _region_seconds(r) for _, r in regions)
                 else:
                     total += _grid_size(self.axes, None) * sum(_region_seconds(r) for _, r in regions)
-            elif self.sensor == "attributes":
+            elif self.sensor in ("attributes", "detectors"):
                 total += _grid_size(self.axes, None) * float(self.dwell_s or 0)
+                if self.uses_mcp:
+                    exposure = item.get("exposure_ms") or (self.mcp or {}).get("default_exposure_ms", 100.0)
+                    total += _grid_size(self.axes, None) * 2 * float(exposure) / 1000.0
             else:
                 exposure = item.get("exposure_ms") or (self.mcp or {}).get("default_exposure_ms", 100.0)
                 total += _grid_size(self.axes, None) * 2 * float(exposure) / 1000.0
@@ -314,6 +327,8 @@ class _Runner(object):
         elif plan.sensor == "mcp":
             value = self.mcp_intensity(self.exposure)
             record.update(total=value if value is not None else 0.0, mcp_intensity=value)
+        elif plan.sensor == "detectors":                # only the extras, after the dwell time
+            ctx.wait(plan.dwell_s)
         else:                                           # Tango attributes after the dwell time
             ctx.wait(plan.dwell_s)
             series = {}
@@ -323,7 +338,40 @@ class _Runner(object):
                 series[plan.attributes.get("series_label", "%s") % name] = value
             record["series"] = series
             record["total"] = record.get(plan.attributes.get("result")) or 0.0
+        if plan.extras:
+            self.read_extras(record)
         self.point(record)
+
+    def read_extras(self, record):
+        """The extras of the plan at this point (Beamline scan): the MCP, Tango attributes (the photodiodes...).
+        Into record["series"] (with the analyser's total), record["recorded"] by Tango name (NeXus data_NN) and
+        record["image_of"] (the detector the Data viewer draws as the image of a 2D scan). A value that cannot be
+        read is None (NaN in the file) and said once in the scan log."""
+        plan, ctx, extras = self.plan, self.ctx, self.plan.extras
+        values = {}
+        if extras.get("mcp"):
+            values[extras.get("mcp_label", "MCP")] = self.mcp_intensity(self.exposure)
+        for label, spec in (extras.get("attributes") or {}).items():
+            try:
+                value = ctx.read_value(spec["device"], spec["attribute"])
+                values[label] = float(value) if value is not None else None
+            except Exception as exc:                    # noqa: BLE001 (one detector: the scan goes on)
+                values[label] = None
+                said = self.__dict__.setdefault("_unreadable", set())
+                if label not in said:
+                    said.add(label)
+                    ctx.say("%s (%s/%s) not read: %s" % (label, spec["device"], spec["attribute"], exc))
+        series = {}
+        if plan.sensor == "mbs" and record.get("total") is not None:
+            series[extras.get("analyser_label", "Analyser (total)")] = record["total"]
+        series.update(values)
+        record["series"] = series
+        names = extras.get("names") or {}
+        recorded = dict(record.get("recorded") or {})
+        recorded.update({names.get(label, label): value for label, value in values.items()})
+        record["recorded"] = recorded
+        if extras.get("primary"):
+            record["image_of"] = extras["primary"]
 
     def mcp_intensity(self, exposure_ms):
         """Wait for a frame taken entirely after the last move (two new frames of currentFrame, at most
@@ -387,7 +435,7 @@ class _Runner(object):
             ctx.say(text)
         for axis, value in plan.before.items():
             ctx.move(axis, value)
-        if plan.sensor == "mcp":
+        if plan.uses_mcp:
             self.start_camera()
         if plan.sensor == "mbs" and plan.region_loop == "inside" and plan.deflx is not None:
             ctx.set_deflector_x(plan.deflx)             # Photon Energy, 1D scans: DeflX once, before everything
@@ -399,7 +447,7 @@ class _Runner(object):
             for item in plan.outer_items():
                 self.run_item(item)
         finally:
-            if plan.sensor == "mcp":
+            if plan.uses_mcp:
                 self.stop_camera()
         return plan.post(self.points, ctx) if plan.post is not None else None
 

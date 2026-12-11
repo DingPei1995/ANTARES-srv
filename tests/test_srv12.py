@@ -459,7 +459,11 @@ runs = [("map_cut", {"regions": [dict(REG, position="All", deflx_from=-1.0, defl
         ("motor_scan", {"x_axis": "S-T", "x_from": 1, "x_to": 2, "x_step": 0.5, "regions": [REG],
                         "keep": "Total intensity"}),
         ("beamline_alignment", {"m1a_from": 0, "m1a_to": 1, "n_steps": 3, "integration_s": 0}),
-        ("sigray_mcp", {"x_from": 110, "x_to": 112, "x_step": 1, "y_from": 50, "y_to": 60, "y_step": 10})]
+        ("sigray_mcp", {"x_from": 110, "x_to": 112, "x_step": 1, "y_from": 50, "y_to": 60, "y_step": 10}),
+        ("beamline_scan", {"x_axis": "M3Z", "x_from": 0, "x_to": 2, "x_step": 1, "use_mcp": True, "dwell_s": 0.01}),
+        ("beamline_scan_2d", {"x_axis": "Grating Rx", "x_from": 0, "x_to": 1, "x_step": 1, "y_axis": "M1 (A+B+C)",
+                              "y_from": 0, "y_to": 2, "y_step": 1, "dwell_s": 0.01, "image_of": "Diode C05",
+                              "at_end": "Stay at the end"})]
 out = {}
 for sid, params in runs + [("spem_stopped", None), ("map_spatial", None)]:
     if sid == "map_spatial":                            # a Map in the spatial lens mode L4MSpat5
@@ -475,7 +479,7 @@ for sid, params in runs + [("spem_stopped", None), ("map_spatial", None)]:
         m.stop()
         key = "spem_stopped"
     else:
-        m.start(sid, params)
+        m.start(sid.replace("_2d", ""), params)
         key = sid
     while m.is_busy():
         time.sleep(0.05)
@@ -487,7 +491,9 @@ for sid, params in runs + [("spem_stopped", None), ("map_spatial", None)]:
         cube = scan.value4d if scan.value4d is not None else scan.value
         out[key] = {"state": m.status()["state"], "kind": scan.kind, "shape": list(cube.shape),
                     "sum": float(sum(float(abs(v).sum()) for v in [cube[i] for i in range(cube.shape[0])])),
-                    "labels": scan.labels, "no_angle": bool(scan.info.get("scan.no_angle_axis"))}
+                    "labels": scan.labels, "no_angle": bool(scan.info.get("scan.no_angle_axis")),
+                    "channels": scan.info.get("curve.channels"),
+                    "rows": [r["title"] for r in antares.list_datasets(path)]}
 print(json.dumps(out))
 """
 
@@ -526,6 +532,13 @@ def test_nexus_files_open_in_arpes_viewer(tmp_path, per_point):
     assert r["focus"]["kind"] == "spem_4d" and r["focus"]["shape"] == [3, 2, 20, 120]
     assert r["motor_scan"]["kind"] == "mdc" and r["beamline_alignment"]["kind"] == "mdc"
     assert r["sigray_mcp"]["kind"] == "cut" and r["sigray_mcp"]["shape"] == [2, 3]
+    # the Beamline scan (staff): ARPES viewer titles its motor and detectors as the beamline names them
+    assert r["beamline_scan"]["kind"] == "mdc" and r["beamline_scan"]["labels"]["x"] == "M3Z (UU)"
+    channels = r["beamline_scan"]["channels"].split("|")    # with Data format's values too when per_point
+    assert {"MCP (CX0)", "Diode C05", "Diode CX0"} <= set(channels) and len(channels) == (5 if per_point else 3)
+    assert r["beamline_scan_2d"]["kind"] == "cut" and r["beamline_scan_2d"]["shape"] == [3, 2]
+    rows = sorted(t.split(" against ")[0] for t in r["beamline_scan_2d"]["rows"])
+    assert {"Diode C05", "Diode CX0"} <= set(rows) and len(rows) == (4 if per_point else 2)
     assert r["spem_stopped"]["state"] == "stopped" and r["spem_stopped"]["kind"] == "spem_4d"
     assert r["spem_stopped"]["shape"][:2] == [3, 10] and r["spem_stopped"]["sum"] > 0
     assert all(v["sum"] > 0 for v in r.values())

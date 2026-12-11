@@ -1064,6 +1064,235 @@ DEFAULT_MCP = {"camera": "i12-m-cx0/dt/vg.1-lima", "exposure_attribute": "exposu
 
 
 # in the order of the launcher of the Data acquisition program (Motor scan and SigRay last: staff mode only)
+class BeamlineScan(Scan):
+    """Staff (owner, 2026-12-11): any one or two axes - the motors of the beamline optics (M1, slits, monochromator,
+    Wolter mirrors), of the main chamber, DeflX, the photon energy hv - x any detectors read at every point: the
+    analyser, the MCP of the CX0 camera, the photodiodes C05 / CX0, any Tango attribute. As the ScanServer of COOX,
+    for the checks of the beamline optics. The undulators are not axes: they follow the photon energy (hv)."""
+    id, title, source, in_queue = "beamline_scan", "Beamline scan (staff)", "LineScan / Multi_LineScan (ScanServer)", True
+    description = ("Staff: one or two axes (any motor of the beamline optics or the main chamber, DeflX, hv) x the "
+                   "detectors ticked, read at every point: the analyser (its energy regions; a 2D scan: one), the MCP "
+                   "of the CX0 camera (sum of its image or of a ROI), the photodiodes C05 / CX0, any Tango attribute "
+                   "(device/attribute, comma between them). Without the analyser the detectors are read after the "
+                   "dwell time. The undulators are not axes: they follow the photon energy (hv). Moving the beamline "
+                   "optics changes the beam of everything downstream: at the end the axes go back to their start "
+                   "(or stay, or go to the maximum of the detector drawn).")
+    tables = [{"key": "regions", "label": "Analyser energy regions (used when 'Analyser' is ticked; 2D: one region)",
+               "max_rows": 4, "columns": REGION_COLUMNS, "group": ANALYSER,
+               "default_rows": [{"enabled": True, "fix_energy": 95.0}]}]
+    DETECTORS = ("Analyser (total)", "MCP (CX0)", "Diode C05", "Diode CX0", "First other attribute")
+    AT_END = ("Back to the start", "Stay at the end", "Go to the maximum")
+
+    @staticmethod
+    def axes_of(config):
+        axes = list(config["motors"]["axes"])
+        return axes + [a for a in SPECIAL_AXES if a != "hv" or not energy_scans_waiting(config)]
+
+    def _fields(self, config):
+        axes = self.axes_of(config)
+        rng = axis_row("x", "X (slow)", group="Axes") + axis_row("y", "Y (fast)", group="Axes")
+        return ([{"key": "x_axis", "label": "X axis (slow)", "type": "choice", "choices": axes,
+                  "default": "M1A" if "M1A" in axes else axes[0], "group": "Axes"},
+                 {"key": "y_axis", "label": "Y axis (fast; none = 1D scan)", "type": "choice",
+                  "choices": ["none"] + axes, "default": "none", "group": "Axes"}] + rng +
+                [{"key": "use_analyser", "label": "Analyser (its energy regions below)", "type": "bool",
+                  "default": False, "group": "Detectors"},
+                 {"key": "keep", "label": "Analyser: kept per point", "type": "choice", "choices": KEEP_CHOICES,
+                  "default": "Total intensity", "group": "Detectors"}, SAVED_SLICES,
+                 {"key": "use_mcp", "label": "MCP of the CX0 camera (sum of its image)", "type": "bool",
+                  "default": False, "group": "Detectors"},
+                 {"key": "mcp_exposure_ms", "label": "MCP exposure (ms; empty = as it is)", "type": "number",
+                  "default": None, "group": "Detectors"},
+                 {"key": "roi", "label": "MCP ROI: x, y, width, height (empty = whole image)", "type": "text",
+                  "default": "", "group": "Detectors"},
+                 {"key": "diode_c05", "label": "Photodiode C05 (after the monochromator)", "type": "bool",
+                  "default": True, "group": "Detectors"},
+                 {"key": "diode_cx0", "label": "Photodiode CX0 (after the Wolter mirrors)", "type": "bool",
+                  "default": True, "group": "Detectors"},
+                 {"key": "attributes", "label": "Other Tango attributes (device/attribute, comma between them)",
+                  "type": "text", "default": "", "group": "Detectors"},
+                 {"key": "dwell_s", "label": "Dwell time before reading (s; without the analyser)", "type": "number",
+                  "default": 0.5, "group": "Detectors"},
+                 {"key": "image_of", "label": "Drawn as the image / used for the maximum", "type": "choice",
+                  "choices": list(self.DETECTORS), "default": "Diode CX0", "group": "Detectors"},
+                 {"key": "at_end", "label": "At the end", "type": "choice", "choices": list(self.AT_END),
+                  "default": self.AT_END[0], "group": "Axes"}])
+
+    def axis_names(self, config):
+        return {"x": {"field": "x_axis", "map": None}, "y": {"field": "y_axis", "map": None}}
+
+    def two_d(self, params):
+        return params["y_axis"] != "none"
+
+    def view_for(self, params):
+        if self.two_d(params):
+            return "raster"
+        return "map" if params.get("use_analyser") and params.get("keep") == "E vs K (image)" else "curve"
+
+    @staticmethod
+    def parse_attributes(text):
+        """'dev/ice/name/attr, ...' -> [(device, attribute)]; ScanError for a malformed name."""
+        out = []
+        for part in str(text or "").replace(";", ",").replace("\n", ",").split(","):
+            name = part.strip()
+            if not name:
+                continue
+            pieces = name.split("/")
+            if len(pieces) < 4 or not all(pieces):
+                raise ScanError("Other attributes: '%s' is not device/attribute (domain/family/member/attribute)"
+                                % name)
+            out.append(("/".join(pieces[:-1]), pieces[-1]))
+        return out
+
+    def detectors(self, params, config):
+        """{label: Tango name} of the detectors ticked, in order; the labels as in DETECTORS (the other attributes:
+        their own names)."""
+        mcp = dict(DEFAULT_MCP, **(config.get("mcp") or {}))
+        diodes = config.get("diodes") or {}
+        out = {}
+        if params.get("use_analyser"):
+            out["Analyser (total)"] = "analyser"
+        if params.get("use_mcp"):
+            out["MCP (CX0)"] = "%s/%s" % (mcp["camera"], mcp["image_attribute"])
+        for key, name in (("diode_c05", "C05"), ("diode_cx0", "CX0")):
+            spec = diodes.get(name)
+            if params.get(key) and isinstance(spec, dict):
+                out["Diode %s" % name] = "%s/%s" % (spec["device"], spec["attribute"])
+        for device, attribute in self.parse_attributes(params.get("attributes")):
+            out["%s/%s" % (device, attribute)] = "%s/%s" % (device, attribute)
+        return out
+
+    def primary(self, params, config):
+        """The label of the detector drawn as the image (and used for the maximum)."""
+        found = self.detectors(params, config)
+        wanted = params.get("image_of")
+        if wanted == "First other attribute":
+            others = [k for k in found if k not in self.DETECTORS]
+            return others[0] if others else None
+        return wanted if wanted in found else None
+
+    def check(self, params, config):
+        found = self.detectors(params, config)
+        if not found:
+            raise ScanError("Tick at least one detector (analyser, MCP, a photodiode or another attribute)")
+        if self.primary(params, config) is None:
+            raise ScanError("'Drawn as the image' (%s) is not among the detectors ticked" % params.get("image_of"))
+        if params.get("use_analyser"):
+            self.check_regions(params["regions"])
+            regions = [r for r in params["regions"] if r["enabled"]]
+            if not regions:
+                raise ScanError("Analyser: enable at least one energy region")
+            if self.two_d(params) and len(regions) > 1:
+                raise ScanError("A 2D scan with the analyser uses one energy region (%d enabled)" % len(regions))
+        axes = [("X", params["x_axis"], "x")] + ([("Y", params["y_axis"], "y")] if self.two_d(params) else [])
+        if self.two_d(params) and params["x_axis"] == params["y_axis"]:
+            raise ScanError("The X and Y axes must be different")
+        for name, axis, a in axes:
+            if params["%s_from" % a] is None or params["%s_to" % a] is None:
+                raise ScanError("%s (%s): from and to are needed" % (name, axis))
+            if axis in config["motors"]["axes"]:
+                for key in ("%s_from" % a, "%s_to" % a):
+                    check_axis_value(config, axis, params[key], name)
+        params["_roi"] = SigRayMcpScan._roi(params.get("roi"))
+
+    def refuse(self, params, config):
+        if "hv" not in (params.get("x_axis"), params.get("y_axis")):
+            return
+        text = energy_scans_waiting(config)
+        if text:
+            raise ScanError("Beamline scan on hv (photon energy): %s" % text)
+
+    def _values(self, params, a):
+        return frange(params["%s_from" % a], params["%s_to" % a], params["%s_step" % a])
+
+    def count(self, params):
+        if self.two_d(params):
+            return len(self._values(params, "x")) * len(self._values(params, "y"))
+        regions = len([r for r in params["regions"] if r["enabled"]]) if params.get("use_analyser") else 1
+        return len(self._values(params, "x")) * max(1, regions)
+
+    def photon_energies(self, params, current):
+        if "hv" in (params["x_axis"], params["y_axis"]):
+            return self._values(params, "x" if params["x_axis"] == "hv" else "y")
+        return super(BeamlineScan, self).photon_energies(params, current)
+
+    def needs_positions(self, params):
+        return True
+
+    def run(self, ctx, params):
+        """The generic scan; the positions of the scanned axes read first (for 'Back to the start')."""
+        from . import preflight
+        names = [params["x_axis"]] + ([params["y_axis"]] if self.two_d(params) else [])
+        now = preflight.read_positions(ctx.gateway, ctx.config, axes=names)
+        return generic.execute(ctx, self.plan_for(params, ctx.config, now))
+
+    def plan(self, params, config, now):
+        found = self.detectors(params, config)
+        primary = self.primary(params, config)
+        mcp = dict(DEFAULT_MCP, **(config.get("mcp") or {}))
+        diodes = config.get("diodes") or {}
+        attributes = {}
+        for label, name in found.items():
+            if label in ("Analyser (total)", "MCP (CX0)"):
+                continue
+            device, attribute = name.rsplit("/", 1)
+            attributes[label] = {"device": device, "attribute": attribute}
+        extras = {"mcp": bool(params.get("use_mcp")), "mcp_label": "MCP (CX0)", "attributes": attributes,
+                  "names": {label: name for label, name in found.items() if label != "Analyser (total)"},
+                  "primary": primary, "analyser_label": "Analyser (total)"}
+        axes = [generic.Axis(params["x_axis"], self._values(params, "x"))]
+        if self.two_d(params):
+            axes.append(generic.Axis(params["y_axis"], self._values(params, "y")))
+        regions = [(i, r) for i, r in enumerate(params["regions"], 1) if r["enabled"]] \
+            if params.get("use_analyser") else []
+        hv = "hv" in [a.name for a in axes]
+        motors = config["motors"]["axes"]
+        optics = [a.name for a in axes if (motors.get(a.name) or {}).get("group") == "Beamline optics"]
+        says = ["detectors: %s; drawn: %s" % (", ".join("%s (%s)" % (k, v) for k, v in found.items()), primary)]
+        if optics:
+            says.append("moves the beamline optics (%s): the beam changes for everything downstream"
+                        % ", ".join(optics))
+        if hv:
+            says.append(generic.exit_slit_says(config, self.photon_energies(params, None)))
+        start = {a.name: now.get(a.name) for a in axes if a.is_motor}
+        at_end = params.get("at_end") or self.AT_END[0]
+
+        def finish(points, ctx):
+            """'Back to the start' / 'Go to the maximum' of the detector drawn; the line of the result."""
+            text = "%d points" % len(points)
+            values = [(p, (p.get("series") or {}).get(primary)) for p in points]
+            values = [(p, v) for p, v in values if isinstance(v, (int, float))]
+            best = max(values, key=lambda pv: pv[1]) if values else None
+            if best is not None:
+                where = ", ".join("%s = %.6g" % (a.name, best[0].get(k)) for a, k in zip(axes, ("x", "y"))
+                                  if best[0].get(k) is not None)
+                text += "; %s maximum %.4g at %s" % (primary, best[1], where)
+            if at_end == "Back to the start":
+                moved = [(name, value) for name, value in start.items() if value is not None]
+                for name, value in moved:
+                    ctx.move(name, value)
+                text += "; back to the start (%s)" % ", ".join("%s %.6g" % m for m in moved) if moved else \
+                    "; start positions not read: left at the end"
+            elif at_end == "Go to the maximum" and best is not None:
+                for a, k in zip(axes, ("x", "y")):
+                    if a.is_motor and best[0].get(k) is not None:
+                        ctx.move(a.name, best[0][k])
+                text += "; moved to the maximum"
+            return text
+        outer = [{"exposure_ms": params["mcp_exposure_ms"]}] if params.get("use_mcp") and \
+            params.get("mcp_exposure_ms") is not None else None
+        two_d = self.two_d(params)
+        return generic.Plan(self.id, axes, sensor="mbs" if params.get("use_analyser") else "detectors",
+                            regions=regions[:1] if two_d else regions, keep=params["keep"],
+                            detector=self.detector(params, config) if params.get("use_analyser") else None,
+                            saved_slices=saved_slices(params), region_loop="outside" if two_d else "inside",
+                            optic=_optic_default(config), acquire_xy=two_d, outer=outer, mcp=mcp,
+                            roi=params.get("_roi"), dwell_s=params.get("dwell_s") or 0.0, extras=extras,
+                            post=finish, says=says, follow_energy=hv, recording=None,
+                            warn_energies=self.photon_energies(params, None) if hv else None)
+
+
+# --------------------------------------------------------------------------
 class GoToPosition(Scan):
     """Go to a position chosen on the Data viewer's cursor: the best focus of a Focus scan (ZP S / CAP S), the best
     point of a SPEM (S-T, S-Z or PI X, PI Y). Started by the Data acquisition program after its own question, as a
@@ -1115,6 +1344,9 @@ class GoToPosition(Scan):
         for axis, value in moves:
             if axis not in config["motors"]["axes"]:
                 raise ScanError("Go to position: '%s' is not a motor of config/acquisition.json" % axis)
+            if config["motors"]["axes"][axis].get("staff"):
+                raise ScanError("Go to position: '%s' is a staff axis (beamline optics): move it in its panel "
+                                "or with the Beamline scan (staff)" % axis)
             check_axis_value(config, axis, value, "Go to position")
 
     def count(self, params):
@@ -1134,4 +1366,4 @@ class GoToPosition(Scan):
 
 
 ALL = [SpemScan(), FocusScan(), MapCutScan(), PhotonEnergyScan(), BeamlineAlignment(), MotorScan(),
-       SigRayMcpScan(), SetBeam(), AnalyserTest(), GoToPosition()]
+       SigRayMcpScan(), BeamlineScan(), SetBeam(), AnalyserTest(), GoToPosition()]

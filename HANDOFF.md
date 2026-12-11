@@ -15,6 +15,11 @@ the card; S-N / S-Z / S-T: software limits 0 / 0, the defaults are the travel an
 every value typed in the panels (47, beamline optics included); 18 have a default, the others have no limit in Tango
 nor COOX and are to be typed by the staff (owner or staff: give the values). To check on srv: staff mode -> Motor limits -> switch on, Save -> type a
 value outside in Main Chamber Positions (refused, nothing sent) -> switch off again.
+**2026-12-11, Beamline scan (staff, Python Control):** any 1-2 motors (beamline optics included) x any detectors.
+To check on srv (staff mode): a short 1D scan of one beamline-optics motor (e.g. M3Z, a few steps around its
+position) with the two photodiodes: do these devices show MOVING during a move (the scan waits on it), and does
+"back to the start" bring it back? Then Mono energy / exit slit as axes (mono1 attributes), the MCP as a detector,
+and the file in ARPES viewer (Diode C05 / CX0 names).
 **2026-12-11, spatial lens mode L4MSpat5 (Python Control):** the slit axis is labelled "Position along slit (mm)" (Data
 viewer; NeXus `MBSAcquisition_1/xscale_name`, `slit_axis`); a DeflX map in that mode is warned. To check on srv: a
 short Map/Cut in L4MSpat5 with DeflX fixed: XScaleName read as 'Y Position(mm)'? the Data viewer's label? ARPES viewer

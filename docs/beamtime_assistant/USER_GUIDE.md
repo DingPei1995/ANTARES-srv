@@ -373,7 +373,7 @@ connection and *Show in the Beamtime Assistant* brings the main panel to the fro
 | Beamline Alignment | M1 and the photodiodes |
 | Data viewer | Python Control's Data viewer, a program of its own: the 2D cut of every point, the map or SPEM image |
 | Data format | what the NeXus file records about the beamline: at the start of each scan (motors, photon energy, temperature, ring current: the default) and, if added, at every point (e.g. the sample temperature along a long SPEM); *COOX's list* adds what COOX's recording chain records (about 80 values at the start; hv, PI X / Y / Z, Phi, Theta with every point); *Browse...* every device of the Tango database, grouped; *Save* keeps the choice, *Default* goes back |
-| Motor scan, SigRay vs MCP | staff mode only |
+| Motor scan, SigRay vs MCP, Beamline scan | staff mode only; the Beamline scan is for the checks of the beamline optics: any one or two motors (M1, slits, monochromator, Wolter mirrors, main chamber) against any detectors (analyser, MCP, photodiodes, any Tango attribute) |
 
 ![Map/Cut](images/18_map_cut.png)
 

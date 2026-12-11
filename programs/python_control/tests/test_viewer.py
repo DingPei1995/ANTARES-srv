@@ -305,6 +305,22 @@ def main():
     check("viewer: unticked, the picture fills the space again", not win.map.equal_aspect
           and (win.map._area().width(), win.map._area().height()) == area_free)
 
+    # ---- Beamline scan (staff), 2D: one of its detectors drawn, chosen under the image
+    status, _frames = run("beamline_scan", {"x_axis": "Grating Rx", "x_from": 0, "x_to": 1, "x_step": 1,
+                                            "y_axis": "M1 (A+B+C)", "y_from": 0, "y_to": 2, "y_step": 1,
+                                            "dwell_s": 0.01, "image_of": "Diode C05", "at_end": "Stay at the end"})
+    items = [win.image_of.itemText(i) for i in range(win.image_of.count())]
+    first_title = win.raster.title
+    win.image_of.setCurrentIndex(1)
+    pump(0.2)
+    check("Beamline scan 2D: the raster draws the detector chosen in the scan, the others in 'Image of'",
+          status["state"] == "finished" and win.view == "raster" and not win.image_of.isHidden()
+          and items == ["Diode C05", "Diode CX0"] and first_title.startswith("Diode C05")
+          and win.raster.title.startswith("Diode CX0"), (status["message"], items, first_title, win.raster.title))
+    status, _frames = run("beamline_scan", {"x_axis": "M3Z", "x_from": 0, "x_to": 2, "x_step": 1, "dwell_s": 0.01})
+    check("Beamline scan 1D: one curve per detector", status["state"] == "finished" and win.view == "curve"
+          and set(win.curve.curves) == {"Diode C05", "Diode CX0"}, (status["message"], list(win.curve.curves)))
+
     win.close()
     print("\n%d checks, %d failed" % (len(CHECKS), CHECKS.count(False)))
     return 0 if all(CHECKS) else 1

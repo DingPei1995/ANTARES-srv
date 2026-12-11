@@ -47,6 +47,7 @@ Nothing here imports Qt.
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import re
 import warnings
@@ -881,13 +882,90 @@ def _attr_text(item, *names) -> str:
     return ""
 
 
+#: The names the beamline uses for the motors and detectors of the ANTARES
+#: beamline optics and main chamber, by Tango device (or device/attribute
+#: where one device has several): what ANTARES Python Control's panels and its
+#: Beamline scan (staff, 2026-12-11) call them. A scan of the beamline optics
+#: records the Tango attribute (``i12-m-c04/op/mono1-mt_rx.1/position``);
+#: its axis and sensors are titled with these names -- in the files of ANTARES
+#: Python Control only (:data:`_PYTHON_CONTROL_FILE`): COOX's files keep the
+#: titles they always had.
+ANTARES_DEVICE_NAMES = {
+    "i12-m-c02/op/mir1-mt_rz.1": "M1 (A+B+C)",
+    "i12-m-c02/op/mir1-mt_rz.2": "M1A",
+    "i12-m-c04/op/fent_v.1-mt_ec": "V slit gap",
+    "i12-m-c04/op/fent_v.1-mt_tx.1": "V slit position",
+    "i12-m-c05/op/fent_h.1-mt_ec": "H slit gap",
+    "i12-m-c04/op/mono1-mt_rx.1": "Grating Rx",
+    "i12-m-c04/op/mono1-mt_rx.2": "Mirror Rx",
+    "i12-m-c04/op/mono1-mt_tx.1": "Grating Tx",
+    "i12-m-c04/op/mono1/energy": "Mono energy",
+    "i12-m-c04/op/mono1/exitslitaperture": "Exit slit aperture",
+    "i12-m-c04/op/mono1/exitslitposition": "Exit slit position",
+    "i12-m-c00/ex/beamlineenergy/energy": "Photon energy",
+    "i12-m-c08/op/wolt-mt_tz.1": "M3Z",
+    "i12-m-c08/op/wolt-mt_tz.2": "M4Z",
+    "i12-m-c08/op/wolt-mt_rz.1": "Wolter Rz",
+    "i12-m-cx1/op/zp-mt_zs": "ZP S",
+    "i12-m-cx1/op/zp-mt_zx": "ZP X",
+    "i12-m-cx1/op/zp-mt_zz": "ZP Z",
+    "i12-m-cx1/op/osa-mt_os": "OSA S",
+    "i12-m-cx1/op/osa-mt_ox": "OSA X",
+    "i12-m-cx1/op/osa-mt_oz": "OSA Z",
+    "i12-m-cx1/op/cap-mt-ts": "CAP S",
+    "i12-m-cx1/op/cap-mt-tx": "CAP X",
+    "i12-m-cx1/op/cap-mt-rz": "CAP RZ",
+    "i12-m-cx1/op/cap_rx": "CAP RX",
+    "i12-m-cx1/op/pin-mt_ps": "Pinhole S",
+    "i12-m-cx1/op/pin-mt_px": "Pinhole X",
+    "i12-m-cx1/op/pin-mt_pz": "Pinhole Z",
+    "i12-m-cx1/ex/sample-mt_sn": "SN",
+    "i12-m-cx1/ex/sample-mt_srn": "SRn",
+    "i12-m-cx1/ex/sample-mt_srz": "SRz",
+    "i12-m-c08/dt/dtc_diode.1": "Diode C05",
+    "i12-m-cx0/dt/dtc_diode.1": "Diode CX0",
+    "i12-m-cx0/dt/vg.1-lima": "MCP (CX0)",
+}
+
+
+#: True while a file written by ANTARES Python Control is read (its root
+#: attribute ``creator``): only then are the beamline's names used
+#: (:func:`_short_name`) and a 2D scan of sensors listed by sensor.
+_PYTHON_CONTROL_FILE = contextvars.ContextVar("antares_python_control_file", default=False)
+
+
+def is_python_control_file(f: h5py.File) -> bool:
+    """Whether ``f`` was written by ANTARES Python Control (srv11 / srv12),
+    not by COOX / the SOLEIL recorder."""
+    try:
+        return "python control" in str(_decode(f.attrs.get("creator", ""))).lower()
+    except Exception:
+        return False
+
+
+def antares_device_name(name: str) -> Optional[str]:
+    """The beamline's name of a Tango attribute path of ANTARES
+    (:data:`ANTARES_DEVICE_NAMES`), or None: the full path first (a device
+    with several attributes), then its device."""
+    path = "/".join(p for p in re.split(r"[/\\]+", str(name or "").strip().lower()) if p)
+    if path in ANTARES_DEVICE_NAMES:
+        return ANTARES_DEVICE_NAMES[path]
+    device = path.rsplit("/", 1)[0] if path.count("/") >= 3 else path
+    return ANTARES_DEVICE_NAMES.get(device)
+
+
 def _short_name(name: str) -> str:
     """``"ma1-mt_tx"`` for ``"i12-m-cx1/op/ma1-mt_tx/position"``: the
     device part of a Tango attribute path, its trailing ``position``/
-    ``value`` dropped; an ANTARES stage by its own name (``PIX``)."""
+    ``value`` dropped; an ANTARES stage by its own name (``PIX``), a motor
+    or detector of the beamline optics by the beamline's name
+    (:data:`ANTARES_DEVICE_NAMES`: ``Grating Rx``, ``Diode CX0``)."""
     stage = _antares_stage(name)
     if stage:
         return ANTARES_STAGE_TITLES[stage]
+    known = antares_device_name(name) if _PYTHON_CONTROL_FILE.get() else None
+    if known:
+        return known
     parts = [p for p in re.split(r"[/\\]+", str(name or "").strip()) if p]
     while len(parts) > 1 and parts[-1].casefold() in ("position", "value",
                                                        "pos", "current"):
@@ -1723,57 +1801,70 @@ def list_datasets(path: str) -> "list[dict]":
     out = []
     try:
         with HANDLES.borrow(path) as f:
-            phd = phd_entries(f)
-            for name in f.keys():
-                g = "/" + name
-                if len(phd) > 1 and name in phd:
-                    # The frames of a photon-energy scan are one
-                    # measurement: listed once, where the first one is.
-                    if name == phd[0]:
-                        out.append(_phd_listing(f, phd))
-                    continue
-                try:
-                    kind = _entry_kind(f, g)
-                except Exception:
-                    kind = None
-                if kind is None:
-                    continue
-                case = _classify_entry(f, g)
-                if case in (3, 4) and _is_mesh(f, g, case):
-                    out.append({
-                        "entry": name, "kind": kind,
-                        "title": _first_string(f, f"{g}/title"),
-                        "start_time": _first_string(f, f"{g}/start_time")})
-                    # and every sensor recorded at each point (CPS ...),
-                    # as an image against the two motors
-                    for entry, label, title in _sensor_rows(f, g, CASE_DATASETS[case]):
-                        out.append({"entry": entry, "kind": label, "title": title,
-                                    "start_time": _first_string(f, f"{g}/start_time")})
-                    continue
-                if case == 7:
-                    edc = _edc_layout(f, g)
-                    if edc is not None:         # the spectra first: what an EDC scan is for
-                        out.append({
-                            "entry": f"{name}#{EDC_ROW}",
-                            "kind": KIND_LABELS["cut" if len(edc[2]) == 1 else "map"],
-                            "title": _first_string(f, f"{g}/title")
-                            or "EDCs against " + ", ".join(_short_name(a[0]) for a in edc[0]),
-                            "start_time": _first_string(f, f"{g}/start_time")})
-                    for entry, label, title in _sensor_rows(f, g):
-                        out.append({
-                            "entry": entry, "kind": label,
-                            "title": _first_string(f, f"{g}/title") or title,
-                            "start_time": _first_string(f, f"{g}/start_time")})
-                    continue
-                out.append({
-                    "entry": name,
-                    "kind": kind,
-                    "title": _first_string(f, f"{g}/title"),
-                    "start_time": _first_string(f, f"{g}/start_time"),
-                })
+            token = _PYTHON_CONTROL_FILE.set(is_python_control_file(f))
+            try:
+                _list_datasets_of(f, out)
+            finally:
+                _PYTHON_CONTROL_FILE.reset(token)
     except Exception:
         return []
     return out
+
+
+def _list_datasets_of(f: h5py.File, out: list) -> None:
+    """The rows of :func:`list_datasets` for the open file ``f``, into ``out``."""
+    phd = phd_entries(f)
+    for name in f.keys():
+        g = "/" + name
+        if len(phd) > 1 and name in phd:
+            # The frames of a photon-energy scan are one
+            # measurement: listed once, where the first one is.
+            if name == phd[0]:
+                out.append(_phd_listing(f, phd))
+            continue
+        try:
+            kind = _entry_kind(f, g)
+        except Exception:
+            kind = None
+        if kind is None:
+            continue
+        case = _classify_entry(f, g)
+        if case in (3, 4) and _is_mesh(f, g, case):
+            out.append({
+                "entry": name, "kind": kind,
+                "title": _first_string(f, f"{g}/title"),
+                "start_time": _first_string(f, f"{g}/start_time")})
+            # and every sensor recorded at each point (CPS ...),
+            # as an image against the two motors
+            for entry, label, title in _sensor_rows(f, g, CASE_DATASETS[case]):
+                out.append({"entry": entry, "kind": label, "title": title,
+                            "start_time": _first_string(f, f"{g}/start_time")})
+            continue
+        if case == 7:
+            edc = _edc_layout(f, g)
+            if edc is not None:         # the spectra first: what an EDC scan is for
+                out.append({
+                    "entry": f"{name}#{EDC_ROW}",
+                    "kind": KIND_LABELS["cut" if len(edc[2]) == 1 else "map"],
+                    "title": _first_string(f, f"{g}/title")
+                    or "EDCs against " + ", ".join(_short_name(a[0]) for a in edc[0]),
+                    "start_time": _first_string(f, f"{g}/start_time")})
+            for entry, label, title in _sensor_rows(f, g):
+                # ANTARES Python Control, one row per sensor (a 2D scan):
+                # which sensor it is; otherwise (COOX, or a 1D scan with
+                # every sensor) the entry's title, as always
+                by_sensor = "#" in entry and _PYTHON_CONTROL_FILE.get()
+                out.append({
+                    "entry": entry, "kind": label,
+                    "title": title if by_sensor else (_first_string(f, f"{g}/title") or title),
+                    "start_time": _first_string(f, f"{g}/start_time")})
+            continue
+        out.append({
+            "entry": name,
+            "kind": kind,
+            "title": _first_string(f, f"{g}/title"),
+            "start_time": _first_string(f, f"{g}/start_time"),
+        })
 
 
 def _phd_listing(f: h5py.File, names: "list[str]") -> dict:
@@ -1890,6 +1981,7 @@ def load_soleil_nxs(path: str, entry: Optional[str] = None,
     # everything it needed, releases it before returning.
     f = HANDLES.acquire(path)
     keep_open = False
+    token = _PYTHON_CONTROL_FILE.set(is_python_control_file(f))
     try:
         top_level = list(f.keys())
         phd = phd_entries(f)
@@ -1992,6 +2084,7 @@ def load_soleil_nxs(path: str, entry: Optional[str] = None,
             keep_open = True
         return scan
     finally:
+        _PYTHON_CONTROL_FILE.reset(token)
         if not keep_open:
             HANDLES.release(path, f)
 

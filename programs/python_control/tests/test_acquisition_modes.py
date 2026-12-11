@@ -810,6 +810,74 @@ def nexus_checks(tmp):
               and labels == {"Position along slit (mm)"} and axis is not None
               and axis[0] == "Position along slit (mm)" and "L4MSpat5" in axis[1], (warnings, labels, axis,
                                                                                    status["message"]))
+        # ---- Beamline scan (staff): any axes (beamline optics) x any detectors ------------------------------
+        from acquisition import scans as scans_module
+        os.environ["ANTARES_NEXUS_DIR"] = os.path.join(tmp, "beamline")
+        manager = engine.ScanManager(gw, cfg)
+        staff_axes = [k for k, v in cfg["motors"]["axes"].items() if v.get("staff")]
+        bl = scans_module.BeamlineScan()
+        offered = bl.axes_of(cfg)
+        one = {"x_axis": "M3Z", "x_from": 0, "x_to": 2, "x_step": 1, "use_mcp": True, "dwell_s": 0.01,
+               "attributes": "i12-m-cx1/ex/tc.2/temperature", "image_of": "Diode CX0"}
+        start_m3z = float(gw.read_attribute("i12-m-c08/op/wolt-mt_tz.1", "position")["value"])
+        manager.start("beamline_scan", one)
+        status = wait_scan(manager, 60)
+        last = manager.points[-1]
+        back = float(gw.read_attribute("i12-m-c08/op/wolt-mt_tz.1", "position")["value"])
+        files = sorted(os.listdir(os.environ["ANTARES_NEXUS_DIR"]))
+        sensors = {}
+        if files:
+            with h5py.File(os.path.join(os.environ["ANTARES_NEXUS_DIR"], files[-1]), "r") as fh:
+                sd = fh["BeamlineScan_0001/scan_data"]
+                sensors = {str(sd[k].attrs.get("long_name")): sd[k].shape for k in sd}
+                units = sd["actuator_1_1"].attrs.get("units")
+        check("Beamline scan (staff): the beamline optics are axes (M1, slits, monochromator, Wolter, pinhole; no "
+              "undulator), 1D on M3Z x MCP + both photodiodes + an attribute: one curve each (series), every "
+              "detector a data_NN named by its Tango attribute, the actuator with its unit, back to the start",
+              status["state"] == "finished" and {"M1 (A+B+C)", "V slit gap", "Grating Rx", "Mono energy", "M3Z",
+                                                 "Wolter Rz", "Pinhole X"} <= set(staff_axes)
+              and set(staff_axes) <= set(offered) and not [a for a in offered if "hu60" in a.lower()
+                                                           or "undulator" in a.lower()]
+              and set(last["series"]) == {"MCP (CX0)", "Diode C05", "Diode CX0", "i12-m-cx1/ex/tc.2/temperature"}
+              and last["image_of"] == "Diode CX0"
+              and {"i12-m-cx0/dt/vg.1-lima/image", "i12-m-c08/dt/dtc_diode.1/value", "i12-m-cx0/dt/dtc_diode.1/value",
+                   "i12-m-cx1/ex/tc.2/temperature", "i12-m-c08/op/wolt-mt_tz.1/position"} <= set(sensors)
+              and units == "UU" and abs(back - start_m3z) < 1e-6 and "back to the start" in status["message"],
+              (status["message"], sorted(sensors), last.get("series")))
+        two = {"x_axis": "Grating Rx", "x_from": 0, "x_to": 1, "x_step": 1, "y_axis": "M1 (A+B+C)", "y_from": 0,
+               "y_to": 2, "y_step": 1, "dwell_s": 0.01, "image_of": "Diode C05", "at_end": "Stay at the end"}
+        warnings = manager.beam_warnings([{"scan": "beamline_scan", "parameters": two}])
+        manager.start("beamline_scan", two)
+        status = wait_scan(manager, 60)
+        grid = None
+        files = sorted(os.listdir(os.environ["ANTARES_NEXUS_DIR"]))
+        with h5py.File(os.path.join(os.environ["ANTARES_NEXUS_DIR"], files[-1]), "r") as fh:
+            sd = fh["BeamlineScan_0001/scan_data"]
+            grid = sorted((str(sd[k].attrs.get("long_name")), sd[k].shape) for k in sd if k.startswith("data_"))
+        log_text = "\n".join(status["log"])
+        check("Beamline scan 2D (Grating Rx x M1): each detector a [x][y] grid, 'moves the beamline optics' in the "
+              "log, the axes stay at the end when asked",
+              status["state"] == "finished" and grid == [("i12-m-c08/dt/dtc_diode.1/value", (2, 3)),
+                                                         ("i12-m-cx0/dt/dtc_diode.1/value", (2, 3))]
+              and "moves the beamline optics" in log_text and "back to the start" not in status["message"],
+              (grid, status["message"]))
+        refused = []
+        for params in ({"x_axis": "M3Z", "x_from": 0, "x_to": 1, "x_step": 1, "diode_c05": False,
+                        "diode_cx0": False},
+                       {"x_axis": "M3Z", "x_from": 0, "x_to": 1, "x_step": 1, "image_of": "MCP (CX0)"},
+                       {"x_axis": "M3Z", "x_from": 0, "x_to": 1, "x_step": 1, "attributes": "not/an attribute"}):
+            try:
+                bl.clean(params, cfg)
+            except engine.ScanError as exc:
+                refused.append(str(exc))
+        try:
+            scans_module.GoToPosition().clean({"moves": "M3Z=1"}, cfg)
+            refused.append(None)
+        except engine.ScanError as exc:
+            refused.append(str(exc))
+        check("Beamline scan: refused without a detector, with an image of a detector not ticked, with a bad "
+              "attribute name; Go to position (scan list) refuses a staff axis",
+              len(refused) == 4 and None not in refused and "staff axis" in refused[3], refused)
         check("slit axis label: from XScaleName when read, else from the lens mode",
               livedata.slit_axis_label("Y Angle(Degrees)") == "Angle (deg)"
               and livedata.slit_axis_label("Y Position(mm)") == "Position along slit (mm)"

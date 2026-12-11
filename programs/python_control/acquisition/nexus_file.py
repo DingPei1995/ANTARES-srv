@@ -71,7 +71,8 @@ BOOKKEEPING = {"ix", "iy", "x", "y", "nx", "ny", "region", "position", "hv", "ph
                "S-T", "S-N", "S-Z", "x_read", "y_read"}           # x_read / y_read: the positions read back
 ARRAYS = ("image", "spectrum", "axis", "energies", "angles", "series", "cut", "positions")
 PREFIX = {"map_cut": "MapCut", "photon_energy": "Phd", "spem": "SPEM", "focus": "Focus", "motor_scan": "MotorScan",
-          "rotation": "Rotation", "beamline_alignment": "Alignment", "sigray_mcp": "SigRay"}
+          "rotation": "Rotation", "beamline_alignment": "Alignment", "sigray_mcp": "SigRay",
+          "beamline_scan": "BeamlineScan"}
 
 
 # region settings that are the form's, not the analyser's (which sample positions; the row ticked)
@@ -235,6 +236,16 @@ class NexusFile(object):
         self.recorded_from = 13
 
     # ---- names of the actuators ----------------------------------------------------------------------
+    def actuator_attrs(self, axis):
+        """long_name (the Tango attribute) and, when known, units of an actuator dataset (ARPES viewer titles the
+        axis with both)."""
+        attrs = {"long_name": self.actuator_name(axis)}
+        unit = {"DeflX": "deg", "hv": "eV"}.get(axis) or \
+            (((self.config.get("motors") or {}).get("axes") or {}).get(axis) or {}).get("unit")
+        if unit:
+            attrs["units"] = unit
+        return attrs
+
     def actuator_name(self, axis):
         """The Tango attribute of an axis of the scan (what the beamline's files record)."""
         if axis == "DeflX":
@@ -542,8 +553,7 @@ class NexusFile(object):
     def _map_point(self, g, entry, record, image):
         sd = g.require_group("scan_data")
         axis = entry["axes"][0][0] if entry["axes"] else "DeflX"
-        self._grow(sd, "actuator_1_1", float(record.get("x") or 0.0),
-                   attrs={"long_name": self.actuator_name(axis)})
+        self._grow(sd, "actuator_1_1", float(record.get("x") or 0.0), attrs=self.actuator_attrs(axis))
         self._scales(sd, record, image, n=True)
         self._grow(sd, "data_11", image, image.shape, image.dtype)
 
@@ -578,7 +588,7 @@ class NexusFile(object):
                 axes = entry["axes"]
                 for k, (axis, values) in ((1, axes[1]), (2, axes[0])):     # actuator_1_1 = the fast one
                     sd.create_dataset("actuator_%d_1" % k, data=np.asarray(values, dtype=float))
-                    sd["actuator_%d_1" % k].attrs["long_name"] = self.actuator_name(axis)
+                    sd["actuator_%d_1" % k].attrs.update(self.actuator_attrs(axis))
                 for name, dataset in entry["sensors"].items():
                     sd.create_dataset(dataset, shape=(nx, ny), dtype="f8", fillvalue=float("nan"))
                     sd[dataset].attrs["long_name"] = name
@@ -587,7 +597,7 @@ class NexusFile(object):
             return
         axis = entry["axes"][0][0] if entry["axes"] else "point"
         x = record.get("x") if record.get("x") is not None else float(self.count + 1)
-        self._grow(sd, "actuator_1_1", float(x), attrs={"long_name": self.actuator_name(axis)})
+        self._grow(sd, "actuator_1_1", float(x), attrs=self.actuator_attrs(axis))
         for name, dataset in entry["sensors"].items():
             self._grow(sd, dataset, sensors.get(name, float("nan")), attrs={"long_name": name})
 

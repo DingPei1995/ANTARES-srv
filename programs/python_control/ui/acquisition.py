@@ -42,7 +42,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECORDING_MANAGER = "storage/management/recordingmanager.1"
 TAB_ORDER = ["spem", "focus", "map_cut", "photon_energy", "beamline_alignment", "motor_scan", "sigray_mcp"]
 # shown only in staff mode (the header's "Staff mode"), after the other cards
-STAFF_ONLY = ["motor_scan", "sigray_mcp"]
+STAFF_ONLY = ["motor_scan", "sigray_mcp", "beamline_scan"]
 # The measurements that drive the analyser: only ONE of their windows can be open at a time,
 # so that two forms can never send different settings to the analyser.
 EXCLUSIVE = ["spem", "focus", "map_cut", "photon_energy", "motor_scan"]
