@@ -18,7 +18,7 @@ value outside in Main Chamber Positions (refused, nothing sent) -> switch off ag
 **2026-12-11, spatial lens mode L4MSpat5 (Python Control):** the slit axis is labelled "Position along slit (mm)" (Data
 viewer; NeXus `MBSAcquisition_1/xscale_name`, `slit_axis`); a DeflX map in that mode is warned. To check on srv: a
 short Map/Cut in L4MSpat5 with DeflX fixed: XScaleName read as 'Y Position(mm)'? the Data viewer's label? ARPES viewer
-still says angle (upstream ARPES-viewer to change: read `slit_axis`).
+(upstream fee5fec, copied) labels it "Position along slit (mm)" and refuses the k conversion.
 **2026-12-11, Beamtime Assistant quick rotation:** Targets & positions without a sample configuration = the quick
 rotation only; Read the motors now asks to save the sample found (a configuration of one sample). To check on srv:
 the saved file in the project folder and Stage & Optics bringing that sample back onto the beam.
