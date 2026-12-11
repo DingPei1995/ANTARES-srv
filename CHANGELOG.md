@@ -46,6 +46,12 @@ the undulators in acquisition.json). The others (Wolter, slit gaps, monochromato
 pinhole, PREVAC X / Y / R1, gaps, currents) have no limit in Tango nor in COOX (the Galil controllers' own limits are
 not in Tango): the staff types them; a server test cannot read them.
 
+**Python Control: `tools/a1soft_lens_scan.py` (read only, for a Windows PC with a copy of A1Soft).** To learn what
+the spatial lens mode L4MSpat5 gives (the name, unit and range of the detector axis that the Data viewer and ARPES
+viewer label "angle") from the MBS software's own files: the tree and CALIB folder, the text files about the lens
+modes, the configuration files in full, the readable strings of the LabVIEW files (scales, demo, simulation). It
+writes `a1soft_lens_report_<time>.txt` to upload.
+
 **Motor limits read from Tango (srv12 12:13, `reports/motor_limits_srv12_2026-12-11_121303.txt`).** The same values
 as the defaults; no limit in Tango for ZP X / Z, OSA X / Z / S, CAP X / RZ, nor the min of CAP S (their defaults stay
 empty: the staff types them in the card); S-Rz keeps the controller's software limits -63.5 .. 47 (tighter than its
