@@ -461,8 +461,13 @@ runs = [("map_cut", {"regions": [dict(REG, position="All", deflx_from=-1.0, defl
         ("beamline_alignment", {"m1a_from": 0, "m1a_to": 1, "n_steps": 3, "integration_s": 0}),
         ("sigray_mcp", {"x_from": 110, "x_to": 112, "x_step": 1, "y_from": 50, "y_to": 60, "y_step": 10})]
 out = {}
-for sid, params in runs + [("spem_stopped", None)]:
-    if params is None:                                  # a SPEM image stopped after 3 of 30 points
+for sid, params in runs + [("spem_stopped", None), ("map_spatial", None)]:
+    if sid == "map_spatial":                            # a Map in the spatial lens mode L4MSpat5
+        params = json.loads(json.dumps(runs[0][1]))
+        params["regions"][0]["lens_mode"] = "L4MSpat5"
+        m.start("map_cut", params)
+        key = sid
+    elif params is None:                                # a SPEM image stopped after 3 of 30 points
         sid, params = "spem", dict(runs[2][1], x_to=109, y_to=102)
         m.start(sid, params)
         while len(m.points) < 3:
@@ -482,7 +487,7 @@ for sid, params in runs + [("spem_stopped", None)]:
         cube = scan.value4d if scan.value4d is not None else scan.value
         out[key] = {"state": m.status()["state"], "kind": scan.kind, "shape": list(cube.shape),
                     "sum": float(sum(float(abs(v).sum()) for v in [cube[i] for i in range(cube.shape[0])])),
-                    "labels": scan.labels}
+                    "labels": scan.labels, "no_angle": bool(scan.info.get("scan.no_angle_axis"))}
 print(json.dumps(out))
 """
 
@@ -491,7 +496,8 @@ print(json.dumps(out))
 def test_nexus_files_open_in_arpes_viewer(tmp_path, per_point):
     """Every scan of Data acquisition (simulation) writes a .nxs that ARPES viewer's own ANTARES loader opens, as
     the beamline's files: Map, kz map (photon energy), SPEM (4D), focus, sensor curves and images; also a SPEM
-    image stopped after 3 points. per_point: the same with the card Data format reading the sample temperature
+    image stopped after 3 points; a Map in the spatial lens mode L4MSpat5, whose slit axis ARPES viewer labels as a
+    position (no k conversion). per_point: the same with the card Data format reading the sample temperature
     and the ring current at every point (scan_data/data_NN): every file opens as before, same kind and shape."""
     apps = os.path.join(REPO, "programs", "beamtime_assistant", "src", "beamtime_assistant", "_apps")
     fmt = tmp_path / "data_format.json"
@@ -510,6 +516,10 @@ def test_nexus_files_open_in_arpes_viewer(tmp_path, per_point):
         assert names == ["ans/ca/machinestatus/current", "i12-m-cx1/ex/tc.2/temperature"], names
     r = json.loads(out.strip().splitlines()[-1])
     assert r["map_cut"]["kind"] == "map" and r["map_cut"]["shape"] == [3, 90, 120]
+    assert r["map_cut"]["labels"]["k"] == "Angle along slit (\u00b0)" and not r["map_cut"]["no_angle"]
+    # the spatial lens mode L4MSpat5 (Python Control writes slit_axis; ARPES viewer >= fee5fec reads it)
+    assert r["map_spatial"]["kind"] == "map" and r["map_spatial"]["labels"]["k"] == "Position along slit (mm)"
+    assert r["map_spatial"]["no_angle"]
     assert r["photon_energy"]["kind"] == "kz_map" and r["photon_energy"]["shape"][0] == 3
     assert r["spem"]["kind"] == "spem_4d" and r["spem"]["shape"] == [2, 3, 20, 120]   # 20 slices saved (default)
     assert r["spem"]["labels"]["x"] == "PIX (\u00b5m)" and r["spem"]["labels"]["y"] == "PIY (\u00b5m)"

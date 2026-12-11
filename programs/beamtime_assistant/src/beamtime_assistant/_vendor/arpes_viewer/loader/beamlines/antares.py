@@ -218,6 +218,57 @@ def _read_group_fields(f: h5py.File, group_path: str, prefix: str, out: dict,
             out[f"{prefix}.{key}"] = f"<unreadable: {exc}>"
 
 
+#: The analyser's axis along the slit, as the readers label it.
+SLIT_ANGLE_LABEL = f"Angle along slit ({ANGLE_UNIT})"
+
+
+def slit_axis(f: h5py.File, g: str) -> "tuple[str, bool]":
+    """(label, spatial) of the analyser's axis along the slit of entry ``g``.
+
+    In the MBS analyser's spatial lens modes (``L4MSpat5`` at ANTARES), that
+    axis is a position on the sample, not an emission angle: A1Soft's lens
+    table for the mode is ``Position(mm)`` (+-2.5 mm, x5), where the angle
+    modes have ``Angle(Degrees)``; the numbers of data_07..09 / Xscale are then
+    in mm. ANTARES Python Control (2026-12-11) writes it into
+    ``ANTARES/MBSAcquisition_1``: ``slit_axis`` ("Angle (deg)" or "Position
+    along slit (mm)") and ``xscale_name`` (the analyser's XScaleName, "Y
+    Angle(Degrees)" / "Y Position(mm)"). Older files and COOX's have neither:
+    the lens mode decides (a name with "spat" is spatial), else the angle."""
+    group = f"{g.rstrip('/')}/ANTARES/MBSAcquisition_1"
+    for name in ("slit_axis", "xscale_name"):
+        text = _first_string(f, f"{group}/{name}") or ""
+        low = text.lower()
+        if "position" in low:
+            unit = "mm"
+            if "(" in text and ")" in text:
+                unit = text[text.index("(") + 1:text.rindex(")")].strip() or "mm"
+            return f"Position along slit ({unit})", True
+        if "angle" in low:
+            return SLIT_ANGLE_LABEL, False
+    for name in ("lens_mode", "lensmode", "LensMode"):
+        if "spat" in (_first_string(f, f"{group}/{name}") or "").lower():
+            return "Position along slit (mm)", True
+    return SLIT_ANGLE_LABEL, False
+
+
+def _apply_slit_axis(f: h5py.File, g: str, scan: NxsScan) -> None:
+    """A spatial lens mode (:func:`slit_axis`): the slit axis relabelled as a
+    position, ``SlitAxis`` in the info table, and no k conversion
+    (``scan.no_angle_axis``: the slit axis is not an emission angle, so
+    neither a cut nor a deflector map of it has momentum)."""
+    label, spatial = slit_axis(f, g)
+    if not spatial:
+        return
+    for slot, text in list((scan.labels or {}).items()):
+        if text == SLIT_ANGLE_LABEL:
+            scan.labels[slot] = label
+    scan.info["SlitAxis"] = label
+    scan.info.setdefault(
+        "scan.no_angle_axis",
+        "it was measured in a spatial lens mode of the analyser: its slit "
+        "axis is a position on the sample (mm), not an emission angle")
+
+
 def _read_common_info(f: h5py.File, g: str) -> dict:
     """Read the experiment metadata worth showing in the GUI's info table.
 
@@ -578,7 +629,7 @@ def _parse_case2(f: h5py.File, g: str, is_zpalign: bool) -> NxsScan:
         scan.labels = {
             "x": x_label,
             "y": y_label,
-            "k": f"Angle along slit ({ANGLE_UNIT})",
+            "k": SLIT_ANGLE_LABEL,
             "z": f"Energy ({ENERGY_UNIT})",
         }
         return scan
@@ -611,7 +662,7 @@ def _parse_case2(f: h5py.File, g: str, is_zpalign: bool) -> NxsScan:
     scan.labels = {
         "x": x_label,
         # .y holds the analyser slit axis for this branch
-        "y": f"Angle along slit ({ANGLE_UNIT})",
+        "y": SLIT_ANGLE_LABEL,
         "z": f"Energy ({ENERGY_UNIT})",
     }
     return scan
@@ -713,7 +764,7 @@ def _parse_mesh(f: h5py.File, g: str, e_idx: tuple, x_idx: tuple,
     scan.labels = {
         "x": _axis_title(x_name, x_unit),
         "y": _axis_title(y_name, y_unit),
-        "k": f"Angle along slit ({ANGLE_UNIT})",
+        "k": SLIT_ANGLE_LABEL,
         "z": f"Energy ({ENERGY_UNIT})",
     }
     scan.info.update({"Spatial.X_actuator": x_name, "Spatial.Y_actuator": y_name})
@@ -785,7 +836,7 @@ def _parse_case34(f: h5py.File, g: str, e_idx: tuple, x_idx: tuple, v_idx: str) 
         scan.x, scan.y = xscale, escale
         scan.value = value
         scan.labels = {
-            "x": f"Angle along slit ({ANGLE_UNIT})",
+            "x": SLIT_ANGLE_LABEL,
             "y": f"Energy ({ENERGY_UNIT})",
         }
         # The one deflector position the cut was taken at. It is not an axis
@@ -801,7 +852,7 @@ def _parse_case34(f: h5py.File, g: str, e_idx: tuple, x_idx: tuple, v_idx: str) 
     scan.value = value
     scan.labels = {
         "x": f"Angle, deflector ({ANGLE_UNIT})",
-        "k": f"Angle along slit ({ANGLE_UNIT})",
+        "k": SLIT_ANGLE_LABEL,
         "z": f"Energy ({ENERGY_UNIT})",
     }
     return scan
@@ -1571,7 +1622,7 @@ def _parse_phd(f: h5py.File, names: "list[str]", progress=None) -> NxsScan:
         scan.info["axis0.role"] = "other"
     scan.k, scan.z = angle, np.asarray(energy, dtype=float)
     scan.value = cube
-    scan.labels.update({"k": f"Angle along slit ({ANGLE_UNIT})",
+    scan.labels.update({"k": SLIT_ANGLE_LABEL,
                         "z": energy_label})
 
     scan.info.update(_read_common_info(f, "/" + frames[0]["entry"]))
@@ -1605,7 +1656,7 @@ def _parse_phd_frame(f: h5py.File, g: str) -> NxsScan:
     scan = NxsScan(kind="cut", filename_prefix="Cut_")
     scan.x, scan.y = angle, energy
     scan.value = np.transpose(np.asarray(dataset[()], dtype=np.float32), perm)
-    scan.labels = {"x": f"Angle along slit ({ANGLE_UNIT})",
+    scan.labels = {"x": SLIT_ANGLE_LABEL,
                    "y": f"Energy ({ENERGY_UNIT})"}
     _read_group_fields(f, mbs, "MBS", scan.info)
     return scan
@@ -1855,6 +1906,7 @@ def load_soleil_nxs(path: str, entry: Optional[str] = None,
             members = None
         if members is not None:
             scan = _parse_phd(f, members, progress=progress)
+            _apply_slit_axis(f, "/" + members[0], scan)
             scan.per_point = _read_phd_per_point(f, members)
             scan.info.update(per_point_summary(scan.per_point))
             scan.info["_group"] = "/" + _phd_prefix(members) + PHD_WILDCARD
@@ -1916,6 +1968,8 @@ def load_soleil_nxs(path: str, entry: Optional[str] = None,
         # _parse_native; the beamline readers would find nothing there.
         if scan.kind != "unsupported" and case != 5:
             scan.info.update(_read_common_info(f, g))
+            if case in (2, 3, 4, 6) and sensor is None:
+                _apply_slit_axis(f, g, scan)
             scan.fourd_info.update(_read_fourd_info(f, g))
             scan.per_point = _read_per_point(f, g)
             scan.info.update(per_point_summary(scan.per_point))

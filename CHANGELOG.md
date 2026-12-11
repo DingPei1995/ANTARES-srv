@@ -54,7 +54,12 @@ Control labelled that axis "Angle (deg)" whatever the mode. Now: the analyser's 
 label (`slit_axis`: "Angle (deg)" or "Position along slit (mm)"; from the lens mode when XScaleName is not read,
 `livedata.slit_axis_label`); the Data viewer labels the cut and the map with it; a Map (DeflX) in a spatial mode is
 warned in the form, the scan list and the start box (`ScanManager.lens_warnings`), and the scan log says SPATIAL.
-ARPES viewer still labels that axis as an angle: to change upstream (ARPES-viewer), then copy.
+
+**ARPES viewer (upstream fee5fec, copied): the spatial lens mode.** ARPES viewer's ANTARES reader reads
+`MBSAcquisition_1/slit_axis` / `xscale_name` (else the lens mode): in L4MSpat5 the slit axis is "Position along slit
+(mm)" (Cut, Map, SPEM, photon-energy scans; DeflX stays an angle), `SlitAxis` is in the info table and the k
+conversion is refused with the reason. Copied into the Beamtime Assistant (`devtools/sync_upstream.py --only
+viewer`); `tests/test_srv12.py` opens a Python Control Map in L4MSpat5 with ARPES viewer's reader and checks it.
 
 **Python Control: `tools/a1soft_lens_scan.py` (read only, for a Windows PC with a copy of A1Soft).** To learn what
 the spatial lens mode L4MSpat5 gives (the name, unit and range of the detector axis that the Data viewer and ARPES
