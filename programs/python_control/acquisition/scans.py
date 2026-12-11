@@ -156,7 +156,7 @@ def _convert(field, value):
 
 def cut_of(result):
     """The 2D part of an analyser result, to put into a point record (the engine moves it to a file)."""
-    return {k: result[k] for k in ("image", "energies", "angles") if result.get(k) is not None}
+    return {k: result[k] for k in ("image", "energies", "angles", "angle_name") if result.get(k) is not None}
 
 
 def region_seconds(region):

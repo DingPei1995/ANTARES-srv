@@ -27,6 +27,8 @@ Layout
   below   progress, state and log of the running scan (they are not shown in the scan windows).
 Under each image: Min% / Max% / Gamma / Clip of its colour scale, as in ARPES viewer (ui/imageview.py).
 Right-click on the cut: the integrated EDC (the cut summed over all angles) instead, and back.
+The detector axis along the slit is labelled as the analyser names it (XScaleName, in the point record as
+"angle_label"): "Angle (deg)", or "Position along slit (mm)" in a spatial lens mode (L4MSpat5).
 
 A scan window opens this program when it opens and closes it when it closes ("bound" window):
 messages "bind:<id>|<title>" and "close:<id>" (runtime/single_instance.py).
@@ -54,7 +56,8 @@ LIVE_DIR = os.environ.get("ANTARES_LIVE_DIR") or os.path.join(RESULTS, "_live") 
 LIVE_FILE = os.path.join(LIVE_DIR, "live.jsonl")
 VIEWS = ("curve", "map", "raster", "cut", "single_cut")
 ENERGY_LABEL = "Kinetic energy (eV)"
-ANGLE_LABEL = "Angle (deg)"
+ANGLE_LABEL = livedata.ANGLE_AXIS      # the detector axis along the slit; "Position along slit (mm)" in a spatial
+#                                       lens mode (the record's "angle_label", livedata.slit_axis_label)
 
 
 #: As ARPES viewer (loader/beamlines/antares.py, ANTARES_REVERSED), which draws ANTARES spatial scans the way the
@@ -572,7 +575,8 @@ class ViewerWindow(QMainWindow):
         if not (from_live and self.frame_point == number):
             arr = self._load_cut(record)
             if arr is not None:
-                self._show_cut(arr, record.get("angles"), record.get("energies"), "point %d" % number)
+                self._show_cut(arr, record.get("angles"), record.get("energies"), "point %d" % number,
+                               record.get("angle_label"))
             elif not record.get("cut"):
                 self.cut.clear("No 2D cut for this point" if self.view != "curve" else "This scan has no analyser cut.")
         self._mark_cut(record)
@@ -594,12 +598,12 @@ class ViewerWindow(QMainWindow):
             if index >= 0 and index != self.group.currentIndex():
                 self.group.setCurrentIndex(index)
 
-    def _show_cut(self, arr, angles, energies, title):
+    def _show_cut(self, arr, angles, energies, title, angle_label=None):
         arr = livedata.as_image(arr)
         if arr is None:
             return
-        # the array is [angle][energy]: energy goes up, angle goes right
-        self.cut.set_data(arr.T, angles, energies, ANGLE_LABEL, ENERGY_LABEL, title)
+        # the array is [angle][energy]: energy goes up, angle (position along the slit in a spatial mode) goes right
+        self.cut.set_data(arr.T, angles, energies, angle_label or ANGLE_LABEL, ENERGY_LABEL, title)
         self._shown = (energies, title)
         if self.right.currentIndex() == 1:
             self._draw_edc()
@@ -646,7 +650,8 @@ class ViewerWindow(QMainWindow):
             return
         state = "final" if record.get("final") else "integrating"
         self._show_cut(arr, record.get("angles"), record.get("energies"),
-                       "point %d (%s)   total %.4g" % (number, state, record.get("total") or 0.0))
+                       "point %d (%s)   total %.4g" % (number, state, record.get("total") or 0.0),
+                       record.get("angle_label"))
         self.frame_point = number if record.get("final") else None
         if self.view == "map":
             self.cut.set_marker(y=self.energy.value() - (self._shift(self.points[-1]) if self.points else 0.0))
@@ -762,7 +767,7 @@ class ViewerWindow(QMainWindow):
             y_spec = [xs[0], ((xs[-1] - xs[0]) / (len(xs) - 1) if len(xs) > 1 else 1.0) or 1.0, len(xs)]
         # scanned value across, angle up: as ARPES viewer's constant-energy contour (scan axis x slit angle)
         self.map.set_inverted(spatial_orientation(label)[1], False)
-        self.map.set_data(image.T, y_spec, angles, label, ANGLE_LABEL,
+        self.map.set_data(image.T, y_spec, angles, label, points[-1].get("angle_label") or ANGLE_LABEL,
                           "%s = %.3f eV  (width %.3f eV),  %d cuts" % (scale, energy, 2 * half, len(rows)))
         if self.points:
             self._mark_cut(self.points[self.number.value() - 1] if self.number.value() else self.points[-1])

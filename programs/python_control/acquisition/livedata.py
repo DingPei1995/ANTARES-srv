@@ -29,6 +29,31 @@ DEFAULT_MAX_ANGLES = 200
 DEFAULT_MAX_ENERGIES = 500
 
 
+ANGLE_AXIS = "Angle (deg)"
+POSITION_AXIS = "Position along slit (mm)"
+
+
+def is_spatial(lens_mode):
+    """A spatial lens mode of the MBS analyser (L4MSpat5 ...): the detector shows the position along the slit, not
+    the emission angle (A1Soft lens table 'Position(mm)'; A1Soft also sets DeflX to 0 in these modes)."""
+    return "spat" in str(lens_mode or "").lower()
+
+
+def slit_axis_label(name=None, lens_mode=None):
+    """The label of the detector axis along the slit: from the analyser's XScaleName when it was read ('Y
+    Angle(Degrees)' -> 'Angle (deg)', 'Y Position(mm)' -> 'Position along slit (mm)'), else from the lens mode."""
+    text = str(name or "").strip()
+    low = text.lower()
+    if "position" in low:
+        unit = text[text.index("(") + 1:text.rindex(")")].strip() if "(" in text and ")" in text else "mm"
+        return "Position along slit (%s)" % (unit or "mm")
+    if "angle" in low:
+        return ANGLE_AXIS
+    if text:
+        return text
+    return POSITION_AXIS if is_spatial(lens_mode) else ANGLE_AXIS
+
+
 def as_image(value):
     """Image32 as read (list of lists, numpy array, or a 1D spectrum) -> 2D float32 array
     [slices][energies], or None if there is nothing."""

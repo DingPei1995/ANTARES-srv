@@ -46,6 +46,16 @@ the undulators in acquisition.json). The others (Wolter, slit gaps, monochromato
 pinhole, PREVAC X / Y / R1, gaps, currents) have no limit in Tango nor in COOX (the Galil controllers' own limits are
 not in Tango): the staff types them; a server test cannot read them.
 
+**Python Control: the spatial lens mode L4MSpat5 (A1Soft report `reports/a1soft_lens_report_2026-12-11_124327.txt`).**
+A1Soft's lens table of L4MSpat5 is `Position(mm)` with LensScale 5 (the detector axis along the slit is the position
+on the sample, +-2.5 mm), the angle modes `Angle(Degrees)`; A1Soft sets DeflX to 0 in the spatial modes. Python
+Control labelled that axis "Angle (deg)" whatever the mode. Now: the analyser's XScaleName is read with every cut
+(`readbacks.angle_name`); each NeXus entry with a cut records it (`ANTARES/MBSAcquisition_1/xscale_name`) and its
+label (`slit_axis`: "Angle (deg)" or "Position along slit (mm)"; from the lens mode when XScaleName is not read,
+`livedata.slit_axis_label`); the Data viewer labels the cut and the map with it; a Map (DeflX) in a spatial mode is
+warned in the form, the scan list and the start box (`ScanManager.lens_warnings`), and the scan log says SPATIAL.
+ARPES viewer still labels that axis as an angle: to change upstream (ARPES-viewer), then copy.
+
 **Python Control: `tools/a1soft_lens_scan.py` (read only, for a Windows PC with a copy of A1Soft).** To learn what
 the spatial lens mode L4MSpat5 gives (the name, unit and range of the detector axis that the Data viewer and ARPES
 viewer label "angle") from the MBS software's own files: the tree and CALIB folder, the text files about the lens

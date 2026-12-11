@@ -73,9 +73,10 @@
       "energy_max": "EScaleMax",
       "energy_mult": "EScaleMult",
       "angle_min": "XScaleMin",
-      "angle_mult": "XScaleMult"
+      "angle_mult": "XScaleMult",
+      "angle_name": "XScaleName"
     },
-    "_readbacks": "Read only. LMList / PEList: a lens mode or pass energy that is not in the list is refused before anything is written. Energy axis of the spectrum = EScaleMin + i x EScaleMult (checked 2026-11-12: 30.0 .. 94.95 eV, 0.05 eV, 1300 steps). Angle axis of the slices = XScaleMin + j x XScaleMult (monitor 2026-11-12: -18.6 .. 17.6 deg, 800 slices, XScaleName 'Y Angle(Degrees)'); the image read 800 x 983 in 0.01-0.05 s.",
+    "_readbacks": "Read only. LMList / PEList: a lens mode or pass energy that is not in the list is refused before anything is written. Energy axis of the spectrum = EScaleMin + i x EScaleMult (checked 2026-11-12: 30.0 .. 94.95 eV, 0.05 eV, 1300 steps). Angle axis of the slices = XScaleMin + j x XScaleMult (monitor 2026-11-12: -18.6 .. 17.6 deg, 800 slices, XScaleName 'Y Angle(Degrees)'); the image read 800 x 983 in 0.01-0.05 s. angle_name (XScaleName): the name of that axis, from the lens table of the lens mode (A1Soft CALIB LENS/<mode>PE<n>.txt, first line): 'Angle(Degrees)' in the angle modes, 'Position(mm)' in the spatial mode L4MSpat5 (the position along the slit, +-2.5 mm; A1Soft report 2026-12-11); written to the NeXus file and used for the label of that axis (livedata.slit_axis_label).",
     "acquisition_values": {
       "fixed": "Fixed",
       "swept": "Swept"

@@ -335,6 +335,9 @@ class TangoMbsAnalyser(Analyser):
             except (TypeError, ValueError):
                 pass
         result.update(image=image, energies=energies, angles=angles, _ran=seen_busy)
+        name = self._read("angle_name")                          # XScaleName: 'Y Angle(Degrees)', 'Y Position(mm)'
+        if name:
+            result["angle_name"] = str(name)
         shape = getattr(image, "shape", None)
         result["_timing"] = {"analyser_s": measured - started - frames_s, "image_s": read - measured,
                              "frames": frames, "frames_s": frames_s, "expected_s": self.expected_s,
@@ -454,7 +457,8 @@ class SimulatedAnalyser(Analyser):
             if on_frame and part < 3:
                 on_frame([[v * part / 3.0 for v in row] for row in image], energies, angles)
         result = _reduce(image)
-        result.update(axis=axis, image=image, energies=energies, angles=angles)
+        result.update(axis=axis, image=image, energies=energies, angles=angles,
+                      angle_name="Y Position(mm)" if livedata.is_spatial(r.get("lens_mode")) else "Y Angle(Degrees)")
         return result
 
 def make_analyser(gateway, config):

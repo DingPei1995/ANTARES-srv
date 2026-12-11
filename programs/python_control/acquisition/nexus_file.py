@@ -33,6 +33,9 @@ The layout of an entry follows what the scan measures (the loader's case numbers
   Scans without a cut (Total intensity, EDC, MCP, photodiodes)       case 7
       scan_data/actuator_1_1 (fast / only axis), actuator_2_1 (slow); data_01, data_02... one number per point
       (attribute long_name: total, mcp_intensity, a diode...); [slow][fast] for 2D scans
+Every entry with a cut also has ANTARES/MBSAcquisition_1/xscale_name (the analyser's XScaleName, when read: 'Y
+Angle(Degrees)', 'Y Position(mm)' in the spatial lens mode L4MSpat5) and slit_axis (the label of that axis: 'Angle (deg)' or
+'Position along slit (mm)'; data_07..09 / Xscale_* are then in mm, not degrees).
 Every entry also has: title, start_time, end_time, ANTARES/MBSAcquisition_1 (the region settings, with center_ke:
 the kinetic energy at the centre, which ARPES viewer's k conversion takes), ANTARES/i12-m-c04-op-mono1/energy
 (the photon energy), and the beamline's state at the start of the step as COOX writes it (read_snapshot,
@@ -460,6 +463,11 @@ class NexusFile(object):
                 mbs.create_dataset(str(k), data=v)
         if settings and "center_ke" not in mbs and center_ke(settings) is not None:
             mbs.create_dataset("center_ke", data=center_ke(settings))
+        if image is not None:                       # the detector axis along the slit: angle, or position (spatial)
+            if record.get("angle_name"):
+                mbs.create_dataset("xscale_name", data=str(record["angle_name"]))
+            mbs.create_dataset("slit_axis", data=livedata.slit_axis_label(record.get("angle_name"),
+                                                                          settings.get("lens_mode")))
         energy = record.get("hv") if record.get("hv") is not None else self.photon_energy
         if energy is not None:
             antares.create_group("i12-m-c04-op-mono1").create_dataset("energy", data=float(energy))

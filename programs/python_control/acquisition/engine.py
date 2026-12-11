@@ -777,6 +777,11 @@ class ScanContext(object):
                 mode, region.get("pass_energy"), region.get("lens_mode"), region.get("step_time_ms"),
                 region.get("n_scans"), window_text)):
             self.analyser.configure(region, detector)
+        # the detector axis along the slit: angle, or position in a spatial lens mode (the Data viewer's label)
+        self.manager.lens_mode = region.get("lens_mode") or self.manager.lens_mode
+        if livedata.is_spatial(region.get("lens_mode")):
+            self.say("Lens mode %s is SPATIAL: the detector axis along the slit is the position on the sample (mm, "
+                     "+-2.5 mm), not the angle; A1Soft keeps DeflX at 0 in this mode." % region.get("lens_mode"))
 
     def set_deflector_x(self, value):
         self.checkpoint()
@@ -869,6 +874,7 @@ class ScanManager(object):
                         "message": "", "result_file": None, "started": None, "log": [],
                         "queue": None}             # queue: {"index", "count", "title"} while a scan list runs
         self.points = []                    # records of the current / last scan
+        self.lens_mode = None               # the lens mode of the region being measured (axis label of the cuts)
         self._live_real = LiveFile()        # the same records, for the Data viewer program
         self._live_dry = LiveFile(dry=True)  # a dry run: its own file, the viewer's data stay as they are
         self._dry = False
@@ -1021,9 +1027,41 @@ class ScanManager(object):
             return None
 
     def beam_warnings(self, items):
-        """Warnings for a scan or a scan list before it starts: is the polarisation of the undulator in use
-        reachable at every photon energy the steps use? Follows the steps (a 'set_beam' step changes the
-        polarisation and / or the energy). Never raises."""
+        """Warnings for a scan or a scan list before it starts (the form, the scan list, the start box): the lens
+        modes (lens_warnings), then the polarisation. Never raises."""
+        return self.lens_warnings(items) + self._polarisation_warnings(items)
+
+    def lens_warnings(self, items):
+        """A spatial lens mode (L4MSpat5) in a Map: A1Soft keeps DeflX at 0 in the spatial modes, so the deflector
+        does not move and every cut is the same (the detector shows the position along the slit). Never raises."""
+        out = []
+        for number, item in enumerate(items, 1):
+            try:
+                scan = self.scans.get(item.get("scan"))
+                if scan is None:
+                    continue
+                params = item.get("parameters") or {}
+                for region in params.get("regions") or []:
+                    if not region.get("enabled", True) or not livedata.is_spatial(region.get("lens_mode")):
+                        continue
+                    low, high = region.get("deflx_from"), region.get("deflx_to")
+                    try:
+                        moves = low not in (None, "") and high not in (None, "") and float(low) != float(high)
+                    except (TypeError, ValueError):
+                        moves = False
+                    if moves:
+                        text = ("Lens mode %s is spatial: A1Soft keeps DeflX at 0 in this mode, so the DeflX map "
+                                "(%s .. %s) gives the same cut at every step (position along the slit, not angle)."
+                                % (region.get("lens_mode"), low, high))
+                        out.append(text if len(items) == 1 else "Step %d (%s): %s" % (number, scan.title, text))
+                        break
+            except Exception:
+                continue
+        return out
+
+    def _polarisation_warnings(self, items):
+        """Is the polarisation of the undulator in use reachable at every photon energy the steps use? Follows the
+        steps (a 'set_beam' step changes the polarisation and / or the energy). Never raises."""
         out = []
         try:
             spec = self.config.get("polarisation") or {}
@@ -1128,6 +1166,7 @@ class ScanManager(object):
             self._stop.clear()
             self._resume.set()
             self.points = []
+            self.lens_mode = None
             self._status.update(state="running", scan=plan[0][0].id if single else "custom", dry_run=bool(dry_run),
                                 done=0, total=total, message="", result_file=None,
                                 started=time.strftime("%Y-%m-%d %H:%M:%S"), log=[], eta_s=None, ends_at=None,
@@ -1453,6 +1492,7 @@ class ScanManager(object):
         self._last_frame = time.time()
         self._first_data()
         self.live.write("frame", {"frame": FRAME_FILE, "energies": energies, "angles": angles,
+                                  "angle_label": livedata.slit_axis_label(None, self.lens_mode),
                                   "point": len(self.points) + 1, "total": float(arr.sum()), "final": False})
 
     def _take_cut(self, record):
@@ -1460,6 +1500,7 @@ class ScanManager(object):
         last frame, binned as cut_<n>.npy), the record keeps only the file name and the axes."""
         image = record.pop("image", None)
         energies, angles = record.pop("energies", None), record.pop("angles", None)
+        record["angle_label"] = livedata.slit_axis_label(record.get("angle_name"), self.lens_mode)
         arr = livedata.as_image(image)
         if arr is None:
             return
@@ -1470,6 +1511,7 @@ class ScanManager(object):
         if (not raster or self.config.get("analyser", {}).get("live_image_in_raster")) and \
                 livedata.save_array(os.path.join(LIVE_DIR, FRAME_FILE), arr):
             self.live.write("frame", {"frame": FRAME_FILE, "energies": energies, "angles": angles,
+                                      "angle_label": record["angle_label"],
                                       "point": len(self.points) + 1, "total": float(arr.sum()), "final": True})
         small, angles, energies = livedata.reduce_cut(
             arr, angles, energies,

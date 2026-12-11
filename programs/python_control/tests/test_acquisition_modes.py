@@ -780,6 +780,41 @@ def nexus_checks(tmp):
         check("NeXus file impossible: the scan fails before any point, with the reason",
               status["state"] == "failed" and "NeXus file cannot be written" in status["message"]
               and not manager.points, status["message"])
+
+        # the spatial lens mode L4MSpat5: the detector axis is the position along the slit (A1Soft lens table
+        # 'Position(mm)'); A1Soft keeps DeflX at 0 there, so a DeflX map is warned before it starts
+        from acquisition import livedata
+        os.environ["ANTARES_NEXUS_DIR"] = os.path.join(tmp, "spatial")
+        spat = json.loads(json.dumps(MAP_PARAMS))
+        spat["regions"][0]["lens_mode"] = "L4MSpat5"
+        manager = engine.ScanManager(gw, cfg)
+        warnings = manager.beam_warnings([{"scan": "map_cut", "parameters": spat}])
+        angle_warnings = manager.beam_warnings([{"scan": "map_cut", "parameters": MAP_PARAMS}])
+        manager.start("map_cut", spat)
+        status = wait_scan(manager, 60)
+        files = sorted(os.listdir(os.environ["ANTARES_NEXUS_DIR"])) if os.path.isdir(os.environ["ANTARES_NEXUS_DIR"]) \
+            else []
+        axis = None
+        if files:
+            with h5py.File(os.path.join(os.environ["ANTARES_NEXUS_DIR"], files[-1]), "r") as fh:
+                mbs = fh["MapCut_0001/ANTARES/MBSAcquisition_1"]
+                axis = (mbs["slit_axis"][()].decode() if isinstance(mbs["slit_axis"][()], bytes)
+                        else str(mbs["slit_axis"][()]), str(mbs["lens_mode"][()]))
+        labels = {p.get("angle_label") for p in manager.points}
+        log_text = "\n".join(status["log"])
+        check("spatial lens mode L4MSpat5: the DeflX map is warned before it starts (not an angle map), the scan log "
+              "says SPATIAL, the cuts are labelled 'Position along slit (mm)' (Data viewer) and the NeXus entry has "
+              "slit_axis = that label",
+              status["state"] == "finished" and len(warnings) == 1 and "DeflX" in warnings[0]
+              and not [w for w in angle_warnings if "spatial" in w] and "SPATIAL" in log_text
+              and labels == {"Position along slit (mm)"} and axis is not None
+              and axis[0] == "Position along slit (mm)" and "L4MSpat5" in axis[1], (warnings, labels, axis,
+                                                                                   status["message"]))
+        check("slit axis label: from XScaleName when read, else from the lens mode",
+              livedata.slit_axis_label("Y Angle(Degrees)") == "Angle (deg)"
+              and livedata.slit_axis_label("Y Position(mm)") == "Position along slit (mm)"
+              and livedata.slit_axis_label(None, "L4MSpat5") == "Position along slit (mm)"
+              and livedata.slit_axis_label("", "L4Ang0d8") == "Angle (deg)")
     finally:
         os.environ.pop("ANTARES_NEXUS_DIR", None)
         os.environ.pop("ANTARES_NEXUS_FALLBACK", None)

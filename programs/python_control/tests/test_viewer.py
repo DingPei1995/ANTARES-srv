@@ -125,6 +125,8 @@ def main():
     check("left: constant-energy map = DeflX across (9) x 90 angles up, as ARPES viewer's contour",
           win.map.data is not None and win.map.data.shape == (90, 9) and win.map.labels[0].startswith("DeflX"),
           (getattr(win.map.data, "shape", None), win.map.labels))
+    check("an angle lens mode: the slit axis of the cut and of the map is 'Angle (deg)'",
+          win.cut.labels[0] == "Angle (deg)" and win.map.labels[1] == "Angle (deg)", (win.cut.labels, win.map.labels))
     before = win.map.data.copy()
     win.energy.setValue(win.energy.value() - 0.4)
     pump(0.6)
@@ -282,6 +284,14 @@ def main():
           and win.map.data.shape == (200, 3), getattr(win.map.data, "shape", None))
     if SHOTS:
         win.grab().save(os.path.join(SHOTS, "34_viewer_monitor.png"))
+
+    # ---- the spatial lens mode L4MSpat5: the slit axis is the position along the slit (mm), not the angle
+    win.follow.setChecked(True)
+    status, _frames = run("map_cut", {"regions": [{"enabled": True, "fix_energy": 95.0, "lens_mode": "L4MSpat5",
+                                                   "deflx_from": -1.0, "deflx_to": 1.0, "deflx_step": 1.0}]})
+    check("spatial lens mode: the cut and the map label the slit axis 'Position along slit (mm)'",
+          status["state"] == "finished" and win.cut.labels[0] == "Position along slit (mm)"
+          and win.map.labels[1] == "Position along slit (mm)", (status["message"], win.cut.labels, win.map.labels))
 
     box = win.aspect_boxes[0]
     area_free = (win.map._area().width(), win.map._area().height())
