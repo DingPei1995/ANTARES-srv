@@ -635,7 +635,7 @@ class MainPanel(QtWidgets.QMainWindow):
         except Exception:                                   # noqa: BLE001 (no positions known)
             motors = None
         self.targets = targets_window(self.a, qa_optic(self.optic), motors, self.move_measure,
-                                      quick=quick)
+                                      quick=quick, found=self.save_found_sample)
         self.targets.no_optic = self.optic == optics_module().MACRO_MIRROR
         return self.targets
 
@@ -658,6 +658,87 @@ class MainPanel(QtWidgets.QMainWindow):
         if not self.config_path:
             self.say(QUICK_ONLY)
         return self.raise_window(self._positions_window())
+
+    # ------------------------------------------------------------------ a sample found without pre-setup
+    def ask_found_sample(self, parent, default: str) -> str | None:
+        """After Read the motors now in the quick rotation: the sample is found; save its position? The name of the
+        sample, or None (not saved). Tests replace it."""
+        answer = QtWidgets.QMessageBox.question(
+            parent, "Save the sample position?",
+            "The motors were read: the sample is found here (on the beam, in focus).\n\nSave this sample position as "
+            "a sample configuration? Its position on the plate (x, y) and its height H come from the optic position in "
+            "focus (an estimate, as the quick rotation). Saved, it is the sample configuration in use: Targets & "
+            "positions then opens with Stage & Optics and Rotate sample on it.",
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.Yes)
+        if answer != QtWidgets.QMessageBox.Yes:
+            return None
+        name, ok = QtWidgets.QInputDialog.getText(parent, "Save the sample position", "Name of the sample:",
+                                                  text=default)
+        name = name.strip() if ok else ""
+        return name or None
+
+    def save_found_sample(self, qa):
+        """The quick rotation's 1. Current position (just read from the motors) as a sample configuration of one
+        sample: located by the optic focus (QuickRotationPanel.locate), saved in <work folder>/sample_configs (and in
+        the folder of the new files of the project when connected), then used as the configuration chosen."""
+        import re
+        import time
+        from .._vendor.quickalignment.core.geometry import Sample, SampleLayout
+        from .._vendor.quickalignment.core.session import Session
+        quick = qa.quick_rotation
+        name = self.ask_found_sample(qa, "Sample_1")
+        if not name:
+            return None
+        try:
+            u, v, w = quick.locate()
+        except ValueError as exc:
+            QtWidgets.QMessageBox.warning(qa, "Save the sample position", f"Not saved: {exc}")
+            return None
+        plate = quick.model().plate
+        layout = SampleLayout(plate=plate, samples=[Sample(name=name, u=u, v=v, height=w - plate.total_thickness)])
+        session = Session(layout=layout, motors=quick.measured.value())
+        folder = os.path.join(self.a.work_path, "sample_configs")
+        safe = re.sub(r"[^A-Za-z0-9_.\-]", "_", name)[:40] or "sample"
+        path = os.path.join(folder, f"{safe}_{time.strftime('%Y-%m-%d_%H%M%S')}.json")
+        try:
+            os.makedirs(folder, exist_ok=True)
+            session.save(path)
+        except OSError as exc:
+            QtWidgets.QMessageBox.warning(qa, "Save the sample position", f"Not saved: {exc}")
+            return None
+        label, where = f"sample_configs/{os.path.basename(path)}", path
+        link = self.acq.link() if self.acq is not None and self.acq.connected() else None
+        if link is not None:                                # in the project too: offered in Samples & devices
+            rel = "/".join(p for p in (getattr(link, "sample", ""), os.path.basename(path)) if p)
+            try:
+                link.access.put(path, rel)
+                label, where = rel, f"{path} and the project ({rel})"
+            except Exception as exc:                        # noqa: BLE001 (kept here; said)
+                where = f"{path} (not copied to the project: {exc})"
+        self.use_configuration(path, label, session, qa.stage.record)
+        self.a.journal.add("sample_found_saved", path=path, sample=name, x=round(u, 4), y=round(v, 4),
+                           height=round(w - plate.total_thickness, 4))
+        self.say(f"Sample position saved: {name} at x = {u:.3f}, y = {v:.3f} mm, H = {w - plate.total_thickness:.3f} "
+                 f"mm ({where}). It is the sample configuration in use: Targets & positions has Stage & Optics and "
+                 "Rotate sample on it.")
+        return path
+
+    def use_configuration(self, path: str, label: str, session, record):
+        """A sample configuration made here (not chosen in Samples & devices): in use as if chosen and done."""
+        model = qa_optic(self.optic)
+        plate = session.layout.plate
+        self.plate, self.plate_key = plate, plate.key if plate.key != "custom" else "standard"
+        self.config_path, self.config_label = path, label
+        self._chosen = {"path": path, "label": label}
+        self.a.stage.start(self.plate_key, model)
+        self.a.stage.adopt(session.layout, record, model)
+        self.placed = True
+        self.positions.refresh_targets(new_configuration=True)
+        self.a.journal.add("sample_configuration", path=path, label=label, plate=plate.name,
+                           samples=[s.name for s in session.layout.samples])
+        self.targets_window(rebuild=True)
+        self.refresh()
+        return self.raise_window(self.targets)
 
     def _positions_window(self):
         """The window of Targets & positions for the state: made again when it is the quick-rotation-only one and a

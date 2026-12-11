@@ -194,6 +194,11 @@ def load_config():
         config = site.merge(config, site.overlay("acquisition"))
     except ImportError:                                 # a copy without config/site.py
         pass
+    try:                                                # the motor limits typed by the staff, when switched on
+        from config import motor_limits
+        config = motor_limits.apply(config)
+    except ImportError:
+        pass
     return modes.apply_mode(config)
 
 

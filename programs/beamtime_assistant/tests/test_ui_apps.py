@@ -819,7 +819,10 @@ def test_targets_card_waits_for_a_sample_configuration_and_names_it(make_assista
     # the same Read the motors now / From a previous scan… and Go to position… as with a sample configuration
     assert quick.read_quick_button.text() == "Read the motors now" and quick.move_button.text() == "Go to position…"
     now = a.exp.positions()
+    asked = []
+    panel.ask_found_sample = lambda parent, default: asked.append(default)      # "not saved"
     quick.read_quick_button.click()
+    assert asked == ["Sample_1"] and panel.targets is quick and not panel.config_path
     m = quick.quick_rotation.measured.value()
     assert abs(m.st - now["st"]) < 1e-3 and abs(m.srn - now["srn"]) < 1e-3
     from beamtime_assistant.ui.move_measure import positions_of
@@ -843,3 +846,35 @@ def test_the_choice_of_a_sample_configuration_gives_its_sub_folder():
     from beamtime_assistant.ui import workbench
     assert workbench.config_label({"name": "a.json", "where": "Configs/2026"}) == "Configs/2026/a.json"
     assert workbench.config_label({"name": "a.json", "where": "."}) == "a.json"
+
+
+def test_a_sample_found_in_the_quick_rotation_is_saved_as_the_sample_configuration(make_assistant, monkeypatch):
+    """Targets & positions without a sample configuration: Read the motors now (the sample is found) asks whether
+    to save its position; saved, a sample configuration of one sample at the point the optic focus gives is written
+    and used: the card names it, the window has Stage & Optics and Rotate sample with that target."""
+    import dataclasses
+    from beamtime_assistant._vendor.quickalignment.core.session import Session
+    from beamtime_assistant.ui.main_panel import MainPanel
+    app()
+    a = make_assistant()
+    panel = MainPanel(a, confirm=False, guard=None)
+    quick = panel.open_positions()
+    rot = quick.quick_rotation
+    # a point on the plate in focus: the optics reference of the configuration in use, as it was measured
+    ref = quick.stage.record.optics
+    found = dataclasses.replace(ref.motors, pix=150.0, piy=150.0)
+    reads = {k: getattr(found, k) for k in ("st", "sz", "sn", "srn", "srz", "pix", "piy")}
+    reads["optic"] = ref.optic_position
+    monkeypatch.setattr(a.exp, "positions", lambda: dict(reads))
+    panel.ask_found_sample = lambda parent, default: "FlakeQ"
+    quick.read_quick_button.click()
+    assert panel.config_path and os.path.exists(panel.config_path) and panel.placed
+    saved = Session.load(panel.config_path)
+    assert [s.name for s in saved.layout.samples] == ["FlakeQ"]
+    t = panel.targets
+    assert t is not quick and [t.tabs.widget(i) for i in range(t.tabs.count())] == [t.stage, t.rotation]
+    assert "FlakeQ" in [t.stage.target_combo.itemText(i) for i in range(t.stage.target_combo.count())]
+    panel.refresh()
+    assert panel.cards["positions"].facts.text().endswith(os.path.basename(panel.config_path))
+    assert any(e["type"] == "sample_found_saved" for e in a.journal.entries)
+    panel.shutdown()

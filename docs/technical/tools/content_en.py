@@ -316,6 +316,7 @@ BLOCKS = [
         ["Trend", "A new window at each click; two Y axes with unit rules, log / linear, CSV and JSON export; its own reader thread"],
         ["Homing (staff only)", "One button per equipment: the COOX instructions word for word, a one-key homing that follows them (not the older COOX sequences; the differences are listed; none for the Wolter mirrors, which have no written procedure), and the motors concerned"],
         ["Jive, Astor", "The SOLEIL Java tools, started read-only while the program is read-only"],
+        ["Motor limits (staff only)", "The limits of each motor typed by hand (`config/motor_limits.py`, `ui/motor_limits.py`). Off by default; switched on, they limit the values typed in the panels (`Scope.write`: refused before the confirmation box) and in Data acquisition's scan forms (`engine.load_config`). Defaults in `config/motor_limits.json`; the staff's values in `~/.antares_motor_limits.json`. The anti-collision check before a run is separate and does not use them"],
     ], [1.7, 5]),
     ("shot", "03_prep.png", 0.85, "Figure 8 - Prep chamber: the PREVAC drawings come from the COOX project; the one-key positions list every move and ask before starting."),
     ("h2", "Data acquisition and Data viewer"),
@@ -904,7 +905,10 @@ BLOCKS = [
           "hidden, not destroyed, when closed. Without a sample configuration (`quick_rotation_window`) it has only "
           "QuickAlignment's **Quick sample rotation (without pre-setup)** tab, with Read the motors now / From a "
           "previous scan... in its step 1 and the same Go to panel (`move_measure.quick_positions`: step 4, else step "
-          "3); it is made again with the two tabs once a sample configuration is chosen."),
+          "3); it is made again with the two tabs once a sample configuration is chosen. Its Read the motors now asks "
+          "whether to save the sample found there (`MainPanel.save_found_sample`): a sample configuration of one "
+          "sample at the point the optic focus gives, in `<work folder>/sample_configs` (and the folder of the new "
+          "files when connected), then used as the configuration chosen (`use_configuration`)."),
     ("fig", "bta_targets.png", 1.0, "Figure 19 - Targets & positions: QuickAlignment's Stage & Optics; at the bottom the answers of ARPES viewer and the Go to panel (now / go to / change) with Go to position..."),
     ("h2", "Where the positions come from"),
     ("table", ["Source", "Goes to"], [

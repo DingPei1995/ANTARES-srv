@@ -493,8 +493,14 @@ def add_read_buttons(qa, read_now, previous=None, choose=None):
 
     if getattr(qa, "quick", False):                     # Quick sample rotation (without pre-setup) only
         quick = qa.quick_rotation
+        def read_quick():
+            now = read()
+            fill_rotation(now, quick)
+            if now and getattr(qa, "on_found", None) is not None:   # the sample was found: keep its position?
+                qa.on_found(qa)
         read_button = button(READ_NOW, "The stage and the optic as read from the beamline now, into 1. Current "
-                             "position", lambda: fill_rotation(read(), quick))
+                             "position; then asks whether to save this sample position as a sample configuration",
+                             read_quick)
         prev_button = button(PREVIOUS, "Choose an earlier scan: its stage positions go into 1. Current position "
                              "(nothing moves)", lambda: fill_rotation(earlier(), quick))
         row = QtWidgets.QHBoxLayout()

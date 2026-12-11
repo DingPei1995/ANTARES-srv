@@ -8,6 +8,15 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
+**2026-12-11, Motor limits (Python Control, staff card, off by default):** server test now in `tools/`:
+`test_motor_limits.sh` (read only, about 1 min) reads the limits of every motor from Tango; upload
+`reports/motor_limits_<server>_<time>.txt`, then put the right values into `config/motor_limits.json` (the axes with
+null) and move the test to `tools/archive/`. To check on srv: staff mode -> Motor limits -> switch on, Save -> type a
+value outside in Main Chamber Positions (refused, nothing sent) -> switch off again.
+**2026-12-11, Beamtime Assistant quick rotation:** Targets & positions without a sample configuration = the quick
+rotation only; Read the motors now asks to save the sample found (a configuration of one sample). To check on srv:
+the saved file in the project folder and Stage & Optics bringing that sample back onto the beam.
+
 **2026-12-07, card Data format (Data acquisition):** to check on srv: open it, *Read now* (tc.2 temperature, ring
 current read), add the sample temperature *At every point*, Save, run a short Map and see `data_13` in the file (and
 in ARPES viewer as a sensor channel); then *Default*. Not yet seen: the time a per-point read costs on the real

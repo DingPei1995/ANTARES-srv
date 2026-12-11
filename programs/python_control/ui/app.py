@@ -115,6 +115,16 @@ class AppContext(object):
         return self.open_window("panel:" + panel_id, lambda parent: pages.panel_window(
             self, panel, parent, standalone), parent_window)
 
+    def open_motor_limits(self, parent_window=None):
+        """Motor limits (staff only): the limits of the motors typed by hand (config/motor_limits.py)."""
+        if not self._staff_gate(parent_window, "Motor limits"):
+            return None
+        from . import pages
+        from .motor_limits import MotorLimitsPage
+        return self.open_window("motor_limits", lambda parent: pages.make_window(
+            self, "Motor limits (staff only)", lambda w: MotorLimitsPage(self, w), parent, emergency=False),
+            parent_window)
+
     def _open_atk_trend(self, parent_window):
         """The Trend on Tango is the ATK Trend (settings "trend_tool": "atk", runtime/atk_trend.py).
         True: it started. Otherwise the Python trend opens: None, or the reason why ATK could not start."""

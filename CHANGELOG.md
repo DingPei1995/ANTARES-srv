@@ -20,6 +20,21 @@ strip sends the new position computed there (step 4, else step 3) with Go to pos
 Once a configuration is chosen the window is made again with Stage & Optics and Rotate sample
 (`ui/targets.py` `quick_rotation_window`, `ui/move_measure.py` `quick_positions`, `ui/main_panel.py`).
 
+**Beamtime Assistant: a sample found in the quick rotation can be saved.** Read the motors now in the quick rotation
+means the sample is found: it asks whether to save its position. Yes: a sample configuration of that one sample
+(plate x, y and H from the optic position in focus) is written to `<work folder>/sample_configs/` (and to the folder of
+the new files when the project is connected) and becomes the configuration in use, so the work goes on with Stage &
+Optics and Rotate sample on it (`MainPanel.save_found_sample`, `use_configuration`).
+
+**Python Control: staff card "Motor limits".** In staff mode the main panel has a card to type the limits of each
+motor by hand (`config/motor_limits.py`, `ui/motor_limits.py`); off by default. Switched on, they limit the values
+typed in the panels (refused before the confirmation box) and in Data acquisition's scan forms; the anti-collision
+check before a run stays a separate double check (owner: the two do not repeat each other). Defaults
+(`config/motor_limits.json`) where known: scan limits of acquisition.json (S-T, S-Z), the SN travel, the Tango database
+of 2026-12-07 (S-Rn / S-Rz software limits, PI 0..300, ZP S -20..60, M1A, CAP S max 100); none known for ZP X / Z,
+OSA X / Z / S, CAP X / RZ: server test `tools/test_motor_limits.sh` (read only) reads them from Tango. The staff's
+values go to `~/.antares_motor_limits.json` (shared by srv11 / srv12; git pull never stops).
+
 ## 2026-12-10
 
 **Capillary data from the vendor (QuickAlignment c3d9382, copied into Python Control and the Beamtime Assistant).**

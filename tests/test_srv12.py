@@ -206,7 +206,8 @@ def test_shell_scripts_parse():
                                                        "tools/archive/test_new_scans.sh", "tools/archive/test_vacuum_colours.sh",
                                                        "tools/lib/scan_test.sh", "tools/lib/data_connection_test.sh",
                                                        "tools/lib/resource_test.sh", "tools/lib/srv5_env_test.sh",
-                                                       "tools/lib/ruche_access_test.sh", "tools/archive/test_beamline_energy.sh")]
+                                                       "tools/lib/ruche_access_test.sh", "tools/archive/test_beamline_energy.sh",
+                                                       "tools/test_motor_limits.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
@@ -308,18 +309,23 @@ def test_trend_launcher_test_without_display(tmp_path):
     assert len(list(tmp_path.glob("trend_launcher_*.txt"))) == 1
 
 
-def test_no_server_test_now_and_the_recording_test_archived(tmp_path):
-    """The recording test (RecordingManager, the whole Tango database) was read (srv12 2026-12-07) and archived:
-    tools/ keeps no test now (owner 2026-12-07: only the current test there), and the double-click says so. The
-    archived test still runs (simulation here): its report has every part, its library is one Data format reads."""
+def test_the_current_server_test_is_motor_limits_and_the_recording_test_archived(tmp_path):
+    """tools/ keeps only the current test (owner 2026-12-07): the motor limits in Tango (2026-12-11, read only); the
+    double-click runs it and it writes its report (no PyTango here: it says so). The recording test (RecordingManager,
+    the whole Tango database) was read (srv12 2026-12-07) and archived; it still runs (simulation here): its report has
+    every part, its library is one Data format reads."""
     top = sorted(os.listdir(os.path.join(REPO, "tools")))
-    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == [], top
+    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == ["motor_limits_read.py",
+                                                                              "test_motor_limits.sh"], top
     assert '"$REPO"/tools/*.sh' in open(os.path.join(REPO, "tools", "lib", "server_test.sh")).read()
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS", "ANTARES_TEST_LOGIN")}
     env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
                ANTARES_SIM_SNAPSHOT="off")
     out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
-    assert out.returncode == 0 and "No server test to run now" in out.stdout, out.stdout + out.stderr
+    assert out.returncode == 0 and "Tests finished" in out.stdout, out.stdout + out.stderr
+    report = list(tmp_path.glob("motor_limits_*.txt"))
+    assert len(report) == 1 and "Motor limits in Tango - READ ONLY" in report[0].read_text()
+    report[0].unlink()
     out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_recording_config.sh")],
                          env=dict(env, ANTARES_NO_FINAL_BOX="1"), capture_output=True, text=True, timeout=300,
                          stdin=subprocess.DEVNULL)

@@ -163,6 +163,14 @@ class Scope(object):
         nothing is sent before "Yes"."""
         if self._refused(parent, "%s/%s" % (device, attribute)):
             return False
+        try:                                            # the motor limits typed by the staff (off by default)
+            from config import motor_limits
+            why = motor_limits.refusal(device, attribute, value)
+        except ImportError:
+            why = None
+        if why:
+            QMessageBox.warning(parent, "Outside the motor limits", why + "\n\n(Motor limits, staff mode)")
+            return False
         unit = " %s" % unit if unit else ""
         lines = ["Change this value on the beamline?", "", "%s / %s" % (device, attribute), ""]
         if current is not None:

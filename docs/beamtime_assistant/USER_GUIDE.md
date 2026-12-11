@@ -223,6 +223,12 @@ previous scan…* buttons, and the Go to strip at the bottom sends the new posit
 else step 3) with **Go to position…**, as above. Once a sample configuration is chosen, the window is made again with
 Stage && Optics and Rotate sample.
 
+**Read the motors now** there means the sample is found: it asks **Save the sample position?** Yes (and a name) saves a
+sample configuration of that one sample, at the plate position x, y and height H that the optic position in focus
+gives (the same estimate as the quick rotation), in `sample_configs/` of the work folder and, when the project is
+connected, in the folder of the new files (offered in Samples & devices next time). It is then the sample
+configuration in use: the card names it and Targets & positions opens with Stage && Optics and Rotate sample on it.
+
 ![Targets & positions: FlakeA brought onto the beam, the Go to strip at the bottom](images/04_first_position.png)
 
 ARPES viewer sends nothing here any more (2026-12-04). The strip at the bottom shows the answer of **First

@@ -277,7 +277,7 @@ class MainPanel(BaseWindow):
         holder = QWidget()
         flow = FlowLayout(holder, 0, 12)
         self.buttons = {}
-        self.staff_cards = []                           # shown only in staff mode (Homing, Jive, Astor)
+        self.staff_cards = []                           # shown only in staff mode (Homing, Motor limits, Jive, Astor)
         for panel in ctx.layout["panels"]:
             devices = sum(layout_config.count(g) for g in panel["groups"])
             if panel["kind"] == "vacuum":
@@ -298,6 +298,16 @@ class MainPanel(BaseWindow):
                 self.staff_cards.append(card)
         # No Data acquisition card: Data acquisition is opened from the Beamtime Assistant, where the data connection
         # (Data storage) is set. start_acquisition stays for the API and the tests.
+        from config import motor_limits
+        limits = motor_limits.load()
+        card, button = panel_card("Motor limits (staff only)",
+                                  "The limits of each motor, typed by hand: they limit the values typed in the panels "
+                                  "and scan forms. Off by default. (Anti-collision: a separate check before a run.)",
+                                  "staff only · " + ("ON" if limits.get("enabled") else "off"))
+        button.clicked.connect(lambda: ctx.open_motor_limits(self))
+        self.buttons["motor_limits"] = button
+        self.staff_cards.append(card)
+        flow.addWidget(card)
         from runtime import tango_tools
         for tool, text in (("jive", "Jive: the Tango database (devices, servers, properties, attributes). Opened "
                                     "with write access (read-only only while this program is read-only)."),
@@ -356,7 +366,7 @@ class MainPanel(BaseWindow):
             QMessageBox.warning(self, "Data acquisition", "Could not start %s:\n%s" % (script, exc))
 
     def _staff_mode(self, flag):
-        """Homing, Jive and Astor: only in staff mode."""
+        """Homing, Motor limits, Jive and Astor: only in staff mode."""
         try:
             for card in self.staff_cards:
                 card.setVisible(flag)

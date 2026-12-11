@@ -286,7 +286,7 @@ def main():
     pump(0.1)
 
     # ---- staff mode: Homing, Jive and Astor only when "Staff mode" is ticked -----------------------------
-    staff = [main_panel.buttons[k].parentWidget() for k in ("homing", "jive", "astor")]
+    staff = [main_panel.buttons[k].parentWidget() for k in ("homing", "motor_limits", "jive", "astor")]
     hidden_before = not any(card.isVisible() for card in staff)
     main_panel.header.staff.click()                       # ctx.staff_ok: the staff question was answered
     pump(0.1)
@@ -296,6 +296,41 @@ def main():
     check("Staff mode (the header's check box, no read-only switch any more): Homing, Jive, Astor shown only then; "
           "control enabled by default", hidden_before and shown and not any(card.isVisible() for card in staff)
           and not ctx.staff_mode and not hasattr(main_panel.header, "lock") and not gw.read_only)
+    # ---- Motor limits (staff only): typed by hand, off by default; on, a write outside is refused ------------
+    from config import motor_limits
+    os.environ["ANTARES_MOTOR_LIMITS_FILE"] = os.path.join(tmp, "motor_limits.json")
+    defaults = motor_limits.load()
+    limits_window = ctx.open_motor_limits(main_panel)
+    pump(0.2)
+    from ui.motor_limits import MotorLimitsPage
+    page = limits_window.findChildren(MotorLimitsPage)[0]
+    st_device = engine_module.load_config()["motors"]["axes"]["S-T"]["device"]
+    off_ok = (not defaults["enabled"] and defaults["axes"]["S-T"]["min"] == -7.0
+              and motor_limits.refusal(st_device, "position", 50.0) is None and not page.enabled.isChecked()
+              and page.fields["S-T"][0].text() == "-7")
+    page.enabled.setChecked(True)
+    page.fields["S-T"][0].setText("-3")
+    page.fields["S-T"][1].setText("3")
+    page.save()
+    from widgets.base import Scope
+    sent = []
+    real_write = gw.write_attribute
+    gw.write_attribute = lambda *a: sent.append(a)
+    probe = Scope(gw, poller, main_panel, main_panel)
+    refused = probe.write(main_panel, st_device, "position", 4.0) is False
+    probe.release()
+    gw.write_attribute = real_write
+    refused = refused and not sent
+    scan_limits = engine_module.load_config()["motors"]["axes"]["S-T"]["limits"]
+    page.enabled.setChecked(False)
+    page.save()
+    check("Motor limits (staff only): defaults written (S-T -7 .. 7), off by default; on, S-T = 4 typed in a panel "
+          "is refused (nothing sent) and Data acquisition's form limits are -3 .. 3; off again, nothing refused", off_ok and refused
+          and scan_limits == [-3.0, 3.0] and motor_limits.refusal(st_device, "position", 4.0) is None
+          and any(l.text() == "staff only · off" for l in main_panel.buttons["motor_limits"].parentWidget()
+                  .findChildren(QLabel)))
+    limits_window.close()
+    pump(0.1)
     check("settings: write by default; --read-only still locks", settings_module.DEFAULTS["read_only"] is False
           and settings_module.load(["--simulate", "--read-only"])["read_only"] is True)
 

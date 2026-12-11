@@ -17,8 +17,10 @@ Open / Save / Change plate (the plate is the sample configuration's).
 
 Without a sample configuration (none chosen in Samples & devices, owner 2026-12-11) the window has only
 QuickAlignment's "Quick sample rotation (without pre-setup)" tab, as in ANTARES-stage-alignment: a sample found on
-the beam and in focus, nothing else known (`quick=True`). It is made again with the two tabs once a sample
-configuration is chosen. The optic is the global one (Current optics
+the beam and in focus, nothing else known (`quick=True`). Its Read the motors now means the sample was found: the
+main panel asks whether to save that position as a sample configuration (one sample at the point the optic focus
+gives, MainPanel.save_found_sample); saved, it is the configuration in use and the window is made again with the two
+tabs, as it is once a sample configuration is chosen. The optic is the global one (Current optics
 in the main panel): its choice in Stage & Optics is locked. The window is made when Samples and devices are done
 (and again for another sample configuration); closing it only hides it.
 """
@@ -33,12 +35,15 @@ TITLE = "ANTARES Beamtime Assistant — targets & positions (QuickAlignment)"
 KEPT_TOOLS = ("Configuration…",)
 
 
-def targets_window(assistant, optic: str, motors=None, actions=None, read_now=None, quick=False):
+def targets_window(assistant, optic: str, motors=None, actions=None, read_now=None, quick=False, found=None):
     """QuickAlignment's window with its Stage & Optics and Rotate sample tabs on the Assistant's plate, and the strip
     at the bottom: ARPES viewer's answers and (`actions`, ui/move_measure.py) Go to position….
-    `quick`: no sample configuration yet, only the Quick sample rotation (without pre-setup) tab."""
+    `quick`: no sample configuration yet, only the Quick sample rotation (without pre-setup) tab; `found(qa)` after its
+    Read the motors now (the sample was found: save its position?)."""
     if quick:
-        return quick_rotation_window(assistant, optic, motors, actions, read_now)
+        qa = quick_rotation_window(assistant, optic, motors, actions, read_now)
+        qa.on_found = found
+        return qa
     from .._vendor.quickalignment.ui.main_window import MainWindow
     store = CalibrationStore(str(settings_module.resolve(assistant.settings["stage_configs"])))
     session = Session(layout=assistant.stage.session.layout)
