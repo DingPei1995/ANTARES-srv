@@ -2,8 +2,8 @@
 tools/archive/test_motor_limits.sh (done on srv12 2026-12-11, archived).
 
 Why: the staff card "Motor limits" of Python Control (config/motor_limits.py, off by default) has defaults only where
-something is known (config/motor_limits.json). The Tango library of 2026-12-07 has no limit for ZP X, ZP Z, OSA X /
-Z / S, CAP X, CAP RZ and no min for CAP S. For every axis of config/acquisition.json (motors.axes) this reads:
+something is known (config/motor_limits.json). For every value typed in the panels (the keys device/attribute of
+config/motor_limits.json: beamline optics, undulator, main and prep chambers) this reads:
 
   * the attribute configuration of its position: min_value / max_value (and the alarm / warning range), unit;
   * the position now (read attribute) and the state;
@@ -43,14 +43,15 @@ def main():
         return 2
     print("TANGO_HOST=%s" % os.environ.get("TANGO_HOST", "?"))
     with open(ACQUISITION, "r", encoding="utf-8") as fh:
-        axes = json.load(fh)["motors"]["axes"]
+        reads = {(s["device"] + "/" + s.get("attribute", "position")).lower(): s.get("read_attribute")
+                 for s in json.load(fh)["motors"]["axes"].values()}
     with open(DEFAULTS, "r", encoding="utf-8") as fh:
-        defaults = json.load(fh)["axes"]
+        defaults = json.load(fh)["limits"]               # every value typed in the panels, by device/attribute
     proposed = {}
-    for axis, spec in axes.items():
-        device, attribute = spec["device"], spec.get("attribute", "position")
-        print("\n=== %s: %s/%s" % (axis, device, attribute))
-        default = defaults.get(axis, {})
+    for axis, default in defaults.items():
+        device, _, attribute = axis.rpartition("/")
+        spec = {"read_attribute": reads.get(axis)}
+        print("\n=== %s (%s): %s/%s" % (default.get("label", ""), default.get("panel", ""), device, attribute))
         print("default now: min %s, max %s (%s)" % (default.get("min"), default.get("max"), default.get("source", "")))
         try:
             proxy = tango.DeviceProxy(device)
@@ -89,9 +90,12 @@ def main():
                 value = "NOT READ: %s" % exc
             print("  %s = %s" % (name, value))
             soft[name.lower()] = value
+        found_props = {}
         try:
-            props = [p for p in proxy.get_property_list("*") if any(k in p.lower() for k in ("limit", "init", "range"))]
+            props = [p for p in proxy.get_property_list("*") if any(k in p.lower() for k in ("limit", "init", "range",
+                                                                                              "min", "max"))]
             for name, value in proxy.get_property(props).items():
+                found_props[name] = list(value)
                 print("  property %s = %s" % (name, list(value)))
         except Exception as exc:                         # noqa: BLE001
             print("properties: NOT READ: %s" % exc)
@@ -100,6 +104,10 @@ def main():
         source = "Tango attribute min/max"
         if low is None and high is None and s_low is not None and s_high is not None and (s_low, s_high) != (0.0, 0.0):
             low, high, source = s_low, s_high, "controller software limits"
+        props = {k.lower(): v for k, v in found_props.items()}
+        if low is None and high is None and props.get("axisbackwardlimit") and props.get("axisforwardlimit"):
+            low, high = number(props["axisbackwardlimit"][0]), number(props["axisforwardlimit"][0])
+            source = "properties AxisBackwardLimit / AxisForwardLimit"
         if low is not None or high is not None:
             proposed[axis] = {"min": low, "max": high, "source": "%s (%s, %s)" % (source, device,
                                                                                   time.strftime("%Y-%m-%d"))}
@@ -109,7 +117,7 @@ def main():
     print("\n=== Proposed limits (copy into config/motor_limits.json where they are right)")
     for axis, entry in proposed.items():
         print('    "%s": %s,' % (axis, json.dumps(entry)))
-    missing = [a for a in axes if a not in proposed]
+    missing = [a for a in defaults if a not in proposed]
     print("no limit in Tango: %s" % (", ".join(missing) or "none"))
     return 0
 

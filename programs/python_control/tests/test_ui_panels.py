@@ -305,12 +305,15 @@ def main():
     from ui.motor_limits import MotorLimitsPage
     page = limits_window.findChildren(MotorLimitsPage)[0]
     st_device = engine_module.load_config()["motors"]["axes"]["S-T"]["device"]
-    off_ok = (not defaults["enabled"] and defaults["axes"]["S-T"]["min"] == -7.0
+    st = motor_limits.key(st_device, "position")
+    m1 = "i12-m-c02/op/mir1-mt_rz.1/position"                 # beamline optics: M1 (A+B+C)
+    off_ok = (not defaults["enabled"] and defaults["limits"][st]["min"] == -7.0
               and motor_limits.refusal(st_device, "position", 50.0) is None and not page.enabled.isChecked()
-              and page.fields["S-T"][0].text() == "-7")
+              and page.fields[st][0].text() == "-7" and page.fields[m1][1].text() == "90000"
+              and len(page.fields) >= 40)
     page.enabled.setChecked(True)
-    page.fields["S-T"][0].setText("-3")
-    page.fields["S-T"][1].setText("3")
+    page.fields[st][0].setText("-3")
+    page.fields[st][1].setText("3")
     page.save()
     from widgets.base import Scope
     sent = []
@@ -320,12 +323,14 @@ def main():
     refused = probe.write(main_panel, st_device, "position", 4.0) is False
     probe.release()
     gw.write_attribute = real_write
-    refused = refused and not sent
+    refused = refused and not sent and motor_limits.refusal("i12-m-c02/op/mir1-mt_rz.1", "position", 95000) \
+        and motor_limits.refusal("i12-m-c02/op/mir1-mt_rz.1", "position", 1000) is None
     scan_limits = engine_module.load_config()["motors"]["axes"]["S-T"]["limits"]
     page.enabled.setChecked(False)
     page.save()
-    check("Motor limits (staff only): defaults written (S-T -7 .. 7), off by default; on, S-T = 4 typed in a panel "
-          "is refused (nothing sent) and Data acquisition's form limits are -3 .. 3; off again, nothing refused", off_ok and refused
+    check("Motor limits (staff only): every value typed in the panels (beamline optics included: M1 -55000 .. 90000), "
+          "defaults written (S-T -7 .. 7), off by default; on, S-T = 4 typed in a panel is refused (nothing sent), "
+          "M1 = 95000 too, and Data acquisition's form limits are -3 .. 3; off again, nothing refused", off_ok and refused
           and scan_limits == [-3.0, 3.0] and motor_limits.refusal(st_device, "position", 4.0) is None
           and any(l.text() == "staff only · off" for l in main_panel.buttons["motor_limits"].parentWidget()
                   .findChildren(QLabel)))

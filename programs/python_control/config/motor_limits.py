@@ -1,21 +1,27 @@
 # -*- coding: utf-8 -*-
 """
-Motor limits typed by hand by the beamline staff (owner, 2026-12-11): the staff card "Motor limits" of the main panel
-(ui/motor_limits.py, staff mode only). OFF by default: nothing changes until a staff member switches them on there.
+Limits of the values typed in the panels, set by hand by the beamline staff (owner, 2026-12-11): the staff card
+"Motor limits" of the main panel (ui/motor_limits.py, staff mode only). OFF by default: nothing changes until a staff
+member switches them on there.
 
-They limit the VALUES TYPED in the panels (owner, 2026-12-11), nothing else. Switched on, the limits of an axis (min
-and/or max; empty = no limit on that side) are used
+What they cover: every value that can be typed in a panel (a numeric set-point of config/layout.json), keyed by
+"device/attribute" (lower case): the positions of the motors of the beamline optics (M1, slits, monochromator,
+Wolter mirrors), of the main chamber (ZP, OSA, capillary, pinhole, sample stage, piezo) and of the prep chamber, and the
+beamline / monochromator / undulator set-points (energies, gaps, exit slit, currents).
+
+They limit the VALUES TYPED, nothing else. Switched on, the limits of an entry (min and/or max; empty = no limit on
+that side) are used
   * by the set-point fields of every panel (widgets/base.py Scope.write): a value outside is refused before the
     confirmation box, nothing is sent;
   * by Data acquisition's scan forms (acquisition/engine.py load_config): they replace motors.axes.<axis>.limits of
-    config/acquisition.json (the limits of the values typed in a scan window).
+    config/acquisition.json for the axes on the same device/attribute.
 The anti-collision check (acquisition/preflight.py, the Beamtime Assistant's control/safety.py) is a separate
 double check before a move or a scan runs; it does not use these limits and these limits do not repeat it.
 
-Defaults: config/motor_limits.json (what is known: the scan limits of acquisition.json, the travel of SN, the limits
-in the Tango database read on srv12 on 2026-12-07; null where nothing is known). What the staff saves goes to
-~/.antares_motor_limits.json (the home folder is shared by srv11 and srv12), or the file named by
-ANTARES_MOTOR_LIMITS_FILE; the repository file is never written (git pull never stops).
+Defaults: config/motor_limits.json (what is known: the scan limits of acquisition.json, the travel of SN, the Tango
+database read on srv12; null where nothing is known). What the staff saves goes to ~/.antares_motor_limits.json (the
+home folder is shared by srv11 and srv12), or the file named by ANTARES_MOTOR_LIMITS_FILE; the repository file is
+never written (git pull never stops).
 """
 import copy
 import json
@@ -25,6 +31,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULTS = os.path.join(HERE, "motor_limits.json")
 ACQUISITION = os.path.join(HERE, "acquisition.json")
+INFO = ("panel", "group", "label", "unit")
 
 _cache = {}
 
@@ -32,6 +39,10 @@ _cache = {}
 def path():
     return os.environ.get("ANTARES_MOTOR_LIMITS_FILE") or os.path.join(os.path.expanduser("~"),
                                                                        ".antares_motor_limits.json")
+
+
+def key(device, attribute):
+    return ("%s/%s" % (device, attribute or "position")).lower()
 
 
 def _number(value):
@@ -57,44 +68,55 @@ def _read(name):
     return data
 
 
+def _axes():
+    """{axis of Data acquisition: its device/attribute key} (config/acquisition.json motors.axes)."""
+    data = _read(ACQUISITION) or {}
+    return {axis: key(spec["device"], spec.get("attribute")) for axis, spec in
+            ((data.get("motors") or {}).get("axes") or {}).items() if spec.get("device")}
+
+
 def defaults():
-    """The defaults of the repository: {"enabled": False, "axes": {axis: {"min", "max", "source"}}}."""
+    """The defaults of the repository: {"enabled": False, "limits": {device/attribute: {"panel", "group", "label",
+    "unit", "min", "max", "source"}}}."""
     data = _read(DEFAULTS) or {}
-    return {"enabled": False, "axes": copy.deepcopy(data.get("axes") or {})}
+    return {"enabled": False, "limits": copy.deepcopy(data.get("limits") or {})}
 
 
 def load():
-    """The limits in use: the defaults, with what the staff saved over them. {"enabled", "axes", "time", "by"}."""
+    """The limits in use: the defaults with what the staff saved over them. {"enabled", "limits", "time", "by"}."""
     out = defaults()
     saved = _read(path())
     if isinstance(saved, dict):
         out["enabled"] = bool(saved.get("enabled", False))
-        for axis, spec in (saved.get("axes") or {}).items():
-            if isinstance(spec, dict):
-                entry = out["axes"].setdefault(axis, {})
-                for key in ("min", "max"):
-                    if key in spec:
-                        entry[key] = spec[key]
-                entry["source"] = spec.get("source") or "typed by the staff"
+        axes = _axes()
+        for name, spec in (saved.get("limits") or saved.get("axes") or {}).items():
+            if not isinstance(spec, dict):
+                continue
+            name = axes.get(name, name).lower()             # an axis name (first version of the card): its key
+            entry = out["limits"].setdefault(name, {})
+            for side in ("min", "max"):
+                if side in spec:
+                    entry[side] = spec[side]
+            entry["source"] = spec.get("source") or "typed by the staff"
         out["time"], out["by"] = saved.get("time", ""), saved.get("by", "")
     return out
 
 
-def save(enabled, axes, by=""):
-    """Save the staff's limits: enabled (bool), axes {axis: (min, max)} (None: no limit on that side). ValueError
-    for a min not below its max. Returns what load() gives now."""
+def save(enabled, limits, by=""):
+    """Save the staff's limits: enabled (bool), limits {device/attribute: (min, max)} (None or "": no limit on that
+    side). ValueError for a min not below its max. Returns what load() gives now."""
     clean = {}
-    for axis, (low, high) in axes.items():
+    for name, (low, high) in limits.items():
         low, high = _number(low), _number(high)
         if low is not None and high is not None and not low < high:
-            raise ValueError("%s: the min (%g) must be below the max (%g)" % (axis, low, high))
-        clean[axis] = {"min": low, "max": high, "source": "typed by the staff"}
+            raise ValueError("%s: the min (%g) must be below the max (%g)" % (name, low, high))
+        clean[name.lower()] = {"min": low, "max": high, "source": "typed by the staff"}
     target = path()
     folder = os.path.dirname(target)
     if folder:
         os.makedirs(folder, exist_ok=True)
     with open(target + ".tmp", "w", encoding="utf-8") as fh:
-        json.dump({"enabled": bool(enabled), "axes": clean, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "by": by},
+        json.dump({"enabled": bool(enabled), "limits": clean, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "by": by},
                   fh, indent=1)
     os.replace(target + ".tmp", target)
     _cache.pop(target, None)
@@ -102,65 +124,83 @@ def save(enabled, axes, by=""):
 
 
 def limits(data=None):
-    """{axis: (min or None, max or None)} of the axes with at least one limit, when switched on; {} when off."""
+    """{device/attribute: (min or None, max or None)} of the entries with at least one limit, when switched on; {}
+    when off."""
     data = data or load()
     if not data.get("enabled"):
         return {}
     out = {}
-    for axis, spec in data["axes"].items():
+    for name, spec in data["limits"].items():
         try:
             low, high = _number(spec.get("min")), _number(spec.get("max"))
         except (TypeError, ValueError):
             continue
         if low is not None or high is not None:
-            out[axis] = (low, high)
+            out[name] = (low, high)
     return out
 
 
 def apply(config):
     """Data acquisition's configuration with the staff's limits (when switched on) in motors.axes.<axis>.limits. A
-    side left empty keeps the limit of acquisition.json on that side (else the other side's only)."""
+    side left empty keeps the limit of acquisition.json on that side (else no limit there)."""
     found = limits()
-    axes = (config.get("motors") or {}).get("axes") or {}
-    for axis, (low, high) in found.items():
-        spec = axes.get(axis)
-        if spec is None:
+    if not found:
+        return config
+    big = 1e12
+    for axis, spec in ((config.get("motors") or {}).get("axes") or {}).items():
+        name = key(spec.get("device", ""), spec.get("attribute"))
+        if name not in found:
             continue
+        low, high = found[name]
         old = spec.get("limits") or [None, None]
-        old_low = min(old) if None not in old else None
-        old_high = max(old) if None not in old else None
-        low = old_low if low is None else low
-        high = old_high if high is None else high
-        big = 1e12
-        spec["limits"] = [low if low is not None else -big, high if high is not None else big]
+        known = None not in old
+        low = (min(old) if known else -big) if low is None else low
+        high = (max(old) if known else big) if high is None else high
+        spec["limits"] = [low, high]
         spec["limits_from"] = "staff (config/motor_limits.py)"
     return config
 
 
-def _axes_of_devices():
-    data = _read(ACQUISITION) or {}
-    out = {}
-    for axis, spec in ((data.get("motors") or {}).get("axes") or {}).items():
-        if spec.get("device"):
-            out[(spec["device"].lower(), str(spec.get("attribute") or "position").lower())] = axis
+def entries(layout):
+    """The values that can be typed in the panels of a resolved layout (config/layout.py resolve), in the order of the
+    panels: [(device/attribute, {"panel", "group", "label", "unit"})] (Homing left out: its motors are elsewhere)."""
+    from config import layout as layout_config
+    out, seen = [], set()
+    for panel in layout.get("panels", []):
+        if panel.get("kind") == "homing":
+            continue
+        for group in layout_config.walk(panel.get("groups", [])):
+            for device in group.get("devices", []):
+                if device.get("readonly"):
+                    continue
+                for attr in device.get("attrs", []):
+                    if not (attr.get("editable") and attr.get("kind") == "number"):
+                        continue
+                    name = key(device["device"], attr["name"])
+                    if name in seen:
+                        continue
+                    seen.add(name)
+                    label = device.get("label") or device["device"]
+                    if attr["name"].lower() != "position":
+                        label = "%s %s" % (label, attr["name"])
+                    out.append((name, {"panel": panel.get("title", ""), "group": group.get("title") or "",
+                                       "label": label}))
     return out
 
 
 def refusal(device, attribute, value):
     """Why a value typed for device/attribute is refused by the staff's limits, or None (allowed; also when they are
-    off, when this attribute is no motor position or the value is not a number)."""
+    off, when this entry has no limit or the value is not a number)."""
     found = limits()
-    if not found:
-        return None
-    axis = _axes_of_devices().get((str(device).lower(), str(attribute).lower()))
-    if axis is None or axis not in found:
+    name = key(device, attribute)
+    if name not in found:
         return None
     try:
         x = float(value)
     except (TypeError, ValueError):
         return None
-    low, high = found[axis]
+    low, high = found[name]
     if (low is not None and x < low) or (high is not None and x > high):
-        return "%s = %g is outside the motor limits set by the staff (%s .. %s): not sent." % (
-            axis, x, "-" if low is None else "%g" % low, "-" if high is None else "%g" % high)
+        return "%s/%s = %g is outside the limits set by the staff (%s .. %s): not sent." % (
+            device, attribute, x, "-" if low is None else "%g" % low, "-" if high is None else "%g" % high)
     return None

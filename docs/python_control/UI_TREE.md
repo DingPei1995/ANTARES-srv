@@ -9,8 +9,9 @@ MAIN PANEL
     push buttons: Vacuum  |  Prep chamber sample stage  |  Undulator  |  Beamline optics  |  Main Chamber Positions  |  Trend  |  Homing (staff only)
     Data acquisition: separate program (Data_Acquisition.pyw), see below
     Jive, Astor: cards after Data acquisition; start the Tango Java tools (read-only while this program is)
-    Motor limits (staff only): the limits of each motor typed by hand (config/motor_limits.py); off by default; on,
-        they limit the values typed in the panels and in the scan forms (the anti-collision check stays separate)
+    Motor limits (staff only): the limits of every value typed in the panels (motors of the beamline optics, main and
+        prep chambers, piezo, energies, gaps ...; config/motor_limits.py), by panel; off by default; on, they limit
+        the values typed in the panels and in the scan forms (the anti-collision check stays separate)
 
 VACUUM
     - synoptic as in COOX (three rows, upstream -> downstream): valves, ion pumps, gauges with coloured pressures

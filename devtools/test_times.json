@@ -70,6 +70,16 @@
    "date": "2026-12-11 11:17",
    "host": "vm",
    "seconds": 57.5
+  },
+  {
+   "date": "2026-12-11 11:22",
+   "host": "vm",
+   "seconds": 58.2
+  },
+  {
+   "date": "2026-12-11 11:25",
+   "host": "vm",
+   "seconds": 57.0
   }
  ],
  "srv:pytest tests": [

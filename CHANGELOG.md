@@ -35,6 +35,17 @@ of 2026-12-07 (S-Rn / S-Rz software limits, PI 0..300, ZP S -20..60, M1A, CAP S 
 OSA X / Z / S, CAP X / RZ: server test `tools/test_motor_limits.sh` (read only) reads them from Tango. The staff's
 values go to `~/.antares_motor_limits.json` (shared by srv11 / srv12; git pull never stops).
 
+**Motor limits: every value typed in the panels, beamline optics included (owner: "the limits of the optics
+upstream?").** The first card listed only the 18 axes of Data acquisition. It now has one line for every numeric
+set-point of the panels (47, grouped by panel), keyed by device/attribute: M1, slits, monochromator motors and
+energy / exit slit, Wolter mirrors, undulators (gap, phase, energy, currents), beamline energy, ZP / OSA / capillary /
+pinhole / sample stage / piezo, PREVAC. Defaults found for 18 of them: besides the earlier ones, M1 (A+B+C)
+-55000 .. 90000 and V slits pos. -125000 .. 155000 (Tango attribute min/max), PREVAC Z max 672.1, Cap Rx -70 .. 70
+(ANC350 properties), beamline and monochromator energy 8 .. 1500 eV and HU60 energy 95 .. 1500 eV (the flux ranges of
+the undulators in acquisition.json). The others (Wolter, slit gaps, monochromator motors, ZP X / Z, OSA, Cap X / Rz,
+pinhole, PREVAC X / Y / R1, gaps, currents) have no limit in Tango nor in COOX (the Galil controllers' own limits are
+not in Tango): the staff types them; a server test cannot read them.
+
 **Motor limits read from Tango (srv12 12:13, `reports/motor_limits_srv12_2026-12-11_121303.txt`).** The same values
 as the defaults; no limit in Tango for ZP X / Z, OSA X / Z / S, CAP X / RZ, nor the min of CAP S (their defaults stay
 empty: the staff types them in the card); S-Rz keeps the controller's software limits -63.5 .. 47 (tighter than its
