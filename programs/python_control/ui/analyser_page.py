@@ -9,7 +9,8 @@ LabVIEW.
            Start / Stop / StartLD / DetectorOff
     right  the image E vs K: Image32 with energy vertical (EScale) and angle horizontal (LScale = XScale*),
            read about every second (analyser_page.image_period_s) while this window is open and "Live" is
-           on; colour window as the Data viewer (Min% / Max% / Gamma / Clip)
+           on; colour window as the Data viewer (Min% / Max% / Gamma / Clip). Right-click on it: the
+           integrated EDC (the image summed over all angles) instead, and back, as in the Data viewer
     "Save readings" writes what the page shows now (and the image) to logs/analyser_readings/, to keep
     next to a screenshot of LabVIEW.
 
@@ -24,8 +25,8 @@ import threading
 import time
 
 from PyQt5.QtCore import QObject, Qt, QTimer, pyqtSignal
-from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox,
-                             QProgressBar, QPushButton, QVBoxLayout, QWidget)
+from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QMessageBox,
+                             QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from acquisition import analyser_readout
 from widgets.base import Scope
@@ -34,6 +35,7 @@ from widgets.device_card import label
 from widgets.indicators import StateChip, StatusText, ValueField
 
 from .imageview import DEFAULT_TABLE, TABLE_NAMES, ImageView, LevelBar
+from .plot import PlotWidget
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 READINGS_DIR = os.path.join(ROOT, "logs", "analyser_readings")
@@ -391,7 +393,8 @@ class AnalyserPage(QWidget):
 
     # ---- the image ---------------------------------------------------------
     def _image_card(self, window):
-        frame, box = self._card("Image  E vs K  (%s)" % self.spec["image_attribute"])
+        frame, box = self._card("Image  E vs K  (%s)   right-click: integrated EDC / image"
+                                % self.spec["image_attribute"])
         controls = QHBoxLayout()
         self.live = QCheckBox("Live (every %g s)" % float(self.spec.get("image_period_s", 1.0)))
         self.live.setChecked(True)
@@ -408,15 +411,53 @@ class AnalyserPage(QWidget):
         controls.addStretch(1)
         box.addLayout(controls)
         self.image = ImageView("No image read yet")
-        self.image.setMinimumSize(520, 560)
+        self.image.setMinimumSize(420, 420)
         self.image.setMaximumHeight(760)
         tables.currentTextChanged.connect(self.image.set_table)
-        box.addWidget(self.image, 1)
-        box.addWidget(LevelBar(self.image))
+        self.right = QStackedWidget()                   # 0: the image, 1: its integrated EDC (right-click)
+        image_page = QWidget()
+        image_box = QVBoxLayout(image_page)
+        image_box.setContentsMargins(0, 0, 0, 0)
+        image_box.addWidget(self.image, 1)
+        image_box.addWidget(LevelBar(self.image))
+        self.right.addWidget(image_page)
+        self.edc = PlotWidget()                         # the image summed over all angles
+        self.edc.setMinimumSize(420, 420)
+        self.right.addWidget(self.edc)
+        for widget in (self.image, self.edc):
+            widget.setContextMenuPolicy(Qt.CustomContextMenu)
+            widget.customContextMenuRequested.connect(lambda pos, w=widget: self._right_menu(w, pos))
+        box.addWidget(self.right, 1)
         self.image_info = label("", "muted")
         self.image_info.setWordWrap(True)
         box.addWidget(self.image_info)
         return frame
+
+    def _draw_edc(self):
+        """The image shown, summed over all its angles (integrated EDC), as in the Data viewer."""
+        data = self.image.data                          # [energy][angle]
+        if data is None:
+            self.edc.clear()
+            return
+        from acquisition import livedata
+        energies, title, energy_label = getattr(self, "_shown", (None, "", ""))
+        counts = livedata.np.nansum(data, axis=1)
+        self.edc.set_curve("EDC, sum over %d angles  (%s)" % (data.shape[1], title),
+                           livedata.axis_values(energies, data.shape[0]), [float(v) for v in counts],
+                           energy_label or "Kinetic energy (eV)")
+
+    def show_edc(self, on):
+        """Right side: True = integrated EDC, False = the image (also: right-click on it)."""
+        self.right.setCurrentIndex(1 if on else 0)
+        if on:
+            self._draw_edc()
+
+    def _right_menu(self, widget, position):
+        menu = QMenu(widget)
+        edc = self.right.currentIndex() == 1
+        action = menu.addAction("Show the image" if edc else "Show the integrated EDC (sum over the angles)")
+        if menu.exec_(widget.mapToGlobal(position)) is action:
+            self.show_edc(not edc)
 
     def reader_read(self):
         self.reader.read()
@@ -430,12 +471,16 @@ class AnalyserPage(QWidget):
             if out.get("error"):
                 self.image.clear("Image not read: %s" % out["error"])
                 self.image_info.setText(out["error"])
+                if self.right.currentIndex() == 1:
+                    self._draw_edc()
                 return
             from acquisition import livedata
             arr = livedata.as_image(out.get("image"))
             if arr is None:
                 self.image.clear("No image from %s / %s" % (self.device, self.spec["image_attribute"]))
                 self.image_info.setText("")
+                if self.right.currentIndex() == 1:
+                    self._draw_edc()
                 return
             self.last_image = (arr, out)
             angles = out.get("angles") + [arr.shape[0]] if out.get("angles") else None
@@ -444,6 +489,9 @@ class AnalyserPage(QWidget):
                                                                   out.get("act_scans"), out.get("n_scans"))
             self.image.set_data(arr.T, angles, energies, out.get("angle_label", ""), out.get("energy_label", ""),
                                 title)
+            self._shown = (energies, title, out.get("energy_label", ""))
+            if self.right.currentIndex() == 1:
+                self._draw_edc()
             self.image_info.setText("total %.6g counts, max %.6g;  angle %s;  energy %s;  read in %.2f s  (%s)" % (
                 float(arr.sum()), float(arr.max()),
                 "%.4g .. %.4g" % (angles[0], angles[0] + angles[1] * (angles[2] - 1)) if angles else "index",

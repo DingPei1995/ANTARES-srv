@@ -1372,6 +1372,14 @@ def analyser_page_checks(tmp):
           page.image.data is not None and page.image.data.shape == (60, 40)
           and page.image.y_axis[0] == 94.0 and page.image.x_axis[0] == -15.0,
           None if page.image.data is None else page.image.data.shape)
+    page.show_edc(True)
+    check("page: right side as the integrated EDC (60 energies, the image summed over its 40 angles)",
+          page.right.currentIndex() == 1 and len(list(page.edc.curves.values())[0]) == 60
+          and abs(list(page.edc.curves.values())[0][0][0] - 94.0) < 1e-9
+          and abs(list(page.edc.curves.values())[0][0][1] - float(page.image.data[0].sum())) < 1e-6,
+          list(page.edc.curves.values())[0][:2])
+    page.show_edc(False)
+    check("page: and back to the image", page.right.currentIndex() == 0)
     combos = [c for c in page.findChildren(analyser_page.ChoiceEntry) if c.field.attribute == "LensMode"]
     check("page: Lens Mode drop-down filled from LMList of the analyser",
           combos and [combos[0].combo.itemText(i) for i in range(combos[0].combo.count())] == ["L4Ang0d8", "L4Ang1d6"])
