@@ -275,8 +275,9 @@ class AnalyserPage(QWidget):
         body.addLayout(head)
         note = QLabel("The same items as the front panel of GenAcqTE.vi (captions of LabVIEW; the Tango name is in "
                       "the tooltip). Numbers are shown in full to compare them with LabVIEW. Set and the commands ask "
-                      "for confirmation and are refused in read-only mode. Grey 'settable = false' items are "
-                      "changed in GenAcqTE.vi (config/acquisition.json, analyser_page).")
+                      "for confirmation and are refused in read-only mode. Green = a value read from the analyser; items "
+                      "without Go ('settable = false') are changed in GenAcqTE.vi (config/acquisition.json, "
+                      "analyser_page).")
         note.setObjectName("note")
         note.setWordWrap(True)
         body.addWidget(note)

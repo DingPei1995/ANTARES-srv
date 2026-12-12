@@ -18,6 +18,7 @@ from PyQt5.QtWidgets import (QButtonGroup, QDialog, QDialogButtonBox, QFrame, QG
 from tango_access.gateway import ReadOnlyError
 from widgets.device_card import label
 from widgets.indicators import ValueField
+from widgets.device_table import VALUE_WIDTH
 
 
 def _fmt(value):
@@ -54,7 +55,7 @@ class ExclusiveBar(QFrame):
         if info:
             row.addWidget(label(info.get("label", info["attribute"]) + ":", "muted"))
             field = ValueField(info["device"], info["attribute"], scope, "string")
-            field.setFixedWidth(120)                    # same width as every read value
+            field.setFixedWidth(VALUE_WIDTH)                  # same width as every read value
             row.addWidget(field)
         layout.addLayout(row)
         self.state = label("", "muted")
@@ -216,7 +217,7 @@ def edit_values(parent, title, intro, rows):
     for number, (key, name, value, hint) in enumerate(rows):
         grid.addWidget(QLabel(name), number, 0)
         field = QLineEdit("" if value is None else _fmt(value))
-        field.setFixedWidth(120)
+        field.setFixedWidth(VALUE_WIDTH)
         field.setAlignment(Qt.AlignRight)
         fields[key] = (field, value)
         grid.addWidget(field, number, 1)
@@ -290,7 +291,7 @@ class PresetPanel(QFrame):
         for column, axis in enumerate(axes, 1):
             spec = group["axes"][axis]
             field = ValueField(spec["device"], spec["attribute"], scope)
-            field.setFixedWidth(92)
+            field.setFixedWidth(VALUE_WIDTH)                # as every read value box of the panels
             self.fields[axis] = field
             grid.addWidget(field, 1, column)
         row, section = 2, None

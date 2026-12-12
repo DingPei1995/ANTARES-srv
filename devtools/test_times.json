@@ -68,6 +68,76 @@
    "date": "2026-12-12 09:23",
    "host": "vm",
    "seconds": 93.8
+  },
+  {
+   "date": "2026-12-12 09:40",
+   "host": "vm",
+   "seconds": 94.9
+  },
+  {
+   "date": "2026-12-12 09:41",
+   "host": "vm",
+   "seconds": 95.2
+  }
+ ],
+ "python_control:test_beam_loss": [
+  {
+   "date": "2026-12-12 09:41",
+   "host": "vm",
+   "seconds": 26.4
+  },
+  {
+   "date": "2026-12-12 09:42",
+   "host": "vm",
+   "seconds": 26.5
+  }
+ ],
+ "python_control:test_catalog": [
+  {
+   "date": "2026-12-12 09:42",
+   "host": "vm",
+   "seconds": 0.1
+  },
+  {
+   "date": "2026-12-12 09:43",
+   "host": "vm",
+   "seconds": 0.1
+  }
+ ],
+ "python_control:test_goto_and_lock": [
+  {
+   "date": "2026-12-12 09:41",
+   "host": "vm",
+   "seconds": 9.9
+  },
+  {
+   "date": "2026-12-12 09:42",
+   "host": "vm",
+   "seconds": 10.0
+  }
+ ],
+ "python_control:test_presets_interlock": [
+  {
+   "date": "2026-12-12 09:42",
+   "host": "vm",
+   "seconds": 26.5
+  },
+  {
+   "date": "2026-12-12 09:43",
+   "host": "vm",
+   "seconds": 26.7
+  }
+ ],
+ "python_control:test_scan_window_fixes": [
+  {
+   "date": "2026-12-12 09:41",
+   "host": "vm",
+   "seconds": 9.8
+  },
+  {
+   "date": "2026-12-12 09:42",
+   "host": "vm",
+   "seconds": 9.7
   }
  ],
  "python_control:test_ui_panels": [
@@ -110,6 +180,16 @@
    "date": "2026-12-11 12:29",
    "host": "vm",
    "seconds": 59.2
+  },
+  {
+   "date": "2026-12-12 09:39",
+   "host": "vm",
+   "seconds": 57.4
+  },
+  {
+   "date": "2026-12-12 09:45",
+   "host": "vm",
+   "seconds": 68.7
   }
  ],
  "python_control:test_viewer": [
@@ -122,6 +202,16 @@
    "date": "2026-12-11 12:25",
    "host": "vm",
    "seconds": 44.8
+  },
+  {
+   "date": "2026-12-12 09:41",
+   "host": "vm",
+   "seconds": 44.7
+  },
+  {
+   "date": "2026-12-12 09:42",
+   "host": "vm",
+   "seconds": 44.5
   }
  ],
  "srv:pytest tests": [
@@ -144,6 +234,11 @@
    "date": "2026-12-08 13:44",
    "host": "vm",
    "seconds": 73.7
+  },
+  {
+   "date": "2026-12-12 09:46",
+   "host": "vm",
+   "seconds": 77.9
   }
  ]
 }

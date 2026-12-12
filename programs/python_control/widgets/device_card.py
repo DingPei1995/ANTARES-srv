@@ -15,7 +15,7 @@ from .flow_layout import FlowLayout
 from .indicators import StateChip, StatusText, ValueField
 
 CARD_WIDTH = 480
-VALUE_WIDTH = 120            # same width as in DeviceTable
+VALUE_WIDTH = 100            # same width as in DeviceTable
 
 
 def label(text, name=None, tooltip=None):

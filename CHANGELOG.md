@@ -33,6 +33,14 @@ hand; the spacing is too loose; some texts do not wrap").** Checked window by wi
 - Main Chamber Positions: narrower one-key position table (it made the window scroll sideways and cut its text);
   Undulator panel in two columns; vacuum chamber: name and device on one line; Motor limits in two columns, one line
   each (device/attribute and the whole source in the tooltips).
+- Read value boxes are 100 px wide in every panel (was 120; the one-key position table uses the same width, so all
+  boxes of a panel stay equal). The screenshots of `docs/python_control/screenshots/` are taken again at the size
+  each window opens with.
+
+**Python Control: every value read from the beamline has a green background (owner: "the grey cannot be told from a
+disabled input").** `ValueField` (all panels, scan windows, Analyser page, vacuum): a reading is light green
+(`style.READ_BG`; TRUE a stronger green); orange / yellow / blue for the Tango qualities ALARM / WARNING / CHANGING
+stay; grey is kept only for "no answer" and for disabled inputs. The "Now" column of Motor limits too.
 
 
 **Beamtime Assistant: Targets & positions without a sample configuration.** The card is no longer greyed until a

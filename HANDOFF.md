@@ -13,7 +13,8 @@ screen) and was checked to show everything without scroll bars on a 1920x1080 sc
 main panel, the panels, vacuum chamber, Motor limits (two columns), the Data acquisition launcher and every scan
 window, the Analyser page (scales and lists under the image). Analyser page: right-click on the image = the
 integrated EDC. To check on srv11 / srv12 (their real screen and font): open each window once; is anything still cut
-or behind a scroll bar? Is the denser spacing still easy to read and click?
+or behind a scroll bar? Is the denser spacing still easy to read and click? Readings are now green (grey = no
+answer or a disabled input): is the green clear on the servers' screens?
 **2026-12-11, Motor limits (Python Control, staff card, off by default):** Tango read on srv12 12:13
 (`reports/motor_limits_srv12_2026-12-11_121303.txt`, test archived; `tools/` holds no test now): the defaults are
 confirmed; ZP X / Z, OSA X / Z / S, CAP X / RZ and the min of CAP S have no limit in Tango (to type by the staff in

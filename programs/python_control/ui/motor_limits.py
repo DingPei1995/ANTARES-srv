@@ -15,6 +15,7 @@ from PyQt5.QtGui import QDoubleValidator
 from PyQt5.QtWidgets import QCheckBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QWidget
 
 from config import motor_limits
+from widgets import style
 from widgets.device_card import label
 
 from .pages import Page
@@ -99,6 +100,7 @@ class MotorLimitsPage(Page):
                 grid.addWidget(QLabel(entry.get("unit", "")), row, 3)
                 now = QLabel("")
                 now.setMinimumWidth(84)
+                now.setStyleSheet("background:%s; border-radius:3px; padding:0 4px;" % style.READ_BG)   # a reading
                 self.now[name] = now
                 grid.addWidget(now, row, 4)
                 whole = entry.get("source", "")

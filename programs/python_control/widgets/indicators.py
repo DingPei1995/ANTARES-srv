@@ -85,11 +85,11 @@ class ValueField(QLabel):
         if self.kind == "bool":
             on = bool(payload.get("value"))
             self.setText("TRUE" if on else "FALSE")
-            self._paint("#dcfce7" if on else "#f1f5f9")
+            self._paint(style.READ_TRUE_BG if on else style.READ_BG)   # both are readings: green
         else:
             text = format_value(payload)
             self.setText(self._fit(text))
-            self._paint(style.QUALITY_BG.get(payload.get("quality", "VALID"), "#f8fafc"))
+            self._paint(style.QUALITY_BG.get(payload.get("quality", "VALID"), style.READ_BG))
         if self.unit_label is not None:
             self.unit_label.setText(str(payload.get("unit") or ""))
         self.setToolTip("%s/%s = %s %s" % (self.device, self.attribute, format_value(payload),

@@ -23,7 +23,10 @@ STATE_STYLE = {
     "UNKNOWN": ("#9ca3af", "#ffffff", "#9ca3af"),
 }
 NO_ANSWER = ("#e5e7eb", MUTED, "#cbd5e1")
-QUALITY_BG = {"VALID": "#f8fafc", "ALARM": "#ffedd5", "WARNING": "#fef9c3", "CHANGING": "#dbeafe",
+# A value read from the beamline: green, never grey (grey = an input that is disabled, or no answer). Owner 2026-12-12.
+READ_BG = "#dcfce7"
+READ_TRUE_BG = "#bbf7d0"                                # a TRUE reading: a stronger green
+QUALITY_BG = {"VALID": READ_BG, "ALARM": "#ffedd5", "WARNING": "#fef9c3", "CHANGING": "#dbeafe",
               "INVALID": "#e5e7eb"}
 
 SHEET = """

@@ -20,7 +20,7 @@ from .device_card import label
 from .indicators import StateChip, ValueField
 
 MAX_ROW_ATTRS = 4
-VALUE_WIDTH = 120            # every read value box has this width (all panels)
+VALUE_WIDTH = 100            # every read value box has this width (all panels)
 UNIT_WIDTH = 40
 NAME_MIN_WIDTH = 150         # same first column in every table: the groups of a panel line up too
 STATE_WIDTH = 84
