@@ -275,11 +275,12 @@
     {
       "id": "source",
       "title": "Undulator",
-      "columns": 1,
+      "columns": 2,
       "description": "Machine (read only), undulator in use and beamline energy.",
       "groups": [
         {
           "id": "machine",
+          "column": 0,
           "title": "Machine (read only)",
           "readonly": true,
           "devices": [
@@ -288,6 +289,7 @@
         },
         {
           "id": "energy",
+          "column": 0,
           "title": "Beamline energy",
           "note": "Linked with the monochromator: i12-m-c00/ex/beamlineenergy is the SOLEIL BeamlineEnergy coupling device. Writing 'energy' moves the monochromator (i12-m-c04/op/mono1 energy, shown below) together with the undulator of the current configuration; 'currentCoupling' names the active coupling. This follows from the COOX project (energy bar 'Beamline / Mono', attributes currentCoupling and currentConfiguration); it has NOT been checked on the real system.",
           "hide_commands": [
@@ -308,6 +310,7 @@
         },
         {
           "id": "undulators",
+          "column": 1,
           "title": "Undulator",
           "exclusive": "undulator",
           "children": [

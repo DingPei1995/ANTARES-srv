@@ -93,12 +93,8 @@ def main():
             time.sleep(0.01)
 
     def shot(window, name):
-        if SHOTS:
-            page = getattr(window, "page", None)
-            if page is not None and hasattr(page, "sizeHint"):
-                hint = page.sizeHint()
-                window.resize(min(1560, hint.width() + 60), min(1050, hint.height() + 130))
-                pump(0.4)
+        if SHOTS:                                   # the window at the size it opens with (fit to its page)
+            pump(0.4)
             window.grab().save(os.path.join(SHOTS, name + ".png"))
 
     ctx.main = main_panel = MainPanel(ctx)
@@ -543,7 +539,6 @@ def main():
         window = ctx.windows["acq:" + key]
         reading = poller.counts()[0]
         if SHOTS:
-            window.resize(1460, 900)
             pump(0.2)
             window.grab().save(os.path.join(SHOTS, "2%d_acquisition_%s.png" % (index + 1, key.strip("@"))))
         window.close()

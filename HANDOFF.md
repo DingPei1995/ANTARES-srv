@@ -8,6 +8,12 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
+**2026-12-12, window sizes and density (Python Control):** every window opens as large as its content (within the
+screen) and was checked to show everything without scroll bars on a 1920x1080 screen (cloud, Xvfb, Inter font):
+main panel, the panels, vacuum chamber, Motor limits (two columns), the Data acquisition launcher and every scan
+window, the Analyser page (scales and lists under the image). Analyser page: right-click on the image = the
+integrated EDC. To check on srv11 / srv12 (their real screen and font): open each window once; is anything still cut
+or behind a scroll bar? Is the denser spacing still easy to read and click?
 **2026-12-11, Motor limits (Python Control, staff card, off by default):** Tango read on srv12 12:13
 (`reports/motor_limits_srv12_2026-12-11_121303.txt`, test archived; `tools/` holds no test now): the defaults are
 confirmed; ZP X / Z, OSA X / Z / S, CAP X / RZ and the min of CAP S have no limit in Tango (to type by the staff in

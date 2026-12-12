@@ -84,8 +84,8 @@ the same in both modes; only the routing of the device and the place of the data
   readable) does not match the mode. Every Start box names the mode and the place of the data.
 - **Analyser page** (`ui/analyser_page.py`, card "Analyser (GenAcqTE.vi)", one window): the groups of the VI's front
   panel, values in full (up to 10 significant digits), Region / Deflectors / Detector window settable with a
-  confirmation, nothing sent but Stop while a scan runs; E vs K image (Image32, energy vertical, angle horizontal);
-  *Save readings*. API `GET /api/analyser?image=1`, MCP `read_analyser`; `GET /api/scans/mode`,
+  confirmation, nothing sent but Stop while a scan runs; E vs K image (Image32, energy vertical, angle horizontal;
+  right-click: the integrated EDC and back); *Save readings*. API `GET /api/analyser?image=1`, MCP `read_analyser`; `GET /api/scans/mode`,
   `get_acquisition_mode`.
 - **One-click read-only check** on the analyser PC: `Tests_done\Run_Beamline_Check.bat` (`tools/beamline_check.py`):
   writes nothing, does not connect to the TCP server, reads slowly, then watches 5 minutes; a zip with the report,

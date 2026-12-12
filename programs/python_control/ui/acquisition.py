@@ -893,8 +893,8 @@ class AcquisitionWindow(BaseWindow):
         page = QWidget()
         page.setObjectName("page")
         body = QVBoxLayout(page)
-        body.setContentsMargins(18, 14, 18, 14)
-        body.setSpacing(10)
+        body.setContentsMargins(14, 10, 14, 10)
+        body.setSpacing(6)
         sub = label("Each button opens its own window. Closing this window closes them all. Only one of the "
                     "analyser measurements (SPEM, Focus, Map/Cut, Photon Energy, Motor scan) can be open at a time: "
                     "opening another one closes the first (its settings are kept). The Data viewer opens when a scan "
@@ -902,10 +902,13 @@ class AcquisitionWindow(BaseWindow):
         sub.setWordWrap(True)
         body.addWidget(sub)
         body.addWidget(self._mode_banner())
-        body.addWidget(self._setup_row())
+        setup_line = QHBoxLayout()                      # Setup and the beam loss watch side by side
+        setup_line.setSpacing(6)
+        setup_line.addWidget(self._setup_row(), 1)
         beam_row = self._beam_row()
         if beam_row is not None:
-            body.addWidget(beam_row)
+            setup_line.addWidget(beam_row, 1)
+        body.addLayout(setup_line)
         body.addWidget(self._data_row())
         from widgets.flow_layout import FlowLayout
         from .windows import panel_card
@@ -922,7 +925,7 @@ class AcquisitionWindow(BaseWindow):
             waiting = (self.schemas.get(key) or {}).get("waiting")
             if waiting:                                 # e.g. Photon Energy Scan: "Waiting for calibration: ..."
                 facts = waiting.split(":")[0]
-            card, button = panel_card(title, text, facts, "Open", 330, 170)
+            card, button = panel_card(title, text, facts, "Open", 330, 110)
             button.clicked.connect(lambda _=False, k=key: self.open_key(k))
             if waiting:
                 button.setEnabled(False)                # stays disabled when the card is enabled again
@@ -934,6 +937,9 @@ class AcquisitionWindow(BaseWindow):
             self.cards[key] = card
             self.titles_by_key[key] = title
             flow.addWidget(card)
+        from .windows import equal_heights
+        equal_heights([c for k, c in self.cards.items() if k not in STAFF_ONLY])     # the staff row: its own
+        equal_heights([c for k, c in self.cards.items() if k in STAFF_ONLY])
         body.addWidget(holder)
         card = QFrame()
         card.setObjectName("card")
@@ -955,7 +961,7 @@ class AcquisitionWindow(BaseWindow):
         body.addWidget(card)
         body.addStretch(1)
         self.scroll.setWidget(page)
-        self.resize(1100, 760)
+        self.fit_to_page(1430, 700, max_width=1450)        # four cards a row
         # a scan on the beamline that this program did not start (COOX, through the ScanServer): its state is read
         # while this window is open (real system only; the ScanServer is not simulated)
         self.beamline_scan = None
@@ -990,7 +996,7 @@ class AcquisitionWindow(BaseWindow):
         frame = QFrame()
         frame.setObjectName("card")
         row = QHBoxLayout(frame)
-        row.setContentsMargins(14, 6, 14, 6)
+        row.setContentsMargins(10, 4, 10, 4)
         row.addWidget(label("Setup", "sectionTitle"))
         self.setup = QComboBox()
         for name, text in SETUP_TITLES.items():
@@ -1040,7 +1046,7 @@ class AcquisitionWindow(BaseWindow):
         frame = QFrame()
         frame.setObjectName("card")
         row = QHBoxLayout(frame)
-        row.setContentsMargins(14, 6, 14, 6)
+        row.setContentsMargins(10, 4, 10, 4)
         self.beam_restart = QCheckBox("Restart the scan after a beam loss")
         self.beam_restart.setChecked(bool(self.ctx.scans.beam_restart))
         fe = spec["front_end"]
@@ -1082,7 +1088,7 @@ class AcquisitionWindow(BaseWindow):
         frame = QFrame()
         frame.setObjectName("card")
         row = QHBoxLayout(frame)
-        row.setContentsMargins(14, 6, 14, 6)
+        row.setContentsMargins(10, 4, 10, 4)
         row.addWidget(label("Data storage", "sectionTitle"))
         self.data_text = label("", "muted")
         self.data_text.setWordWrap(True)
@@ -1303,7 +1309,7 @@ class AcquisitionWindow(BaseWindow):
         # one window per key: a second open (card, or the button of a scan window for the Analyser page)
         # raises the window already open (AppContext.open_window, unique)
         return self.ctx.open_window("acq:" + key, lambda parent: make_window(
-            self.ctx, title, self._factory(key), parent, width=1460, height=900,
+            self.ctx, title, self._factory(key), parent, width=1100, height=640,
             emergency=key not in ("@recording", "@analyser", "@format")), self)
 
     # ---- messages from the other programs (runtime/single_instance.py) -----------------------------------------

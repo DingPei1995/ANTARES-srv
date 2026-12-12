@@ -39,6 +39,7 @@ from .plot import PlotWidget
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 READINGS_DIR = os.path.join(ROOT, "logs", "analyser_readings")
+RIGHT_SECTIONS = ("scales", "lists")                    # read-only sections drawn under the image
 
 
 def full_text(value):
@@ -64,6 +65,9 @@ class FullField(ValueField):
         super(FullField, self).on_value(payload)
         if payload.get("ok") and self.kind != "bool":
             text = full_text(payload.get("value"))
+            need = self.fontMetrics().horizontalAdvance(text) + 16
+            if self.kind != "list" and need > self.minimumWidth():      # the whole value, never "..."
+                self.setMinimumWidth(min(need, 260))
             self.setText(self._fit(text) if self.kind != "list" else text)
             self.setToolTip("%s/%s = %s" % (self.device, self.attribute, text))
 
@@ -247,8 +251,8 @@ class AnalyserPage(QWidget):
         self.last_image = None
 
         body = QVBoxLayout(self)
-        body.setContentsMargins(14, 10, 14, 12)
-        body.setSpacing(8)
+        body.setContentsMargins(10, 6, 10, 8)
+        body.setSpacing(6)
         head = QHBoxLayout()
         head.addWidget(label("GenAcqTE.vi", "cardTitle", self.device))
         chip = StateChip(self.device, scope)
@@ -277,21 +281,37 @@ class AnalyserPage(QWidget):
         note.setWordWrap(True)
         body.addWidget(note)
 
+        # left: the settings; right: the image, then the read-only scales and lists (the whole page on one screen)
         columns = QHBoxLayout()
-        columns.setSpacing(12)
+        columns.setSpacing(8)
         left = QVBoxLayout()
-        left.setSpacing(8)
+        left.setSpacing(6)
         left.addWidget(self._acquisition_card())
+        right = QVBoxLayout()
+        right.setSpacing(6)
+        right.addWidget(self._image_card(window))
+        pair = None                                     # two short sections side by side (Deflectors, Detector window)
         for section in self.spec["sections"]:
             if section["key"] == "acquisition":
                 continue
-            left.addWidget(self._section_card(section))
+            card = self._section_card(section)
+            if section["key"] in RIGHT_SECTIONS:
+                right.addWidget(card)
+            elif len(section["fields"]) <= 6 and section["key"] != "lists":
+                if pair is None:
+                    pair = QHBoxLayout()
+                    pair.setSpacing(6)
+                    pair.addWidget(card, 1)
+                    left.addLayout(pair)
+                else:
+                    pair.addWidget(card, 1)
+                    pair = None
+            else:
+                left.addWidget(card)
         left.addStretch(1)
-        columns.addLayout(left, 5)
-        right = QVBoxLayout()
-        right.addWidget(self._image_card(window))
         right.addStretch(1)                             # the image keeps its size, at the top
-        columns.addLayout(right, 6)
+        columns.addLayout(left, 5)
+        columns.addLayout(right, 5)
         body.addLayout(columns, 1)
 
         self.reader = ImageReader(ctx.gateway, self.device, self.spec, ctx.gateway.backend.name == "simulation")
@@ -308,7 +328,7 @@ class AnalyserPage(QWidget):
         grid.addWidget(name, line, col)
         shown = "string" if kind in ("choice", "list") else kind
         field = FullField(self.device, attribute, self.scope, "list" if kind == "list" else shown)
-        field.setMinimumWidth(110 if kind != "list" else 240)
+        field.setMinimumWidth(96 if kind != "list" else 240)
         self.fields[attribute] = field
         if kind == "list":
             field.setFixedHeight(24)
@@ -332,16 +352,16 @@ class AnalyserPage(QWidget):
         frame = QFrame()
         frame.setObjectName("card")
         box = QVBoxLayout(frame)
-        box.setContentsMargins(12, 8, 12, 10)
-        box.setSpacing(4)
-        box.addWidget(label(title, "sectionTitle"))
+        box.setContentsMargins(10, 5, 10, 6)
+        box.setSpacing(3)
+        box.addWidget(label(title, "cardTitle"))
         return frame, box
 
     def _section_card(self, section):
         frame, box = self._card(section["title"])
         grid = QGridLayout()
-        grid.setHorizontalSpacing(6)
-        grid.setVerticalSpacing(3)
+        grid.setHorizontalSpacing(5)
+        grid.setVerticalSpacing(2)
         items = section["fields"]
         per_column = len(items) if len(items) <= 4 or section["key"] == "lists" else -(-len(items) // 2)
         for index, item in enumerate(items):
@@ -411,8 +431,8 @@ class AnalyserPage(QWidget):
         controls.addStretch(1)
         box.addLayout(controls)
         self.image = ImageView("No image read yet")
-        self.image.setMinimumSize(420, 420)
-        self.image.setMaximumHeight(760)
+        self.image.setMinimumSize(420, 400)
+        self.image.setMaximumHeight(700)
         tables.currentTextChanged.connect(self.image.set_table)
         self.right = QStackedWidget()                   # 0: the image, 1: its integrated EDC (right-click)
         image_page = QWidget()
@@ -422,7 +442,7 @@ class AnalyserPage(QWidget):
         image_box.addWidget(LevelBar(self.image))
         self.right.addWidget(image_page)
         self.edc = PlotWidget()                         # the image summed over all angles
-        self.edc.setMinimumSize(420, 420)
+        self.edc.setMinimumSize(420, 400)
         self.right.addWidget(self.edc)
         for widget in (self.image, self.edc):
             widget.setContextMenuPolicy(Qt.CustomContextMenu)

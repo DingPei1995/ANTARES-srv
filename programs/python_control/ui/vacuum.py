@@ -311,8 +311,8 @@ class ChamberPage(QWidget):
         self.scope = Scope(ctx.gateway, ctx.poller, navigator, self)
         data, code = ctx.data, section["id"]
         body = QVBoxLayout(self)
-        body.setContentsMargins(16, 12, 16, 14)
-        body.setSpacing(10)
+        body.setContentsMargins(12, 8, 12, 10)
+        body.setSpacing(6)
         body.addWidget(label("%s   %s" % (code, section["title"] or ""), "pageTitle"))
         rows = sorted(vacuum_equipment(data, code), key=lambda e: (e["type"], [
             int(p) if p.isdigit() else p for p in e["device"].replace(".", " ").split()]))
@@ -327,8 +327,8 @@ class ChamberPage(QWidget):
         card = QFrame()
         card.setObjectName("card")
         line = QHBoxLayout(card)
-        line.setContentsMargins(14, 10, 14, 12)
-        line.setSpacing(16)
+        line.setContentsMargins(10, 6, 10, 8)
+        line.setSpacing(12)
         pictures = QVBoxLayout()
         names = [data["section_pictures"].get(code)] if code != "CX1" else ["cx1_main.jpg", "cx1_prep.jpg"]
         for name in names:
@@ -337,14 +337,14 @@ class ChamberPage(QWidget):
         pictures.addStretch(1)
         line.addLayout(pictures)
         grid = QGridLayout()
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(5)
+        grid.setHorizontalSpacing(6)
+        grid.setVerticalSpacing(2)
         grid.setColumnStretch(7, 1)                  # stretch after ATK: ATK stays beside the other buttons
         row, last_type = 0, None
         for equipment in rows + extra:
             if equipment["type"] != last_type:              # heading with the symbol of the type
                 last_type = equipment["type"]
-                grid.addWidget(picture_label(data["type_icons"].get(last_type), 24, 24), row, 0)
+                grid.addWidget(picture_label(data["type_icons"].get(last_type), 18, 18), row, 0)
                 grid.addWidget(label(last_type.upper(), "badge"), row, 1, 1, 6)
                 row += 1
             main = main_device(equipment)
@@ -352,11 +352,12 @@ class ChamberPage(QWidget):
             short = equipment["title"]
             if short.upper().startswith(code.upper() + " "):
                 short = short[len(code) + 1:]
-            text = "%s<br><span style='color:#6b7280; font-size:8pt;'>%s</span>" % (
+            # name and device (or place of a valve) on ONE line: twice as many lines on the screen
+            text = "%s&nbsp;&nbsp;<span style='color:#6b7280; font-size:8pt;'>%s</span>" % (
                 short, valve_place(equipment) if equipment["type"] == "Valve" else device)
             name = label(text, tooltip="%s\n%s" % (equipment["title"], device))
             name.setTextFormat(Qt.RichText)
-            name.setMinimumWidth(250)
+            name.setMinimumWidth(330)
             grid.addWidget(name, row, 1)
             grid.addWidget(StateChip(device, self.scope, main.get("state_labels")), row, 2)
             numbers = [a for a in main["attrs"] if a["kind"] == "number"]

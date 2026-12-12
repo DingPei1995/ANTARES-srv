@@ -45,47 +45,70 @@ class MotorLimitsPage(Page):
         rows = motor_limits.entries(ctx.layout)
         known = {name for name, _ in rows}
         rows += [(name, spec) for name, spec in data["limits"].items() if name not in known]
+        # the panels in two columns side by side (47 lines: one screen), one line each; device/attribute and the
+        # whole source of the default in the tooltips
+        blocks = []
+        for name, info in rows:
+            entry = data["limits"].get(name, {})
+            panel = info.get("panel", entry.get("panel", "")) or "Other"
+            if not blocks or blocks[-1][0] != panel:
+                blocks.append((panel, []))
+            blocks[-1][1].append((name, info, entry))
         holder = QWidget()
-        grid = QGridLayout(holder)
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(3)
-        for col, head in enumerate(("", "Device / attribute", "Min", "Max", "Unit", "Now", "Default / source")):
-            grid.addWidget(label(head, "sectionTitle"), 0, col)
+        columns = QHBoxLayout(holder)
+        columns.setContentsMargins(0, 0, 0, 0)
+        columns.setSpacing(16)
+        sides = [[], []]                                # the largest panels first into the shorter column
+        for index in sorted(range(len(blocks)), key=lambda i: -len(blocks[i][1])):
+            min(sides, key=lambda side: sum(len(blocks[i][1]) + 1 for i in side)).append(index)
+        order = [(side, i) for side in (0, 1) for i in sorted(sides[side])]
+        grids = []
         self.fields, self.now = {}, {}
         validator = QDoubleValidator()
         validator.setLocale(validator.locale().c())
-        row, panel = 1, None
-        for name, info in rows:
-            entry = data["limits"].get(name, {})
-            if info.get("panel", entry.get("panel", "")) != panel:
-                panel = info.get("panel", entry.get("panel", ""))
-                grid.addWidget(label(panel or "Other", "sectionTitle"), row, 0, 1, 7)
-                row += 1
-            low, high = QLineEdit(_text(entry.get("min"))), QLineEdit(_text(entry.get("max")))
-            for box in (low, high):
-                box.setValidator(validator)
-                box.setPlaceholderText("none")
-                box.setMaximumWidth(110)
-            self.fields[name] = (low, high)
-            what = info.get("label") or entry.get("label") or name
-            group = info.get("group") or entry.get("group") or ""
-            text = QLabel("%s  (%s)" % (what, group) if group else what)
-            grid.addWidget(text, row, 0)
-            grid.addWidget(label(name, "device"), row, 1)
-            grid.addWidget(low, row, 2)
-            grid.addWidget(high, row, 3)
-            grid.addWidget(QLabel(entry.get("unit", "")), row, 4)
-            now = QLabel("")
-            self.now[name] = now
-            grid.addWidget(now, row, 5)
-            source = label(entry.get("source", ""), "muted")
-            source.setWordWrap(True)
-            grid.addWidget(source, row, 6)
-            device, _, attribute = name.rpartition("/")
-            if device:                                  # the value read now (while the window is open)
-                self.scope.watch_attribute(device, attribute, lambda payload, l=now: l.setText(_value(payload)))
+        for side, index in order:
+            panel, lines = blocks[index]
+            if len(grids) <= side:
+                grid = QGridLayout()
+                grid.setHorizontalSpacing(8)
+                grid.setVerticalSpacing(2)
+                for col, head in enumerate(("", "Min", "Max", "Unit", "Now", "Default / source")):
+                    grid.addWidget(label(head, "tableHead"), 0, col)
+                grid.setColumnStretch(5, 1)
+                grids.append([grid, 1])
+                box = QWidget()
+                box.setLayout(grid)
+                columns.addWidget(box, 1, Qt.AlignTop)
+            grid, row = grids[-1]
+            grid.addWidget(label(panel, "cardTitle"), row, 0, 1, 6)
             row += 1
-        grid.setColumnStretch(6, 1)
+            for name, info, entry in lines:
+                low, high = QLineEdit(_text(entry.get("min"))), QLineEdit(_text(entry.get("max")))
+                for box in (low, high):
+                    box.setValidator(validator)
+                    box.setPlaceholderText("none")
+                    box.setFixedWidth(86)
+                self.fields[name] = (low, high)
+                what = info.get("label") or entry.get("label") or name
+                group = info.get("group") or entry.get("group") or ""
+                text = label("%s  (%s)" % (what, group) if group else what, None, name)
+                text.setTextInteractionFlags(Qt.TextSelectableByMouse)
+                grid.addWidget(text, row, 0)
+                grid.addWidget(low, row, 1)
+                grid.addWidget(high, row, 2)
+                grid.addWidget(QLabel(entry.get("unit", "")), row, 3)
+                now = QLabel("")
+                now.setMinimumWidth(84)
+                self.now[name] = now
+                grid.addWidget(now, row, 4)
+                whole = entry.get("source", "")
+                source = label(short_source(whole), "muted", "%s\n%s" % (name, whole) if whole else name)
+                grid.addWidget(source, row, 5)
+                device, _, attribute = name.rpartition("/")
+                if device:                              # the value read now (while the window is open)
+                    self.scope.watch_attribute(device, attribute, lambda payload, l=now: l.setText(_value(payload)))
+                row += 1
+            grids[-1][1] = row
         self.body.addWidget(holder)
         buttons = QHBoxLayout()
         self.save_button = QPushButton("Save")
@@ -128,6 +151,15 @@ class MotorLimitsPage(Page):
             return None
         self.status.setText(self._facts(data))
         return data
+
+
+def short_source(text):
+    """The source of a default in a few words (the whole text is in the tooltip)."""
+    text = str(text or "")
+    for mark in (" (", ":", ";"):
+        if mark in text:
+            text = text[:text.index(mark)]
+    return text if len(text) <= 34 else text[:31] + "..."
 
 
 def _value(payload):

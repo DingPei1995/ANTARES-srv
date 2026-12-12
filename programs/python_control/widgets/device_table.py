@@ -38,10 +38,10 @@ class DeviceTable(QFrame):
         if framed:
             self.setObjectName("card")
         grid = QGridLayout(self)
-        margin = (12, 8, 12, 8) if framed else (0, 0, 0, 0)
+        margin = (10, 6, 10, 6) if framed else (0, 0, 0, 0)
         grid.setContentsMargins(*margin)
         grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(5)
+        grid.setVerticalSpacing(3)
         grid.setColumnStretch(C_STRETCH, 1)
         grid.setColumnMinimumWidth(C_NAME, NAME_MIN_WIDTH)
         grid.setColumnMinimumWidth(C_VALUE, VALUE_WIDTH)

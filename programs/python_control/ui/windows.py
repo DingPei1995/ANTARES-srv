@@ -37,14 +37,15 @@ CLOSE_TEXT = ("Closing only stops the display. It sends nothing to the beamline:
               "every device stays in its current state.")
 
 
-def panel_card(title, description, facts="", button_text="Open", width=330, height=150):
+def panel_card(title, description, facts="", button_text="Open", width=330, height=110):
     """A card of the main panel: title, what it is, a line of facts and its Open button.
+    The card is as high as its text needs (at least height): the whole description is shown.
     Returns (card, button)."""
     card = QFrame()
     card.setObjectName("card")
-    card.setFixedSize(width, height)
     layout = QVBoxLayout(card)
-    layout.setContentsMargins(14, 12, 14, 12)
+    layout.setContentsMargins(12, 8, 12, 8)
+    layout.setSpacing(3)
     layout.addWidget(label(title, "sectionTitle"))
     text = label(description, "muted")
     text.setWordWrap(True)
@@ -56,7 +57,18 @@ def panel_card(title, description, facts="", button_text="Open", width=330, heig
     button.setObjectName("command")
     row.addWidget(button)
     layout.addLayout(row)
+    card.setFixedWidth(width)
+    for widget in [card] + card.findChildren(QWidget):     # the fonts of the style sheet, before measuring
+        widget.ensurePolished()
+    card.setFixedHeight(max(height, layout.totalHeightForWidth(width)))
     return card, button
+
+
+def equal_heights(cards):
+    """Cards of one flow side by side: all as high as the highest (rows stay aligned)."""
+    tallest = max([c.height() for c in cards] or [0])
+    for card in cards:
+        card.setFixedHeight(tallest)
 
 
 class Header(QWidget):
@@ -187,14 +199,44 @@ class BaseWindow(QMainWindow):
     def set_page(self, page, width=None, height=None):
         self.page = page
         self.scroll.setWidget(page)
-        hint = page.sizeHint()
-        screen = QApplication.primaryScreen().availableGeometry() if QApplication.primaryScreen() else None
-        w = (width or min(hint.width() + 40, 1560))        # wrapped texts ask for very wide windows
-        h = (height or hint.height() + self.header.sizeHint().height() + 60)
-        if screen is not None:
-            w, h = min(w, screen.width() - 60), min(h, screen.height() - 80)
-        self.resize(max(w, 760), max(h, 300))
+        self.fit_to_page(width, height)
+        # once the first values are shown (a long value widens its box), again, larger only, if not resized by hand
+        QTimer.singleShot(1500, lambda: self._refit(width, height))
         self.ctx.poller.refresh_now()
+
+    def _refit(self, width, height):
+        try:
+            if self.closed or self.size() != getattr(self, "_fitted", None):
+                return
+            before = self.size()
+            self.fit_to_page(width, height)
+            self.resize(max(before.width(), self.width()), max(before.height(), self.height()))
+            self._fitted = self.size()
+        except RuntimeError:                            # the window is gone
+            pass
+
+    def fit_to_page(self, width=None, height=None, max_width=1560):
+        """Open the window as large as its page asks (all of it shown, no scroll bar), within the screen.
+        width / height: at least that much. A wrapped text asks for a very wide window: the width asked is capped
+        at max_width, but never below what the page needs (its minimum width)."""
+        page = self.scroll.widget()
+        if page is None:
+            return
+        hint, least = page.sizeHint(), page.minimumSizeHint()
+        screen = QApplication.primaryScreen().availableGeometry() if QApplication.primaryScreen() else None
+        bar = self.scroll.verticalScrollBar().sizeHint().width()
+        w = max(min(hint.width(), max_width), least.width(), (width or 0) - bar - 4) + bar + 4
+        if screen is not None:
+            w = min(w, screen.width() - 40)
+        inner = w - bar - 4
+        page_h = page.heightForWidth(inner) if page.hasHeightForWidth() else -1
+        page_h = max(page_h, least.height()) if page_h > 0 else max(hint.height(), least.height())
+        chrome = self.header.sizeHint().height() + self.statusBar().sizeHint().height() + 8
+        h = max(page_h + chrome, height or 0)
+        if screen is not None:
+            h = min(h, screen.height() - 50)
+        self.resize(max(w, 640), max(h, 300))
+        self._fitted = self.size()
 
     # ---- used by the pages ------------------------------------------------
     def open_child(self, key, factory, unique=True):
@@ -262,8 +304,8 @@ class MainPanel(BaseWindow):
         page = QWidget()
         page.setObjectName("page")
         body = QVBoxLayout(page)
-        body.setContentsMargins(18, 14, 18, 14)
-        body.setSpacing(12)
+        body.setContentsMargins(14, 10, 14, 10)
+        body.setSpacing(8)
         self.scope = Scope(ctx.gateway, ctx.poller, self, self)
         counts = {"FE": 4}                              # front end: TDL, valve, pump, diaphragm
         for e in data["equipment"].values():
@@ -320,6 +362,7 @@ class MainPanel(BaseWindow):
             button.clicked.connect(lambda _=False, t=tool: self.start_tool(t))
             self.buttons[tool] = button
             flow.addWidget(card)
+        equal_heights([c for c in holder.findChildren(QFrame) if c.parentWidget() is holder])
         body.addWidget(holder)
         self._staff_mode(getattr(ctx, "staff_mode", False))
         if hasattr(ctx, "on_staff_mode"):
@@ -339,7 +382,8 @@ class MainPanel(BaseWindow):
         body.addStretch(1)
         self.page_widget = page
         self.scroll.setWidget(page)
-        self.resize(1400, 760)
+        # the whole beamline map, and four cards a row
+        self.fit_to_page(max(1400, beam_map.row_widget.sizeHint().width() + 60), 700, max_width=1760)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._show_load)
         self.timer.start(2000)

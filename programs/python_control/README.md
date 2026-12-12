@@ -434,7 +434,8 @@ First card of Data acquisition, `ui/analyser_page.py`: every value of GenAcqTE.v
 front panel (RegionParam, deflectors, detector window, DetectorPar, scales, lists), shown in full for a
 digit-by-digit comparison with LabVIEW; Go for the region, deflectors and detector window; Start / Stop /
 Start LD / Detector off; the image E vs K (Image32, energy vertical, angle horizontal) read every second
-while the window is open; **Save readings** to `logs/analyser_readings/`. The scan windows only show one
+while the window is open (right-click on it: the integrated EDC, the image summed over all angles, and back, as
+in the Data viewer; the read-only scales and lists are under the image); **Save readings** to `logs/analyser_readings/`. The scan windows only show one
 read-only line of the analyser and a button to this page. Items: `acquisition/analyser_readout.py`
 (override in `config/acquisition.json`, `analyser_page`). API `GET /api/analyser?image=1`, MCP
 `read_analyser`. Nothing is sent from this page while a scan runs (except Stop).

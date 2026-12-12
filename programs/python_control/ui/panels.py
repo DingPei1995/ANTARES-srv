@@ -256,8 +256,8 @@ class PresetPanel(QFrame):
         group = next(g for g in self.manager.describe() if g["id"] == group_id)
         self.group = group
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(14, 10, 14, 12)
-        outer.setSpacing(8)
+        outer.setContentsMargins(10, 6, 10, 8)
+        outer.setSpacing(4)
         outer.addWidget(label(group["title"], "sectionTitle"))
         info = label("One key: the axes move one at a time, in the order %s, after a confirmation that lists "
                      "every move; an axis that is DISABLE (cooling) is waited for, not a reason to stop. 'Edit' "
@@ -277,8 +277,8 @@ class PresetPanel(QFrame):
 
         axes = list(group["axes"])
         grid = QGridLayout()
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(6)
+        grid.setHorizontalSpacing(6)
+        grid.setVerticalSpacing(3)
         grid.addWidget(label("Position", "tableHead"), 0, 0)
         for column, axis in enumerate(axes, 1):
             unit = group["axes"][axis].get("unit", "")
@@ -290,7 +290,7 @@ class PresetPanel(QFrame):
         for column, axis in enumerate(axes, 1):
             spec = group["axes"][axis]
             field = ValueField(spec["device"], spec["attribute"], scope)
-            field.setFixedWidth(120)
+            field.setFixedWidth(92)
             self.fields[axis] = field
             grid.addWidget(field, 1, column)
         row, section = 2, None

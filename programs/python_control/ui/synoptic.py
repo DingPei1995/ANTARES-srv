@@ -217,4 +217,5 @@ class BeamlineMap(QFrame):
         area.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         area.setFixedHeight(146)
         area.setWidget(row_widget)
+        self.row_widget = row_widget                    # its width: the whole map (the main panel opens to it)
         outer.addWidget(area)

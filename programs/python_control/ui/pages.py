@@ -61,8 +61,8 @@ class Page(QWidget):
         self.scope = Scope(ctx.gateway, ctx.poller, navigator, self)
         self.scopes = [self.scope]
         self.body = QVBoxLayout(self)
-        self.body.setContentsMargins(16, 12, 16, 14)
-        self.body.setSpacing(10)
+        self.body.setContentsMargins(12, 8, 12, 10)
+        self.body.setSpacing(6)
         if subtitle:
             sub = label(subtitle, "pageSub")
             sub.setWordWrap(True)
@@ -91,7 +91,7 @@ def devices_widget(entries, scope, wide=False, framed=False):
     holder = QWidget()
     column = QVBoxLayout(holder)
     column.setContentsMargins(0, 0, 0, 0)
-    column.setSpacing(8)
+    column.setSpacing(5)
     simple = [e for e in entries if is_simple(e)]
     complex_ = [e for e in entries if not is_simple(e)]
     if simple:
@@ -119,11 +119,11 @@ class GroupBox(QFrame):
         if not nested:
             self.setObjectName("card")
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(*((12, 10, 12, 12) if not nested else (0, 4, 0, 0)))
-        outer.setSpacing(8)
+        outer.setContentsMargins(*((10, 6, 10, 8) if not nested else (0, 2, 0, 0)))
+        outer.setSpacing(5)
 
         head = QHBoxLayout()
-        head.setSpacing(8)
+        head.setSpacing(6)
         head.addWidget(label(group["title"], "sectionTitle" if not nested else "cardTitle"))
         head.addStretch(1)
         for child in group["children"]:
@@ -217,10 +217,10 @@ class GroupsPage(Page):
         if any(g["column"] is not None for g in panel["groups"]):
             # the groups of each column are stacked: left column, right column
             row = QHBoxLayout()
-            row.setSpacing(12)
+            row.setSpacing(8)
             for index in range(columns):
                 side = QVBoxLayout()
-                side.setSpacing(10)
+                side.setSpacing(6)
                 if index < len(panel["column_titles"]):
                     side.addWidget(label(panel["column_titles"][index], "pageTitle"))
                 for group in panel["groups"]:
@@ -232,7 +232,7 @@ class GroupsPage(Page):
             self.body.addStretch(1)
             return
         grid = QGridLayout()
-        grid.setSpacing(10)
+        grid.setSpacing(6)
         row = column = 0
         for group in panel["groups"]:
             span = min(columns, group["span"])

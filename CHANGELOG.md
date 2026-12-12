@@ -10,7 +10,30 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
-## 2026-12-11
+## 2026-12-12
+
+**Python Control: Analyser page, integrated EDC on right-click.** Right-click on the E vs K image of the Analyser page
+(Data acquisition) shows the integrated EDC (the image summed over all its angles) instead, and back, as the Data
+viewer does for its cut (owner: the right image had no EDC). It follows the live image (`ui/analyser_page.py`).
+
+**Python Control: every window shows all its information when it opens (owner: "some windows must be resized by
+hand; the spacing is too loose; some texts do not wrap").** Checked window by window on a 1920x1080 screen:
+- Windows open as large as their content asks, within the screen (`BaseWindow.fit_to_page`), instead of fixed sizes
+  (scan windows were 1460x900, the launcher 1100x760, the main panel 1400x760), and once more 1.5 s later if the
+  first values widened a box (larger only, never after a resize by hand).
+- Denser style: smaller paddings of input fields, buttons, tabs, notes, group boxes and table headers; tighter
+  margins and spacing of the pages, group boxes, device tables and one-key positions (`widgets/style.py`,
+  `ui/pages.py`, `widgets/device_table.py`, `ui/panels.py`).
+- Cards of the main panel and the Data acquisition launcher: as high as their whole description (texts were cut),
+  same height per row; the launcher shows four cards a row; Setup and the beam loss watch on one line.
+- Analyser page: Scales and Lists under the image (the right column was half empty), Deflectors and Detector window
+  side by side; values are shown whole (no "..."): the whole page on one screen.
+- Scan windows: tables as high as their rows (no empty white area under one row), as wide as their columns; two
+  boxes of plain fields side by side (e.g. Axes | Detectors of the Beamline scan).
+- Main Chamber Positions: narrower one-key position table (it made the window scroll sideways and cut its text);
+  Undulator panel in two columns; vacuum chamber: name and device on one line; Motor limits in two columns, one line
+  each (device/attribute and the whole source in the tooltips).
+
 
 **Beamtime Assistant: Targets & positions without a sample configuration.** The card is no longer greyed until a
 sample configuration is loaded in Samples & devices: without one, the window opens with only QuickAlignment's

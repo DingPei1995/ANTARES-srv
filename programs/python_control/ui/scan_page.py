@@ -17,7 +17,7 @@ ScanPage     one window, from top to bottom: the control bar; AnalyserStrip; the
 import json
 import os
 
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import QSize, Qt
 from PyQt5.QtGui import QColor
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox,
                              QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
@@ -479,6 +479,31 @@ def settings_text(schema, values, limit=1600, names=None):
     return text if len(text) <= limit else text[:limit] + "\n..."
 
 
+class FitTable(QTableWidget):
+    """A table exactly as high as its rows (no empty white area under a single row), up to VISIBLE_ROWS rows;
+    more rows scroll. The horizontal scroll bar, when the columns are wider than the window, is counted in."""
+    VISIBLE_ROWS = 6
+
+    def fit(self):
+        rows = max(1, min(self.rowCount(), self.VISIBLE_ROWS))
+        height = self.horizontalHeader().sizeHint().height() + rows * self.verticalHeader().defaultSectionSize()
+        if self.horizontalHeader().length() > self.viewport().width() > 0:
+            height += self.horizontalScrollBar().sizeHint().height()
+        height += 2 * self.frameWidth() + 2
+        if height != self.height() or self.minimumHeight() != height:
+            self.setFixedHeight(height)
+
+    def resizeEvent(self, event):
+        super(FitTable, self).resizeEvent(event)
+        self.fit()
+
+    def sizeHint(self):
+        """As wide as all its columns: the window opens wide enough to show them without scrolling."""
+        hint = super(FitTable, self).sizeHint()
+        need = self.horizontalHeader().length() + self.verticalHeader().width() + 2 * self.frameWidth() + 4
+        return QSize(max(hint.width(), need), hint.height())
+
+
 class ScanForm(QWidget):
     """The parameters of one scan. Groups: the fields and tables that share a "group" are in one box.
     options: lists of the "option" drop-downs (analyser_options). detached: groups whose box is built
@@ -513,7 +538,7 @@ class ScanForm(QWidget):
             caption = label(table["label"], "muted")
             caption.setWordWrap(True)                   # a long text must not make the window wide
             box.layout().addWidget(caption)
-            widget = QTableWidget(0, len(table["columns"]))
+            widget = FitTable(0, len(table["columns"]))
             widget.setHorizontalHeaderLabels([c["label"] for c in table["columns"]])
             few = len(table["columns"]) <= 7                # e.g. the sample positions: the columns fill the width
             widget.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch if few
@@ -521,9 +546,8 @@ class ScanForm(QWidget):
             if few and table["columns"][0]["type"] == "bool":
                 widget.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
             widget.horizontalHeader().setMinimumSectionSize(66)
-            widget.verticalHeader().setDefaultSectionSize(28)
+            widget.verticalHeader().setDefaultSectionSize(26)
             widget.verticalHeader().setMinimumWidth(26)                 # row numbers 1, 2, 3...
-            widget.setMinimumHeight(64 + 29 * min(4, table.get("max_rows", 4)))
             self.tables[table["key"]] = (table, widget)
             for row in table.get("default_rows", [{}]):
                 self.add_row(table["key"], row)
@@ -604,9 +628,22 @@ class ScanForm(QWidget):
                 self.inputs[spec["field"]][1].currentTextChanged.connect(lambda _t: self.refresh_axis_names())
         self.refresh_axis_names()
         self.boxes = boxes
+        with_table = {t.get("group") or "Parameters" for t in schema["tables"]}
+        pair = None                                     # two boxes of plain fields side by side (less height)
         for name in order:
-            if name not in detached:
+            if name in detached:
+                continue
+            if name in with_table:
                 column.addWidget(boxes[name])
+                pair = None
+            elif pair is None:
+                pair = QHBoxLayout()
+                pair.setSpacing(6)
+                pair.addWidget(boxes[name], 1, Qt.AlignTop)
+                column.addLayout(pair)
+            else:
+                pair.addWidget(boxes[name], 1, Qt.AlignTop)
+                pair = None
         files = QHBoxLayout()
         save, load = QPushButton("Save parameters..."), QPushButton("Load parameters...")
         save.clicked.connect(self._save)
@@ -733,6 +770,7 @@ class ScanForm(QWidget):
         if widget.rowCount():
             widget.removeRow(widget.rowCount() - 1)
         self.refresh_row_choices()
+        widget.fit()
 
     def refresh_row_choices(self):
         """Columns with "choices_from_rows": <table>: All + the row numbers that exist in that table now. A value
@@ -792,6 +830,7 @@ class ScanForm(QWidget):
             widget.setItem(row, col, item)
         self._shade_row(key, row)
         self.refresh_row_choices()
+        widget.fit()
         return True
 
     def values(self):
@@ -839,6 +878,7 @@ class ScanForm(QWidget):
                 widget.setRowCount(0)
                 for row in values[key]:
                     self.add_row(key, row)
+                widget.fit()
         self.refresh_row_choices()
         self.refresh_axis_names()
 
@@ -1021,8 +1061,8 @@ class ScanPage(QWidget):
         self.schema, self.ctx, self.manager = schema, ctx, ctx.scans
         self.scope = Scope(ctx.gateway, ctx.poller, navigator, self)
         body = QVBoxLayout(self)
-        body.setContentsMargins(14, 10, 14, 12)
-        body.setSpacing(8)
+        body.setContentsMargins(10, 6, 10, 8)
+        body.setSpacing(5)
         sub = label(schema["description"], "pageSub")
         sub.setWordWrap(True)
         body.addWidget(sub)
