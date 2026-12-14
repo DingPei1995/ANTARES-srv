@@ -193,10 +193,10 @@ class BeamlineMap(QFrame):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(12, 8, 12, 8)
         head = QHBoxLayout()
-        head.addWidget(label("Beamline map", "sectionTitle"))
-        head.addWidget(label("left = upstream (source)   →   right = downstream (sample).   Coloured marks = sector "
-                             "valves: click one to open or close it.   Click a chamber for its vacuum details.",
-                             "muted"), 1)
+        head.addWidget(label("Beamline map", "sectionTitle", "left = upstream (source), right = downstream (sample). "
+                             "Coloured marks = sector valves: click one to open or close it. Click a chamber for its "
+                             "vacuum details."))
+        head.addStretch(1)
         outer.addLayout(head)
         row_widget = QWidget()
         row = QHBoxLayout(row_widget)

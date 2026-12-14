@@ -10,6 +10,37 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-14
+
+**Python Control and Data acquisition: tab layout, as COOX (owner: "too many windows"; on the branch
+`claude/laughing-dirac-niwe2e` for the owner's review, not merged).** The main panel and Data acquisition are each ONE
+window: the list of pages on the left, the page on the right (`ui/shell.py`, setting `"ui_layout": "tabs"`;
+`"windows"` gives the former layout back). The pages are the former windows, embedded (`AppContext.open_window`), so
+nothing of the pages changed; a window opened from a page (a vacuum chamber, M1 temperature, a homing procedure, a
+trend) is an entry below its page, with x to close it. The overview keeps the beamline map and the cards. Only the page
+shown reads: the Scopes of the other pages are paused (`widgets/base.py` `scopes_in`, `set_active`), their Tango
+connections dropped after `release_connections_after_s` as for a closed window; a hidden page keeps what was typed.
+Data acquisition: the acquisition mode, Setup, beam loss and Data storage above, the scan state and STOP SCAN below,
+on every page. The emergency buttons are in the program's title bar, hidden on the pages that move no motor (as
+before). Panels started alone (apps folder) stay windows. Measured in simulation before the change: a tab layout
+saves no Tango time (the poller reads what is subscribed, whatever the layout) and a few MB only (each panel 2-9 MB).
+
+**Python Control, after the owner's first look at the tab layout (same day, same branch):**
+- Fewer long texts on the pages: the explanations that this README or the user guide already give (page subtitles,
+  the launcher's text, the Analyser page and Data format notes, the scan descriptions, the help of the scan fields,
+  the one-key and homing notes, the beamline map and pressure legends) are now the tooltips of their titles or fields;
+  short state warnings stay (not yet run on the beamline, test setup, data not connected).
+- The Analyser page opens as a window of its own again, beside the page shown (owner: needed beside a scan).
+- Main chamber pre-defined positions: PIX / PIY are no longer shown nor edited; Go To Remove Sample still moves them
+  to 150 / 150 um, last, as before (`"hidden": true` per axis in `config/presets.json`).
+- Scan pages no wider than they need (at most 1200 px unless a page needs more): Focus about 1150 px.
+- "Test run without saving" removed from every scan page (owner: the users make it from the Analyser page).
+- Data acquisition opens only as wide as its pages (about 1430 px instead of the whole screen, owner: "blank space at
+  the right"); a page that needs more widens the window when shown. Data format opens as a window of its own, as the
+  Analyser page (owner); the Data viewer stays a program of its own.
+- Overview cards of Data acquisition: one line each (the user guide's table has the rest); shorter descriptions of
+  Main Chamber Positions and Homing in `config/layout.json`.
+
 ## 2026-12-12
 
 **Python Control: Analyser page, integrated EDC on right-click.** Right-click on the E vs K image of the Analyser page

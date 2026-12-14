@@ -8,6 +8,12 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 0. Now (2026-12-02): the Beamtime Assistant is the place of a beamtime
 
+**2026-12-14, tab layout (Python Control and Data acquisition), branch `claude/laughing-dirac-niwe2e`, NOT merged:**
+the owner reviews the screenshots first (it changes the owner's rule of 2026-11-24 "no side list, no tabs", section 4:
+update that rule, README and UI_TREE.md, and the technical document, once the owner accepts it). `"ui_layout":
+"windows"` in config/settings.json gives the former layout. To check on srv once accepted: every page fits the
+screen (the widest, Main Chamber Positions, needs 1673 px beside the 186 px list); Staff mode shows the staff entries;
+during a scan the measurement entries are greyed as their cards; the Beamtime Assistant's Data acquisition.
 **2026-12-12, window sizes and density (Python Control):** every window opens as large as its content (within the
 screen) and was checked to show everything without scroll bars on a 1920x1080 screen (cloud, Xvfb, Inter font):
 main panel, the panels, vacuum chamber, Motor limits (two columns), the Data acquisition launcher and every scan

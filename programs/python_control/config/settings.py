@@ -27,7 +27,8 @@ DEFAULTS = {
     "trend_tool": "atk",            # Trend on Tango: "atk" = the ATK Trend of TangoRoot (runtime/atk_trend.py), "python" = ui/trend.py
     "log_read_errors": True,        # failed reads go to logs/tango_read_errors.log
     "release_connections_after_s": 60,   # Tango connections of devices no open window shows are dropped after this
-    "staff_password": "",           # Homing (staff only): empty = a simple "are you staff?" question
+    "staff_password": "",
+    "ui_layout": "tabs",            # "tabs": one window, the pages listed on the left (as COOX); "windows": one window per panel           # Homing (staff only): empty = a simple "are you staff?" question
 }
 
 

@@ -212,7 +212,7 @@ class GroupsPage(Page):
     """All the groups of a panel on one page, in one or two columns."""
 
     def __init__(self, panel, ctx, navigator):
-        super(GroupsPage, self).__init__(ctx, navigator, panel["description"])
+        super(GroupsPage, self).__init__(ctx, navigator)   # its description: the main panel's card, the README
         columns = max(1, panel["columns"])
         if any(g["column"] is not None for g in panel["groups"]):
             # the groups of each column are stacked: left column, right column
@@ -288,12 +288,13 @@ class HomingPage(Page):
     """Staff only: one push button per equipment; each opens its procedure in its own window."""
 
     def __init__(self, panel, ctx, navigator):
-        super(HomingPage, self).__init__(ctx, navigator, panel["description"])
-        self.body.addWidget(note_label(
-            "STAFF ONLY. Each window shows the written procedure of COOX and, where there is one, a one-key homing "
-            "that follows it (not the older COOX sequence). The Wolter mirrors have no written procedure, hence no "
-            "one-key homing. The expert commands (InitializeReferencePosition, DefinePosition, Forward, "
-            "Backward...) are also in the ATK panel of each motor."))
+        super(HomingPage, self).__init__(ctx, navigator)
+        staff = note_label("STAFF ONLY.")
+        staff.setToolTip("Each window shows the written procedure of COOX and, where there is one, a one-key homing "
+                         "that follows it (not the older COOX sequence). The Wolter mirrors have no written procedure, "
+                         "hence no one-key homing. The expert commands (InitializeReferencePosition, DefinePosition, "
+                         "Forward, Backward...) are also in the ATK panel of each motor.")
+        self.body.addWidget(staff)
         holder = QWidget()
         flow = FlowLayout(holder, 0, 10)
         for group in panel["groups"]:

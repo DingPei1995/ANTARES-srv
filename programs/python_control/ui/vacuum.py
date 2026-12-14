@@ -83,9 +83,8 @@ def legend():
     column.addLayout(row)
     limits = vacuum_config.load()
     if vacuum_config.mode() == "coox":
-        column.addWidget(label("Pressure colours as COOX: orange when Tango reports ALARM / WARNING (the alarm limits of "
-                               "each attribute in the Tango database; tooltip of a reading). config/vacuum.json, mode.",
-                               "muted"))
+        box.setToolTip("Pressure colours as COOX: orange when Tango reports ALARM / WARNING (the alarm limits of "
+                       "each attribute in the Tango database; tooltip of a reading). config/vacuum.json, mode.")
     else:
         column.addWidget(label("Pressure limits per gauge: config/vacuum.json%s. The Tango alarm quality also counts." % (
             "" if limits.get("verified") else " (starting values, NOT yet adjusted to the beamline)"), "muted"))

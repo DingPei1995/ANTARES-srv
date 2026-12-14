@@ -71,7 +71,8 @@ def main():
     QMessageBox.information = staticmethod(lambda *a, **k: QMessageBox.Ok)
     QMessageBox.warning = staticmethod(lambda *a, **k: QMessageBox.Yes)
     settings = settings_module.load(["--simulate"])
-    settings.update(confirm_on_close=False, api_enabled=False, read_only=False, allow_unlock_in_ui=True)
+    settings.update(confirm_on_close=False, api_enabled=False, read_only=False, allow_unlock_in_ui=True,
+                    ui_layout="windows")        # the windows layout; the tab layout: tests/test_tab_layout.py
     app = QApplication([])
     app.setStyleSheet(style.SHEET)
     data = app_module._load_data()

@@ -1,0 +1,224 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+Checks of the tab layout (ui/shell.py, settings "ui_layout": "tabs"), in simulation, without a screen:
+
+- the main panel is one window: Overview first, one entry per panel; a panel opens as a page, not as a window;
+- only the page shown reads: switching pages pauses the readings of the page left, the page shown reads again;
+- a window opened from a page (a vacuum chamber) is an entry below its page; x closes it (readings released) and
+  the page it came from is shown again;
+- the emergency buttons of the program are hidden on a page that moves no motor (Vacuum), shown on a motor page;
+- staff mode shows the staff entries; closing the program closes every page and every reading;
+- Data acquisition: entries follow the cards (staff only, locked during a scan of another program); only one analyser
+  measurement page at a time; STOP SCAN and Data storage stay on every page.
+
+    QT_QPA_PLATFORM=offscreen python tests/test_tab_layout.py            add --shots DIR to save screenshots
+"""
+import os
+import sys
+import tempfile
+import time
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["ANTARES_SIM_SNAPSHOT"] = "off"
+os.environ["ANTARES_SCAN_PARAMETERS_FILE"] = os.path.join(tempfile.mkdtemp(prefix="antares_params_"), "p.json")
+os.environ["ANTARES_OPTICS_FILE"] = os.path.join(tempfile.gettempdir(), "antares_optics_unset_%d.json" % os.getpid())
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+os.chdir(ROOT)
+
+from PyQt5.QtCore import QEvent                                          # noqa: E402
+from PyQt5.QtWidgets import QApplication, QMessageBox                     # noqa: E402
+
+from acquisition.engine import ScanManager                               # noqa: E402
+from config import settings as settings_module                           # noqa: E402
+from tango_access import gateway as gateway_module, interlock            # noqa: E402
+from tango_access.poller import Poller                                   # noqa: E402
+from ui import app as app_module                                         # noqa: E402
+from widgets import style                                                # noqa: E402
+
+CHECKS = []
+SHOTS = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+
+
+def check(name, ok, detail=""):
+    CHECKS.append(bool(ok))
+    print("%s %s%s" % ("ok  " if ok else "FAIL", name, "" if ok else "   -> %s" % (detail,)))
+
+
+def main():
+    tmp = tempfile.mkdtemp(prefix="antares_tabs_test_")
+    os.makedirs(os.path.join(tmp, "logs"))
+    gateway_module.ROOT = tmp
+    interlock.STATE_FILE = os.path.join(tmp, "state.json")
+    from acquisition import engine as engine_module
+    engine_module.RESULTS = os.path.join(tmp, "scan_results")
+    engine_module.LIVE_DIR = os.path.join(engine_module.RESULTS, "_live")
+    for name in ("question", "information", "warning"):
+        setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.Yes))
+    settings = settings_module.load(["--simulate"])
+    settings.update(confirm_on_close=False, api_enabled=False, read_only=False, allow_unlock_in_ui=True,
+                    ui_layout="tabs")
+    app = QApplication([])
+    app.setStyleSheet(style.SHEET)
+    data = app_module._load_data()
+    gw = gateway_module.make_gateway(settings, data)
+    gw.interlock.state_file = interlock.STATE_FILE
+    poller = Poller(gw, 0.25, 8, 20, 1)
+
+    def pump(seconds=0.4):
+        end = time.time() + seconds
+        while time.time() < end:
+            app.processEvents()
+            app.sendPostedEvents(None, QEvent.DeferredDelete)
+            time.sleep(0.01)
+
+    def shot(window, name):
+        if SHOTS:
+            pump(0.6)
+            os.makedirs(SHOTS, exist_ok=True)
+            window.grab().save(os.path.join(SHOTS, name + ".png"))
+
+    # ---- main panel -------------------------------------------------------------------------------------
+    ctx = app_module.AppContext(settings, data, gw, poller, None)
+    ctx.bind_viewer = False
+    ctx.staff_ok = True
+    from ui.windows import MainPanel
+    ctx.main = main_panel = MainPanel(ctx)
+    main_panel.resize(1880, 1030)
+    main_panel.show()
+    pump(0.6)
+    shell = main_panel.shell
+    check("tab layout: the main panel has the list of pages, Overview shown", shell is not None
+          and ctx.shell is shell and shell.current is None and shell.home_entry.isChecked())
+    panels = [p["id"] for p in ctx.layout["panels"] if p["kind"] != "trend"]
+    check("one entry per panel card", all("panel:" + pid in shell.fixed for pid in panels if pid != "homing"),
+          sorted(shell.fixed))
+    base = poller.counts()[0]
+    shell.fixed["panel:vacuum"].click()
+    pump(0.6)
+    vacuum = ctx.windows.get("panel:vacuum")
+    check("the Vacuum entry shows its page in the program's window (not a window of its own)",
+          vacuum is not None and not vacuum.isWindow() and shell.current is vacuum and vacuum.isVisible()
+          and shell.fixed["panel:vacuum"].isChecked())
+    reading_vacuum = poller.counts()[0]
+    check("the Vacuum page reads its devices", reading_vacuum > base, (base, reading_vacuum))
+    check("Vacuum moves no motor: the program's emergency buttons are hidden on its page",
+          main_panel.header.stop_all.isHidden() and main_panel.header.front_end.isHidden())
+    shot(main_panel, "tabs_01_vacuum")
+    main_panel.buttons["chamber"].click()          # the card's Open button: the same page
+    pump(0.6)
+    chamber = ctx.windows.get("panel:chamber")
+    check("the Open button of a card shows its page too", chamber is not None and shell.current is chamber)
+    check("Main Chamber Positions moves motors: the emergency buttons are shown",
+          not main_panel.header.stop_all.isHidden() and not main_panel.header.front_end.isHidden())
+    check("the Vacuum page left reads nothing any more (its scopes paused), the page kept",
+          "panel:vacuum" in ctx.windows and all(not s.active for s in __import__("widgets.base", fromlist=["x"])
+                                                .scopes_in(vacuum)), poller.counts())
+    from ui.panels import PresetPanel
+    presets = [p for p in chamber.findChildren(PresetPanel) if p.group_id == "chamber"]
+    plan = ctx.presets.plan("chamber", "remove_sample")
+    piezo = {st["axis"]: st["target"] for st in plan["steps"] if st["axis"] in ("PIX", "PIY")}
+    check("pre-defined positions: PIX / PIY not shown (no column, no read box), still moved to 150 / 150",
+          presets and not any(a in presets[0].fields for a in ("PIX", "PIY"))
+          and not any(k[1] in ("PIX", "PIY") for k in presets[0].cells) and piezo == {"PIX": 150.0, "PIY": 150.0},
+          (piezo, presets and list(presets[0].fields)))
+    shell.fixed["panel:vacuum"].click()
+    pump(0.6)
+    check("back on Vacuum: the same page, reading again", ctx.windows["panel:vacuum"] is vacuum
+          and poller.counts()[0] == reading_vacuum, (poller.counts()[0], reading_vacuum))
+
+    child = vacuum.open_chamber("CX1")
+    pump(0.6)
+    rows = shell.child_rows.get(id(child))
+    check("a chamber opened from Vacuum is a page with its entry below Vacuum (x to close)",
+          child is not None and shell.current is child and rows is not None
+          and rows[1].objectName() == "navChild"
+          and shell.nav.indexOf(rows[0]) == shell.nav.indexOf(shell.fixed["panel:vacuum"]) + 1)
+    shot(main_panel, "tabs_02_child_page")
+    shell.close_window(child)
+    pump(0.6)
+    check("x closes the chamber page: forgotten, Vacuum shown again",
+          child not in shell.windows and id(child) not in shell.child_rows and shell.current is vacuum
+          and not any(k.startswith("chamber") and v is child for k, v in ctx.windows.items()))
+
+    ctx.set_staff_mode(True, main_panel)
+    pump(0.2)
+    homing = shell.fixed.get("panel:homing")
+    check("staff mode shows the staff entries (Homing, Motor limits, Jive, Astor)",
+          homing is not None and not homing.isHidden() and not shell.fixed["motor_limits"].isHidden()
+          and all(not t.isHidden() for t in main_panel.staff_nav))
+    ctx.set_staff_mode(False, main_panel)
+    pump(0.2)
+    check("staff mode off: the staff entries are hidden again", homing.isHidden()
+          and all(t.isHidden() for t in main_panel.staff_nav))
+    trend = ctx.open_panel("trend", main_panel)
+    pump(0.4)
+    check("a trend (simulation) is a page with its own entry", trend is not None and trend in shell.windows
+          and id(trend) in shell.child_rows)
+    shell.show_home()
+    pump(0.4)
+    check("Overview: only the beamline map reads", poller.counts()[0] == base, (poller.counts()[0], base))
+    main_panel.force_close = True
+    main_panel.close()
+    pump(1.5)
+    check("closing the program closes every page and every reading",
+          not ctx.windows and poller.counts()[0] == 0 and ctx.shell is None, (list(ctx.windows), poller.counts()))
+
+    # ---- Data acquisition ---------------------------------------------------------------------------
+    scans = ScanManager(gw)
+    ctx2 = app_module.AppContext(settings, data, gw, poller, scans)
+    ctx2.bind_viewer = False
+    ctx2.staff_ok = True
+    from ui.acquisition import AcquisitionWindow
+    ctx2.main = acq = AcquisitionWindow(ctx2)
+    acq.resize(1880, 1030)
+    acq.show()
+    pump(0.6)
+    shell = acq.shell
+    check("Data acquisition: the list of pages, Overview first", shell is not None and shell.current is None)
+    check("staff-only measurement entries hidden outside staff mode",
+          all(shell.fixed["acq:" + k].isHidden() for k in ("motor_scan", "sigray_mcp") if "acq:" + k in shell.fixed))
+    shell.fixed["acq:spem"].click()
+    pump(0.6)
+    spem = ctx2.windows.get("acq:spem")
+    check("the SPEM entry shows its page", spem is not None and shell.current is spem and not spem.isWindow())
+    check("STOP SCAN and Data storage stay shown on a measurement page",
+          acq.stop.isVisible() and acq.data_row_frame.isVisible())
+    from PyQt5.QtWidgets import QPushButton
+    check("no 'Test run without saving' in the scan pages (made from the Analyser page)",
+          not [w for w in spem.findChildren(QPushButton) if w.text() in ("Test scan", "Stop test")])
+    analyser = acq.open_key("@analyser")
+    pump(0.6)
+    check("the Analyser page opens as a window of its own (beside a scan page), SPEM still the page shown",
+          analyser is not None and analyser.isWindow() and analyser not in shell.windows and shell.current is spem)
+    analyser.close()
+    pump(0.4)
+    acq.open_key("focus")
+    pump(0.6)
+    check("one analyser measurement at a time: Focus replaces SPEM (its settings kept)",
+          "acq:spem" not in ctx2.windows and shell.current is ctx2.windows.get("acq:focus")
+          and "spem" in acq.saved)
+    shot(acq, "tabs_03_acq_focus")
+    acq.other_scan = "SPEM on srv12"
+    acq._show(scans.status())
+    pump(0.2)
+    check("another program scans: the measurement entries are greyed as their cards, Overview and Analyser not",
+          not shell.fixed["acq:spem"].isEnabled() and shell.fixed["acq:@analyser"].isEnabled()
+          and shell.home_entry.isEnabled(), shell.fixed["acq:spem"].toolTip()[:80])
+    acq.other_scan = None
+    acq._show(scans.status())
+    pump(0.2)
+    check("scan ended: the entries are enabled again", shell.fixed["acq:spem"].isEnabled())
+    acq.force_close = True
+    acq.close()
+    pump(1.0)
+    check("closing Data acquisition closes its pages", not ctx2.windows and ctx2.shell is None, list(ctx2.windows))
+    poller.stop()
+    scans.stop()
+    print("\n%d / %d checks passed" % (sum(CHECKS), len(CHECKS)))
+    return 0 if all(CHECKS) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

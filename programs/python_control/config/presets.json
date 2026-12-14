@@ -189,12 +189,14 @@
       "PIX": {
         "device": "i12-m-cx1/ex/pi",
         "attribute": "X",
-        "unit": "um"
+        "unit": "um",
+        "hidden": true
       },
       "PIY": {
         "device": "i12-m-cx1/ex/pi",
         "attribute": "Y",
-        "unit": "um"
+        "unit": "um",
+        "hidden": true
       }
     },
     "order": [
@@ -206,6 +208,7 @@
       "PIX",
       "PIY"
     ],
+    "_hidden": "An axis with \"hidden\": true is not shown in the table nor in Edit; the one-key move still sends it to its target (PIX / PIY always 150 / 150 um, owner 2026-12-14) and the confirmation lists it.",
     "order_verified": true,
     "order_source": "COOX sequence GoToRemoveSample.moml: SN first (the sample moves back from the optic), then SRz, SRn, SZ, ST; the piezo PIX / PIY last, back to 150 / 150 um (owner, 2026-12-05)",
     "stop": {

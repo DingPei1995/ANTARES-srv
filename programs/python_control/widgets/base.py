@@ -2,6 +2,7 @@
 """Shared helpers of the widgets: value formatting and the Scope
 (subscriptions, read-only handling, sending commands with confirmation)."""
 import re
+import weakref
 
 from PyQt5.QtWidgets import QMessageBox
 
@@ -33,6 +34,24 @@ def format_value(payload):
     return str(value)
 
 
+_SCOPES = weakref.WeakSet()                 # every Scope still alive (scopes_in: the pages of the tab layout)
+
+
+def scopes_in(widget):
+    """The scopes whose owner is `widget` or inside it (a page of the tab layout, ui/shell.py)."""
+    found = []
+    for scope in list(_SCOPES):
+        owner = scope.owner
+        if scope.released or owner is None:
+            continue
+        try:
+            if owner is widget or widget.isAncestorOf(owner):
+                found.append(scope)
+        except (RuntimeError, TypeError):           # owner already deleted, or not a widget
+            continue
+    return found
+
+
 class Scope(object):
     """What a page or a dialog gives to its widgets: the gateway, subscriptions
     that end with the page, and navigation."""
@@ -48,6 +67,7 @@ class Scope(object):
         self.active = True                  # False: the page is hidden (another tab), nothing is read for it
         self.released = False
         gateway.on_read_only_changed(self._apply_read_only)
+        _SCOPES.add(self)
 
     # ---- subscriptions ---------------------------------------------------
     def watch_state(self, device, callback):

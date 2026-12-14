@@ -36,6 +36,11 @@
    "date": "2026-12-11 11:53",
    "host": "vm",
    "seconds": 89.3
+  },
+  {
+   "date": "2026-12-14 11:36",
+   "host": "vm",
+   "seconds": 83.0
   }
  ],
  "python_control:test_acquisition_modes": [
@@ -78,6 +83,16 @@
    "date": "2026-12-12 09:41",
    "host": "vm",
    "seconds": 95.2
+  },
+  {
+   "date": "2026-12-14 11:21",
+   "host": "vm",
+   "seconds": 94.9
+  },
+  {
+   "date": "2026-12-14 11:33",
+   "host": "vm",
+   "seconds": 100.1
   }
  ],
  "python_control:test_beam_loss": [
@@ -90,6 +105,16 @@
    "date": "2026-12-12 09:42",
    "host": "vm",
    "seconds": 26.5
+  },
+  {
+   "date": "2026-12-14 11:23",
+   "host": "vm",
+   "seconds": 26.5
+  },
+  {
+   "date": "2026-12-14 11:35",
+   "host": "vm",
+   "seconds": 26.3
   }
  ],
  "python_control:test_catalog": [
@@ -100,6 +125,16 @@
   },
   {
    "date": "2026-12-12 09:43",
+   "host": "vm",
+   "seconds": 0.1
+  },
+  {
+   "date": "2026-12-14 11:22",
+   "host": "vm",
+   "seconds": 0.1
+  },
+  {
+   "date": "2026-12-14 11:33",
    "host": "vm",
    "seconds": 0.1
   }
@@ -114,6 +149,16 @@
    "date": "2026-12-12 09:42",
    "host": "vm",
    "seconds": 10.0
+  },
+  {
+   "date": "2026-12-14 11:23",
+   "host": "vm",
+   "seconds": 10.0
+  },
+  {
+   "date": "2026-12-14 11:34",
+   "host": "vm",
+   "seconds": 9.9
   }
  ],
  "python_control:test_presets_interlock": [
@@ -124,6 +169,16 @@
   },
   {
    "date": "2026-12-12 09:43",
+   "host": "vm",
+   "seconds": 26.7
+  },
+  {
+   "date": "2026-12-14 11:22",
+   "host": "vm",
+   "seconds": 26.5
+  },
+  {
+   "date": "2026-12-14 11:33",
    "host": "vm",
    "seconds": 26.7
   }
@@ -138,24 +193,26 @@
    "date": "2026-12-12 09:42",
    "host": "vm",
    "seconds": 9.7
+  },
+  {
+   "date": "2026-12-14 11:23",
+   "host": "vm",
+   "seconds": 9.7
+  },
+  {
+   "date": "2026-12-14 11:34",
+   "host": "vm",
+   "seconds": 9.7
+  }
+ ],
+ "python_control:test_tab_layout": [
+  {
+   "date": "2026-12-14 11:31",
+   "host": "vm",
+   "seconds": 12.0
   }
  ],
  "python_control:test_ui_panels": [
-  {
-   "date": "2026-12-07 15:10",
-   "host": "vm",
-   "seconds": 54.3
-  },
-  {
-   "date": "2026-12-10 15:18",
-   "host": "vm",
-   "seconds": 61.3
-  },
-  {
-   "date": "2026-12-11 10:59",
-   "host": "vm",
-   "seconds": 63.3
-  },
   {
    "date": "2026-12-11 11:17",
    "host": "vm",
@@ -190,6 +247,21 @@
    "date": "2026-12-12 09:45",
    "host": "vm",
    "seconds": 68.7
+  },
+  {
+   "date": "2026-12-14 11:26",
+   "host": "vm",
+   "seconds": 60.0
+  },
+  {
+   "date": "2026-12-14 11:31",
+   "host": "vm",
+   "seconds": 59.3
+  },
+  {
+   "date": "2026-12-14 11:39",
+   "host": "vm",
+   "seconds": 57.7
   }
  ],
  "python_control:test_viewer": [
@@ -210,6 +282,16 @@
   },
   {
    "date": "2026-12-12 09:42",
+   "host": "vm",
+   "seconds": 44.5
+  },
+  {
+   "date": "2026-12-14 11:22",
+   "host": "vm",
+   "seconds": 44.5
+  },
+  {
+   "date": "2026-12-14 11:34",
    "host": "vm",
    "seconds": 44.5
   }
@@ -239,6 +321,11 @@
    "date": "2026-12-12 09:46",
    "host": "vm",
    "seconds": 77.9
+  },
+  {
+   "date": "2026-12-14 11:38",
+   "host": "vm",
+   "seconds": 83.2
   }
  ]
 }

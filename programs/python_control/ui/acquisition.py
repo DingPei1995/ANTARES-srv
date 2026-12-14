@@ -26,7 +26,7 @@ import time
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
-                             QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
+                             QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QTableWidget,
                              QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from acquisition.engine import ScanError
@@ -47,6 +47,18 @@ STAFF_ONLY = ["motor_scan", "sigray_mcp", "beamline_scan"]
 # so that two forms can never send different settings to the analyser.
 EXCLUSIVE = ["spem", "focus", "map_cut", "photon_energy", "motor_scan"]
 SEQUENCE_TITLE = "Scan sequence (combine scans)"
+CARD_TEXT = {"@analyser": "The MBS analyser as on the LabVIEW front panel, with its E vs K image.",
+             "spem": "Image of the analyser counts: sample stage (rough) or piezo (fine).",
+             "focus": "Focus of the zone plate or capillary: the optic along the beam, the sample across it.",
+             "map_cut": "One spectrum per DeflX value at the sample position of each region: a cut or a map.",
+             "photon_energy": "Spectra over a range of photon energies (monochromator and undulator together).",
+             "@custom": "The scans above combined, run one after the other.",
+             "beamline_alignment": "M1A against the two photodiodes (C05, CX0).",
+             "@viewer": "Curves, images and spectra of the scans: a program of its own.",
+             "@format": "What the NeXus file records about the beamline.",
+             "motor_scan": "One or two axes (any motor, DeflX, hv) against the analyser.",
+             "sigray_mcp": "Capillary alignment: PI X x PI Z against the MCP intensity.",
+             "beamline_scan": "Any one or two motors against any detectors (beamline optics checks)."}
 SETUP_TITLES = {"normal": "Normal: beam on the sample, ZP or capillary in place",
                 "beam_no_optic": "Beam, no optic: ZP and capillary parked",
                 "no_beam_no_optic": "Test: no beam, no ZP / capillary"}
@@ -99,10 +111,9 @@ class QueuePage(QWidget):
         self.titles = {sid: s["title"] for sid, s in schemas.items()}
         body = QVBoxLayout(self)
         body.setContentsMargins(14, 10, 14, 12)
-        sub = label("Combine the scans of the other windows into one sequence, run one after the other in the order "
-                    "of the list. 'Add ...' opens the window of that measurement: set it up there, then press 'Add "
-                    "these settings to the scan sequence' in that window; it is recorded here as the next step. "
-                    "If a step fails or is stopped, the remaining steps are not run.", "pageSub")
+        sub = label("Steps run one after the other; a step that fails or is stopped ends the sequence.", "pageSub",
+                    "'Add ...' opens the window of that measurement: set it up there, then press 'Add these settings "
+                    "to the scan sequence' in that window; it is recorded here as the next step.")
         sub.setWordWrap(True)
         body.addWidget(sub)
         self.run = RunPanel("custom", "the scan sequence", ctx, self.scope,
@@ -335,10 +346,11 @@ class RecordingPage(QWidget):
 
     def _build_soleil(self, body):
         scope = self.scope
-        note = QLabel(
-            "The SOLEIL data recorder of COOX (device %s), as its Data Storage window: INFORMATION ONLY, read from "
-            "Tango. The scans of this program do not use it and send it nothing: their NeXus file is written by this "
-            "program into the folder of the data connection above." % RECORDING_MANAGER)
+        note = QLabel("Information only: the scans of this program do not use the SOLEIL data recorder.")
+        note.setToolTip(
+            "The SOLEIL data recorder of COOX (device %s), as its Data Storage window: read from Tango. The scans of "
+            "this program send it nothing: their NeXus file is written by this program into the folder of the data "
+            "connection above." % RECORDING_MANAGER)
         note.setObjectName("note")
         note.setWordWrap(True)
         body.addWidget(note)
@@ -448,10 +460,11 @@ class RecordingPage(QWidget):
         line(box, "Type", manager, "experimentalType")
         line(box, "Experimental conditions", manager, "experimentalConditions")
         line(box, "Sample", manager, "sampleConditions")
-        missing = label("Not rebuilt here: Choose project, recording configuration editor, Apply of the session / "
+        missing = label("Other functions: ATK or COOX.", "muted",
+                        "Not rebuilt here: Choose project, recording configuration editor, Apply of the session / "
                         "user counters, the tabs RecordingManager, TangoRecorder, File systems monitoring, Devices "
                         "read errors, Recording Reports, Recording definitions. Use the ATK button above, or the "
-                        "Data Storage window of COOX, for these.", "muted")
+                        "Data Storage window of COOX, for these.")
         missing.setWordWrap(True)
         box.addWidget(missing)
         body.addWidget(frame)
@@ -590,13 +603,12 @@ class DataConnectionCard(QFrame):
         row.addWidget(self.clear_button)
         box.addLayout(row)
         self._scanserver, self._ticks = None, 0
-        hint = label("1. Type the project: the proposal number with its password (used once, never stored), or "
-                     "com-antares (commissioning, no password).  2. Connect: the folders of the project open; choose "
-                     "or make the folder of the new files (inside the project).  The data of the scans are then kept "
-                     "ONLY there, on Ruche; until connected, the scans are locked. The ARPES viewer lists the files "
-                     "of the project (Quick add).", "muted")
-        hint.setWordWrap(True)
-        box.addWidget(hint)
+        hint = ("1. Type the project: the proposal number with its password (used once, never stored), or "
+                "com-antares (commissioning, no password).  2. Connect: the folders of the project open; choose "
+                "or make the folder of the new files (inside the project).  The data of the scans are then kept "
+                "ONLY there, on Ruche; until connected, the scans are locked. The ARPES viewer lists the files "
+                "of the project (Quick add).")       # in the user guide (Data storage): a tooltip, not a text
+        self.setToolTip(hint)
         row = QHBoxLayout()
         self.project = QLineEdit()
         self.project.setPlaceholderText("proposal number (e.g. 20262169), or com-antares")
@@ -839,14 +851,10 @@ class DataConnectionCard(QFrame):
 def mode_banner_text(mode):
     """(text, warning?) of the acquisition mode line of the launcher window."""
     if mode["storage"] == "local":
-        text = ("Acquisition mode: DIRECT  -  GenAcqTE.vi through its TCP server %s:%s (no Tango for the analyser); "
-                "data saved on this PC in %s." % (mode["direct"]["host"], mode["direct"]["ports"].get("command", 1234),
-                                                   mode["local_storage"]["folder"]))
+        text = ("Acquisition mode: DIRECT (GenAcqTE.vi TCP %s:%s); data on this PC in %s" % (
+            mode["direct"]["host"], mode["direct"]["ports"].get("command", 1234), mode["local_storage"]["folder"]))
     else:
-        text = ("Acquisition mode: TANGO  -  GenAcqTE.vi = Tango device %s; one NeXus file per scan written by this "
-                "program into the project folder on Ruche (Data storage: the data connection)." % (
-                    mode["analyser_device"]))
-    text += "  Change: 'acquisition_mode' in config/acquisition.json, then restart this program."
+        text = "Acquisition mode: TANGO (GenAcqTE.vi = %s); data in the project folder on Ruche" % mode["analyser_device"]
     a1 = mode.get("a1soft") or {}
     warning = False
     if a1.get("matches_mode") is False:
@@ -855,7 +863,7 @@ def mode_banner_text(mode):
                  "Change it there and restart GenAcqTE.vi." % (a1.get("file"), a1.get("tango_instance"),
                                                                a1.get("interface"), mode["a1soft_interface_needed"]))
     if not mode.get("verified"):
-        text += "  (This mode is not verified on the beamline yet.)"
+        text += "  (not verified on the beamline yet)"
     return text, warning
 
 
@@ -883,6 +891,8 @@ class AcquisitionWindow(BaseWindow):
                           "of each scan (as COOX's files) and at every point (e.g. the sample temperature along a "
                           "scan). Default: the configuration; edit and Save for the next scans.")]
         self.entries += [scan(sid) for sid in STAFF_ONLY]   # last, and only in staff mode
+        # one line per card (owner, 2026-12-14: no long texts; the user guide, section 8b, and the README describe them)
+        self.entries = [(key, title, CARD_TEXT.get(key, text)) for key, title, text in self.entries]
         # the windows of this program; Data storage (the data connection) has no card: the Beamtime Assistant
         # shows it, or, started alone, the button of the data line
         self.keys = [e[0] for e in self.entries if e[0] != "@viewer"] + ["@recording"]
@@ -895,11 +905,9 @@ class AcquisitionWindow(BaseWindow):
         body = QVBoxLayout(page)
         body.setContentsMargins(14, 10, 14, 10)
         body.setSpacing(6)
-        sub = label("Each button opens its own window. Closing this window closes them all. Only one of the "
-                    "analyser measurements (SPEM, Focus, Map/Cut, Photon Energy, Motor scan) can be open at a time: "
-                    "opening another one closes the first (its settings are kept). The Data viewer opens when a scan "
-                    "has its first data. Motor scan and SigRay vs MCP: staff mode only (header).", "pageSub")
+        sub = label("", "pageSub")                     # the use of this window: the user guide (README, Data acquisition)
         sub.setWordWrap(True)
+        sub.hide()
         body.addWidget(sub)
         body.addWidget(self._mode_banner())
         setup_line = QHBoxLayout()                      # Setup and the beam loss watch side by side
@@ -960,8 +968,13 @@ class AcquisitionWindow(BaseWindow):
         self.input_lock = ScanInputLock(ctx, self)
         body.addWidget(card)
         body.addStretch(1)
-        self.scroll.setWidget(page)
-        self.fit_to_page(1430, 700, max_width=1450)        # four cards a row
+        self.shell = None
+        from .shell import tab_layout
+        if tab_layout(ctx):
+            self._tab_layout(page, body, sub, setup_line, card)
+        else:
+            self.scroll.setWidget(page)
+            self.fit_to_page(1430, 700, max_width=1450)        # four cards a row
         # a scan on the beamline that this program did not start (COOX, through the ScanServer): its state is read
         # while this window is open (real system only; the ScanServer is not simulated)
         self.beamline_scan = None
@@ -982,11 +995,77 @@ class AcquisitionWindow(BaseWindow):
         if hasattr(ctx, "on_staff_mode"):
             ctx.on_staff_mode(self._staff_mode)
 
+    def _tab_layout(self, page, body, sub, setup_line, state_card):
+        """The tab layout (ui/shell.py): the acquisition mode, Setup, beam loss and Data storage above, the list of
+        pages on the left, the page on the right, the scan state and STOP SCAN below (on every page)."""
+        from .shell import Shell, fill_window
+        top = QWidget()
+        strip = QVBoxLayout(top)
+        strip.setContentsMargins(10, 6, 10, 4)
+        strip.setSpacing(4)
+        for widget in (self.mode_banner, self.data_row_frame):
+            body.removeWidget(widget)
+        body.removeItem(setup_line)
+        setup_line.setParent(None)
+        strip.addWidget(self.mode_banner)
+        strip.addLayout(setup_line)
+        strip.addWidget(self.data_row_frame)
+        body.removeWidget(state_card)
+        bottom = QWidget()
+        line = QVBoxLayout(bottom)
+        line.setContentsMargins(10, 4, 10, 6)
+        line.addWidget(state_card)
+        home = QScrollArea()
+        home.setWidgetResizable(True)
+        home.setWidget(page)
+        self.shell = self.ctx.shell = Shell(self, home, "Overview")
+        # windows of their own (owner, 2026-12-14): the Analyser page beside a scan page, Data format
+        self.shell.own_windows.update(("acq:@analyser", "acq:@format"))
+        groups = (("Measurements", [k for k in EXCLUSIVE if k not in STAFF_ONLY] + ["@custom"]),
+                  ("Beamline and analyser", ["beamline_alignment", "@analyser"]),
+                  ("Data", ["@format", "@viewer"]),
+                  ("Staff only", list(STAFF_ONLY)))
+        shown = set()
+        self.staff_nav = []
+        titles = {e[0]: e for e in self.entries}
+        for section, keys in groups:
+            keys = [k for k in keys if k in titles and k not in shown]
+            if not keys:
+                continue
+            title = self.shell.add_section(section)
+            if section == "Staff only":
+                self.staff_nav.append(title)
+            for key in keys:
+                shown.add(key)
+                name = {"@custom": "Scan sequence", "@viewer": "Data viewer  \u2197",
+                        "@analyser": "Analyser  \u2197", "@format": "Data format  \u2197"}.get(key, titles[key][1])
+                if len(name) > 24:                      # e.g. "SigRay vs MCP (capillary alignment)": the card has it all
+                    name = name.split(" (")[0]
+                self.shell.add_card(name, self.cards[key], self.buttons[key],
+                                    None if key == "@viewer" else "acq:" + key, titles[key][2])
+        rest = [e for e in self.entries if e[0] not in shown]
+        if rest:
+            self.shell.add_section("Other")
+            for key, title, text in rest:
+                self.shell.add_card(title, self.cards[key], self.buttons[key], "acq:" + key, text)
+        self.outer.removeWidget(self.scroll)
+        self.scroll.hide()
+        self.outer.addWidget(top)
+        self.outer.addWidget(self.shell, 1)
+        self.outer.addWidget(bottom)
+        self._staff_mode(getattr(self.ctx, "staff_mode", False))
+        # as wide as its pages (at most PAGE_WIDTH; the four cards of a row of the overview), not the whole screen:
+        # a page that needs more widens the window when it is shown (Shell._fit)
+        from .shell import NAV_WIDTH, PAGE_WIDTH
+        fill_window(self, NAV_WIDTH + PAGE_WIDTH + 40)
+
     # ---- staff mode: Motor scan and SigRay vs MCP ----------------------------------------------
     def _staff_mode(self, flag):
         try:
             for key in STAFF_ONLY:
                 self.cards[key].setVisible(bool(flag))
+            for title in getattr(self, "staff_nav", []):
+                title.setVisible(bool(flag))
         except RuntimeError:
             self.ctx.off_staff_mode(self._staff_mode)
 
@@ -1026,11 +1105,8 @@ class AcquisitionWindow(BaseWindow):
     def _setup_shown(self):
         test, no_optic = self.ctx.scans.no_beam(), self.ctx.scans.no_optic()
         self.setup_note.setText(
-            "TEST SETUP: no beam, no ZP / capillary. VS.10 is not asked; anti-collision against the analyser only; no "
-            "sample point kept in rotations. Switch back to Normal for real measurements." if test else
-            "ZP and capillary must be in their parking positions: anti-collision against the analyser only; no sample "
-            "point kept in rotations. VS.10 is asked as usual." if no_optic else
-            "Start config: 'setup' in config/acquisition.json.")
+            "TEST SETUP: no beam, no ZP / capillary. Back to Normal for real measurements." if test else
+            "ZP and capillary must be parked." if no_optic else "")
         self.setup_note.setObjectName("warn" if no_optic else "muted")
         self.setup_note.style().unpolish(self.setup_note)
         self.setup_note.style().polish(self.setup_note)
@@ -1074,10 +1150,8 @@ class AcquisitionWindow(BaseWindow):
         self.ctx.scans.beam_restart = bool(on)
         if hasattr(self, "beam_note"):
             back = int(beam_watch.config_of(self.ctx.scans.config)["rewind_points"])
-            self.beam_note.setText(
-                "Beam loss: VS.10 closed, scan paused; when the beam is back the front end and VS.10 are opened, the "
-                "scan goes back %d points (measured again) and goes on." % back
-                if on else "Not ticked: a beam loss is not watched (the scan goes on, as before).")
+            self.beam_note.setText("On: a beam loss pauses the scan; beam back: it goes back %d points and goes on."
+                                   % back if on else "")
         try:
             self.ctx.gateway.log_action("Data acquisition: restart the scan after a beam loss %s" % ("ON" if on else "OFF"))
         except Exception:                               # noqa: BLE001
@@ -1102,6 +1176,7 @@ class AcquisitionWindow(BaseWindow):
         row.addWidget(self.data_button)
         self._data_shown = None
         self._show_data()
+        self.data_row_frame = frame
         return frame
 
     def connect_hint(self):
@@ -1269,6 +1344,8 @@ class AcquisitionWindow(BaseWindow):
         except Exception as exc:                        # a bad configuration must not stop the window
             text, warning = "Acquisition mode not understood: %s" % exc, True
         banner = QLabel(text)
+        banner.setToolTip("Change: 'acquisition_mode' in config/acquisition.json, then restart this program "
+                          "(README, Data acquisition).")
         banner.setObjectName("warn" if warning else "note")
         banner.setWordWrap(True)
         self.mode_banner = banner
@@ -1445,3 +1522,5 @@ class AcquisitionWindow(BaseWindow):
         if hasattr(self.ctx, "off_staff_mode"):
             self.ctx.off_staff_mode(self._staff_mode)
         self.header.release()
+        if getattr(self, "shell", None) is not None and getattr(self.ctx, "shell", None) is self.shell:
+            self.ctx.shell = None

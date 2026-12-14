@@ -377,7 +377,7 @@ connection and *Show in the Beamtime Assistant* brings the main panel to the fro
 
 ![Map/Cut](images/18_map_cut.png)
 
-- **Opening a card sends nothing and runs nothing.** A scan, a test run or a dry run only starts from its own
+- **Opening a card sends nothing and runs nothing.** A scan or a dry run only starts from its own
   button; the Data viewer opens when a scan has its first data.
 - **Until the project folder is connected** the measurement windows are locked (on the beamline servers).
 - **Reading and writing as Python Control's own program**: on the servers the access switch decides (WRITE: scans

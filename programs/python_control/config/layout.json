@@ -441,7 +441,7 @@
         "Optics",
         "Sample stage"
       ],
-      "description": "Main chamber: the optics on the left (zone plate, OSA, capillary, pinhole), the sample stage on the right (sample stage, piezo stage, sample temperature).",
+      "description": "Main chamber: the optics (zone plate, OSA, capillary, pinhole) and the sample stage.",
       "groups": [
         {
           "id": "zp",
@@ -561,7 +561,7 @@
       "title": "Homing (staff only)",
       "kind": "homing",
       "staff": true,
-      "description": "Homing of the motors: one push button per equipment opens the instructions written in the COOX screens and the motors concerned.",
+      "description": "Homing of the motors: the COOX procedure of each equipment.",
       "groups": [
         {
           "id": "m1",

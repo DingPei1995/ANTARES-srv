@@ -596,22 +596,21 @@ class ScanForm(QWidget):
                 widget.setMaximumWidth(110)
                 continue
             grid = forms[name]
-            wide = len(field["label"]) > 30 or field.get("help") or field["type"] == "bool"
+            wide = len(field["label"]) > 30 or field["type"] == "bool"
             cell = getattr(grid, "_cells", 0)
             if wide and cell % 3:
                 cell += 3 - cell % 3
             row, col = cell // 3, (cell % 3) * 2
             caption = QLabel(field["label"])
+            if field.get("help"):                       # the help of a field: its tooltip (owner 2026-12-14: no long texts)
+                caption.setToolTip(field["help"])
+                if not widget.toolTip():
+                    widget.setToolTip(field["help"])
             grid.addWidget(caption, row, col, 1, 1)
             if wide:
                 holder = QHBoxLayout()
                 holder.addWidget(widget)
-                if field.get("help"):
-                    help_text = label(field["help"], "muted")
-                    help_text.setWordWrap(True)         # a long help text must not make the window wide
-                    holder.addWidget(help_text, 1)
-                else:
-                    holder.addStretch(1)
+                holder.addStretch(1)
                 grid.addLayout(holder, row, col + 1, 1, 5)
                 cell += 3
             else:
@@ -1023,8 +1022,7 @@ class AnalyserStrip(QFrame):
         chip = StateChip(device, scope)
         chip.setMinimumWidth(90)
         head.addWidget(chip)
-        head.addWidget(label("read only here; settings, detector, deflectors and the E vs K image: Analyser page",
-                             "muted"))
+        chip.setToolTip("Read only here; settings, detector, deflectors and the E vs K image: Analyser page")
         head.addStretch(1)
         self.open_button = QPushButton("Open the Analyser page")
         self.open_button.setToolTip("GenAcqTE.vi as on its front panel: every value, Set, Start / Stop, image")
@@ -1063,11 +1061,10 @@ class ScanPage(QWidget):
         body = QVBoxLayout(self)
         body.setContentsMargins(10, 6, 10, 8)
         body.setSpacing(5)
-        sub = label(schema["description"], "pageSub")
-        sub.setWordWrap(True)
-        body.addWidget(sub)
-        note = QLabel("Rebuilt from the COOX screen %s as a Python step scan (order of the Passerelle sequence where "
-                      "it was available); not yet run on the beamline. Check the settings before the start." % schema["coox_screen"])
+        # what the scan does is in the user guide (README, Data acquisition): the tooltip of the note, not a text
+        note = QLabel("Not yet run on the beamline: check the settings before the start.")
+        note.setToolTip("%s\n\nRebuilt from the COOX screen %s as a Python step scan (order of the Passerelle "
+                        "sequence where it was available)." % (schema["description"], schema["coox_screen"]))
         note.setObjectName("note")
         note.setWordWrap(True)
         body.addWidget(note)
@@ -1444,89 +1441,11 @@ class ScanPage(QWidget):
 
     # ---- the box "Analyser Setting": what the scan sends ---------------------
     def _analyser_box(self, box):
-        """Adds to the analyser box of the form a line of help (top) and the test run (bottom)."""
-        device = self.manager.config.get("analyser", {}).get("device", "")
-        layout = box.layout()
-        layout.insertWidget(0, label(
-            "Settings sent by the scan. White cells can be filled; grey cells are not used in the mode of that row."
-            if self.form.tables.get("regions") else
-            "Settings sent by the scan (fixed mode).", "muted"))
-
-        # test run without saving (Start / Stop of the COOX screen View_MBS)
-        row = QHBoxLayout()
-        row.addWidget(label("Test run without saving", "cardTitle"))
-        start, stop = QPushButton("Test scan"), QPushButton("Stop test")   # plain buttons: not to be taken for
-        start.setToolTip("")                                               # the Start / STOP of the scan above
-        start.setToolTip("Sends the analyser settings and makes ONE acquisition. No axis moves, nothing is "
-                         "recorded, no result file. The spectrum is shown by the Data viewer.")
-        stop.setToolTip("Stops the test run: the analyser is asked to stop.")
-        start.clicked.connect(self._test_start)
-        stop.clicked.connect(self.manager.stop)
-        from .scan_input_lock import mark_safe
-        mark_safe(stop)
-        self.scope.register_control(start, "Test run: sends the settings to the analyser and starts one "
-                                    "acquisition", device)
-        row.addWidget(start)
-        row.addWidget(stop)
-        self.test_note = label("", "muted")
-        row.addWidget(self.test_note, 1)
-        layout.addLayout(row)
-        if "regions" in self.form.tables:
-            self.form.tables["regions"][1].currentCellChanged.connect(lambda *_: self._test_text())
-        self._test_text()
+        """The analyser box of the form: what the scan sends (its tooltip). No test run here any more (owner,
+        2026-12-14): a test acquisition is made from the Analyser page (Start / Stop of GenAcqTE.vi)."""
+        box.setToolTip("Settings sent by the scan. White cells can be filled; grey cells are not used in the mode of "
+                       "that row." if self.form.tables.get("regions") else "Settings sent by the scan (fixed mode).")
         return box
-
-    def _test_text(self):
-        if "regions" in self.form.tables:
-            number, _ = self.form.current_row("regions")
-            self.test_note.setText("Uses row %d of the energy regions (click a row to choose it); its sample "
-                                   "position and DeflX range are not used." % number if number
-                                   else "Add an energy region first.")
-        else:
-            self.test_note.setText("Uses the lens mode, pass energy, centre energy, step time and number of "
-                                   "scans of this form, in fixed mode.")
-
-    def _test_params(self):
-        """Parameters of the test run, from the selected energy region or from the fixed-mode fields."""
-        keys = ("mode", "lens_mode", "pass_energy", "low_energy", "high_energy", "energy_step", "fix_energy",
-                "step_time_ms", "n_scans")
-        if "regions" in self.form.tables:
-            number, region = self.form.current_row("regions")
-            if region is None:
-                return None, ""
-            return {k: region.get(k) for k in keys}, "row %d of the energy regions" % number
-        values = self.form.values()
-        return {"mode": "Fixed", "lens_mode": values.get("lens_mode"), "pass_energy": values.get("pass_energy"),
-                "fix_energy": values.get("fix_energy"), "n_scans": values.get("n_scans"),
-                "step_time_ms": values.get("step_time_ms")}, "the fixed-mode settings of this form"
-
-    def _test_start(self):
-        params, source = self._test_params()
-        if params is None:
-            QMessageBox.information(self, "Test run", "Add an energy region first.")
-            return
-        mode = str(params.get("mode") or "")
-        energy = "%s .. %s eV, step %s" % (params.get("low_energy"), params.get("high_energy"),
-                                           params.get("energy_step")) if mode.lower() == "swept" \
-            else "centre %s eV" % params.get("fix_energy")
-        real = self.ctx.gateway.backend.name != "simulation"
-        answer = QMessageBox.question(
-            self, "Test run without saving",
-            "Send these settings to the analyser%s and make ONE acquisition?\n\n"
-            "%s:\n%s, %s, lens mode %s, pass energy %s,\nstep time %s ms x %s scan(s)\n\n"
-            "No axis moves. Nothing is recorded or saved. The spectrum is shown by the Data viewer." % (
-                " on the REAL beamline" if real else " (simulated)", source, mode, energy,
-                params.get("lens_mode"), params.get("pass_energy"), params.get("step_time_ms"),
-                params.get("n_scans")),
-            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-        if answer != QMessageBox.Yes:
-            return
-        try:
-            self.manager.start(TEST_SCAN, params)       # the Data viewer opens with its first data (run panel)
-        except ReadOnlyError as exc:
-            QMessageBox.information(self, "Read-only mode", str(exc))
-        except ScanError as exc:
-            QMessageBox.warning(self, "Not started", str(exc))
 
     # ---- live read-backs, per scan ---------------------------------------
     def _axis_rows(self, names, editable=False):
@@ -1552,10 +1471,10 @@ class ScanPage(QWidget):
                     for k in ("photon_energy", "mono_energy") if k in mon]
             monitor = Monitor("Photon energy now (Source and Beamline optics panels)", rows, scope, columns=2)
             chosen = ctx_undulator(self.ctx)
-            monitor.outer.addWidget(label("Undulator in use (Undulator panel): %s. The scan writes %s/%s, which moves "
-                                          "the monochromator and this undulator together." % (
-                                              chosen or "not selected", cfg["photon_energy"]["device"],
-                                              cfg["photon_energy"]["attribute"]), "muted"))
+            monitor.outer.addWidget(label("Undulator in use: %s" % (chosen or "not selected"), "muted",
+                                          "Selected in the Undulator panel. The scan writes %s/%s, which moves the "
+                                          "monochromator and this undulator together." % (
+                                              cfg["photon_energy"]["device"], cfg["photon_energy"]["attribute"])))
             button = QPushButton("hv initial = current beamline energy")
             button.clicked.connect(lambda: self._use_energy(monitor, rows[0][0]))
             monitor.outer.addWidget(button)

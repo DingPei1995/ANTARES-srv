@@ -96,6 +96,7 @@ class Header(QWidget):
         self.staff.clicked.connect(self._staff_clicked)
         if hasattr(ctx, "on_staff_mode"):
             ctx.on_staff_mode(self._staff_changed)
+        self.source = source
         for widget in (source, self.mode, self.staff):
             row.addWidget(widget)
         row.addSpacing(8)
@@ -113,6 +114,16 @@ class Header(QWidget):
         self.front_end.setVisible(emergency_buttons)
         ctx.gateway.on_read_only_changed(self._show)
         self._show(ctx.gateway.read_only)
+
+    def embedded(self):
+        """A page of the tab layout (ui/shell.py): only its title (and what is beside it) stays; the data source, the
+        mode, Staff mode and the emergency buttons are in the title bar of the program."""
+        for widget in (self.source, self.mode, self.staff, self.stop_all, self.front_end):
+            widget.hide()
+        self.setObjectName("pageTitleBar")
+        self.row.setContentsMargins(14, 3, 10, 3)
+        self.style().unpolish(self)
+        self.style().polish(self)
 
     def add_beside_title(self, widget):
         """A widget right after the title (e.g. the stage drawing of Main Chamber Positions)."""
@@ -179,6 +190,7 @@ class BaseWindow(QMainWindow):
     def __init__(self, ctx, title, key=None, parent_window=None, standalone=False, emergency=True):
         super(BaseWindow, self).__init__()
         self.ctx, self.key, self.parent_window, self.standalone = ctx, key, parent_window, standalone
+        self.emergency = emergency                      # the emergency buttons in its title bar (tab layout: the program's)
         self.child_windows, self.page, self.force_close, self.closed = [], None, False, False
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowTitle("ANTARES - %s" % title)
@@ -206,7 +218,7 @@ class BaseWindow(QMainWindow):
 
     def _refit(self, width, height):
         try:
-            if self.closed or self.size() != getattr(self, "_fitted", None):
+            if self.closed or not self.isWindow() or self.size() != getattr(self, "_fitted", None):
                 return
             before = self.size()
             self.fit_to_page(width, height)
@@ -320,6 +332,7 @@ class MainPanel(BaseWindow):
         flow = FlowLayout(holder, 0, 12)
         self.buttons = {}
         self.staff_cards = []                           # shown only in staff mode (Homing, Motor limits, Jive, Astor)
+        nav = []                                        # tab layout: (title, card, button, window key, text, staff)
         for panel in ctx.layout["panels"]:
             devices = sum(layout_config.count(g) for g in panel["groups"])
             if panel["kind"] == "vacuum":
@@ -336,8 +349,11 @@ class MainPanel(BaseWindow):
             button.clicked.connect(lambda _=False, pid=panel["id"]: ctx.open_panel(pid, self))
             self.buttons[panel["id"]] = button
             flow.addWidget(card)
-            if panel["kind"] == "homing" or panel.get("staff"):
+            staff = panel["kind"] == "homing" or bool(panel.get("staff"))
+            if staff:
                 self.staff_cards.append(card)
+            nav.append((panel["title"], card, button, None if panel["kind"] == "trend" else "panel:" + panel["id"],
+                        panel["description"], staff))
         # No Data acquisition card: Data acquisition is opened from the Beamtime Assistant, where the data connection
         # (Data storage) is set. start_acquisition stays for the API and the tests.
         from config import motor_limits
@@ -350,6 +366,7 @@ class MainPanel(BaseWindow):
         self.buttons["motor_limits"] = button
         self.staff_cards.append(card)
         flow.addWidget(card)
+        nav.append(("Motor limits", card, button, "motor_limits", "The limits of each motor, typed by hand", True))
         from runtime import tango_tools
         for tool, text in (("jive", "Jive: the Tango database (devices, servers, properties, attributes). Opened "
                                     "with write access (read-only only while this program is read-only)."),
@@ -362,6 +379,8 @@ class MainPanel(BaseWindow):
             button.clicked.connect(lambda _=False, t=tool: self.start_tool(t))
             self.buttons[tool] = button
             flow.addWidget(card)
+            nav.append((tango_tools.TOOLS[tool]["title"] + "  \u2197", card, button, None,
+                        text + "\nA separate program (Java).", True))
         equal_heights([c for c in holder.findChildren(QFrame) if c.parentWidget() is holder])
         body.addWidget(holder)
         self._staff_mode(getattr(ctx, "staff_mode", False))
@@ -373,6 +392,7 @@ class MainPanel(BaseWindow):
             rest.setToolTip("Devices of the COOX project that are in no panel of config/layout.json")
             rest.clicked.connect(lambda: ctx.open_panel("@unclassified", self))
             row.addWidget(rest)
+            nav.append((rest.text(), None, rest, "panel:@unclassified", rest.toolTip(), False))
             row.addStretch(1)
             body.addLayout(row)
         self.info = label("", "muted")
@@ -381,17 +401,48 @@ class MainPanel(BaseWindow):
         body.addWidget(self.info)
         body.addStretch(1)
         self.page_widget = page
-        self.scroll.setWidget(page)
-        # the whole beamline map, and four cards a row
-        self.fit_to_page(max(1400, beam_map.row_widget.sizeHint().width() + 60), 700, max_width=1760)
+        self.shell = None
+        from .shell import tab_layout
+        if tab_layout(ctx):
+            self._tab_layout(page, nav)
+        else:
+            self.scroll.setWidget(page)
+            # the whole beamline map, and four cards a row
+            self.fit_to_page(max(1400, beam_map.row_widget.sizeHint().width() + 60), 700, max_width=1760)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._show_load)
         self.timer.start(2000)
+
+    def _tab_layout(self, page, nav):
+        """The tab layout (ui/shell.py): the overview (beamline map and cards) first, then one entry per card."""
+        from .shell import Shell, fill_window
+        home = QScrollArea()
+        home.setWidgetResizable(True)
+        home.setWidget(page)
+        self.shell = self.ctx.shell = Shell(self, home, "Overview")
+        self.shell.add_section("Panels")
+        staff_started = False
+        self.staff_nav = []
+        for title, card, button, key, text, staff in nav:
+            if staff and not staff_started:
+                staff_started = True
+                self.staff_nav.append(self.shell.add_section("Staff only"))
+            self.shell.add_card(title, card, button, key, text)
+        self.outer.removeWidget(self.scroll)
+        self.scroll.hide()
+        self.outer.addWidget(self.shell, 1)
+        self._staff_mode(getattr(self.ctx, "staff_mode", False))
+        fill_window(self)
 
     def _show_load(self):
         keys, _callbacks, devices = self.ctx.poller.counts()
         connections = self.ctx.gateway.backend.open_connections() if hasattr(
             self.ctx.gateway.backend, "open_connections") else 0
+        if self.shell is not None:
+            self.statusBar().showMessage(
+                "Pages open: %d      reading %d values of %d devices (only the page shown, and the beamline map)"
+                "      Tango connections kept: %d" % (self.shell.open_count(), keys, devices, connections))
+            return
         self.statusBar().showMessage(
             "Open windows: %d      reading %d values of %d devices (only what the open windows show)"
             "      Tango connections kept: %d" % (1 + len(self.ctx.windows), keys, devices, connections))
@@ -414,6 +465,8 @@ class MainPanel(BaseWindow):
         try:
             for card in self.staff_cards:
                 card.setVisible(flag)
+            for title in getattr(self, "staff_nav", []):
+                title.setVisible(flag)
         except RuntimeError:
             self.ctx.off_staff_mode(self._staff_mode)
 
@@ -441,3 +494,5 @@ class MainPanel(BaseWindow):
         self.timer.stop()
         self.scope.release()
         self.header.release()
+        if self.shell is not None and self.ctx.shell is self.shell:
+            self.ctx.shell = None

@@ -51,6 +51,7 @@ class AppContext(object):
         self.homing = self.homing_runner.procedures()   # the texts (read by the API)
         self.windows = {}                       # key -> window (child windows of any level)
         self.main = None
+        self.shell = None                       # tab layout: the left list + page of the program window (ui/shell.py)
         self._serial = 0
         self._emergency_parent = None
         self.staff_ok = False              # the person said "beamline staff" (or gave the password) once
@@ -75,9 +76,18 @@ class AppContext(object):
                 return None
             window.key = key
             self.windows[key] = window
+            shell = getattr(self, "shell", None)
+            if shell is not None and shell.takes(window):   # tab layout: a page of the program's window
+                shell.embed(window)
+                shell.show_window(window)
+                return window
             if parent_window is not None:               # on the desktop of the window that opened it
                 from runtime import desktop
                 desktop.place(window, desktop.of(parent_window))
+        shell = getattr(self, "shell", None)
+        if shell is not None and window in shell.windows:
+            shell.show_window(window)
+            return window
         if window.isMinimized():                # a second open brings the existing window back, minimised or not
             window.showNormal()
         window.show()
@@ -190,6 +200,9 @@ class AppContext(object):
         return True
 
     def window_closed(self, window):
+        shell = getattr(self, "shell", None)
+        if shell is not None:
+            shell.forget(window)
         for key, value in list(self.windows.items()):
             if value is window:
                 del self.windows[key]

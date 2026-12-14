@@ -22,6 +22,8 @@
   "release_connections_after_s": 60,
   "_staff_password": "Homing (staff only). Empty = the panel only asks 'are you beamline staff?'. Otherwise this password is asked once per session.",
   "staff_password": "",
+  "_ui_layout": "tabs (default since 2026-12-14): the main panel and Data acquisition are each one window, the list of pages on the left and the page on the right (as COOX); only the page shown reads its devices. windows: one window per panel (as before).",
+  "ui_layout": "tabs",
   "_tango_root": "Folder of the Tango Java tools, used by the ATK buttons. Empty = \\\\deviceservers\\tango-root, then ../TangoSetting",
   "tango_root": "",
   "_java": "Full path of javaw.exe for the ATK buttons, Jive and Astor. Empty = javaw (or java) found in the PATH",

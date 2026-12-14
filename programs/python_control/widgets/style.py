@@ -100,6 +100,20 @@ QTabBar::tab { background: #e5e7eb; border: 1px solid %(border)s; border-bottom:
 QTabBar::tab:selected { background: #ffffff; color: %(accent)s; }
 QTableWidget { background: #ffffff; border: none; gridline-color: #eef0f3; }
 QHeaderView::section { background: #f8fafc; border: none; border-bottom: 1px solid %(border)s; padding: 2px 4px; }
+#nav { background: #eef1f5; border-right: 1px solid %(border)s; }
+#navSection { color: %(muted)s; font-size: 8pt; font-weight: 600; padding: 8px 0 2px 4px; }
+QPushButton#navItem { background: transparent; border: none; border-radius: 5px; text-align: left; padding: 5px 6px;
+    font-size: 9.5pt; }
+QPushButton#navItem:hover { background: #dde3ec; }
+QPushButton#navItem:checked { background: %(accent)s; color: #ffffff; font-weight: 600; }
+QPushButton#navItem:disabled { color: #a0a7b3; background: transparent; }
+QPushButton#navChild { background: transparent; border: none; border-radius: 5px; text-align: left; padding: 3px 6px 3px 18px;
+    font-size: 9pt; }
+QPushButton#navChild:hover { background: #dde3ec; }
+QPushButton#navChild:checked { background: %(accent)s; color: #ffffff; font-weight: 600; }
+QToolButton#navClose { border: none; background: transparent; color: %(muted)s; padding: 0 4px; }
+QToolButton#navClose:hover { color: #b91c1c; }
+#pageTitleBar { background: #ffffff; border-bottom: 1px solid %(border)s; }
 """ % {"bg": BG, "card": CARD, "border": BORDER, "text": TEXT, "muted": MUTED, "accent": ACCENT}
 
 

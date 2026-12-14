@@ -51,12 +51,10 @@ class DataFormatPage(QWidget):
         body = QVBoxLayout(self)
         body.setContentsMargins(18, 14, 18, 14)
         body.setSpacing(10)
-        sub = label("What the NeXus file of each scan records about the beamline besides the analyser's data and the "
-                    "scanned positions. The default is the configuration (config/acquisition.json, nexus_file); Save "
-                    "keeps your choice for the next scans (srv11 and srv12 share it). A running scan keeps what it "
-                    "started with.", "pageSub")
-        sub.setWordWrap(True)
-        body.addWidget(sub)
+        self.setToolTip("What the NeXus file of each scan records about the beamline besides the analyser's data and "
+                        "the scanned positions. The default is the configuration (config/acquisition.json, nexus_file); "
+                        "Save keeps your choice for the next scans (srv11 and srv12 share it). A running scan keeps "
+                        "what it started with.")      # the user guide describes it (8b): no text on the page
         self.tables, self.pickers = {}, {}
         motors = len(((self.config.get("motors") or {}).get("axes") or {}))
         suggestions = data_format.suggestions(self.config, with_library=False)

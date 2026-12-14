@@ -259,13 +259,11 @@ class PresetPanel(QFrame):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(10, 6, 10, 8)
         outer.setSpacing(4)
-        outer.addWidget(label(group["title"], "sectionTitle"))
-        info = label("One key: the axes move one at a time, in the order %s, after a confirmation that lists "
-                     "every move; an axis that is DISABLE (cooling) is waited for, not a reason to stop. 'Edit' "
-                     "(staff) changes the values of a line.  (from %s)" % (" > ".join(group["order"]),
-                                                                         group["source"]), "muted")
-        info.setWordWrap(True)
-        outer.addWidget(info)
+        outer.addWidget(label(group["title"], "sectionTitle",
+                              "One key: the axes move one at a time, in the order %s, after a confirmation that lists "
+                              "every move; an axis that is DISABLE (cooling) is waited for, not a reason to stop. 'Edit' "
+                              "(staff) changes the values of a line.  (from %s)" % (" > ".join(group["order"]),
+                                                                                  group["source"])))
         if group["warning"]:
             warn = QLabel(group["warning"])
             warn.setObjectName("warn")
@@ -276,7 +274,7 @@ class PresetPanel(QFrame):
             note.setWordWrap(True)
             outer.addWidget(note)
 
-        axes = list(group["axes"])
+        axes = [a for a in group["axes"] if not group["axes"][a].get("hidden")]    # hidden: moved, not shown
         grid = QGridLayout()
         grid.setHorizontalSpacing(6)
         grid.setVerticalSpacing(3)
@@ -440,7 +438,7 @@ class PresetPanel(QFrame):
         axes = self.group["axes"]
         rows = [(axis, "%s%s" % (axis, " (%s)" % axes[axis]["unit"] if axes[axis].get("unit") else ""),
                  preset["targets"].get(axis), "%s/%s" % (axes[axis]["device"], axes[axis]["attribute"]))
-                for axis in self.group["order"] if axis in preset["targets"]]
+                for axis in self.group["order"] if axis in preset["targets"] and not axes[axis].get("hidden")]
         changed = edit_values(self, "Edit: %s" % preset["label"],
                               "Target values of '%s'. Saved in config/presets.json when you press Save; the order "
                               "of the moves (%s) does not change. Nothing moves now. The line is marked 'not "
@@ -527,13 +525,11 @@ class HomingPanel(QFrame):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(14, 10, 14, 12)
         outer.setSpacing(8)
-        outer.addWidget(label("One-key homing (follows the instructions above)", "sectionTitle"))
-        info = label("Steps one after the other; an axis that is DISABLE (cooling) is waited for, one that is OFF "
-                     "is switched on. A value read after a reference that differs from the text is a WARNING in "
-                     "the log. Start asks for a confirmation that lists every step. Edit (staff) changes the "
-                     "numbers in config/homing.json.  (from %s)" % auto.get("source", ""), "muted")
-        info.setWordWrap(True)
-        outer.addWidget(info)
+        outer.addWidget(label("One-key homing (follows the instructions above)", "sectionTitle",
+                              "Steps one after the other; an axis that is DISABLE (cooling) is waited for, one that is "
+                              "OFF is switched on. A value read after a reference that differs from the text is a "
+                              "WARNING in the log. Start asks for a confirmation that lists every step. Edit (staff) "
+                              "changes the numbers in config/homing.json.  (from %s)" % auto.get("source", "")))
         if auto.get("warning"):
             warn = QLabel(auto["warning"])
             warn.setObjectName("warn")

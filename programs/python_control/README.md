@@ -74,7 +74,14 @@ The whole tree is in `docs/python_control/UI_TREE.md` (top of ANTARES-srv); it i
 **A window reads its devices only while it is open.** Closing it ends its readings; a
 minute later the Tango connections nobody uses are dropped
 (`release_connections_after_s`). The status bar of the main panel shows how many values
-are being read. There are no tabs anywhere: a function is a window opened by a push button.
+are being read.
+
+**Tab layout (`"ui_layout": "tabs"` in `config/settings.json`, the default since 2026-12-14).** The main panel and
+Data acquisition are each one window, as in COOX: the list of pages on the left (the cards of the overview; a window
+opened from a page is an entry below it, with x to close it), the page on the right. Only the page shown reads its
+devices; the others keep their widgets and what was typed. The Analyser page and Data format stay windows of their own (the
+Analyser page beside a scan page); Data acquisition opens only as wide as its pages. `"windows"`: one window per panel, as described here (code: `ui/shell.py`). The explanations
+of the pages are in this README and in their tooltips, not as texts on the pages (owner, 2026-12-14).
 
 **One line per device** (`widgets/device_table.py`, a grid: every column lines up across the
 rows of a group, and a device with several values takes one row per value): name, state,
@@ -130,7 +137,8 @@ an OFF axis switched on (`acquisition/motion.py`). Go → a box lists every move
   beamline scientist). **Go to Carroussel first asks to confirm that the manual valve is
   open.** Targets are the texts of the COOX screen, not yet checked (`"verified": false`).
 - Main Chamber Positions, sample stage: **Go To Remove Sample** (SN 62, SRz 0, SRn 120, SZ 39, ST -1; SN first, as
-  the COOX sequence GoToRemoveSample), not yet verified. The other sample positions and the zone-plate positions
+  the COOX sequence GoToRemoveSample; then the piezo PI X / PI Y to 150 / 150 um, always: not shown in the table nor in
+  Edit, `"hidden": true` in `config/presets.json`, listed in the confirmation), not yet verified. The other sample positions and the zone-plate positions
   were removed (outdated, owner 2026-12-02).
 - One-key homing (Homing page, staff): the steps of the written COOX procedures (`config/homing.json`,
   `acquisition/homing.py`), the same DISABLE / OFF handling.
@@ -217,7 +225,7 @@ the data …*, which opens the same page). The focusing optic in use is the glob
 the Assistant's *Current optics*): the anti-collision check and the default optic of the scan forms use it.
 Its window has nine cards; each Open button opens its own window (closing the launcher closes
 them; the parameters typed in a scan window are kept while the program runs). Opening a card sends
-nothing and runs nothing: a scan, a dry run or a test run only starts from its own button.
+nothing and runs nothing: a scan or a dry run only starts from its own button.
 **Every scan is the same generic scan** (`acquisition/generic.py`, as the SOLEIL ScanServer: 0-2 axes x a sensor -
 the analyser, the MCP camera or Tango attributes - with an optional outer loop of sample positions or photon
 energies): the Motor scan is the general form, the other windows are quick forms for the usual cases (each fills a
@@ -329,9 +337,9 @@ The analyser scan windows have the same layout, from top to bottom:
 2. **Analyser Setting**, filled by the user and sent by the scan: Mode (Fixed / Swept), Lens mode
    and Pass energy are drop-downs (lists read from the analyser: `LMList`, `PEList`). The cells the
    chosen mode does not use are grey and locked. In Map/Cut every region names its **Sample
-   position** (`All`, or the row number of the table "Sample positions"). Then **Test run without
-   saving**: Start test / Stop test, as Start / Stop of the COOX screen View_MBS: the selected
-   region is sent and one acquisition is made; no motion, no recording, no result file.
+   position** (`All`, or the row number of the table "Sample positions"). No test run here (removed 2026-12-14): a
+   test acquisition is made from the Analyser page (Start / Stop of GenAcqTE.vi). The help of a field is its
+   tooltip.
 3. The stage as it is now, then the positions / ranges filled by the user.
 
 **No data, progress or log in the control windows.** A scan window opens its own **Data
@@ -348,7 +356,6 @@ this program's own scan engine.) The viewer:
 | Right | The **analyser cut** of one point: angle (horizontal) x kinetic energy (vertical). While a point is measured the cut is reloaded about once a second (`analyser.live_image_period_s`) and grows with the integration time. "always the last point" follows the running point; the spin box, a click on the map or on a SPEM pixel chooses another one |
 | Left, Map/Cut and Photon energy | **Constant-energy map**: DeflX (or hv, or the motor) across x angle up, as ARPES viewer's constant-energy contour, at the energy chosen with the spin box / slider or by clicking on the cut, integrated over the width. Photon energy scan: the energy can be taken as E kinetic - hv. Several positions / regions: one map each (drop-down) |
 | Left, SPEM and Focus | **Image of the total intensity** of every point; pixels not measured yet are grey. Drawn as ARPES viewer draws ANTARES spatial scans: ST / PIX across, SZ / PIY up, ST, SZ and PIX reversed (a scan of SZ first is drawn swapped). Click a pixel to see its cut. **Go to ...**: the motors of that point (Focus: only ZP S / CAP S; SPEM: both stages), asked and checked by Data acquisition (limits, anti-collision), not while a scan runs |
-| Left, test run | The spectrum (cut summed over the angles) |
 | Left, other scans | Curves against the scanned value (beamline alignment) |
 | Below | Progress, state and log of the scan; **STOP SCAN** (as in Data acquisition) |
 
