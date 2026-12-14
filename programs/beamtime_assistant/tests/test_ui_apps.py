@@ -812,7 +812,11 @@ def test_targets_card_waits_for_a_sample_configuration_and_names_it(make_assista
     panel.refresh()
     card = panel.cards["positions"]
     assert card.button.isEnabled() and card.facts.text().startswith("no sample configuration yet")
+    plates = []
+    panel.ask_quick_plate = lambda parent, current: plates.append(current.name) or current     # the plate is asked
     quick = panel.open_positions()
+    assert len(plates) == 1                                      # QuickAlignment's plate question, once
+    assert panel.open_positions() is quick and len(plates) == 1
     assert quick is not None and quick.isVisible() and "quick" in panel.info.text().lower()
     assert quick.tabs.count() == 1 and quick.tabs.widget(0) is quick.quick_rotation
     assert "without pre-setup" in quick.tabs.tabText(0)
@@ -858,6 +862,7 @@ def test_a_sample_found_in_the_quick_rotation_is_saved_as_the_sample_configurati
     app()
     a = make_assistant()
     panel = MainPanel(a, confirm=False, guard=None)
+    panel.ask_quick_plate = lambda parent, current: current
     quick = panel.open_positions()
     rot = quick.quick_rotation
     # a point on the plate in focus: the optics reference of the configuration in use, as it was measured
@@ -877,4 +882,28 @@ def test_a_sample_found_in_the_quick_rotation_is_saved_as_the_sample_configurati
     panel.refresh()
     assert panel.cards["positions"].facts.text().endswith(os.path.basename(panel.config_path))
     assert any(e["type"] == "sample_found_saved" for e in a.journal.entries)
+    panel.shutdown()
+
+
+def test_targets_and_positions_follow_the_global_optic_and_ask_the_plate(make_assistant):
+    """Owner, 2026-12-14: Zone plate + OSA chosen in Current optics, Targets & positions opened at once (no sample
+    configuration) showed the capillary's configuration (the Assistant had started its stage session with the
+    capillary of its settings) and did not ask which plate is mounted."""
+    from beamtime_assistant.ui.main_panel import MainPanel, optics_module
+    app()
+    a = make_assistant()
+    co = optics_module()
+    co.write(co.ZONE_PLATE, by="test")
+    a.stage.start(a.settings["plate"], "capillary")              # as the Assistant does with its settings' optic
+    panel = MainPanel(a, confirm=False, guard=None)
+    assert a.stage.session.record.optic_name == "zone plate"
+    asked = []
+    panel.ask_quick_plate = lambda parent, current: asked.append(current) is None and None   # cancelled
+    assert panel.open_positions() is None and len(asked) == 1 and panel.targets is None
+    from beamtime_assistant._vendor.quickalignment.core.geometry import PLATES
+    gating = PLATES["gating"]
+    panel.ask_quick_plate = lambda parent, current: gating
+    quick = panel.open_positions()
+    assert quick is not None and quick.stage.record.optic_name == "zone plate"
+    assert quick.editor.layout_model.plate.name == gating.name and a.stage.session.layout.plate is gating
     panel.shutdown()

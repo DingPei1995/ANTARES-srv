@@ -148,7 +148,12 @@ class MainPanel(QtWidgets.QMainWindow):
         self._chosen = {}
         self.placed = False                                 # Samples and devices done once
         st["optic"] = qa_optic(self.optic)
-        if not getattr(assistant.stage.session, "started", False):
+        from .._vendor.quickalignment.agent.common import optic_type
+        # the stage session is started by the Assistant with the optic of its settings (default capillary): started
+        # again here when the global optic is another one, so that its configuration is the optic's (owner,
+        # 2026-12-14: Zone plate + OSA chosen, Targets & positions opened with the capillary's configuration)
+        if not getattr(assistant.stage.session, "started", False) or \
+                getattr(assistant.stage.session, "optic", None) != optic_type(qa_optic(self.optic)):
             assistant.stage.start(self.plate_key, qa_optic(self.optic))
         self.samples = None
         self.targets = None                                 # Targets & positions (QuickAlignment's window)
@@ -656,10 +661,26 @@ class MainPanel(QtWidgets.QMainWindow):
         return show_answer(self._positions_window(), result, html, p.status.text(), base)
 
     def open_positions(self):
-        """Without a sample configuration: the Quick sample rotation (without pre-setup) tab only."""
+        """Without a sample configuration: the Quick sample rotation (without pre-setup) tab only; the plate mounted is
+        asked first, as QuickAlignment does at its start (owner, 2026-12-14)."""
         if not self.config_path:
+            if self.targets is None or not getattr(self.targets, "quick", False):
+                plate = self.ask_quick_plate(self, self.a.stage.session.layout.plate)
+                if plate is None:
+                    return None
+                self.a.stage.session.layout.plate = plate
+                self.plate_key = plate.key if plate.key != "custom" else "standard"
+                self.a.journal.add("plate", plate=plate.name, by="person", why="quick rotation")
+                if self.targets is not None:
+                    self.targets_window(rebuild=True, quick=True)
             self.say(QUICK_ONLY)
         return self.raise_window(self._positions_window())
+
+    def ask_quick_plate(self, parent, current):
+        """The plate mounted, before the quick rotation (QuickAlignment's own plate question); None: cancelled. Tests
+        replace it."""
+        from .._vendor.quickalignment.ui.plate_choice import ask_plate
+        return ask_plate(current, parent)
 
     # ------------------------------------------------------------------ a sample found without pre-setup
     def ask_found_sample(self, parent, default: str) -> str | None:

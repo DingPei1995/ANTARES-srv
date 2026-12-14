@@ -218,7 +218,8 @@ devices done*.
 
 **Without a sample configuration** (nothing loaded in Samples & devices), Targets & positions opens with only
 QuickAlignment's **Quick sample rotation (without pre-setup)** tab, as in ANTARES-stage-alignment: for a sample found
-on the beam and in focus, nothing else known. Its *1. Current position* has the same *Read the motors now* and *From a
+on the beam and in focus, nothing else known. It first asks **which plate is mounted** (QuickAlignment's own plate
+question; the optic is the Current optics, with its newest configuration). Its *1. Current position* has the same *Read the motors now* and *From a
 previous scan…* buttons, and the Go to strip at the bottom sends the new position it computed (step 4 if computed,
 else step 3) with **Go to position…**, as above. Once a sample configuration is chosen, the window is made again with
 Stage && Optics and Rotate sample.

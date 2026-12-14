@@ -50,7 +50,7 @@ def targets_window(assistant, optic: str, motors=None, actions=None, read_now=No
     if motors is not None:
         session.motors = motors
     qa = MainWindow(session, store=store, optic=optic)
-    record = getattr(assistant.stage.session, "record", None)
+    record = record_for(assistant, store, optic)
     if record is not None:
         qa._on_record(record)                           # the configuration of Samples & devices
     qa.setWindowTitle(TITLE)
@@ -100,6 +100,19 @@ def targets_window(assistant, optic: str, motors=None, actions=None, read_now=No
     return qa
 
 
+def record_for(assistant, store, optic: str):
+    """The configuration of the stage session when it was made for `optic` (the global optic); else the newest one
+    of that optic (owner, 2026-12-14: never the capillary's configuration with the zone plate in use, or the reverse)."""
+    record = getattr(assistant.stage.session, "record", None)
+    wanted = "capillary" if "capillary" in str(optic).lower() else "zone plate"
+    if record is None or record.optic_name != wanted:
+        try:
+            return store.latest(optic)
+        except Exception:                               # noqa: BLE001 (no configuration of that optic)
+            return record
+    return record
+
+
 QUICK_TAB = "Quick sample rotation (without pre-setup)"
 
 
@@ -114,7 +127,7 @@ def quick_rotation_window(assistant, optic: str, motors=None, actions=None, read
     if motors is not None:
         session.motors = motors
     qa = MainWindow(session, store=store, optic=optic)
-    record = getattr(assistant.stage.session, "record", None)
+    record = record_for(assistant, store, optic)
     if record is not None:
         qa._on_record(record)
     qa.quick = True

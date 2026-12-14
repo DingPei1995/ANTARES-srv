@@ -122,7 +122,7 @@ class Header(QWidget):
         for widget in (self.source, self.mode, self.staff, self.stop_all, self.front_end):
             widget.hide()
         self.setObjectName("pageTitleBar")
-        self.row.setContentsMargins(14, 3, 10, 3)
+        self.row.setContentsMargins(14, 12, 14, 6)    # lower: the Back button away from the emergency buttons
         self.style().unpolish(self)
         self.style().polish(self)
 

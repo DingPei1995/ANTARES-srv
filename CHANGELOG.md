@@ -77,6 +77,22 @@ saves no Tango time (the poller reads what is subscribed, whatever the layout) a
 right of every page: "Back" to the overview; on a page opened from another page "<- <that page>" (e.g. "<- Vacuum" on
 a vacuum chamber page). Owner: a person who does not know the list on the left would close the page to go back. The
 entry of the page shown no longer carries the dot of the open pages (it was cut off in bold).
+Then (owner: "too small, too close to the emergency stop"): the button is larger (120 x 34 px, 10.5 pt, bold) and the
+title bar of a page starts 12 px lower, away from the emergency buttons of the program's title bar.
+
+**Beamtime Assistant: Targets & positions with the optic of Current optics, and the plate asked (owner's bug report).**
+Zone plate + OSA chosen in Current optics, Targets & positions opened at once (no sample configuration) showed the
+capillary's configuration: the Assistant starts its stage session with the optic of its settings (default capillary)
+and the main panel did not start it again when the global optic was another one. Now it does
+(`ui/main_panel.py`), and the window takes the newest configuration of the optic in use if the session's is of the
+other optic (`ui/targets.py` `record_for`). Without a sample configuration the plate mounted is asked first, as
+QuickAlignment does at its start (`MainPanel.ask_quick_plate`); test `test_targets_and_positions_follow_the_global_
+optic_and_ask_the_plate`.
+
+**HANDOFF.md cleaned (owner: "delete what is solved"):** 788 -> about 150 lines. Kept: the checks still to do on
+srv11 / srv12 (grouped by program), the questions not decided, the facts about the servers, maintenance and rules.
+Removed: the history of 2026-11-27 .. 12-07 (it is here and in git), the items verified on the beamline (scan
+tests of 12-01, Ruche access, ATK Trend, DISABLE waits ...) and the decided ones (data writing not on srv5).
 
 ## 2026-12-12
 

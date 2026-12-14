@@ -227,6 +227,8 @@ class Shell(QWidget):
             back.clicked.connect(self.show_home)
         buttons = [back]
         for button in buttons:
+            button.setObjectName("back")                # a standard button, larger (style.SHEET)
+            button.setMinimumSize(120, 34)
             button.setFocusPolicy(Qt.NoFocus)
             button.setProperty("scan_safe", True)       # going back is never locked by a scan
             window.header.row.addWidget(button)

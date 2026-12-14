@@ -8,16 +8,6 @@
  ],
  "beamtime_assistant:test_ui_apps": [
   {
-   "date": "2026-12-08 13:43",
-   "host": "vm",
-   "seconds": 86.4
-  },
-  {
-   "date": "2026-12-10 15:17",
-   "host": "vm",
-   "seconds": 92.0
-  },
-  {
    "date": "2026-12-11 10:41",
    "host": "vm",
    "seconds": 86.6
@@ -56,14 +46,19 @@
    "date": "2026-12-14 13:05",
    "host": "vm",
    "seconds": 88.1
+  },
+  {
+   "date": "2026-12-14 13:20",
+   "host": "vm",
+   "seconds": 93.9
+  },
+  {
+   "date": "2026-12-14 13:23",
+   "host": "vm",
+   "seconds": 94.0
   }
  ],
  "python_control:test_acquisition_modes": [
-  {
-   "date": "2026-12-11 12:23",
-   "host": "vm",
-   "seconds": 100.8
-  },
   {
    "date": "2026-12-12 09:23",
    "host": "vm",
@@ -108,6 +103,11 @@
    "date": "2026-12-14 13:02",
    "host": "vm",
    "seconds": 93.7
+  },
+  {
+   "date": "2026-12-14 13:17",
+   "host": "vm",
+   "seconds": 91.1
   }
  ],
  "python_control:test_beam_loss": [
@@ -150,6 +150,11 @@
    "date": "2026-12-14 13:04",
    "host": "vm",
    "seconds": 26.6
+  },
+  {
+   "date": "2026-12-14 13:19",
+   "host": "vm",
+   "seconds": 26.5
   }
  ],
  "python_control:test_catalog": [
@@ -192,6 +197,11 @@
    "date": "2026-12-14 13:02",
    "host": "vm",
    "seconds": 0.2
+  },
+  {
+   "date": "2026-12-14 13:17",
+   "host": "vm",
+   "seconds": 0.1
   }
  ],
  "python_control:test_goto_and_lock": [
@@ -234,6 +244,11 @@
    "date": "2026-12-14 13:03",
    "host": "vm",
    "seconds": 10.0
+  },
+  {
+   "date": "2026-12-14 13:18",
+   "host": "vm",
+   "seconds": 9.9
   }
  ],
  "python_control:test_presets_interlock": [
@@ -276,6 +291,11 @@
    "date": "2026-12-14 13:02",
    "host": "vm",
    "seconds": 26.7
+  },
+  {
+   "date": "2026-12-14 13:17",
+   "host": "vm",
+   "seconds": 26.6
   }
  ],
  "python_control:test_scan_window_fixes": [
@@ -318,6 +338,11 @@
    "date": "2026-12-14 13:03",
    "host": "vm",
    "seconds": 9.7
+  },
+  {
+   "date": "2026-12-14 13:18",
+   "host": "vm",
+   "seconds": 9.7
   }
  ],
  "python_control:test_tab_layout": [
@@ -345,14 +370,14 @@
    "date": "2026-12-14 13:00",
    "host": "vm",
    "seconds": 27.6
+  },
+  {
+   "date": "2026-12-14 13:15",
+   "host": "vm",
+   "seconds": 27.4
   }
  ],
  "python_control:test_ui_panels": [
-  {
-   "date": "2026-12-11 12:29",
-   "host": "vm",
-   "seconds": 59.2
-  },
   {
    "date": "2026-12-12 09:39",
    "host": "vm",
@@ -397,14 +422,14 @@
    "date": "2026-12-14 13:00",
    "host": "vm",
    "seconds": 62.1
+  },
+  {
+   "date": "2026-12-14 13:15",
+   "host": "vm",
+   "seconds": 59.8
   }
  ],
  "python_control:test_viewer": [
-  {
-   "date": "2026-12-11 11:51",
-   "host": "vm",
-   "seconds": 37.2
-  },
   {
    "date": "2026-12-11 12:25",
    "host": "vm",
@@ -449,19 +474,14 @@
    "date": "2026-12-14 13:03",
    "host": "vm",
    "seconds": 44.7
+  },
+  {
+   "date": "2026-12-14 13:18",
+   "host": "vm",
+   "seconds": 44.9
   }
  ],
  "srv:pytest tests": [
-  {
-   "date": "2026-12-07",
-   "host": "cloud (measured before the wrapper)",
-   "seconds": 65.2
-  },
-  {
-   "date": "2026-12-07 15:09",
-   "host": "vm",
-   "seconds": 68.3
-  },
   {
    "date": "2026-12-07 15:14",
    "host": "vm",
@@ -501,6 +521,16 @@
    "date": "2026-12-14 13:06",
    "host": "vm",
    "seconds": 70.2
+  },
+  {
+   "date": "2026-12-14 13:21",
+   "host": "vm",
+   "seconds": 80.8
+  },
+  {
+   "date": "2026-12-14 13:24",
+   "host": "vm",
+   "seconds": 76.8
   }
  ]
 }

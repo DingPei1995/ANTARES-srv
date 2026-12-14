@@ -116,6 +116,7 @@ QToolButton#navClose:hover { color: #b91c1c; }
 #card[clickable="true"]:hover { border-color: %(accent)s; background: #f5f8ff; }
 #card[clickable="true"] #sectionTitle { font-size: 12.5pt; }
 #card[clickable="true"] #muted { font-size: 10pt; }
+QPushButton#back { font-size: 10.5pt; font-weight: 600; padding: 4px 18px; }
 #pageTitleBar { background: #ffffff; border-bottom: 1px solid %(border)s; }
 """ % {"bg": BG, "card": CARD, "border": BORDER, "text": TEXT, "muted": MUTED, "accent": ACCENT}
 

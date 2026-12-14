@@ -156,7 +156,8 @@ def main():
     x = child.back_buttons[0].mapTo(header, child.back_buttons[0].rect().topLeft()).x()
     check("a standard push button at the top right: 'Back' on a page, '<- Vacuum' on a page opened from Vacuum",
           [b.text() for b in vacuum.back_buttons] == ["Back"] and [b.text() for b in child.back_buttons]
-          == ["\u2190 Vacuum"] and x > header.width() * 0.7 and not child.back_buttons[0].objectName(),
+          == ["\u2190 Vacuum"] and x > header.width() * 0.7 and child.back_buttons[0].height() >= 34
+          and child.back_buttons[0].mapTo(child, child.back_buttons[0].rect().topLeft()).y() >= 10,
           ([b.text() for b in child.back_buttons], x, header.width()))
     child.back_buttons[0].click()
     pump(0.3)
