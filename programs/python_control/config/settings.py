@@ -19,6 +19,7 @@ DEFAULTS = {
     "api_token": "",                # empty: a new random token at each start (api/bridge.py); requests carry X-API-Token
     "confirm_on_close": True,       # ask before closing the window
     "poll_period_s": 2.0,           # motors, valves and everything else: every 2 s
+    "poll_fast_period_s": 1.0,      # the motors of the main chamber (Main Chamber Positions): every second
     "poll_slow_period_s": 10.0,     # vacuum gauges and pumps of the beamline: every 10 s (ui/app.py slow_devices)
     "poll_chamber_period_s": 3.0,   # vacuum gauges and pumps of the main and preparation chambers: every 3 s
     "timeout_ms": 3000,

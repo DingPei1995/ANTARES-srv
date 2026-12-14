@@ -256,11 +256,32 @@ def _load_data():
 SLOW_TYPES = ("Ion pump", "BA gauge", "Pirani gauge", "Penning gauge", "Turbo pump", "Ti sublimator")
 
 
+def main_chamber_motors(data):
+    """The motors of Main Chamber Positions (zone plate, OSA, capillary, pinhole, sample stage, piezo): the devices of
+    the groups of the panel "chamber" (config/layout.json) with a value that can be set. Not the temperatures."""
+    from config import layout as layout_config
+    try:
+        panel = layout_config.panel_by_id(layout_config.resolve(data, layout_config.load_layout_file()), "chamber")
+    except Exception:                               # noqa: BLE001 (no layout: no fast device)
+        return set()
+    found = set()
+
+    def walk(group):
+        for entry in group["devices"]:
+            if not entry.get("readonly") and any(a["editable"] for a in entry["attrs"]):
+                found.add(entry["device"].lower())
+        for child in group["children"]:
+            walk(child)
+    for group in (panel or {}).get("groups", []):
+        walk(group)
+    return found
+
+
 def slow_devices(data, settings=None):
-    """{device: reading period} of the devices read less often than the rest (owner, 2026-12-14): the vacuum gauges
-    and pumps of the beamline every poll_slow_period_s (10 s), those of the main and preparation chambers every
-    poll_chamber_period_s (3 s; the devices of ui/vacuum.py CX1_AREAS "Main chamber" and "Prep. chamber"). The valves
-    are not among them (an opening is followed as fast as the motors)."""
+    """{device: reading period} of the devices not read at poll_period_s (owner, 2026-12-14): the motors of the main
+    chamber every poll_fast_period_s (1 s); the vacuum gauges and pumps of the beamline every poll_slow_period_s
+    (10 s), those of the main and preparation chambers every poll_chamber_period_s (3 s; the devices of ui/vacuum.py
+    CX1_AREAS "Main chamber" and "Prep. chamber"). The valves read as the other motors (an opening is followed)."""
     settings = settings or {}
     slow = settings.get("poll_slow_period_s", 10.0)
     chamber = settings.get("poll_chamber_period_s", 3.0)
@@ -275,6 +296,10 @@ def slow_devices(data, settings=None):
                 period = chamber if name in chambers else slow
                 if period:
                     found[name] = float(period)
+    fast = settings.get("poll_fast_period_s", 1.0)
+    if fast:
+        for name in main_chamber_motors(data):
+            found[name] = float(fast)
     return found
 
 

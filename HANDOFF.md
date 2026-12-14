@@ -10,7 +10,8 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 **2026-12-14, tab layout (Python Control and Data acquisition), merged into main after the owner's review of the
 screenshots** (the owner's rule of section 4 changed with it). `"ui_layout": "windows"` in config/settings.json gives
-the former layout. Reading speeds: `poll_period_s` 2 s (motors, valves; 1 s would double the reads of the motor pages), `poll_slow_period_s` 10 s (vacuum gauges and
+the former layout. Reading speeds: `poll_fast_period_s` 1 s (the motors of Main Chamber Positions), `poll_period_s` 2 s
+(other motors, valves), `poll_slow_period_s` 10 s (vacuum gauges and
 pumps of the beamline), `poll_chamber_period_s` 3 s (main and prep chambers). To check on srv11 / srv12: every page fits
 the screen (the widest, Main Chamber Positions, 1673 px beside the 206 px list); Staff mode shows the staff entries;
 during a scan the measurement entries are greyed as their cards; the Beamtime Assistant's Data acquisition; the
@@ -761,10 +762,12 @@ NOT verified yet (the real tests should check them, with short scans first):
 - Owner's standing requirements for the windows of Python Control (from its old Chinese handoff, 2026-11-24):
   (changed 2026-12-14, owner: "too many windows") the main panel and Data acquisition are each ONE window, as COOX:
   the list of pages on the left (larger font), the page on the right, an overview of cards (3 a row: main panel 3 x 2,
-  Data acquisition 3 x 3) filling the width, no blank space; the Analyser page, Data format and the Data viewer stay
+  Data acquisition 3 x 3) filling the width, no blank space, height proportional to the width, a click on the card
+  opens it (no Open button); the Analyser page, Data format and the Data viewer stay
   windows of their own; a window opened from a page is an entry below it; only the page shown is read. No long
-  explanatory texts on the pages: what the README or the user guide says goes into tooltips. Reading speeds: motors
-  and valves 2 s (fast), vacuum gauges and pumps of the beamline 10 s, of the main and prep chambers 3 s.
+  explanatory texts on the pages: what the README or the user guide says goes into tooltips. Reading speeds: motors of
+  the main chamber 1 s, the other motors and the valves 2 s, vacuum gauges and pumps of the beamline 10 s, of the main
+  and prep chambers 3 s.
   (Before: windows open from the buttons of cards, no side list, no tabs.) Closing a window closes its child windows. Every Set and one-key action asks
   first, with the current and the new value; a settable value has two columns (reading, then input + Set). An ATK
   button beside every device that can be driven (no Details window); reading boxes aligned, same width, right

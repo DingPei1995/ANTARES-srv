@@ -204,7 +204,8 @@ BLOCKS = [
         "**Configuration, not code, describes the interface.** Panels, groups, names, the STOP of each group and the "
         "devices that are hidden are in `config/layout.json`; safety settings in `config/settings.json`.",
         "**Read only what is shown.** A page subscribes to its values when it is shown and pauses them when another "
-        "page is shown or it closes; idle Tango connections are released. Motors and valves are read every 2 s, "
+        "page is shown or it closes; idle Tango connections are released. The main chamber motors are read every second, "
+        "the other motors and the valves every 2 s, "
         "the vacuum gauges and pumps every 10 s (3 s in the main and preparation chambers).",
         "**Separate programs.** Control panels, data acquisition and data display run in separate processes and "
         "share no memory: a problem in one cannot freeze the others.",
@@ -262,7 +263,7 @@ BLOCKS = [
     ("ul", [
         "**One window, the pages on the left (as COOX; owner, 2026-12-14, before: one window per function).** The main "
         "panel and Data acquisition each show a list of pages on the left and the page on the right; the overview keeps "
-        "the cards (3 a row, filling the width). The pages are the former windows, embedded by `ui/shell.py` "
+        "the cards (3 a row, filling the width, a click on a card opens it). The pages are the former windows, embedded by `ui/shell.py` "
         "(`AppContext.open_window`); a window opened from a page is an entry below it and closes with it. The Analyser "
         "page, Data format and the Data viewer stay windows of their own. `\"ui_layout\": \"windows\"` gives one window "
         "per function again.",
@@ -356,7 +357,7 @@ BLOCKS = [
     ("h2", "Threads"),
     ("table", ["Thread", "Created by", "Does"], [
         ["Window thread (Qt)", "`QApplication`", "All widgets; never waits for Tango"],
-        ["Poller loop", "`Poller.__init__`", "Every `poll_period_s` (2 s): decides which devices to read (vacuum gauges and pumps only every 10 s, 3 s in the main / prep chambers), releases idle connections"],
+        ["Poller loop", "`Poller.__init__`", "Every 1 s (the shortest period): decides which devices to read (vacuum gauges and pumps only every 10 s, 3 s in the main / prep chambers), releases idle connections"],
         ["Poller pool (8)", "`ThreadPoolExecutor`", "Reads devices; results sent by Qt signal"],
         ["Emergency worker", "`EmergencyManager`", "Serves the priority queue; sends up to 16 stop commands in parallel"],
         ["Scan worker", "`ScanManager` (acquisition only)", "Runs one scan or one scan list; events to the window through a Qt signal"],
@@ -381,12 +382,13 @@ BLOCKS = [
           "states of the sector valves of the beamline map; showing the vacuum page adds its pumps and gauges; showing "
           "another page pauses them (the page keeps its widgets, `Scope.set_active`). The main panel status bar shows "
           "the live count: pages, values, devices, connections."),
-    ("p", "Reading speeds (owner, 2026-12-14): motors, valves and the rest every `poll_period_s` = 2 s; the "
+    ("p", "Reading speeds (owner, 2026-12-14): the motors of Main Chamber Positions every `poll_fast_period_s` = 1 s; "
+          "the other motors, valves and the rest every `poll_period_s` = 2 s; the "
           "vacuum gauges and pumps of the beamline every `poll_slow_period_s` = 10 s and those of the main and "
           "preparation chambers every `poll_chamber_period_s` = 3 s, since pressures change slowly. A slower device is "
           "read at once when its page is shown and after a command (`refresh_now`). The vacuum page reads about 19 values a "
-          "second instead of 29: 30 of its 58 devices are valves and front-end devices, read as the motors. 1 s for "
-          "the motors would double the reads of their pages."),
+          "second instead of 29: 30 of its 58 devices are valves and front-end devices, read as the motors. Main "
+          "Chamber Positions reads about 47 a second instead of 27; only the page shown is read."),
     ("h2", "Window life cycle"),
     ("p", "Windows are created with `WA_DeleteOnClose`, so Qt frees the C++ objects when they close. Before that, "
           "the window closes its child windows and releases its page: every subscription and every read-only listener "

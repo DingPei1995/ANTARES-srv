@@ -10,9 +10,10 @@ comes back to the window thread through a Qt signal.
 A device that fails is left alone for `retry_after` seconds, so a few dead
 devices do not slow down the others.
 
-Several speeds (owner, 2026-12-14: less traffic): `slow_devices` gives the devices read less often, a set (read
-every `slow_period` seconds) or {device: period}: the vacuum gauges and pumps of the beamline every 10 s, those of
-the main and preparation chambers every 3 s (ui/app.py slow_devices); the others (motors, valves...) every `period`.
+Several speeds (owner, 2026-12-14): `slow_devices` gives the devices read at their own speed, a set (read every
+`slow_period` seconds) or {device: period}: the vacuum gauges and pumps of the beamline every 10 s, those of the
+main and preparation chambers every 3 s, the motors of the main chamber every 1 s (ui/app.py device_periods); the
+others (other motors, valves...) every `period`. The loop turns at the shortest of these periods.
 A slow device is read at once when a widget subscribes to it, and at refresh_now() (after a command).
 
 Only what is subscribed is read: when a panel is closed its widgets
@@ -53,6 +54,7 @@ class Poller(QObject):
         self._last_read = {}                   # slow device -> time of its last read
         self._due = set()                      # slow devices to read at the next cycle (new subscriber, refresh_now)
         self.reads = 0                         # device reads started since the start (for the tests)
+        self.tick = min([float(period)] + list(self.slow_devices.values()))     # the loop: the shortest period
         self.retry_after = retry_after
         self.release_after = release_after
         self.released = 0                      # connections released since the start (for the tests)
@@ -85,7 +87,7 @@ class Poller(QObject):
     def refresh_now(self):
         with self._lock:
             self._failed.clear()
-            self._due.update(self.slow_devices)
+            self._due.update(self._last_read)
         self._wake.set()
 
     def is_slow(self, device):
@@ -137,9 +139,10 @@ class Poller(QObject):
                 with self._lock:
                     if device in self._busy:
                         continue
-                    if self.is_slow(device):           # vacuum gauges and pumps: every slow_period seconds
-                        low = device.lower()
-                        if low not in self._due and now - self._last_read.get(low, 0.0) < self.slow_devices[low]:
+                    low = device.lower()
+                    period = self.period_of(low)
+                    if period > self.tick + 1e-6:      # read at its own period (vacuum 10 s / 3 s, motors 2 s ...)
+                        if low not in self._due and now - self._last_read.get(low, 0.0) < period - 0.05:
                             continue
                         self._due.discard(low)
                         self._last_read[low] = now
@@ -156,7 +159,7 @@ class Poller(QObject):
                     self.released += release(self.release_after, keep=by_device.keys()) or 0
                 except Exception:
                     pass
-            self._wake.wait(self.period)
+            self._wake.wait(self.tick)
             self._wake.clear()
 
     def _read_device(self, device, keys):

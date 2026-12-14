@@ -24,6 +24,7 @@ from PyQt5.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QScrollAr
 
 from widgets.base import scopes_in
 
+CARD_RATIO = 0.36                               # height / width of the cards of the overviews (owner: proportional)
 PAGE_WIDTH = 1200                               # a page wider than this only when it needs it (Vacuum, chamber)
 NAV_WIDTH = 206                                 # the widest page (Main Chamber Positions, 1673 px) still fits a 1920 px screen
 
@@ -310,22 +311,42 @@ class Shell(QWidget):
     def open_count(self):
         return len(self.windows)
 
-    def scale_cards(self, holder, columns=3, gap=12):
+    def scale_cards(self, holder, columns=3, gap=12, ratio=CARD_RATIO):
         """The cards of the overview fill its width (owner, 2026-12-14: no blank space), `columns` a row (owner: 3,
-        the main panel's 6 cards in 3 x 2, Data acquisition's 9 in 3 x 3), all as high as the highest."""
-        holder._scaler = _CardScaler(holder, columns, gap)
+        the main panel's 6 cards in 3 x 2, Data acquisition's 9 in 3 x 3), as high as `ratio` x their width (owner:
+        proportional), at least as their text needs. A click on a card opens it: its Open button is hidden and pressed
+        (the same questions and locks as before)."""
+        holder._scaler = _CardScaler(holder, columns, gap, ratio)
 
 
 class _CardScaler(QObject):
-    def __init__(self, holder, columns, gap):
+    def __init__(self, holder, columns, gap, ratio):
         super(_CardScaler, self).__init__(holder)
-        self.holder, self.columns, self.gap, self.busy = holder, columns, gap, False
+        self.holder, self.columns, self.gap, self.ratio, self.busy = holder, columns, gap, ratio, False
+        self.opens = {}                                 # card -> its (hidden) Open button
+        for card in [c for c in holder.findChildren(QFrame) if c.parentWidget() is holder]:
+            buttons = [b for b in card.findChildren(QPushButton) if b.objectName() == "command"]
+            if not buttons:
+                continue
+            self.opens[card] = buttons[-1]
+            buttons[-1].hide()
+            card.setProperty("clickable", True)
+            card.setCursor(Qt.PointingHandCursor)
+            card.installEventFilter(self)
+            card.style().unpolish(card)
+            card.style().polish(card)
         holder.installEventFilter(self)
 
     def cards(self):
         return [c for c in self.holder.findChildren(QFrame) if c.parentWidget() is self.holder and not c.isHidden()]
 
     def eventFilter(self, obj, event):
+        if obj is not self.holder:                      # a card: a click opens it
+            if event.type() == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton \
+                    and obj.rect().contains(event.pos()) and obj.isEnabled() and obj in self.opens:
+                self.opens[obj].click()
+                return True
+            return False
         if event.type() in (QEvent.Resize, QEvent.LayoutRequest, QEvent.Show) and not self.busy:
             self.busy = True
             try:
@@ -346,7 +367,7 @@ class _CardScaler(QObject):
             if card.width() != card_width:
                 card.setFixedWidth(card_width)
             heights.append(card.layout().totalHeightForWidth(card_width))
-        tallest = max(heights)
+        tallest = max(max(heights), int(card_width * self.ratio))
         for card in cards:
             if card.height() != tallest:
                 card.setFixedHeight(tallest)

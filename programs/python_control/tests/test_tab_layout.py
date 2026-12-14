@@ -99,6 +99,18 @@ def main():
     check("main panel overview: its 6 cards in 3 x 2 (owner)", len(main_cards) == 6
           and len({c.geometry().top() for c in main_cards}) == 2
           and len({c.geometry().left() for c in main_cards}) == 3)
+    scaler = main_panel.cards_holder._scaler
+    card = next(c for c, b in scaler.opens.items() if b is main_panel.buttons["vacuum"])
+    from PyQt5.QtTest import QTest
+    from PyQt5.QtCore import Qt as _Qt
+    check("the cards have no visible Open button; their height is proportional to their width",
+          all(b.isHidden() for b in scaler.opens.values()) and abs(card.height() - card.width() * 0.36) < 3,
+          (card.width(), card.height()))
+    QTest.mouseClick(card, _Qt.LeftButton)
+    pump(0.6)
+    check("a click on the Vacuum card opens its page", shell.current is ctx.windows.get("panel:vacuum"))
+    shell.show_home()
+    pump(0.3)
     shell.fixed["panel:vacuum"].click()
     pump(0.6)
     vacuum = ctx.windows.get("panel:vacuum")
@@ -260,9 +272,26 @@ def main():
     check("refresh_now (after a command) reads the slow devices at once", counted.get(gauge, 0) == 2, counted.get(gauge))
     speeds.stop()
     gw.backend.read_state = real
+    motors = app_module.main_chamber_motors(data)
+    check("the 19 motors of the main chamber every 1 s (not its temperatures)",
+          len(motors) == 19 and all(slow.get(m) == 1.0 for m in motors) and "i12-m-cx1/ex/sample-mt_sn" in motors
+          and "i12-m-cx1/ex/pi" in motors and "i12-m-cx1/ex/tc.2" not in slow, sorted(motors))
+    fast = sorted(motors)[0]
+    counted.clear()
+    gw.backend.read_state = counting
+    mixed = Poller(gw, 0.6, 4, 20, 60, slow_devices={fast: 0.2, gauge: 30.0})
+    mixed.subscribe(state_key(fast), seen.append)
+    mixed.subscribe(state_key(valve), seen.append)
+    mixed.subscribe(state_key(gauge), seen.append)
+    pump(2.0)
+    mixed.stop()
+    gw.backend.read_state = real
+    check("three speeds together: a main chamber motor read more often than a valve, a gauge once",
+          counted.get(fast, 0) > counted.get(valve.lower(), 0) >= 2 and counted.get(gauge, 0) == 1,
+          (counted.get(fast), counted.get(valve.lower()), counted.get(gauge)))
     check("settings: motors and valves every 2 s, vacuum 10 s, main / prep chambers 3 s",
           settings["poll_period_s"] == 2.0 and settings["poll_slow_period_s"] == 10.0
-          and settings["poll_chamber_period_s"] == 3.0,
+          and settings["poll_chamber_period_s"] == 3.0 and settings["poll_fast_period_s"] == 1.0,
           (settings["poll_period_s"], settings.get("poll_slow_period_s")))
     poller.stop()
     scans.stop()

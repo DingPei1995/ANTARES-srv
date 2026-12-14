@@ -113,6 +113,9 @@ QPushButton#navChild:hover { background: #dde3ec; }
 QPushButton#navChild:checked { background: %(accent)s; color: #ffffff; font-weight: 600; }
 QToolButton#navClose { border: none; background: transparent; color: %(muted)s; padding: 0 4px; }
 QToolButton#navClose:hover { color: #b91c1c; }
+#card[clickable="true"]:hover { border-color: %(accent)s; background: #f5f8ff; }
+#card[clickable="true"] #sectionTitle { font-size: 12.5pt; }
+#card[clickable="true"] #muted { font-size: 10pt; }
 #pageTitleBar { background: #ffffff; border-bottom: 1px solid %(border)s; }
 """ % {"bg": BG, "card": CARD, "border": BORDER, "text": TEXT, "muted": MUTED, "accent": ACCENT}
 

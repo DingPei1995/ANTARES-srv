@@ -55,6 +55,13 @@ saves no Tango time (the poller reads what is subscribed, whatever the layout) a
 - The owner's rule on windows (HANDOFF section 4), README, the file guide, UI_TREE.md (`config/layout.py`
   `tree_text`) and the technical document follow the tab layout and the reading speeds.
 
+**Python Control, owner's third review (same day); merged into main.**
+- The motors of Main Chamber Positions (ZP, OSA, capillary, pinhole, sample stage, piezo; 19 devices, not the
+  temperatures) are read every second (`poll_fast_period_s`); the poller turns at the shortest period and reads each
+  device at its own (`tango_access/poller.py`). That page: about 47 values a second instead of 27.
+- Overview cards: no Open button, a click on the card opens it (the hidden button is pressed: the same questions and
+  locks); height about a third of the width (owner: "too narrow"), larger title and text.
+
 ## 2026-12-12
 
 **Python Control: Analyser page, integrated EDC on right-click.** Right-click on the E vs K image of the Analyser page

@@ -46,14 +46,14 @@
    "date": "2026-12-14 11:59",
    "host": "vm",
    "seconds": 84.9
+  },
+  {
+   "date": "2026-12-14 12:14",
+   "host": "vm",
+   "seconds": 90.3
   }
  ],
  "python_control:test_acquisition_modes": [
-  {
-   "date": "2026-12-10 15:16",
-   "host": "vm",
-   "seconds": 85.1
-  },
   {
    "date": "2026-12-11 11:01",
    "host": "vm",
@@ -98,6 +98,11 @@
    "date": "2026-12-14 11:56",
    "host": "vm",
    "seconds": 95.2
+  },
+  {
+   "date": "2026-12-14 12:11",
+   "host": "vm",
+   "seconds": 93.8
   }
  ],
  "python_control:test_beam_loss": [
@@ -125,6 +130,11 @@
    "date": "2026-12-14 11:58",
    "host": "vm",
    "seconds": 26.4
+  },
+  {
+   "date": "2026-12-14 12:13",
+   "host": "vm",
+   "seconds": 26.8
   }
  ],
  "python_control:test_catalog": [
@@ -150,6 +160,11 @@
   },
   {
    "date": "2026-12-14 11:56",
+   "host": "vm",
+   "seconds": 0.1
+  },
+  {
+   "date": "2026-12-14 12:11",
    "host": "vm",
    "seconds": 0.1
   }
@@ -179,6 +194,11 @@
    "date": "2026-12-14 11:57",
    "host": "vm",
    "seconds": 10.0
+  },
+  {
+   "date": "2026-12-14 12:12",
+   "host": "vm",
+   "seconds": 10.2
   }
  ],
  "python_control:test_presets_interlock": [
@@ -206,6 +226,11 @@
    "date": "2026-12-14 11:56",
    "host": "vm",
    "seconds": 26.6
+  },
+  {
+   "date": "2026-12-14 12:11",
+   "host": "vm",
+   "seconds": 26.7
   }
  ],
  "python_control:test_scan_window_fixes": [
@@ -233,6 +258,11 @@
    "date": "2026-12-14 11:57",
    "host": "vm",
    "seconds": 9.8
+  },
+  {
+   "date": "2026-12-14 12:12",
+   "host": "vm",
+   "seconds": 9.8
   }
  ],
  "python_control:test_tab_layout": [
@@ -245,14 +275,14 @@
    "date": "2026-12-14 11:54",
    "host": "vm",
    "seconds": 15.1
+  },
+  {
+   "date": "2026-12-14 12:09",
+   "host": "vm",
+   "seconds": 18.1
   }
  ],
  "python_control:test_ui_panels": [
-  {
-   "date": "2026-12-11 11:22",
-   "host": "vm",
-   "seconds": 58.2
-  },
   {
    "date": "2026-12-11 11:25",
    "host": "vm",
@@ -297,6 +327,11 @@
    "date": "2026-12-14 11:54",
    "host": "vm",
    "seconds": 60.2
+  },
+  {
+   "date": "2026-12-14 12:09",
+   "host": "vm",
+   "seconds": 62.2
   }
  ],
  "python_control:test_viewer": [
@@ -334,6 +369,11 @@
    "date": "2026-12-14 11:57",
    "host": "vm",
    "seconds": 44.7
+  },
+  {
+   "date": "2026-12-14 12:12",
+   "host": "vm",
+   "seconds": 44.8
   }
  ],
  "srv:pytest tests": [
@@ -371,6 +411,11 @@
    "date": "2026-12-14 12:01",
    "host": "vm",
    "seconds": 78.8
+  },
+  {
+   "date": "2026-12-14 12:15",
+   "host": "vm",
+   "seconds": 77.9
   }
  ]
 }
