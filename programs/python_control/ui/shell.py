@@ -25,7 +25,7 @@ from PyQt5.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QScrollAr
 from widgets.base import scopes_in
 
 PAGE_WIDTH = 1200                               # a page wider than this only when it needs it (Vacuum, chamber)
-NAV_WIDTH = 186                                 # the widest page (Main Chamber Positions, 1673 px) fits a 1920 px screen
+NAV_WIDTH = 206                                 # the widest page (Main Chamber Positions, 1673 px) still fits a 1920 px screen
 
 
 def tab_layout(ctx):
@@ -72,6 +72,7 @@ class Shell(QWidget):
         self.child_rows = {}                            # id(window) -> (row widget, entry) of an opened window
         self.current = None                             # the window shown (None: the overview)
         self.own_windows = set()                        # window keys that stay windows of their own (Analyser page)
+        self.page_width = None                          # a page at most this wide unless it needs more (None: fills)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
@@ -200,8 +201,8 @@ class Shell(QWidget):
         window.header.embedded()
         window.statusBar().setSizeGripEnabled(False)
         page = window.scroll.widget() if hasattr(window, "scroll") else None
-        if page is not None:                            # no stretching over the whole screen: as wide as it needs
-            page.setMaximumWidth(max(page.minimumSizeHint().width(), min(page.sizeHint().width(), PAGE_WIDTH)))
+        if page is not None and self.page_width:        # no stretching over the whole screen: as wide as it needs
+            page.setMaximumWidth(max(page.minimumSizeHint().width(), min(page.sizeHint().width(), self.page_width)))
         self.stack.addWidget(window)
         self.windows.append(window)
         if getattr(window, "key", None) not in self.fixed:
@@ -239,7 +240,7 @@ class Shell(QWidget):
             screen = QApplication.primaryScreen().availableGeometry() if QApplication.primaryScreen() else None
             width = self.host.width() + missing
             if screen is not None:
-                width = min(width, screen.width() - 40)
+                width = min(width, screen.width() - 20)
             self.host.resize(width, self.host.height())
 
     def show_home(self):
@@ -309,14 +310,55 @@ class Shell(QWidget):
     def open_count(self):
         return len(self.windows)
 
+    def scale_cards(self, holder, columns=3, gap=12):
+        """The cards of the overview fill its width (owner, 2026-12-14: no blank space), `columns` a row (owner: 3,
+        the main panel's 6 cards in 3 x 2, Data acquisition's 9 in 3 x 3), all as high as the highest."""
+        holder._scaler = _CardScaler(holder, columns, gap)
 
-def fill_window(window, width=1880, height=1030):
+
+class _CardScaler(QObject):
+    def __init__(self, holder, columns, gap):
+        super(_CardScaler, self).__init__(holder)
+        self.holder, self.columns, self.gap, self.busy = holder, columns, gap, False
+        holder.installEventFilter(self)
+
+    def cards(self):
+        return [c for c in self.holder.findChildren(QFrame) if c.parentWidget() is self.holder and not c.isHidden()]
+
+    def eventFilter(self, obj, event):
+        if event.type() in (QEvent.Resize, QEvent.LayoutRequest, QEvent.Show) and not self.busy:
+            self.busy = True
+            try:
+                self.scale()
+            finally:
+                self.busy = False
+        return False
+
+    def scale(self):
+        cards = self.cards()
+        width = self.holder.width()
+        if not cards or width < 200:
+            return
+        columns = self.columns
+        card_width = (width - self.gap * (columns - 1)) // columns - 1
+        heights = []
+        for card in cards:
+            if card.width() != card_width:
+                card.setFixedWidth(card_width)
+            heights.append(card.layout().totalHeightForWidth(card_width))
+        tallest = max(heights)
+        for card in cards:
+            if card.height() != tallest:
+                card.setFixedHeight(tallest)
+
+
+def fill_window(window, width=1900, height=1030):
     """The program's window in the tab layout: large (the pages were made for windows up to 1560 px wide), within
     the screen."""
     from PyQt5.QtWidgets import QApplication
     screen = QApplication.primaryScreen().availableGeometry() if QApplication.primaryScreen() else None
     w, h = width, height
     if screen is not None:
-        w, h = min(w, screen.width() - 40), min(h, screen.height() - 50)
+        w, h = min(w, screen.width() - 20), min(h, screen.height() - 50)
     window.resize(max(w, 900), max(h, 600))
     window._fitted = window.size()

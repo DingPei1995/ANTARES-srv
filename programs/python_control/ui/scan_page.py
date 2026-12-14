@@ -598,7 +598,7 @@ class ScanForm(QWidget):
             grid = forms[name]
             wide = len(field["label"]) > 30 or field["type"] == "bool"
             cell = getattr(grid, "_cells", 0)
-            if wide and cell % 3:
+            if (wide or field.get("new_row")) and cell % 3:     # new_row: the field starts a row (PI X / PI Y fixed)
                 cell += 3 - cell % 3
             row, col = cell // 3, (cell % 3) * 2
             caption = QLabel(field["label"])

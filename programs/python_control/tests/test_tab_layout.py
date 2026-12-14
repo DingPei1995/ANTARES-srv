@@ -95,6 +95,10 @@ def main():
     check("one entry per panel card", all("panel:" + pid in shell.fixed for pid in panels if pid != "homing"),
           sorted(shell.fixed))
     base = poller.counts()[0]
+    main_cards = main_panel.cards_holder._scaler.cards()
+    check("main panel overview: its 6 cards in 3 x 2 (owner)", len(main_cards) == 6
+          and len({c.geometry().top() for c in main_cards}) == 2
+          and len({c.geometry().left() for c in main_cards}) == 3)
     shell.fixed["panel:vacuum"].click()
     pump(0.6)
     vacuum = ctx.windows.get("panel:vacuum")
@@ -177,6 +181,13 @@ def main():
     pump(0.6)
     shell = acq.shell
     check("Data acquisition: the list of pages, Overview first", shell is not None and shell.current is None)
+    pump(0.4)
+    cards = acq.cards_holder._scaler.cards()
+    right = max(c.geometry().right() for c in cards)
+    rows = sorted({c.geometry().top() for c in cards})
+    check("the overview cards fill the width, 3 x 3 (owner): no blank space at the right",
+          acq.cards_holder.width() - right < 16 and len(cards) == 9 and len(rows) == 3,
+          (acq.cards_holder.width(), right, len(cards), len(rows)))
     check("staff-only measurement entries hidden outside staff mode",
           all(shell.fixed["acq:" + k].isHidden() for k in ("motor_scan", "sigray_mcp") if "acq:" + k in shell.fixed))
     shell.fixed["acq:spem"].click()
@@ -200,6 +211,11 @@ def main():
           "acq:spem" not in ctx2.windows and shell.current is ctx2.windows.get("acq:focus")
           and "spem" in acq.saved)
     shot(acq, "tabs_03_acq_focus")
+    focus = ctx2.windows["acq:focus"].page.form
+    pix, piy = (focus.inputs.get(k, (None, None))[1] for k in ("pix_fixed", "piy_fixed"))
+    check("Focus, Scan limits: PI X fixed and PI Y fixed on one row",
+          pix is not None and piy is not None and abs(pix.mapTo(focus, pix.rect().topLeft()).y()
+                                                      - piy.mapTo(focus, piy.rect().topLeft()).y()) < 3)
     acq.other_scan = "SPEM on srv12"
     acq._show(scans.status())
     pump(0.2)
@@ -214,6 +230,40 @@ def main():
     acq.close()
     pump(1.0)
     check("closing Data acquisition closes its pages", not ctx2.windows and ctx2.shell is None, list(ctx2.windows))
+    # ---- two reading speeds: the vacuum gauges and pumps slowly, the motors and valves fast ----------
+    slow = app_module.slow_devices(data)
+    gauge = next(d for d in sorted(slow) if "/vi/" in d)
+    valve = next(e["device"] for e in data["equipment"].values() if e.get("type") == "Valve")
+    check("slow devices: the vacuum gauges and pumps, not the valves", slow and valve.lower() not in slow, (len(slow), valve))
+    check("main and prep chamber gauges every 3 s, the beamline's every 10 s",
+          slow.get("i12-m-cx1/vi/jba.2") == 3.0 and slow.get("i12-m-cx1/vi/jaull.5") == 3.0
+          and slow.get("i12-m-cx1/vi/jaull.1") == 10.0 and slow.get(gauge) in (3.0, 10.0)
+          and sum(1 for p in slow.values() if p == 3.0) == 6, sorted(d for d, p in slow.items() if p == 3.0))
+    counted = {}
+    real = gw.backend.read_state
+
+    def counting(device):
+        counted[device.lower()] = counted.get(device.lower(), 0) + 1
+        return real(device)
+    gw.backend.read_state = counting
+    speeds = Poller(gw, 0.2, 4, 20, 60, slow_devices={d: 30.0 for d in slow})
+    from tango_access.poller import state_key
+    seen = []
+    speeds.subscribe(state_key(gauge), seen.append)
+    speeds.subscribe(state_key(valve), seen.append)
+    pump(2.0)
+    gauge_reads, valve_reads = counted.get(gauge, 0), counted.get(valve.lower(), 0)
+    check("a gauge is read once when subscribed, then every 30 s; a valve every 0.2 s",
+          gauge_reads == 1 and valve_reads >= 5, (gauge_reads, valve_reads))
+    speeds.refresh_now()
+    pump(0.6)
+    check("refresh_now (after a command) reads the slow devices at once", counted.get(gauge, 0) == 2, counted.get(gauge))
+    speeds.stop()
+    gw.backend.read_state = real
+    check("settings: motors and valves every 2 s, vacuum 10 s, main / prep chambers 3 s",
+          settings["poll_period_s"] == 2.0 and settings["poll_slow_period_s"] == 10.0
+          and settings["poll_chamber_period_s"] == 3.0,
+          (settings["poll_period_s"], settings.get("poll_slow_period_s")))
     poller.stop()
     scans.stop()
     print("\n%d / %d checks passed" % (sum(CHECKS), len(CHECKS)))

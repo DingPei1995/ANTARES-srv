@@ -41,6 +41,20 @@ saves no Tango time (the poller reads what is subscribed, whatever the layout) a
 - Overview cards of Data acquisition: one line each (the user guide's table has the rest); shorter descriptions of
   Main Chamber Positions and Homing in `config/layout.json`.
 
+**Python Control, owner's second review (same day); merged into main.**
+- Reading speeds (owner: less traffic): the vacuum gauges and pumps of the beamline are read every 10 s, those of the
+  main and preparation chambers every 3 s (`poll_slow_period_s`, `poll_chamber_period_s`; `tango_access/poller.py`
+  periods per device, `ui/app.py` `slow_devices`); motors and valves stay at 2 s (`poll_period_s`). A slower device is
+  read at once when its page opens and after a command. The vacuum page: about 19 values a second instead of 29. (1 s
+  for the motors was tried: it would double the reads of their pages and raise the vacuum page to 34 a second.)
+- Focus Scan, Scan limits: PI X fixed and PI Y fixed on one row (field option `new_row`).
+- The cards of the overviews fill the width, 3 a row: main panel 3 x 2, Data acquisition 3 x 3 (no blank space); the
+  main panel's pages fill the window again (only Data acquisition's pages keep their width, its window fits them).
+- The left list: one font size larger (10.5 pt), 206 px wide (the main panel window 1900 px); "Prep chamber stage" in
+  the list.
+- The owner's rule on windows (HANDOFF section 4), README, the file guide, UI_TREE.md (`config/layout.py`
+  `tree_text`) and the technical document follow the tab layout and the reading speeds.
+
 ## 2026-12-12
 
 **Python Control: Analyser page, integrated EDC on right-click.** Right-click on the E vs K image of the Analyser page

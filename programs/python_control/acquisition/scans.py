@@ -670,7 +670,8 @@ class FocusScan(RasterScan):
              "help": "   |   ".join("%s: slow axis %s" % (k, v) for k, v in optics.items())},
             {"key": "y_axis", "label": "Fast axis (across the beam)", "type": "choice", "choices": y_axes,
              "default": y_axes[0], "group": "Scan limits"},
-            {"key": "pix_fixed", "label": "PI X fixed", "type": "number", "default": None, "group": "Scan limits"},
+            {"key": "pix_fixed", "label": "PI X fixed", "type": "number", "default": None, "group": "Scan limits",
+             "new_row": True},                  # PI X and PI Y fixed on one row (owner, 2026-12-14)
             {"key": "piy_fixed", "label": "PI Y fixed", "type": "number", "default": None, "group": "Scan limits"},
         ] + ranges + FIXED_MODE_FIELDS + [RASTER_SAVED_SLICES]
 

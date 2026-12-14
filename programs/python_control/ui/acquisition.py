@@ -949,6 +949,7 @@ class AcquisitionWindow(BaseWindow):
         equal_heights([c for k, c in self.cards.items() if k not in STAFF_ONLY])     # the staff row: its own
         equal_heights([c for k, c in self.cards.items() if k in STAFF_ONLY])
         body.addWidget(holder)
+        self.cards_holder = holder
         card = QFrame()
         card.setObjectName("card")
         line = QHBoxLayout(card)
@@ -1021,6 +1022,9 @@ class AcquisitionWindow(BaseWindow):
         self.shell = self.ctx.shell = Shell(self, home, "Overview")
         # windows of their own (owner, 2026-12-14): the Analyser page beside a scan page, Data format
         self.shell.own_windows.update(("acq:@analyser", "acq:@format"))
+        from .shell import PAGE_WIDTH
+        self.shell.page_width = PAGE_WIDTH              # the scan pages no wider than they need; the window fits them
+        self.shell.scale_cards(self.cards_holder)
         groups = (("Measurements", [k for k in EXCLUSIVE if k not in STAFF_ONLY] + ["@custom"]),
                   ("Beamline and analyser", ["beamline_alignment", "@analyser"]),
                   ("Data", ["@format", "@viewer"]),

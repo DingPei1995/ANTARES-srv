@@ -194,14 +194,16 @@ def tree_text(data, resolved=None, presets=None, scans=None, homing=None):
     resolved = resolved or resolve(data)
     homing = homing or {}
     presets = presets or {}
-    lines = ["MAIN PANEL",
-             "    header (every window): title | data source | READ-ONLY switch | [STOP ALL MOTORS] [CLOSE FRONT END]"
-             " (only in windows that move motors; not in Vacuum, Undulator, Trend, vacuum chamber windows)",
-             "    beamline map: chambers upstream -> downstream; click a valve = Open / Close window; "
-             "click a chamber = its vacuum details",
-             "    push buttons: " + "  |  ".join(p["title"] for p in resolved["panels"]),
-             "    Data acquisition: separate program (Data_Acquisition.pyw), see below",
-             "    Jive, Astor: cards after Data acquisition; start the Tango Java tools (read-only while this program is)",
+    lines = ["MAIN PANEL  (one window: the list of pages on the left, the page on the right; ui/shell.py, "
+             "settings ui_layout = tabs; ui_layout = windows: one window per page)",
+             "    header: title | data source | mode | Staff mode | [STOP ALL MOTORS] [CLOSE FRONT END]"
+             " (hidden on the pages that move no motor: Vacuum, Undulator, Trend, vacuum chamber pages)",
+             "    Overview: beamline map (chambers upstream -> downstream; click a valve = Open / Close window; "
+             "click a chamber = its vacuum details page) and the cards of the pages, 3 a row",
+             "    pages (left list): " + "  |  ".join(p["title"] for p in resolved["panels"]),
+             "    a window opened from a page: an entry below that page, x closes it",
+             "    staff only: Homing, Motor limits, Jive, Astor (Jive and Astor start the Tango Java tools)",
+             "    Data acquisition: opened from the Beamtime Assistant (its own window), see below",
              ""]
 
     def show(group, depth):
@@ -270,9 +272,12 @@ def tree_text(data, resolved=None, presets=None, scans=None, homing=None):
         for group in panel["groups"]:
             show(group, 1)
         lines.append("")
-    lines.append("DATA ACQUISITION  (separate program: Data_Acquisition.pyw)")
+    lines.append("DATA ACQUISITION  (one window: acquisition mode, Setup, beam loss, Data storage above; the list of "
+                 "pages on the left; scan state and STOP SCAN below)")
+    lines.append("    Overview: the cards, 3 a row")
     for title in scans or []:
-        lines.append("    - tab: %s" % title)
+        lines.append("    - page: %s" % title)
+    lines.append("    - own window: Analyser (GenAcqTE.vi), Data format;  own program: Data viewer")
     lines.append("")
     lines.append("NOT CLASSIFIED YET  (%d devices; window 'Not classified yet' of the main panel)"
                  % len(resolved["unclassified"]))

@@ -25,8 +25,8 @@ About 15,000 lines of Python in 73 files (launchers and empty `__init__.py` incl
   STOP of each group, names, removed devices). The result is in `docs/python_control/UI_TREE.md` (top of ANTARES-srv).
 - **One data file**: `data/interface.json`, generated from the COOX project by `extract/`.
 - **One start-up**: `ui/app.py`. Every launcher ends there.
-- **Windows, not tabs**: every function is a window opened by a push button; a window
-  reads its devices only while it is open; closing a parent closes its children (`ui/windows.py`).
+- **One window, pages on the left** (since 2026-12-14, `ui/shell.py`; `"ui_layout": "windows"` gives one window per
+  function): a page reads its devices only while it is shown; closing a parent closes its children (`ui/windows.py`).
 - **Three programs**: the main panel (`ANTARES.pyw`), Data acquisition
   (`Data_Acquisition.pyw`, with the scan engine `acquisition/`) and the Data viewer
   (`Data_Viewer.pyw`, files only). They share no memory.

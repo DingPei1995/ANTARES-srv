@@ -71,7 +71,7 @@ BLOCKS = [
     ]),
     ("h2", "The two programs in one sentence each"),
     ("table", ["Program", "What it is", "Started from"], [
-        ["ANTARES Python Control", "The hardware interface of the beamline: a main panel with one window per panel "
+        ["ANTARES Python Control", "The hardware interface of the beamline: one main window with a page per panel "
                                    "(vacuum, prep chamber, undulator, optics, main chamber, trend, homing), the Data "
                                    "acquisition program (scans, NeXus files) and the Data viewer",
          "desktop icon *ANTARES main panel* (`launchers/ANTARES.sh`)"],
@@ -203,8 +203,9 @@ BLOCKS = [
         "and every write still asks for confirmation.",
         "**Configuration, not code, describes the interface.** Panels, groups, names, the STOP of each group and the "
         "devices that are hidden are in `config/layout.json`; safety settings in `config/settings.json`.",
-        "**Read only what is shown.** A window subscribes to its values when it opens and unsubscribes when it "
-        "closes; idle Tango connections are released.",
+        "**Read only what is shown.** A page subscribes to its values when it is shown and pauses them when another "
+        "page is shown or it closes; idle Tango connections are released. Motors and valves are read every 2 s, "
+        "the vacuum gauges and pumps every 10 s (3 s in the main and preparation chambers).",
         "**Separate programs.** Control panels, data acquisition and data display run in separate processes and "
         "share no memory: a problem in one cannot freeze the others.",
         "**Closing never acts.** Stopping, closing or crashing the program sends nothing to the beamline.",
@@ -259,8 +260,14 @@ BLOCKS = [
           "rejected by the beamline because items overlapped and the screens were hard to read. The current design "
           "keeps every COOX function but follows these rules:"),
     ("ul", [
-        "**Windows, not tabs.** Every function is a window opened by a push button. A window opened from another one is "
-        "its child and closes with it.",
+        "**One window, the pages on the left (as COOX; owner, 2026-12-14, before: one window per function).** The main "
+        "panel and Data acquisition each show a list of pages on the left and the page on the right; the overview keeps "
+        "the cards (3 a row, filling the width). The pages are the former windows, embedded by `ui/shell.py` "
+        "(`AppContext.open_window`); a window opened from a page is an entry below it and closes with it. The Analyser "
+        "page, Data format and the Data viewer stay windows of their own. `\"ui_layout\": \"windows\"` gives one window "
+        "per function again.",
+        "**No long texts on the pages.** What the README and the user guide explain is in the tooltips of the titles "
+        "and fields; only short warnings about the state stay on the page.",
         "**Qt layouts, never fixed coordinates.** Pages are grids and cards that adapt to the window size and the screen "
         "resolution (high-DPI scaling enabled).",
         "**One line per device.** Name, state, the read value and, for a set-point, an input field with `Set`, then "
@@ -349,7 +356,7 @@ BLOCKS = [
     ("h2", "Threads"),
     ("table", ["Thread", "Created by", "Does"], [
         ["Window thread (Qt)", "`QApplication`", "All widgets; never waits for Tango"],
-        ["Poller loop", "`Poller.__init__`", "Every `poll_period_s` (2 s): decides which devices to read, releases idle connections"],
+        ["Poller loop", "`Poller.__init__`", "Every `poll_period_s` (2 s): decides which devices to read (vacuum gauges and pumps only every 10 s, 3 s in the main / prep chambers), releases idle connections"],
         ["Poller pool (8)", "`ThreadPoolExecutor`", "Reads devices; results sent by Qt signal"],
         ["Emergency worker", "`EmergencyManager`", "Serves the priority queue; sends up to 16 stop commands in parallel"],
         ["Scan worker", "`ScanManager` (acquisition only)", "Runs one scan or one scan list; events to the window through a Qt signal"],
@@ -369,10 +376,17 @@ BLOCKS = [
     # ------------------------------------------------------------------ 5
     ("h1", "Memory and resource control"),
     ("h2", "Read only what is shown"),
-    ("fig", "memory.png", 0.95, "Figure 11 - A window reads its devices only while it is open; its Tango connections are released a minute after it closes."),
-    ("p", "The program reads a value only while a window shows it. With only the main panel open, the program reads the "
-          "states of the sector valves of the beamline map; opening the vacuum panel adds its pumps and gauges; closing "
-          "it removes them again. The main panel status bar shows the live count: windows, values, devices, connections."),
+    ("fig", "memory.png", 0.95, "Figure 11 - A page reads its devices only while it is shown (a window: while it is open); its Tango connections are released a minute after."),
+    ("p", "The program reads a value only while a page shows it. With the overview shown, the program reads the "
+          "states of the sector valves of the beamline map; showing the vacuum page adds its pumps and gauges; showing "
+          "another page pauses them (the page keeps its widgets, `Scope.set_active`). The main panel status bar shows "
+          "the live count: pages, values, devices, connections."),
+    ("p", "Reading speeds (owner, 2026-12-14): motors, valves and the rest every `poll_period_s` = 2 s; the "
+          "vacuum gauges and pumps of the beamline every `poll_slow_period_s` = 10 s and those of the main and "
+          "preparation chambers every `poll_chamber_period_s` = 3 s, since pressures change slowly. A slower device is "
+          "read at once when its page is shown and after a command (`refresh_now`). The vacuum page reads about 19 values a "
+          "second instead of 29: 30 of its 58 devices are valves and front-end devices, read as the motors. 1 s for "
+          "the motors would double the reads of their pages."),
     ("h2", "Window life cycle"),
     ("p", "Windows are created with `WA_DeleteOnClose`, so Qt frees the C++ objects when they close. Before that, "
           "the window closes its child windows and releases its page: every subscription and every read-only listener "

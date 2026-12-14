@@ -253,6 +253,31 @@ def _load_data():
     return data
 
 
+SLOW_TYPES = ("Ion pump", "BA gauge", "Pirani gauge", "Penning gauge", "Turbo pump", "Ti sublimator")
+
+
+def slow_devices(data, settings=None):
+    """{device: reading period} of the devices read less often than the rest (owner, 2026-12-14): the vacuum gauges
+    and pumps of the beamline every poll_slow_period_s (10 s), those of the main and preparation chambers every
+    poll_chamber_period_s (3 s; the devices of ui/vacuum.py CX1_AREAS "Main chamber" and "Prep. chamber"). The valves
+    are not among them (an opening is followed as fast as the motors)."""
+    settings = settings or {}
+    slow = settings.get("poll_slow_period_s", 10.0)
+    chamber = settings.get("poll_chamber_period_s", 3.0)
+    from .vacuum import CX1_AREAS
+    chambers = {d.lower() for name, devices in CX1_AREAS if name in ("Main chamber", "Prep. chamber") for d in devices}
+    found = {}
+    for equipment in (data or {}).get("equipment", {}).values():
+        if equipment.get("vacuum") and equipment.get("type") in SLOW_TYPES:
+            names = {equipment["device"].lower()} | {d["device"].lower() for d in equipment.get("devices", [])
+                                                     if d.get("type") in SLOW_TYPES}
+            for name in names:
+                period = chamber if name in chambers else slow
+                if period:
+                    found[name] = float(period)
+    return found
+
+
 def run(kind="main", argv=None):
     from runtime import crash_guard
     crash_guard.setup_logging("app" if kind == "main" else "app_" + kind)
@@ -332,7 +357,8 @@ def run(kind="main", argv=None):
              getattr(gateway.backend, "host_source", ""), gateway.read_only)
 
     poller = Poller(gateway, settings["poll_period_s"], settings["max_workers"], settings["retry_failed_after_s"],
-                    settings.get("release_connections_after_s", 60))
+                    settings.get("release_connections_after_s", 60), settings.get("poll_slow_period_s"),
+                    slow_devices(data, settings))
     scans = None
     if kind == "acquisition":                   # the scan engine lives only in the Data acquisition program
         from acquisition.engine import ScanManager

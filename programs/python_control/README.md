@@ -71,16 +71,21 @@ The panels have no menu: everything of a panel is on one page. A window opened f
 main panel (or from a panel) is its child: **closing the parent closes its children**.
 The whole tree is in `docs/python_control/UI_TREE.md` (top of ANTARES-srv); it is decided by `config/layout.json`.
 
-**A window reads its devices only while it is open.** Closing it ends its readings; a
-minute later the Tango connections nobody uses are dropped
-(`release_connections_after_s`). The status bar of the main panel shows how many values
-are being read.
+**A window reads its devices only while it is open** (tab layout: only the page shown). Closing it ends its readings;
+a minute later the Tango connections nobody uses are dropped (`release_connections_after_s`). The status bar of the
+main panel shows how many values are being read. **Reading speeds** (owner, 2026-12-14, `config/settings.json`):
+motors, valves and everything else every `poll_period_s` = 2 s; the vacuum gauges and pumps of the beamline
+every `poll_slow_period_s` = 10 s; those of the main and preparation chambers every `poll_chamber_period_s` = 3 s. A
+slower device is read at once when its page opens and after a command (`tango_access/poller.py`,
+`ui/app.py` `slow_devices`). The vacuum page reads about 19 values a second instead of 29 (30 of its 58 devices are
+valves and front-end devices, read as the motors); 1 s for the motors would double the reads of their pages.
 
 **Tab layout (`"ui_layout": "tabs"` in `config/settings.json`, the default since 2026-12-14).** The main panel and
 Data acquisition are each one window, as in COOX: the list of pages on the left (the cards of the overview; a window
 opened from a page is an entry below it, with x to close it), the page on the right. Only the page shown reads its
 devices; the others keep their widgets and what was typed. The Analyser page and Data format stay windows of their own (the
-Analyser page beside a scan page); Data acquisition opens only as wide as its pages. `"windows"`: one window per panel, as described here (code: `ui/shell.py`). The explanations
+Analyser page beside a scan page); Data acquisition opens only as wide as its pages. The cards of the overview fill
+its width, 3 a row (main panel 3 x 2, Data acquisition 3 x 3). `"windows"`: one window per panel, as described here (code: `ui/shell.py`). The explanations
 of the pages are in this README and in their tooltips, not as texts on the pages (owner, 2026-12-14).
 
 **One line per device** (`widgets/device_table.py`, a grid: every column lines up across the

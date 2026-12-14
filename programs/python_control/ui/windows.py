@@ -352,7 +352,8 @@ class MainPanel(BaseWindow):
             staff = panel["kind"] == "homing" or bool(panel.get("staff"))
             if staff:
                 self.staff_cards.append(card)
-            nav.append((panel["title"], card, button, None if panel["kind"] == "trend" else "panel:" + panel["id"],
+            short = {"prep": "Prep chamber stage"}.get(panel["id"], panel["title"])   # the list of the tab layout
+            nav.append((short, card, button, None if panel["kind"] == "trend" else "panel:" + panel["id"],
                         panel["description"], staff))
         # No Data acquisition card: Data acquisition is opened from the Beamtime Assistant, where the data connection
         # (Data storage) is set. start_acquisition stays for the API and the tests.
@@ -383,6 +384,7 @@ class MainPanel(BaseWindow):
                         text + "\nA separate program (Java).", True))
         equal_heights([c for c in holder.findChildren(QFrame) if c.parentWidget() is holder])
         body.addWidget(holder)
+        self.cards_holder = holder
         self._staff_mode(getattr(ctx, "staff_mode", False))
         if hasattr(ctx, "on_staff_mode"):
             ctx.on_staff_mode(self._staff_mode)
@@ -421,6 +423,7 @@ class MainPanel(BaseWindow):
         home.setWidget(page)
         self.shell = self.ctx.shell = Shell(self, home, "Overview")
         self.shell.add_section("Panels")
+        self.shell.scale_cards(self.cards_holder)
         staff_started = False
         self.staff_nav = []
         for title, card, button, key, text, staff in nav:

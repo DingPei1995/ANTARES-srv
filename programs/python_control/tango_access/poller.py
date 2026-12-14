@@ -10,6 +10,11 @@ comes back to the window thread through a Qt signal.
 A device that fails is left alone for `retry_after` seconds, so a few dead
 devices do not slow down the others.
 
+Several speeds (owner, 2026-12-14: less traffic): `slow_devices` gives the devices read less often, a set (read
+every `slow_period` seconds) or {device: period}: the vacuum gauges and pumps of the beamline every 10 s, those of
+the main and preparation chambers every 3 s (ui/app.py slow_devices); the others (motors, valves...) every `period`.
+A slow device is read at once when a widget subscribes to it, and at refresh_now() (after a command).
+
 Only what is subscribed is read: when a panel is closed its widgets
 unsubscribe and its devices are not read any more. `release_after` seconds
 later the backend drops their network connections (release_idle).
@@ -35,10 +40,19 @@ class Poller(QObject):
     updated = pyqtSignal(str, object)          # key, payload dict
     cycle_done = pyqtSignal(int, int)          # devices ok, devices failed
 
-    def __init__(self, gateway, period=2.0, workers=8, retry_after=20.0, release_after=60.0):
+    def __init__(self, gateway, period=2.0, workers=8, retry_after=20.0, release_after=60.0, slow_period=None,
+                 slow_devices=()):
         super(Poller, self).__init__()
         self.gateway = gateway
         self.period = period
+        self.slow_period = float(slow_period) if slow_period else None
+        if isinstance(slow_devices, dict):          # {device: its period}
+            self.slow_devices = {str(d).lower(): float(p) for d, p in slow_devices.items() if p}
+        else:
+            self.slow_devices = {str(d).lower(): self.slow_period for d in slow_devices} if self.slow_period else {}
+        self._last_read = {}                   # slow device -> time of its last read
+        self._due = set()                      # slow devices to read at the next cycle (new subscriber, refresh_now)
+        self.reads = 0                         # device reads started since the start (for the tests)
         self.retry_after = retry_after
         self.release_after = release_after
         self.released = 0                      # connections released since the start (for the tests)
@@ -57,6 +71,7 @@ class Poller(QObject):
     def subscribe(self, key, callback):
         with self._lock:
             self._subs.setdefault(key, []).append(callback)
+            self._due.add(key.split("|")[1].lower())
         self._wake.set()
 
     def unsubscribe(self, key, callback):
@@ -70,7 +85,15 @@ class Poller(QObject):
     def refresh_now(self):
         with self._lock:
             self._failed.clear()
+            self._due.update(self.slow_devices)
         self._wake.set()
+
+    def is_slow(self, device):
+        return str(device).lower() in self.slow_devices
+
+    def period_of(self, device):
+        """The reading period of a device, in seconds."""
+        return self.slow_devices.get(str(device).lower(), self.period)
 
     def counts(self):
         """(subscribed keys, callbacks, devices) - used by the status bar and the tests."""
@@ -114,7 +137,14 @@ class Poller(QObject):
                 with self._lock:
                     if device in self._busy:
                         continue
+                    if self.is_slow(device):           # vacuum gauges and pumps: every slow_period seconds
+                        low = device.lower()
+                        if low not in self._due and now - self._last_read.get(low, 0.0) < self.slow_devices[low]:
+                            continue
+                        self._due.discard(low)
+                        self._last_read[low] = now
                     self._busy.add(device)
+                    self.reads += 1
                 try:
                     self._pool.submit(self._read_device, device, device_keys)
                 except RuntimeError:           # pool already shut down (program closing)
