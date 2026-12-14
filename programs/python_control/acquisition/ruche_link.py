@@ -58,6 +58,7 @@ PROJECT = re.compile(r"^(\d{5,10}|com-antares)$")
 SAMPLE = re.compile(r"^[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+){0,3}$")
 HELPER_PYTHONS = ("/usr/bin/python3", "/usr/Local/miniforge3/bin/python")
 CACHE_HOURS = 24.0
+FOLDER_DEPTH = 6                                        # the folders of a project listed for the ARPES viewer
 
 HELPER = r"""
 import hashlib, json, os, shutil, sys, time
@@ -155,6 +156,20 @@ while True:
                     walk(os.path.join(folder, name), level + 1)
             walk(path, 1)
             send({"ok": True, "dirs": dirs})
+        elif op == "here":
+            dirs, files = [], []
+            for entry in sorted(os.scandir(path), key=lambda e: e.name.lower()):
+                if entry.name.startswith(".") or entry.name.endswith(".part"):
+                    continue
+                try:
+                    if entry.is_dir():
+                        dirs.append(os.path.relpath(entry.path, root))
+                        continue
+                    st = entry.stat()
+                except OSError:
+                    continue
+                files.append([os.path.relpath(entry.path, root), st.st_size, st.st_mtime])
+            send({"ok": True, "dirs": dirs, "files": files})
         elif op == "find":
             ends = tuple(str(e).lower() for e in req.get("ends", []))
             found, most = [], int(req.get("max", 5000))
@@ -336,6 +351,11 @@ class Helper(object):
     def folders(self, scope=".", depth=1):
         return self.call({"op": "dirs", "path": scope or ".", "depth": depth})["dirs"]
 
+    def here(self, scope="."):
+        """The subfolders and the files of ONE folder (not its subfolders): (dirs, [[rel, size, mtime]])."""
+        answer = self.call({"op": "here", "path": scope or "."})
+        return answer["dirs"], answer["files"]
+
     def find(self, ends, scope=".", most=5000):
         return self.call({"op": "find", "path": scope or ".", "ends": list(ends), "max": most})["files"]
 
@@ -455,6 +475,21 @@ class Direct(object):
                 walk(os.path.join(folder, name), level + 1)
         walk(self._path(scope or "."), 1)
         return dirs
+
+    def here(self, scope="."):
+        dirs, files = [], []
+        for entry in sorted(os.scandir(self._path(scope or ".")), key=lambda e: e.name.lower()):
+            if entry.name.startswith(".") or entry.name.endswith(".part"):
+                continue
+            try:
+                if entry.is_dir():
+                    dirs.append(os.path.relpath(entry.path, self.root))
+                    continue
+                st = entry.stat()
+            except OSError:
+                continue
+            files.append([os.path.relpath(entry.path, self.root), st.st_size, st.st_mtime])
+        return dirs, files
 
     def find(self, ends, scope=".", most=5000):
         ends, found = tuple(e.lower() for e in ends), []
@@ -756,6 +791,26 @@ class RucheLink(object):
         project folder; the folder window opens a level only when it is expanded."""
         return self._access().folders(rel or ".", 1)
 
+    def browse(self, folder=""):
+        """ONE folder of the project (the ARPES viewer's folder window, 2026-12-14): its subfolders and its files, not
+        those of the subfolders, so that a large project is fast. {"folder", "dirs", "files": [[rel, size, mtime]]}."""
+        rel = folder_rel(folder) if folder else ""
+        self.busy("listing", "reading %s" % os.path.join(self.root, rel).rstrip("/"))
+        try:
+            dirs, files = self._access().here(rel or ".")
+        except Exception as exc:                        # noqa: BLE001
+            self.failed("listing", "the folder was not read: %s" % exc)
+            raise
+        finally:
+            self.idle("listing")
+        self.succeeded("listing")
+        return {"folder": rel, "dirs": sorted(dirs), "files": sorted(files, key=lambda f: f[2], reverse=True)}
+
+    def all_folders(self, depth=FOLDER_DEPTH):
+        """Every folder of the project down to `depth` levels (at most 5000; folders only: fast), for the path line
+        of the ARPES viewer's folder window."""
+        return sorted(self._access().folders(".", depth))
+
     def refresh(self, folder=None):
         """The file list of the folder of the new files (and its subfolders), also written for the ARPES viewer;
         nothing before that folder is chosen (connecting stays fast: a proposal's project can hold years of data).
@@ -984,9 +1039,14 @@ class RucheLink(object):
                 with open(path, "r", encoding="utf-8") as fh:
                     request = json.load(fh)
                 os.remove(path)
-                if request.get("op") == "refresh":
+                op = request.get("op")
+                if op == "refresh":
                     self.refresh(request.get("folder"))
                     answer = {"ok": True}
+                elif op == "browse":                    # one folder: its subfolders and files
+                    answer = dict(self.browse(request.get("folder") or ""), ok=True)
+                elif op == "folders":                   # every folder of the project (the path line)
+                    answer = {"ok": True, "dirs": self.all_folders()}
                 else:
                     answer = {"ok": True, "path": self.fetch(request.get("file"))}
                     self.say("ARPES viewer: %s fetched from Ruche" % request.get("file"))
@@ -1056,6 +1116,13 @@ def viewer_state(state_file=None):
 def ask_fetch(state, rel, timeout=600.0, tick=None, op="fetch", folder=None):
     """Ask the Data acquisition program for a file (its request folder on the srv5 spool); its local path.
     op "refresh": a new file list (`folder`: of that folder of the project only)."""
+    return ask(state, op, rel, timeout, tick, folder).get("path", "")
+
+
+def ask(state, op, rel="", timeout=600.0, tick=None, folder=None):
+    """A request to the Data acquisition program (its request folder on the srv5 spool); its whole answer.
+    op "fetch" (`rel`: a file, answer "path"), "refresh" (`folder`), "browse" (`folder`: answer "dirs", "files"),
+    "folders" (answer "dirs": every folder of the project)."""
     rel = check_rel(rel) if op == "fetch" else ""
     stem = os.path.join(state["requests"], "%s_%d_%d" % (os.uname()[1].split(".")[0], os.getpid(),
                                                           int(time.time() * 1000)))
@@ -1072,7 +1139,7 @@ def ask_fetch(state, rel, timeout=600.0, tick=None, op="fetch", folder=None):
             os.remove(answer_path)
             if not answer.get("ok"):
                 raise LinkError(answer.get("error") or "refused")
-            return answer.get("path", "")
+            return answer
         if tick is not None and tick() is False:
             break
         time.sleep(0.2)

@@ -165,6 +165,19 @@ def main():
     link.clear_error()
     link.connect("20260700", "pw", sample="sampleA")
     helper = link.access
+    os.makedirs(os.path.join(link.root, "sampleA", "sub", "deep"), exist_ok=True)   # the ARPES viewer's folder window
+    for rel in ("sampleA/x_browse.nxs", "sampleA/sub/y_browse.nxs"):
+        with open(os.path.join(link.root, rel), "w") as fh:
+            fh.write("x")
+    seen_b = link.browse("sampleA")
+    files_b = [f[0] for f in seen_b["files"]]
+    check("helper (as the proposal account): ONE folder read, its subfolders and its own files only",
+          "sampleA/sub" in seen_b["dirs"] and "sampleA/x_browse.nxs" in files_b
+          and "sampleA/sub/y_browse.nxs" not in files_b and seen_b["folder"] == "sampleA", seen_b)
+    check("helper: every folder of the project (the path line), several levels deep",
+          {"sampleA", "sampleA/sub", "sampleA/sub/deep"} <= set(link.all_folders()))
+    ok, why = raises(lambda: link.browse("../elsewhere"), "not a folder of the project")
+    check("browse: a folder outside the project is refused", ok, why)
     link.disconnect()
     time.sleep(0.2)
     check("disconnect: helper stopped, state removed, listeners told", not link.connected and not helper.alive()

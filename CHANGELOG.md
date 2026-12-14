@@ -89,6 +89,16 @@ other optic (`ui/targets.py` `record_for`). Without a sample configuration the p
 QuickAlignment does at its start (`MainPanel.ask_quick_plate`); test `test_targets_and_positions_follow_the_global_
 optic_and_ask_the_plate`.
 
+**ARPES viewer in the Assistant, a proposal connected: Folder... and Quick add show the project on Ruche (owner:
+"Change folder points to this computer; not a real file explorer, a path display").** Both open the project window:
+a path line with every folder of the project (6 levels, typed text filters them), the subfolders of the folder chosen
+and its files that ARPES viewer reads (its loaders' patterns; *Every file* for the others), one folder read at a time
+(fast on a large project; before, Quick add listed a folder and all its subfolders and showed only the folders that
+held files); it opens again where it was left. com-antares and not connected: ARPES viewer's own windows, as before.
+Data connection (`acquisition/ruche_link.py`): the helper's op `here` (one folder, one level), `RucheLink.browse`,
+`all_folders`, the ARPES viewer's requests `browse` / `folders` and `ask()` (the whole answer). Tests:
+`test_ruche_link.py` (through the proposal's helper), the Assistant's `test_beamline_files.py`.
+
 **HANDOFF.md cleaned (owner: "delete what is solved"):** 788 -> about 150 lines. Kept: the checks still to do on
 srv11 / srv12 (grouped by program), the questions not decided, the facts about the servers, maintenance and rules.
 Removed: the history of 2026-11-27 .. 12-07 (it is here and in git), the items verified on the beamline (scan

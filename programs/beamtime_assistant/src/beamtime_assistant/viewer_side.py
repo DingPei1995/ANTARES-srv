@@ -127,9 +127,12 @@ def adapt_launcher(ui, window):
     # Quick add opens the files of the connected project
     ui.PickFilesButton.setToolTip(
         "Add data files to the list. Connected to com-antares (or not connected): the file window, as always, in "
-        "the folder of the data. Connected to a proposal: the file list of the connected folder on Ruche is read "
-        "again, choose the files: they are fetched and listed (the fetched copies are deleted when ARPES viewer "
-        "closes).")
+        "the folder of the data. Connected to a proposal: the project window (every folder of the project on Ruche, "
+        "the files ARPES viewer reads in the folder chosen); the files chosen are fetched and listed (the fetched "
+        "copies are deleted when ARPES viewer closes).")
+    ui.BrowseFolderButton.setToolTip(
+        "Connected to a proposal: the folders of the project on Ruche (the project window), not this computer's. "
+        "Connected to com-antares (or not connected): the folder window, as always.")
     ui.AboutLabel.setText(f"<b>{TITLE}</b>")
     ui.AboutLabel.setToolTip("")
     if ui.ToolTabs.count() == 1:
@@ -149,111 +152,171 @@ def ruche_link():
     return module
 
 
+READABLE_FALLBACK = ("*.nxs", "*.nx", "*.h5", "*.hdf5", "*.afig")
+LAST_FOLDER: dict = {}                                  # project -> the folder of the project shown last
+
+
+def readable_patterns() -> tuple:
+    """The file patterns ARPES viewer reads (its loaders', as its own file dialog builds them) + its figures."""
+    try:
+        from arpes_viewer.loader import registry
+        patterns = [p for loader in registry.loaders() for p in loader.patterns]
+    except Exception:                                   # noqa: BLE001 (ARPES viewer not on the path: the tests)
+        patterns = []
+    return tuple(dict.fromkeys([p.lower() for p in patterns] + ["*.afig"])) if patterns else READABLE_FALLBACK
+
+
 class ProjectFiles(QtWidgets.QDialog):
-    """Quick add with a proposal connected: the files of a folder of the project on Ruche, as a file
-    window. This account cannot read the proposal's folder, so the list is asked from the data connection (the
-    Beamtime Assistant; Python Control's ruche_link, "refresh" of that folder) each time a folder is shown, and the
-    chosen files are fetched to srv5 (deleted when ARPES viewer closes) and listed. Starts in the connected folder;
-    double-click a folder to go in, "Up" to go out."""
+    """Folder... and Quick add... with a proposal connected (owner, 2026-12-14: "not a real file explorer, a path
+    display"): this account cannot read the proposal's folder, so everything is asked from the data connection (the
+    Beamtime Assistant; Python Control's ruche_link): the path line lists EVERY folder of the project (type to filter,
+    choose one), the table shows the subfolders of the folder chosen (double-click to go in, Up to go out) and its
+    files that ARPES viewer reads (one folder at a time: fast on a large project). Open fetches the files chosen to
+    srv5 (deleted when ARPES viewer closes) and lists them. Starts where it was left (else the connected folder)."""
 
     def __init__(self, parent, state: dict, folder: str = "", refresh: bool = True):
         super().__init__(parent)
         self.state, self.folder, self.ask = state, (folder or "").strip("/"), refresh
-        self.setWindowTitle(f"Quick add — project {state.get('project')} on Ruche")
-        self.resize(780, 540)
+        self.patterns = readable_patterns()
+        root = (state.get("root") or "").rstrip("/")
+        self.setWindowTitle(f"Project {state.get('project')} on Ruche")
+        self.resize(820, 560)
         lay = QtWidgets.QVBoxLayout(self)
         row = QtWidgets.QHBoxLayout()
+        row.addWidget(QtWidgets.QLabel(f"<b>{root}/</b>"))
+        self.path_box = QtWidgets.QComboBox()           # every folder of the project; typed text filters them
+        self.path_box.setEditable(True)
+        self.path_box.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
+        self.path_box.setMinimumWidth(360)
+        self.path_box.setToolTip("Every folder of the project: choose one, or type part of its name")
+        completer = self.path_box.completer()
+        completer.setFilterMode(QtCore.Qt.MatchContains)
+        completer.setCompletionMode(QtWidgets.QCompleter.PopupCompletion)
+        self.path_box.activated.connect(lambda _i: self.show_folder(self.path_box.currentText()))
+        self.path_box.lineEdit().returnPressed.connect(lambda: self.show_folder(self.path_box.currentText()))
+        row.addWidget(self.path_box, 1)
         self.up_button = QtWidgets.QPushButton("Up")
         self.up_button.clicked.connect(self.up)
-        self.where = QtWidgets.QLabel()
-        self.where.setWordWrap(True)
+        refresh_button = QtWidgets.QPushButton("Refresh")
+        refresh_button.clicked.connect(lambda: self.show_folder(self.folder))
         row.addWidget(self.up_button)
-        row.addWidget(self.where, 1)
+        row.addWidget(refresh_button)
         lay.addLayout(row)
+        row = QtWidgets.QHBoxLayout()
         self.filter = QtWidgets.QLineEdit()
         self.filter.setPlaceholderText("filter (part of the name)")
         self.filter.textChanged.connect(self.fill)
-        lay.addWidget(self.filter)
+        self.show_all = QtWidgets.QCheckBox("Every file")
+        self.show_all.setToolTip("Also the files ARPES viewer does not read (%s)" % " ".join(self.patterns))
+        self.show_all.toggled.connect(self.fill)
+        row.addWidget(self.filter, 1)
+        row.addWidget(self.show_all)
+        lay.addLayout(row)
         self.table = QtWidgets.QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["Name", "Size (MB)", "Date"])
         self.table.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
         self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.table.verticalHeader().hide()
         self.table.doubleClicked.connect(lambda index: self.activate(index.row()))
         lay.addWidget(self.table, 1)
+        self.where = QtWidgets.QLabel()
+        self.where.setWordWrap(True)
+        lay.addWidget(self.where)
         row = QtWidgets.QHBoxLayout()
         self.open_button = QtWidgets.QPushButton("Open")
+        self.open_button.setDefault(True)
         self.open_button.clicked.connect(self.open_selected)
-        refresh = QtWidgets.QPushButton("Refresh")
-        refresh.clicked.connect(lambda: self.show_folder(self.folder))
         close = QtWidgets.QPushButton("Cancel")
         close.clicked.connect(self.reject)
-        for b in (self.open_button, refresh):
-            row.addWidget(b)
+        row.addWidget(self.open_button)
         row.addStretch(1)
         row.addWidget(close)
         lay.addLayout(row)
+        self.dirs: list = []
         self.files: list = []
         self.rows: list = []                            # (kind "dir" / "file", relative path)
         self.listed = ""
+        self.load_folders()
         self.show_folder(self.folder)
 
-    def show_folder(self, folder: str):
-        """The list of `folder` read again on Ruche (through the data connection), then shown."""
-        folder = (folder or "").strip("/")
-        if self.ask:
-            QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
-            try:
-                ruche_link().ask_fetch(self.state, "", timeout=120, op="refresh", folder=folder,
-                                       tick=QtWidgets.QApplication.processEvents)
-            except Exception as exc:                    # noqa: BLE001 (shown; the last list stays)
-                QtWidgets.QApplication.restoreOverrideCursor()
-                QtWidgets.QMessageBox.warning(self, "Quick add", f"The file list of {folder or 'the project'} was "
-                                              f"not read: {exc}")
-            else:
-                QtWidgets.QApplication.restoreOverrideCursor()
+    # ---- the data connection -----------------------------------------------------------------------------------
+    def _ask(self, op, **fields):
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         try:
-            with open(self.state["file_list"], "r", encoding="utf-8") as fh:
-                data = json.load(fh)
-        except (OSError, ValueError, KeyError) as exc:
-            data = {"files": [], "time": f"not read ({exc})"}
-        self.folder, self.files, self.listed = folder, data.get("files") or [], data.get("time", "")
-        self.up_button.setEnabled(bool(folder))
+            return ruche_link().ask(self.state, op, timeout=120, tick=QtWidgets.QApplication.processEvents, **fields)
+        finally:
+            QtWidgets.QApplication.restoreOverrideCursor()
+
+    def load_folders(self):
+        """Every folder of the project into the path line (one request; folders only)."""
+        try:
+            folders = self._ask("folders").get("dirs") or []
+        except Exception as exc:                        # noqa: BLE001 (the line keeps the folder shown)
+            folders = []
+            self.where.setText(f"The folders of the project were not read: {exc}")
+        self.path_box.blockSignals(True)
+        self.path_box.clear()
+        self.path_box.addItems([""] + list(folders))   # "": the project folder itself
+        self.path_box.blockSignals(False)
+
+    def show_folder(self, folder: str):
+        """One folder of the project read on Ruche (its subfolders and files), then shown."""
+        folder = (folder or "").strip().strip("/")
+        try:
+            answer = self._ask("browse", folder=folder)
+        except Exception as exc:                        # noqa: BLE001 (shown; the folder shown stays)
+            QtWidgets.QMessageBox.warning(self, "Project folder", f"{folder or 'The project folder'} was not read: "
+                                          f"{exc}")
+            self.path_box.setEditText(self.folder)
+            return
+        import time as _time
+        self.folder = answer.get("folder", folder)
+        self.dirs = answer.get("dirs") or []
+        self.files = answer.get("files") or []
+        self.listed = _time.strftime("%H:%M:%S")
+        LAST_FOLDER[self.state.get("project")] = self.folder
+        self.path_box.setEditText(self.folder)
+        self.up_button.setEnabled(bool(self.folder))
+        self.filter.blockSignals(True)
         self.filter.clear()
+        self.filter.blockSignals(False)
         self.fill()
 
+    # ---- the table ---------------------------------------------------------------------------------------------
+    def readable(self, name: str) -> bool:
+        import fnmatch
+        low = name.lower()
+        return any(fnmatch.fnmatch(low, p) for p in self.patterns)
+
     def entries(self):
-        """The subfolders and the files directly in the folder shown: [(kind, rel, size, mtime)]."""
-        prefix = self.folder + "/" if self.folder else ""
-        dirs, files = {}, []
-        for f in self.files:
-            path = f["path"]
-            if not path.startswith(prefix):
-                continue
-            rest = path[len(prefix):]
-            if "/" in rest:
-                name = rest.split("/", 1)[0]
-                d = dirs.setdefault(name, [0, 0.0])
-                d[0] += f.get("size", 0)
-                d[1] = max(d[1], f.get("mtime", 0.0))
-            else:
-                files.append(("file", path, f.get("size", 0), f.get("mtime", 0.0)))
-        out = [("dir", prefix + name, size, mtime) for name, (size, mtime) in sorted(dirs.items())]
-        return out + sorted(files, key=lambda e: e[3], reverse=True)
+        """The subfolders and the files of the folder shown: [(kind, rel, size, mtime)] (files newest first)."""
+        out = [("dir", d, None, None) for d in self.dirs]
+        return out + [("file", f[0], f[1], f[2]) for f in self.files]
 
     def fill(self, *_):
         import time as _time
         words = self.filter.text().strip().lower()
-        shown = [e for e in self.entries() if not words or words in e[1].rsplit("/", 1)[-1].lower()]
-        root = (self.state.get("root") or "").rstrip("/")
-        self.where.setText(f"<b>{root}/{self.folder}</b>".replace("//", "/") +
-                           f" — list of {self.listed}" + ("" if shown else " — no file here"))
+        every = self.show_all.isChecked()
+        shown, hidden = [], 0
+        for entry in self.entries():
+            name = entry[1].rsplit("/", 1)[-1]
+            if entry[0] == "file" and not every and not self.readable(name):
+                hidden += 1
+                continue
+            if not words or words in name.lower():
+                shown.append(entry)
+        n_files = sum(1 for e in shown if e[0] == "file")
+        self.where.setText(f"{len(self.dirs)} folders, {n_files} files ARPES viewer reads"
+                           + (f" ({hidden} other files not shown: Every file)" if hidden else "")
+                           + f" — read at {self.listed}")
         self.rows = [(kind, rel) for kind, rel, _s, _m in shown]
         self.table.setRowCount(len(shown))
         for i, (kind, rel, size, mtime) in enumerate(shown):
             name = rel.rsplit("/", 1)[-1] + ("/" if kind == "dir" else "")
-            for j, text in enumerate((name, f"{size / 1e6:.1f}",
-                                      _time.strftime("%Y-%m-%d %H:%M", _time.localtime(mtime)) if mtime else "")):
+            texts = (name, "" if size is None else f"{size / 1e6:.1f}",
+                     _time.strftime("%Y-%m-%d %H:%M", _time.localtime(mtime)) if mtime else "")
+            for j, text in enumerate(texts):
                 item = QtWidgets.QTableWidgetItem(text)
                 if j == 1:
                     item.setTextAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
@@ -280,6 +343,9 @@ class ProjectFiles(QtWidgets.QDialog):
     def open_selected(self):
         names = self.chosen()
         if not names:
+            rows = sorted({i.row() for i in self.table.selectedIndexes()})
+            if rows and self.rows[rows[0]][0] == "dir":     # a folder chosen: go in
+                self.show_folder(self.rows[rows[0]][1])
             return
         module, paths = ruche_link(), []
         progress = QtWidgets.QProgressDialog("Fetching from Ruche ...", "Cancel", 0, len(names), self)
@@ -296,7 +362,7 @@ class ProjectFiles(QtWidgets.QDialog):
                 path = module.ask_fetch(self.state, name, timeout=1800, tick=tick)
             except Exception as exc:                    # noqa: BLE001 (not connected, cancelled, refused)
                 progress.close()
-                QtWidgets.QMessageBox.warning(self, "Quick add", f"{name}: not fetched ({exc})")
+                QtWidgets.QMessageBox.warning(self, "Open", f"{name}: not fetched ({exc})")
                 break
             cache = os.path.abspath(self.state.get("cache") or "/nonexistent")
             if os.path.abspath(path).startswith(cache + os.sep):
@@ -326,9 +392,27 @@ def quick_add(original, parent=None):
             if not os.path.abspath(now or "/").startswith(os.path.abspath(folder) + os.sep):
                 line.setText(folder)
         return original()
-    dialog = ProjectFiles(parent if parent is not None else getattr(APP, "win", None), state, state.get("sample"))
+    return project_files(state, parent)
+
+
+def project_files(state, parent=None):
+    """The project's folder window (ProjectFiles), where it was left, else in the connected folder."""
+    folder = LAST_FOLDER.get(state.get("project"), state.get("sample"))
+    dialog = ProjectFiles(parent if parent is not None else getattr(APP, "win", None), state, folder)
     dialog.exec_()
     return dialog
+
+
+def browse_folder(original, parent=None):
+    """ARPES viewer's Folder... in this version: connected to a proposal, the project's folder window (the folders of
+    the project on Ruche, not this computer's); connected to com-antares, or not connected, its own folder window."""
+    try:
+        state = ruche_link().viewer_state()
+    except Exception:                                   # noqa: BLE001
+        state = {}
+    if not state or state.get("direct"):
+        return original()
+    return project_files(state, parent)
 
 
 def remove_fetched():
@@ -379,6 +463,9 @@ def install(main_window_module, app_module, windows_module):
     original_pick = getattr(app_module, "PickFiles", None)     # connected by name when its window is set up
     if original_pick is not None:
         app_module.PickFiles = lambda *args: quick_add(original_pick)
+    original_browse = getattr(app_module, "BrowseFolder", None)
+    if original_browse is not None:
+        app_module.BrowseFolder = lambda *args: browse_folder(original_browse)
     start_in_beamline_data(app_module)
     one_viewer(app_module)
 

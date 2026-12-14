@@ -64,6 +64,7 @@ def test_quick_add_of_a_proposal_lists_the_connected_folder_browses_fetches(link
     state = dict(viewer_side.ruche_link().viewer_state(), direct=False)
     added = []
     _viewer(viewer_side, QtWidgets, added)
+    viewer_side.LAST_FOLDER.clear()
     dialog = viewer_side.ProjectFiles(None, state, state["sample"])
     names = [dialog.table.item(r, 0).text() for r in range(dialog.table.rowCount())]
     assert sorted(names) == ["a_2026-12-01.nxs", "b_2026-12-02.nxs"]   # the list read again: the connected folder
@@ -86,6 +87,7 @@ def test_quick_add_of_a_proposal_opens_the_project_files(link, monkeypatch):
     from beamtime_assistant import viewer_side
     _app()
     link.connect("com-antares", sample="S1")
+    viewer_side.LAST_FOLDER.clear()
     shown = []
     state = dict(viewer_side.ruche_link().viewer_state(link.state_file), direct=False)   # as for a proposal
     monkeypatch.setattr(viewer_side.ruche_link(), "viewer_state", lambda *a: state)
@@ -117,3 +119,57 @@ def test_the_launcher_has_no_beamline_files_button():
     from beamtime_assistant import viewer_side
     source = inspect.getsource(viewer_side.adapt_launcher)
     assert "BeamlineFilesButton" not in source and not hasattr(viewer_side, "open_beamline_files")
+
+
+def test_the_project_window_is_a_path_line_of_every_folder_and_the_readable_files(link, tmp_path, monkeypatch):
+    """Owner, 2026-12-14: for a proposal, Folder... and Quick add show the folders of the project on Ruche (not this
+    computer's): a path line with EVERY folder of the project, and the files of the folder chosen that ARPES viewer
+    reads (one folder at a time); where it was left comes back."""
+    from beamtime_assistant import viewer_side
+    from PyQt5 import QtWidgets
+    _app()
+    link.connect("com-antares", sample="2026/Run5/S1")
+    root = link.root
+    for rel in ("2026/Run5/S1/a.nxs", "2026/Run5/S1/notes.txt", "2026/Run5/S1/deeper/b.nxs", "2025/old/c.h5"):
+        os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+        with open(os.path.join(root, rel), "wb") as fh:
+            fh.write(b"x" * 10)
+    os.makedirs(os.path.join(root, "2026", "Run6", "empty"))       # an empty folder is a folder of the project too
+    state = dict(viewer_side.ruche_link().viewer_state(), direct=False)    # as for a proposal
+    viewer_side.LAST_FOLDER.clear()
+    monkeypatch.setattr(viewer_side, "readable_patterns", lambda: ("*.nxs", "*.h5"))
+    added = []
+    _viewer(viewer_side, QtWidgets, added)
+    dialog = viewer_side.ProjectFiles(None, state, state["sample"])
+    folders = [dialog.path_box.itemText(i) for i in range(dialog.path_box.count())]
+    assert {"", "2025", "2025/old", "2026/Run5/S1", "2026/Run5/S1/deeper", "2026/Run6/empty"} <= set(folders)
+    names = [dialog.table.item(r, 0).text() for r in range(dialog.table.rowCount())]
+    assert names == ["deeper/", "a.nxs"]                # one folder: its subfolder and the readable file only
+    assert "1 other files not shown" in dialog.where.text()
+    dialog.show_all.setChecked(True)
+    names = [dialog.table.item(r, 0).text() for r in range(dialog.table.rowCount())]
+    assert "notes.txt" in names
+    dialog.path_box.setEditText("2025/old")             # chosen in the path line
+    dialog.path_box.lineEdit().returnPressed.emit()
+    assert dialog.folder == "2025/old" and [dialog.table.item(r, 0).text()
+                                            for r in range(dialog.table.rowCount())] == ["c.h5"]
+    dialog.up()
+    assert dialog.folder == "2025" and dialog.table.item(0, 0).text() == "old/"
+    assert viewer_side.LAST_FOLDER[state["project"]] == "2025"
+    # Folder... of a proposal: this window again, where it was left (not the local folder window)
+    monkeypatch.setattr(viewer_side.ruche_link(), "viewer_state", lambda *a: state)
+    shown, own = [], []
+    monkeypatch.setattr(viewer_side.ProjectFiles, "exec_", lambda self: shown.append(self.folder) or 0)
+    viewer_side.browse_folder(lambda: own.append(1))
+    assert shown == ["2025"] and not own
+    viewer_side.LAST_FOLDER.clear()
+    viewer_side.APP = None
+
+
+def test_folder_of_com_antares_or_not_connected_is_arpes_viewers_own(link):
+    from beamtime_assistant import viewer_side
+    own = []
+    viewer_side.browse_folder(lambda: own.append(1))
+    link.connect("com-antares", sample="S1")
+    viewer_side.browse_folder(lambda: own.append(2))
+    assert own == [1, 2]

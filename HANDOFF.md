@@ -33,7 +33,10 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 - Motor positions from the Assistant on another desktop than the main panel opens there and closes with it
   (2026-12-03).
 - With the access switch on WRITE: connect a proposal, open Data acquisition from the Assistant, a scan writes to
-  Ruche; Current optics read by a Motor scan's anti-collision; ARPES viewer's Quick add with a proposal.
+  Ruche; Current optics read by a Motor scan's anti-collision.
+- ARPES viewer with a proposal connected: *Folder…* and *Quick add…* open the project window (every folder of the
+  project in the path line, the readable files of the folder chosen); how long the list of folders takes on a real
+  project; Open fetches and lists the files (2026-12-14).
 
 **Data acquisition:**
 - Data format: *Read now* (tc.2, ring current), the sample temperature *At every point*, Save, a short Map: `data_13`

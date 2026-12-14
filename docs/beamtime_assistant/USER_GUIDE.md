@@ -164,14 +164,16 @@ Three windows are used for the rest of the beamtime, each opened from its card o
 ![ARPES viewer, experimental version](images/03_arpes_viewer.png)
 
 - Files come in with **Quick add…**; **Rename**, **Save** and **Remove** sit beside it. Double-click a file to open
-  it. Quick add follows the connection of Data storage (the top of the main panel):
-  - **com-antares** (or not connected): its file window as always, starting in the connected folder on Ruche
+  it. **Folder…** and Quick add follow the connection of Data storage (the top of the main panel):
+  - **com-antares** (or not connected): their windows as always, starting in the connected folder on Ruche
     (the files are opened where they are);
-  - **a proposal**: this account cannot read the proposal's folder, so Quick add first reads the file list of the
-    connected folder again on Ruche (through the data connection) and shows it as a file window: double-click a
-    folder to go in, *Up* to go out, *Refresh* to read it again, a filter by name; choose one or more files and
-    *Open*: they are fetched from Ruche to srv5 and listed. A file written there after the last list is found this
-    way too. **The fetched copies are deleted** when ARPES viewer closes, when the Beamtime Assistant closes (or
+  - **a proposal**: this account cannot read the proposal's folder, so both open the **project window**, read on
+    Ruche through the data connection: a **path line** with every folder of the project (choose one, or type part of
+    its name), *Up*, *Refresh*; below, the subfolders of that folder (double-click to go in) and its files that ARPES
+    viewer reads, newest first (*Every file* shows the others too; a filter by name). One folder is read at a time,
+    so a large project stays fast, and a file written since is seen at once. Choose one or more files and *Open*:
+    they are fetched from Ruche to srv5 and listed. The window opens again where it was left. **The fetched copies
+    are deleted** when ARPES viewer closes, when the Beamtime Assistant closes (or
     the proposal is disconnected), and - after the Assistant stopped without closing (a crash, the server switched
     off) - when it next connects another project. Files of com-antares are never deleted: they are opened where
     they are, not copied.
