@@ -79,7 +79,8 @@ class Header(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(14, 6, 10, 6)
         row.setSpacing(10)
-        row.addWidget(label(title, "appTitle"))
+        self.title_label = label(title, "appTitle")
+        row.addWidget(self.title_label)
         self.row = row
         row.addStretch(1)
         backend = ctx.gateway.backend
@@ -127,7 +128,7 @@ class Header(QWidget):
 
     def add_beside_title(self, widget):
         """A widget right after the title (e.g. the stage drawing of Main Chamber Positions)."""
-        self.row.insertWidget(1, widget)
+        self.row.insertWidget(self.row.indexOf(self.title_label) + 1, widget)
         for index in range(self.row.count()):          # the pills and buttons keep their height
             item = self.row.itemAt(index)
             if item.widget() is not None:

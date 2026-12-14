@@ -200,6 +200,7 @@ class Shell(QWidget):
     def embed(self, window):
         window.setWindowFlags(Qt.Widget)
         window.header.embedded()
+        self._back_buttons(window)
         window.statusBar().setSizeGripEnabled(False)
         page = window.scroll.widget() if hasattr(window, "scroll") else None
         if page is not None and self.page_width:        # no stretching over the whole screen: as wide as it needs
@@ -209,6 +210,27 @@ class Shell(QWidget):
         if getattr(window, "key", None) not in self.fixed:
             self._add_child_row(window)
         self._pause(window)
+
+    def _back_buttons(self, window):
+        """A standard push button at the top right of the page (owner, 2026-12-14: a person who does not know the
+        list on the left would close the page to go back): "Back" to the overview; on a page opened from another page,
+        "<- <that page>" back to it."""
+        parent = getattr(window, "parent_window", None)
+        if parent is not None and parent is not self.host and parent in self.windows:
+            back = QPushButton("\u2190 %s" % self._title(parent))
+            back.setToolTip("Back to %s (this page stays open in the list on the left)" % self._title(parent))
+            back.clicked.connect(lambda _=False, p=parent: self.show_window(p) if p in self.windows else self.show_home())
+        else:
+            back = QPushButton("Back")
+            back.setToolTip("Back to the overview (this page stays open in the list on the left; it reads nothing "
+                            "while it is not shown)")
+            back.clicked.connect(self.show_home)
+        buttons = [back]
+        for button in buttons:
+            button.setFocusPolicy(Qt.NoFocus)
+            button.setProperty("scan_safe", True)       # going back is never locked by a scan
+            window.header.row.addWidget(button)
+        window.back_buttons = buttons
 
     def show_window(self, window):
         if window not in self.windows:
@@ -287,7 +309,7 @@ class Shell(QWidget):
             scope.set_active(False)
 
     def _checked(self):
-        """The entry of the page shown is checked (and only that one); an open page's entry is bold."""
+        """The entry of the page shown is checked (and only that one); a page open but not shown has a dot."""
         shown = self._entry_of(self.current) if self.current is not None else self.home_entry
         entries = [self.home_entry] + list(self.fixed.values()) + [r[1] for r in self.child_rows.values()]
         opened = {id(self._entry_of(w)) for w in self.windows}
@@ -295,8 +317,8 @@ class Shell(QWidget):
             try:
                 entry.setChecked(entry is shown)
                 text = entry.text().rstrip(" •")
-                entry.setText(text + (" •" if id(entry) in opened and entry.objectName() == "navItem"
-                                      and entry in self.fixed.values() else ""))
+                entry.setText(text + (" •" if id(entry) in opened and entry is not shown   # open, not shown
+                                      and entry.objectName() == "navItem" and entry in self.fixed.values() else ""))
             except RuntimeError:
                 pass
 

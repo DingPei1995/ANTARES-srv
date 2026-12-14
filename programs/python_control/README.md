@@ -84,7 +84,9 @@ valves and front-end devices, read as the motors); Main Chamber Positions about 
 
 **Tab layout (`"ui_layout": "tabs"` in `config/settings.json`, the default since 2026-12-14).** The main panel and
 Data acquisition are each one window, as in COOX: the list of pages on the left (the cards of the overview; a window
-opened from a page is an entry below it, with x to close it), the page on the right. Only the page shown reads its
+opened from a page is an entry below it, with x to close it), the page on the right. At the top right of every page a
+push button goes back: **Back** to the overview, or on a page opened from another page **<- <that page>** (e.g.
+"<- Vacuum" on a vacuum chamber page). Only the page shown reads its
 devices; the others keep their widgets and what was typed. The Analyser page and Data format stay windows of their own (the
 Analyser page beside a scan page); Data acquisition opens only as wide as its pages. The cards of the overview fill
 its width, 3 a row (main panel 3 x 2, Data acquisition 3 x 3), as high as about a third of their width; a click on a

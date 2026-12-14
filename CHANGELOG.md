@@ -73,6 +73,11 @@ saves no Tango time (the poller reads what is subscribed, whatever the layout) a
 - A scan on the other server (or in the Assistant), seen through the shared scan lock, locks this program the same
   way as its own scan (inputs, Data format, data connection; STOP SCAN stays and stops it).
 
+**Tab layout: a back button on every page (owner, same day; merged into main).** A standard push button at the top
+right of every page: "Back" to the overview; on a page opened from another page "<- <that page>" (e.g. "<- Vacuum" on
+a vacuum chamber page). Owner: a person who does not know the list on the left would close the page to go back. The
+entry of the page shown no longer carries the dot of the open pages (it was cut off in bold).
+
 ## 2026-12-12
 
 **Python Control: Analyser page, integrated EDC on right-click.** Right-click on the E vs K image of the Analyser page

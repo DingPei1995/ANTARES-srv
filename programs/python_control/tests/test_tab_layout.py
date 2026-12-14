@@ -151,6 +151,22 @@ def main():
           and rows[1].objectName() == "navChild"
           and shell.nav.indexOf(rows[0]) == shell.nav.indexOf(shell.fixed["panel:vacuum"]) + 1)
     shot(main_panel, "tabs_02_child_page")
+    backs = [b.text() for b in getattr(child, "back_buttons", [])]
+    header = child.header
+    x = child.back_buttons[0].mapTo(header, child.back_buttons[0].rect().topLeft()).x()
+    check("a standard push button at the top right: 'Back' on a page, '<- Vacuum' on a page opened from Vacuum",
+          [b.text() for b in vacuum.back_buttons] == ["Back"] and [b.text() for b in child.back_buttons]
+          == ["\u2190 Vacuum"] and x > header.width() * 0.7 and not child.back_buttons[0].objectName(),
+          ([b.text() for b in child.back_buttons], x, header.width()))
+    child.back_buttons[0].click()
+    pump(0.3)
+    check("'<- Vacuum' shows the Vacuum page again (the chamber page stays open)",
+          shell.current is vacuum and child in shell.windows)
+    vacuum.back_buttons[0].click()
+    pump(0.3)
+    check("'Back' shows the overview", shell.current is None and shell.home_entry.isChecked())
+    shell.show_window(child)
+    pump(0.3)
     shell.close_window(child)
     pump(0.6)
     check("x closes the chamber page: forgotten, Vacuum shown again",
