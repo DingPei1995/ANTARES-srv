@@ -367,7 +367,7 @@ this program's own scan engine.) The viewer:
 | Left, other scans | Curves against the scanned value (beamline alignment) |
 | Below | Progress, state and log of the scan; **STOP SCAN** (as in Data acquisition) |
 
-Colour table at the top: ours (Inferno, Gray ...) and every colour map of ARPES viewer (`ui/arpes_colormaps.py`, a copy of its `tools/output/colormaps.py`), **Flip** reverses it. While a scan runs every input of the Data acquisition windows is greyed out and keeps its value (`ui/scan_input_lock.py`): only STOP, Pause / Resume and the emergency buttons stay. Under each image, as the level bar of ARPES viewer:
+Colour table at the top: ours (Inferno, Gray ...) and every colour map of ARPES viewer (`ui/arpes_colormaps.py`, a copy of its `tools/output/colormaps.py`), **Flip** reverses it. While a scan runs every input of the Data acquisition windows is greyed out and keeps its value (`ui/scan_input_lock.py`): only STOP, Pause / Resume and the emergency buttons stay. A locked input also ignores the mouse, the wheel and the keys (a page may enable a drop-down again for a moment). The same during a scan of another Data acquisition program (the other server, the Assistant: the shared scan lock). Also greyed out then: Data format (entry, card, window) and, in Data storage, the project, password, Connect, Disconnect and the folder of the new files (the Assistant's *Change folder / prefix…* too). Under each image, as the level bar of ARPES viewer:
 **Min% / Max%** (ends of the colour window as a percentage of the image's range, so a setting carries
 from one frame or scan to the next), **Gamma** (0.05 .. 5, display only, applied through the colour
 table: no extra memory) and **Clip** (1 .. 99 % percentile; right-click: other pairs). **Right-click

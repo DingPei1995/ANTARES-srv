@@ -27,7 +27,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 
-from PyQt5.QtCore import QEvent                                          # noqa: E402
+from PyQt5.QtCore import QEvent, Qt as _Qt                               # noqa: E402
+from PyQt5.QtTest import QTest                                           # noqa: E402
 from PyQt5.QtWidgets import QApplication, QMessageBox                     # noqa: E402
 
 from acquisition.engine import ScanManager                               # noqa: E402
@@ -101,8 +102,6 @@ def main():
           and len({c.geometry().left() for c in main_cards}) == 3)
     scaler = main_panel.cards_holder._scaler
     card = next(c for c, b in scaler.opens.items() if b is main_panel.buttons["vacuum"])
-    from PyQt5.QtTest import QTest
-    from PyQt5.QtCore import Qt as _Qt
     check("the cards have no visible Open button; their height is proportional to their width",
           all(b.isHidden() for b in scaler.opens.values()) and abs(card.height() - card.width() * 0.36) < 3,
           (card.width(), card.height()))
@@ -238,6 +237,69 @@ def main():
     acq._show(scans.status())
     pump(0.2)
     check("scan ended: the entries are enabled again", shell.fixed["acq:spem"].isEnabled())
+
+    # ---- a scan of this program (state forced): Data format, the data connection, the inputs (owner, 2026-12-14) --
+    recording = acq.open_key("@recording")
+    pump(0.4)
+    card = recording.page.card if hasattr(recording.page, "card") else None
+    if card is None:
+        from ui.acquisition import DataConnectionCard
+        card = next(iter(recording.page.findChildren(DataConnectionCard)), None)
+    focus_page = ctx2.windows["acq:focus"]
+    acq.shell.show_window(focus_page)
+    real_status = scans.status
+
+    def running():
+        state = dict(real_status())
+        state.update(state="running", scan="focus")
+        return state
+    scans.status = running
+    scans.is_busy = lambda: True
+    acq._show(running())
+    pump(1.2)                                           # the input lock (0.3 s) and the card (1 s) see the scan
+    check("during a scan: the Data format entry and card are greyed out (the file cannot change)",
+          not shell.fixed["acq:@format"].isEnabled() and not acq.cards["@format"].isEnabled())
+    check("during a scan: project, password, Connect, Disconnect and the folder of the new files are greyed out",
+          card is not None and not any(w.isEnabled() for w in (card.project, card.password, card.connect_button,
+                                                                card.disconnect_button, card.folder_button)))
+    from PyQt5.QtWidgets import QComboBox
+    from PyQt5.QtGui import QWheelEvent
+    from PyQt5.QtCore import QPoint, QPointF
+    combo = next(c for c in focus_page.findChildren(QComboBox) if c.count() > 1)
+    before = combo.currentIndex()
+    combo.setEnabled(True)                              # a page that enables it again between two looks of the lock
+    for delta in (-120, 120, -120):
+        app.sendEvent(combo, QWheelEvent(QPointF(5, 5), QPointF(combo.mapToGlobal(QPoint(5, 5))), QPoint(0, 0),
+                                         QPoint(0, delta), _Qt.NoButton, _Qt.NoModifier, _Qt.ScrollUpdate, False))
+    QTest.mouseClick(combo, _Qt.LeftButton)
+    check("during a scan: a drop-down enabled again by its page still does not change (wheel and click swallowed)",
+          combo.currentIndex() == before and not combo.view().isVisible(), (before, combo.currentIndex()))
+    pump(0.5)
+    check("during a scan: the drop-down is greyed out again", not combo.isEnabled())
+    scans.status = real_status
+    del scans.is_busy
+    acq._show(scans.status())
+    pump(1.2)
+    check("after the scan: Data format, the data connection and the drop-downs are usable again",
+          shell.fixed["acq:@format"].isEnabled() and card.project.isEnabled() and card.folder_button.isEnabled()
+          and combo.isEnabled())
+
+    # ---- a scan on the OTHER server (the shared scan lock): this program is locked the same way --------------------
+    other = {"scan": "SPEM", "program": "Data acquisition", "host": "srv11", "pid": 1, "started": "2026-12-14 10:00:00"}
+    real_other = scans.other_scan
+    scans.other_scan = lambda: other
+    acq._other_state()
+    pump(2.6)                                           # the input lock reads the shared lock every 2 s
+    check("a scan on the other server: the measurement entries, Data format, the inputs and the data connection "
+          "are greyed out; STOP SCAN stays usable",
+          not shell.fixed["acq:focus"].isEnabled() and not shell.fixed["acq:@format"].isEnabled()
+          and not combo.isEnabled() and not card.folder_button.isEnabled() and acq.stop.isEnabled()
+          and "srv11" in acq.state.text(), acq.state.text()[:120])
+    scans.other_scan = real_other
+    acq._other_state()
+    pump(2.6)
+    check("the other server's scan ended: everything usable again", shell.fixed["acq:focus"].isEnabled()
+          and combo.isEnabled() and card.folder_button.isEnabled())
     acq.force_close = True
     acq.close()
     pump(1.0)

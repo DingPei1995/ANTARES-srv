@@ -16,7 +16,9 @@ pumps of the beamline), `poll_chamber_period_s` 3 s (main and prep chambers). To
 the screen (the widest, Main Chamber Positions, 1673 px beside the 206 px list); Staff mode shows the staff entries;
 during a scan the measurement entries are greyed as their cards; the Beamtime Assistant's Data acquisition; the
 pressures of the vacuum page update every
-10 s (3 s for the main / prep chambers).
+10 s (3 s for the main / prep chambers). Scan locks: with Data acquisition open on srv11 AND srv12, start a short scan
+on one: on the other, are the measurement entries, Data format, every input (the analyser drop-downs: try the wheel)
+and Data storage greyed out, STOP SCAN usable; and back after the end.
 **2026-12-12, window sizes and density (Python Control):** every window opens as large as its content (within the
 screen) and was checked to show everything without scroll bars on a 1920x1080 screen (cloud, Xvfb, Inter font):
 main panel, the panels, vacuum chamber, Motor limits (two columns), the Data acquisition launcher and every scan

@@ -227,6 +227,8 @@ class MainPanel(QtWidgets.QMainWindow):
             quick.addWidget(self.folder_line, 1)
             quick.addWidget(self.folder_quick)
             column.addLayout(quick)
+            if hasattr(self.storage, "lock_also"):     # greyed out while a scan runs, with the card's inputs
+                self.storage.lock_also(self.folder_quick)
         # where no connection is needed (development PC, the twin, manual mode): a local data folder
         self.folder_row = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(self.folder_row)

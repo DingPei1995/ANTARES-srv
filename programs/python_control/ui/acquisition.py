@@ -655,8 +655,41 @@ class DataConnectionCard(QFrame):
 
     COLOURS = {"red": "#d32f2f", "orange": "#f39c12", "blue": "#1e88e5", "green": "#2e7d32", "grey": "#9e9e9e"}
 
+    def lock_also(self, *widgets):
+        """Widgets outside this card that change the data connection (the Beamtime Assistant's "Change folder /
+        prefix..."): greyed out with the card's own inputs while a scan runs."""
+        self._lock_also = getattr(self, "_lock_also", []) + list(widgets)
+        self._scan_lock(force=True)
+
+    def scan_running(self):
+        """A scan of this program, or of another Data acquisition program (srv11 / srv12 / the Assistant)."""
+        try:
+            return bool(self.ctx.scans.is_busy() or self.ctx.scans.other_scan() is not None)
+        except Exception:                               # noqa: BLE001 (home folder not readable a moment)
+            return False
+
+    def _scan_lock(self, force=False):
+        """While a scan runs the project, the password, Connect, Disconnect and the folder of the new files are greyed
+        out (owner, 2026-12-14): the file of the scan goes to the folder it started with."""
+        locked = self.scan_running()
+        if not force and locked == getattr(self, "_scan_locked", None):
+            return
+        self._scan_locked = locked
+        tip = "Locked while a scan runs: change it after the end of the scan." if locked else ""
+        for widget in [self.project, self.password, self.connect_button, self.disconnect_button,
+                       self.folder_button] + getattr(self, "_lock_also", []):
+            try:
+                widget.setEnabled(not locked)
+                if locked:
+                    widget.setToolTip(tip)
+                elif widget.toolTip() == "Locked while a scan runs: change it after the end of the scan.":
+                    widget.setToolTip("")
+            except RuntimeError:                        # a widget of the Assistant closed
+                pass
+
     def _tick(self):
         self._show()
+        self._scan_lock()
         self._ticks += 1
         if self._ticks % 2 == 1:                        # the ScanServer (Tango) read every 2 s only
             try:
@@ -1255,7 +1288,7 @@ class AcquisitionWindow(BaseWindow):
         if not busy and not self.beamline_scan and not getattr(self, "other_scan", None) \
                 and not getattr(self, "data_locked", False):
             return None
-        keep = {"@analyser", "@recording", "@viewer", "@format"}
+        keep = {"@analyser", "@recording", "@viewer"}   # not Data format: no change of the file during a scan (owner)
         if busy:
             scan = status.get("scan")
             if scan in TAB_ORDER:
@@ -1282,8 +1315,8 @@ class AcquisitionWindow(BaseWindow):
         for key, card in getattr(self, "cards", {}).items():
             locked = keep is not None and key not in keep
             card.setEnabled(not locked)
-            card.setToolTip("Locked: %s. Only %s the settings (Analyser, Data viewer, Data format) can be opened "
-                            "until then." % (why, "its window and" if busy else "") if locked else "")
+            card.setToolTip("Locked: %s. Only %s the Analyser page and the Data viewer can be opened until then."
+                            % (why, "its window," if busy else "") if locked else "")
         self.locked_reason = why if keep is not None else ""
 
     def is_locked(self, key):

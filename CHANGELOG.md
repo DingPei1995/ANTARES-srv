@@ -62,6 +62,17 @@ saves no Tango time (the poller reads what is subscribed, whatever the layout) a
 - Overview cards: no Open button, a click on the card opens it (the hidden button is pressed: the same questions and
   locks); height about a third of the width (owner: "too narrow"), larger title and text.
 
+**Data acquisition: what a scan locks (owner, same day); merged into main.**
+- Data format is locked during a scan (entry, card, its window's inputs): the file cannot change while measuring.
+- Data storage: the project, password, Connect, Disconnect and the folder of the new files are greyed out during a
+  scan, and the Assistant's "Change folder / prefix…" with them (`DataConnectionCard.lock_also`); before, they only
+  refused with a message.
+- A drop-down of the analyser settings could still be turned with the wheel during a scan: a page enables some inputs
+  again (e.g. the cells of the regions table by mode) and the lock greys them out again only every 0.3 s. Every
+  locked input now also swallows the mouse, wheel and key events while the lock is on (`ui/scan_input_lock.py`).
+- A scan on the other server (or in the Assistant), seen through the shared scan lock, locks this program the same
+  way as its own scan (inputs, Data format, data connection; STOP SCAN stays and stops it).
+
 ## 2026-12-12
 
 **Python Control: Analyser page, integrated EDC on right-click.** Right-click on the E vs K image of the Analyser page

@@ -699,9 +699,10 @@ def main():
     pump(0.4)
     locked = sorted(k for k, card in acq.cards.items() if not card.isEnabled())
     open_ = sorted(k for k, card in acq.cards.items() if card.isEnabled())
-    check("scan running: only Map/Cut and the settings (Analyser, Data viewer, Data format) can be opened",
-          open_ == sorted(["map_cut", "@analyser", "@viewer", "@format"])
-          and locked == sorted(["motor_scan", "photon_energy", "spem", "focus", "beamline_alignment",
+    check("scan running: only Map/Cut, the Analyser page and the Data viewer can be opened (not Data format: "
+          "owner, 2026-12-14)",
+          open_ == sorted(["map_cut", "@analyser", "@viewer"])
+          and locked == sorted(["@format", "motor_scan", "photon_energy", "spem", "focus", "beamline_alignment",
                                 "sigray_mcp", "beamline_scan", "@custom"]), (open_, locked))
     refused_window = acq.open_key("spem")
     allowed_window = acq.open_key("@analyser")
