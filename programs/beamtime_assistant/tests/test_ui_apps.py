@@ -205,7 +205,8 @@ def test_previous_scans_are_offered_to_targets_and_positions_and_arpes_viewer_se
     twin = TwinWindow(panel)
     goto = move_measure.positions_of(t)
     assert all(b.isEnabled() for b in twin.buttons) and twin.values["srn"].text() == f"{goto['srn']:.3f}"
-    assert "Targets & positions" in twin.source.text()
+    card = twin.findChild(qt.QtWidgets.QFrame, "card")                # its card: "Go to position of Targets & positions"
+    assert twin.source.text().startswith("from ") and "Targets & positions" in card.title.text()
     twin.press(None)
     end = time.time() + 30
     while "Moving" in twin.status.text() and time.time() < end:

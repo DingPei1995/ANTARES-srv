@@ -22,19 +22,6 @@ MEASURE = (("Coarse SPEM", "rough", "S-T × S-Z around the position, piezo centr
            ("Piezo SPEM", "fine", "PI X × PI Y, 0 … 300 µm"),
            ("Map", "map", "deflector map at E_F"))
 AXES = (("ST", "st"), ("SZ", "sz"), ("SN", "sn"), ("SRn", "srn"), ("SRz", "srz"), ("optic", "optic"))
-STYLE = """
-QWidget#Twin { background: #f6f7f9; }
-QLabel#Title { font-size: 18px; font-weight: bold; color: #1d2b3a; }
-QLabel#Sub { color: #6b7785; }
-QFrame#Card { background: white; border: 1px solid #dde2e8; border-radius: 6px; }
-QLabel#Key { color: #6b7785; }
-QLabel#Value { font-weight: bold; color: #1d2b3a; }
-QPushButton { padding: 6px 12px; border: 1px solid #c4ccd6; border-radius: 4px; background: white; }
-QPushButton:hover { background: #eef3fa; }
-QPushButton#Primary { background: #2b6cb0; color: white; border-color: #2b6cb0; font-weight: bold; }
-QPushButton#Primary:hover { background: #245a93; }
-QPushButton:disabled { color: #a9b2bd; background: #f0f2f5; border-color: #dde2e8; }
-"""
 
 
 class Bus(QtCore.QObject):
@@ -61,74 +48,57 @@ class TwinWindow(QtWidgets.QWidget):
 
     def __init__(self, panel):
         super().__init__()
-        self.setObjectName("Twin")
-        self.setStyleSheet(STYLE)
+        from ..ui import look
+        look.apply(self, self)
         self.setWindowTitle("Digital twin — agent training")
         self.panel, self.a = panel, panel.a
         self.bus = Bus()
         self.bus.done.connect(self._done)
         self._shown = None
 
-        title = QtWidgets.QLabel("Digital twin")
-        title.setObjectName("Title")
-        font = title.font()
-        font.setPointSizeF(font.pointSizeF() * 1.4)
-        font.setBold(True)
-        title.setFont(font)
-        sub = QtWidgets.QLabel("For training the agent · nothing real moves")
-        sub.setObjectName("Sub")
-
-        card = QtWidgets.QFrame()
-        card.setObjectName("Card")
-        cl = QtWidgets.QVBoxLayout(card)
-        cl.setContentsMargins(14, 10, 14, 12)
-        cl.setSpacing(8)
-        self.source = QtWidgets.QLabel()
-        self.source.setObjectName("Sub")
+        card, cl = look.card("Go to position of Targets & positions",
+                             "The 'go to' row of Targets & positions (the last operation of Stage & Optics, Rotate "
+                             "sample or the quick sample rotation, an answer of ARPES viewer included): what Go to "
+                             "position would send. The twin moves there, axis by axis as the safety rules order them.")
+        self.source = look.label("", "muted")
         self.source.setWordWrap(True)
         cl.addWidget(self.source)
         grid = QtWidgets.QGridLayout()
         grid.setHorizontalSpacing(18)
         grid.setVerticalSpacing(2)
         self.values = {}
-        for i, (label, key) in enumerate(AXES):
-            k = QtWidgets.QLabel(label)
-            k.setObjectName("Key")
-            v = QtWidgets.QLabel("–")
-            v.setObjectName("Value")
+        for i, (name, key) in enumerate(AXES):
+            k = look.label(name, "tableHead")
+            v = look.label("–", "cardTitle")
             grid.addWidget(k, 0, i, QtCore.Qt.AlignCenter)
             grid.addWidget(v, 1, i, QtCore.Qt.AlignCenter)
             self.values[key] = v
         cl.addLayout(grid)
 
         self.buttons = []
-        move = QtWidgets.QPushButton("Move there")
-        move.setObjectName("Primary")
-        move.setToolTip("Move the twin to these positions (axis by axis, as the safety rules order them): the "
-                        "'go to' row of Targets & positions")
+        move = look.button("Move there", "go", "Move the twin to these positions (axis by axis, as the safety rules "
+                                               "order them)")
         move.clicked.connect(lambda: self.press(None))
         self.buttons.append(move)
         measure = QtWidgets.QHBoxLayout()
-        measure.addWidget(QtWidgets.QLabel("Move and measure:"))
+        measure.addWidget(look.label("Move and measure", "rowName"))
         for text, job, tip in MEASURE:
-            b = QtWidgets.QPushButton(text)
-            b.setToolTip(tip)
+            b = look.button(text, "command", tip)
             b.clicked.connect(lambda _=False, j=job: self.press(j))
             measure.addWidget(b)
             self.buttons.append(b)
+        measure.addStretch(1)
+        cl.addWidget(move)
+        cl.addLayout(measure)
 
-        self.status = QtWidgets.QLabel("Ready.")
-        self.status.setObjectName("Sub")
+        self.status = look.label("Ready.", "muted")
         self.status.setWordWrap(True)
 
         box = QtWidgets.QVBoxLayout(self)
-        box.setContentsMargins(14, 12, 14, 12)
-        box.setSpacing(8)
-        box.addWidget(title)
-        box.addWidget(sub)
+        box.setContentsMargins(18, 14, 18, 14)
+        box.setSpacing(10)
+        box.addWidget(look.title_bar("Digital twin", "For training the agent · nothing real moves"))
         box.addWidget(card)
-        box.addWidget(move)
-        box.addLayout(measure)
         box.addWidget(self.status)
         box.addStretch(1)
         self.timer = QtCore.QTimer(self)
@@ -150,13 +120,13 @@ class TwinWindow(QtWidgets.QWidget):
         for b in self.buttons:
             b.setEnabled(bool(target) and not busy)
         if not target:
-            self.source.setText("No positions yet: open Targets & positions (after Samples and devices done); its "
-                                "'go to' row is what the twin moves to.")
+            self.source.setText("No positions yet: open Targets & positions; its 'go to' row is what the twin moves "
+                                "to.")
             for v in self.values.values():
                 v.setText("–")
             return
         no_optic = " · macro mirror: no optic axis" if getattr(self.a.stage, "no_optic", False) else ""
-        self.source.setText(f"Targets & positions, go to · {where}{no_optic}")
+        self.source.setText(f"from {where}{no_optic}")
         for key, v in self.values.items():
             value = target.get(key)
             v.setText("–" if value is None else f"{float(value):.3f}")
@@ -165,7 +135,7 @@ class TwinWindow(QtWidgets.QWidget):
         try:
             self.twin_do(job)
         except Exception as exc:                                 # noqa: BLE001
-            self.status.setText(f"<span style='color:#c00'>{exc}</span>")
+            self.status.setText(f"<span style='color:#b91c1c'>{exc}</span>")
 
     def twin_do(self, job):
         if self.a.world is None:

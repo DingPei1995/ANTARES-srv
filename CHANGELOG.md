@@ -12,6 +12,24 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-15
 
+**Beamtime Assistant: the AI assistant and the digital twin updated again, still hidden (owner: "update the AI
+assistant and the digital twin, keep them hidden, their UI consistent with the other pages").**
+- The AI assistant window, the agent's window (approvals) and the twin's window have the look of the main panel and of
+  Python Control's pages: its style sheet, page title, white cards, the blue main button (Copy the prompt, Approve,
+  Move there), the red STOP (`ui/look.py`); the explanations are tooltips of the card titles, no long texts.
+- The agent's moves and scans also wait while ANOTHER Data acquisition program scans (the scan lock shared by srv11
+  and srv12, 2026-12-14): before, only a scan of this program held it (`MainPanel.other_scan`, `busy_elsewhere`;
+  beamline only, the twin takes no lock). The AI assistant's lines: the project connected, Targets & positions in the
+  quick-rotation-only mode, the other program's scan.
+- **Python Control, tab layout: a crash found on the way.** Opening Data acquisition from the Assistant crashed Qt
+  (segmentation fault): the overview cards are as high as a fraction of their width, so wider cards made a scroll bar
+  appear, the page 14 px narrower, the cards shorter, the scroll bar go... (852 <-> 866 px without end). It can happen
+  at some window sizes on the servers too. When the width flips between two values a scroll bar apart, the narrower
+  layout is kept (`ui/shell.py` `_CardScaler.scale`; check in `tests/test_stability.py`). The user guide's Data
+  acquisition screenshots (17, 18) are taken again.
+- Still hidden: `ui.ai_assistant` false on the servers, no twin icon. The twin's loop tests were run (owner's
+  request): all pass. User guide sections 9-10 and screenshots, twin README, technical document.
+
 **Python Control: stability check (owner: what happens when the communication breaks, whether Python Control and
 COOX disturb each other, whether the commands can overload a device, the project's server lost while saving).**
 Read through the Tango access, the poller, the scan engine, the analyser (Tango and TCP), the NeXus writer and the

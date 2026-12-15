@@ -21,6 +21,10 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 - A real scan: the log lines CONTACT LOST / contact back if they occur (how often, how long); a scan with the data
   connection lost on purpose is not to be tried on a user's data (the simulation test covers it).
 
+**Beamtime Assistant, AI assistant / agent / twin windows (2026-12-15, hidden on the servers):** nothing to check
+there unless the AI assistant is opened to users; then: the agent waits while Data acquisition scans on the OTHER
+server (its line "waits: a scan runs in another Data acquisition program").
+
 **Python Control, tab layout (2026-12-14; `"ui_layout": "windows"` in config/settings.json gives the former layout):**
 - Every page fits the real screen (the widest, Main Chamber Positions, 1673 px beside the 206 px list); the cards of
   the overviews (3 a row) and the Back button (top right) are easy to use; the readings (green) are clear on the

@@ -954,15 +954,34 @@ class MainPanel(QtWidgets.QMainWindow):
         return {id(keep): "keep", id(drop): "disconnect"}.get(id(box.clickedButton()), "")
 
     def busy_elsewhere(self) -> str:
-        """What the person runs now that the AI agent must not cross: a scan of Data acquisition (in this program),
-        a Go to position of Targets & positions; "" when free."""
+        """What the person runs now that the AI agent must not cross: a scan of Data acquisition (in this program, or
+        of another Data acquisition program on srv11 / srv12: the scan lock), a Go to position of Targets & positions;
+        "" when free."""
         from .acquisition_host import scan_busy
         if self.acq is not None and scan_busy(self.acq):
             return "Data acquisition is measuring"
+        other = self.other_scan()
+        if other:
+            return "a scan runs in another Data acquisition program (%s)" % other
         running = getattr(self.move_measure, "running", None)
         if running is not None and running.is_alive():
             return "Go to position is moving the motors"
         return ""
+
+    def other_scan(self) -> str:
+        """The scan of ANOTHER Data acquisition program (Python Control's scan lock, shared by srv11 and srv12), in
+        words; "" when none. Only on the beamline (backend tango): the twin and the simulation take no lock."""
+        if self.a.settings.get("backend") != "tango":
+            return ""
+        try:
+            from acquisition import scan_lock
+            owner = scan_lock.holder()
+            mine = getattr(self.acq.ctx.scans, "_lock_token", None) if self.acq is not None and self.acq.ctx else None
+            if owner is None or owner.get("token") == mine:
+                return ""
+            return scan_lock.describe(owner)
+        except Exception:                                   # noqa: BLE001 (the lock file not readable: as no scan)
+            return ""
 
     def shutdown(self, forget=False):
         """Close every window opened from the panel, stop what they read, end ARPES viewer and Data acquisition.

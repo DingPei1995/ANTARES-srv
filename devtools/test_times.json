@@ -6,17 +6,33 @@
    "seconds": 265.0
   }
  ],
+ "beamtime_assistant:test_loop": [
+  {
+   "date": "2026-12-15 13:36",
+   "host": "vm",
+   "seconds": 4.9
+  }
+ ],
+ "beamtime_assistant:test_routine": [
+  {
+   "date": "2026-12-15 13:44",
+   "host": "vm",
+   "seconds": 473.6
+  }
+ ],
+ "beamtime_assistant:test_twin_and_agent_update": [
+  {
+   "date": "2026-12-15 13:36",
+   "host": "vm",
+   "seconds": 2.7
+  },
+  {
+   "date": "2026-12-15 13:39",
+   "host": "vm",
+   "seconds": 3.2
+  }
+ ],
  "beamtime_assistant:test_ui_apps": [
-  {
-   "date": "2026-12-11 11:01",
-   "host": "vm",
-   "seconds": 87.0
-  },
-  {
-   "date": "2026-12-11 11:53",
-   "host": "vm",
-   "seconds": 89.3
-  },
   {
    "date": "2026-12-14 11:36",
    "host": "vm",
@@ -56,6 +72,16 @@
    "date": "2026-12-14 13:36",
    "host": "vm",
    "seconds": 105.0
+  },
+  {
+   "date": "2026-12-15 13:44",
+   "host": "vm",
+   "seconds": 89.0
+  },
+  {
+   "date": "2026-12-15 14:10",
+   "host": "vm",
+   "seconds": 86.9
   }
  ],
  "python_control:test_acquisition_modes": [
@@ -392,6 +418,11 @@
    "date": "2026-12-15 13:13",
    "host": "vm",
    "seconds": 15.2
+  },
+  {
+   "date": "2026-12-15 13:46",
+   "host": "vm",
+   "seconds": 15.2
   }
  ],
  "python_control:test_tab_layout": [
@@ -434,14 +465,14 @@
    "date": "2026-12-15 13:08",
    "host": "vm",
    "seconds": 27.5
+  },
+  {
+   "date": "2026-12-15 13:47",
+   "host": "vm",
+   "seconds": 27.4
   }
  ],
  "python_control:test_ui_panels": [
-  {
-   "date": "2026-12-14 11:26",
-   "host": "vm",
-   "seconds": 60.0
-  },
   {
    "date": "2026-12-14 11:31",
    "host": "vm",
@@ -486,6 +517,11 @@
    "date": "2026-12-15 13:08",
    "host": "vm",
    "seconds": 58.4
+  },
+  {
+   "date": "2026-12-15 14:12",
+   "host": "vm",
+   "seconds": 60.2
   }
  ],
  "python_control:test_viewer": [
@@ -542,11 +578,6 @@
  ],
  "srv:pytest tests": [
   {
-   "date": "2026-12-12 09:46",
-   "host": "vm",
-   "seconds": 77.9
-  },
-  {
    "date": "2026-12-14 11:38",
    "host": "vm",
    "seconds": 83.2
@@ -590,6 +621,11 @@
    "date": "2026-12-15 13:12",
    "host": "vm",
    "seconds": 83.5
+  },
+  {
+   "date": "2026-12-15 14:11",
+   "host": "vm",
+   "seconds": 81.4
   }
  ]
 }

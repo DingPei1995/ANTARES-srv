@@ -11,7 +11,9 @@ Stability under sudden failures (stability check, 2026-12-15):
   the scan finishes, the log says where each part is; a disk that hangs inside a write: the scan stops within
   stall_s and the points in memory are saved apart (no h5py);
 - the devices of one controller (PREVAC) are read one after the other, never in parallel;
-- the Analyser page's Live image pauses while a scan runs.
+- the Analyser page's Live image pauses while a scan runs;
+- the overview cards (tab layout) do not flip for ever between two widths when a scroll bar comes and goes (Qt
+  crashed, Data acquisition opened from the Beamtime Assistant).
 
     QT_QPA_PLATFORM=offscreen python tests/test_stability.py
 """
@@ -40,6 +42,7 @@ from tango_access.backend_sim import SimBackend                         # noqa: 
 from tango_access.errors import TangoAccessError                        # noqa: E402
 
 CHECKS = []
+APP = []
 SN = "i12-m-cx1/ex/sample-mt_sn"
 MAP = {"regions": [{"enabled": True, "mode": "Fixed", "lens_mode": "L4Ang0d8", "pass_energy": "PE050",
                     "fix_energy": 95.0, "step_time_ms": 10, "n_scans": 1, "position": "All",
@@ -463,7 +466,29 @@ def analyser_page_checks():
     poller.stop()
 
 
+def card_scaler_checks():
+    from PyQt5.QtWidgets import QApplication, QFrame, QLabel, QVBoxLayout, QWidget
+    from ui import shell
+    APP.append(QApplication.instance() or QApplication([]))     # kept: a collected QApplication ends the process
+    holder = QWidget()
+    for i in range(3):
+        card = QFrame(holder)
+        QVBoxLayout(card).addWidget(QLabel("card %d" % i))
+    scaler = shell._CardScaler(holder, 3, 12, 0.36)
+    widths = []
+    for width in (866, 852, 866, 852):                  # a scroll bar that comes and goes
+        holder.resize(width, 400)
+        scaler.busy = True                              # as in eventFilter: one call per width
+        scaler.scale()
+        scaler.busy = False
+        widths.append(holder.findChildren(QFrame)[0].width())
+    narrow = (852 - 12 * 2) // 3 - 1
+    check("tab layout: a width flipping by a scroll bar keeps the narrower cards (no endless resizing, no crash)",
+          widths[2:] == [narrow, narrow], widths)
+
+
 def main():
+    card_scaler_checks()
     comm_checks()
     motor_checks()
     one_key_checks()

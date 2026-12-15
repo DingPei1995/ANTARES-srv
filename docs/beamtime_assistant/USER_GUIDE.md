@@ -406,16 +406,21 @@ invent; the panels, QuickAlignment's computations and the data folder stay yours
 (written when the program starts; Claude desktop: *Settings → Developer → Edit config*; LM Studio: *mcp.json*).
 It does not change from one beamtime to the next: the server works on the Beamtime Assistant open on screen.
 
-**Each beamtime**: the **AI assistant** card of the main panel. Its window is the main panel's, not ARPES viewer's: it stays open whether ARPES viewer is open or not, and it monitors every card.
+**Each beamtime**: the **AI assistant** card of the main panel (hidden on the beamline servers until it is opened to
+users: `ui.ai_assistant`). Its window is the main panel's, not ARPES viewer's: it stays open whether ARPES viewer is
+open or not, and it monitors every card. It has the look of the main panel and of Python Control's pages (cards, the
+blue main button, the red STOP); the explanations are in the tooltips of the card titles.
 
 ![The AI assistant window](images/14_ai_assistant.png)
 
-- **Top**: one line per card — Data storage (connected or not, the data folder), Current optics, Samples & devices
-  (plate, sample configuration, samples done, heights), Targets & positions (the *go to* row: where Go to position
-  would go), ARPES viewer (open or not), Data acquisition (open, scan running), Motor positions, the agent (paused,
-  waiting for you, last step) — and a yellow button when a move, a scan or a question waits for approval.
-- While **you** measure in Data acquisition or move with Go to position, the agent's moves and scans are refused
-  ("Not now"); it waits and tries again. With the **macro mirror** (Current optics) the agent leaves out the focus
+- **Top**, the card *Main panel*: one line per card — Data storage (connected or not, the project and its folder,
+  the data folder), Current optics, Samples & devices (plate, sample configuration, samples done, heights), Targets &
+  positions (the *go to* row: where Go to position would go; *quick sample rotation only* without a sample
+  configuration), ARPES viewer (open or not), Data acquisition (open, scan running, a scan of another Data
+  acquisition program), Motor positions, the agent (paused, waiting for you, last step) — and a blue button when a
+  move, a scan or a question waits for approval.
+- While **you** measure in Data acquisition (on this server or on the other one: the scan lock of srv11 / srv12) or
+  move with Go to position, the agent's moves and scans are refused ("Not now"); it waits and tries again. With the **macro mirror** (Current optics) the agent leaves out the focus
   steps and moves no optic axis.
 
 - **Left**: tick the options and press **Copy the prompt**, then paste it into the AI app.
@@ -431,7 +436,8 @@ It does not change from one beamtime to the next: the server works on the Beamti
   panel says *agent ready / paused* and how many approvals wait.
 
 When a move or a scan, or a question, waits for you, the **agent window** comes up by itself: approve or reject
-there (only there).
+there (only there). Its cards: the state machine with the targets and the positions now, the latest judgment, what
+waits for approval (**Approve** in blue), and the conversation with the agent.
 
 ![The agent window](images/15_agent_window.png)
 
@@ -578,8 +584,8 @@ heights and the optic slightly off, crystals turned in-plane) — plus a **Digit
 
 ![The digital twin](images/16_twin_window.png)
 
-It shows the *go to* row of Targets & positions (what Go to position would send: the last operation of Stage &
-Optics or Rotate sample): **Move there** moves the twin to it; **Coarse SPEM**, **Piezo SPEM** and **Map** move and
+It has the look of the other pages. Its card shows the *go to* row of Targets & positions (what Go to position would
+send: the last operation of Stage & Optics, Rotate sample or the quick sample rotation): **Move there** moves the twin to it; **Coarse SPEM**, **Piezo SPEM** and **Map** move and
 measure there; the new file opens in ARPES viewer. **Data acquisition** opened from the twin's main panel measures
 the same twin (a SPEM there moves the twin's stage and shows its samples), and the twin follows **Current optics**
 (the macro mirror: a large spot, nothing to focus). The twin's plate photo and sample configuration are in

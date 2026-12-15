@@ -162,9 +162,11 @@ class MonitorWindow(QtWidgets.QMainWindow):
 
     # ------------------------------------------------------------------ layout
     def _build(self):
+        from . import look
         a = self.a
         top = QtWidgets.QHBoxLayout()
-        self.info = QtWidgets.QLabel()
+        top.setSpacing(8)
+        self.info = look.label("", "muted")
         self.autonomy = QtWidgets.QComboBox()
         self.autonomy.addItems(["L0", "L1", "L2"])
         self.autonomy.setCurrentText(a.settings["autonomy"])
@@ -180,11 +182,17 @@ class MonitorWindow(QtWidgets.QMainWindow):
         b_photo.clicked.connect(self._register_photo)
         b_panels = QtWidgets.QPushButton("Undulator / optics…")
         b_panels.clicked.connect(lambda: PanelDialog(self.a, self).exec_())
-        stop = QtWidgets.QPushButton("STOP")
-        stop.setStyleSheet("background:#c00;color:white;font-weight:bold;padding:6px 18px;")
+        stop = look.button("STOP", "stop", "Stop the running scan and every axis now; what waits for approval is "
+                                           "rejected.")
         stop.clicked.connect(self._stop)
-        top.addWidget(self.info)
-        top.addWidget(QtWidgets.QLabel("Autonomy"))
+        heading = QtWidgets.QVBoxLayout()
+        heading.setSpacing(2)
+        heading.addWidget(look.label("Agent", "pageTitle", "Where the agent's moves, scans and questions wait for you: "
+                                     "only here can they be approved, and the autonomy changed."))
+        heading.addWidget(self.info)
+        top.addLayout(heading)
+        top.addSpacing(12)
+        top.addWidget(look.label("Autonomy", "rowName"))
         top.addWidget(self.autonomy)
         top.addStretch(1)
         for b in (b_folder, b_session, b_photo, b_panels, stop):
@@ -203,16 +211,15 @@ class MonitorWindow(QtWidgets.QMainWindow):
         self.targets.horizontalHeader().setStretchLastSection(True)
         self.positions = QtWidgets.QLabel()
         self.positions.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
-        left = QtWidgets.QVBoxLayout()
-        left.addWidget(QtWidgets.QLabel("<b>State machine</b>"))
+        self.positions.setObjectName("mono")
+        lw, left = look.card("State machine", "The steps of the experiment, the current one highlighted; then the "
+                                              "targets with what is done, and the positions now.")
         left.addWidget(self.states)
         left.addWidget(self.state_text)
-        left.addWidget(QtWidgets.QLabel("<b>Targets</b>"))
+        left.addWidget(look.label("Targets", "cardTitle"))
         left.addWidget(self.targets)
-        left.addWidget(QtWidgets.QLabel("<b>Now</b>"))
+        left.addWidget(look.label("Now", "cardTitle"))
         left.addWidget(self.positions)
-        lw = QtWidgets.QWidget()
-        lw.setLayout(left)
         lw.setMaximumWidth(330)
 
         # centre: the latest judgment
@@ -221,12 +228,10 @@ class MonitorWindow(QtWidgets.QMainWindow):
         self.figure.setMinimumSize(600, 380)
         self.verdict = QtWidgets.QLabel()
         self.verdict.setWordWrap(True)
-        centre = QtWidgets.QVBoxLayout()
-        centre.addWidget(QtWidgets.QLabel("<b>Latest judgment</b>"))
+        self.figure.setObjectName("muted")
+        cw, centre = look.card("Latest judgment", "The last image the agent judged, with its verdict.")
         centre.addWidget(self.figure, 1)
         centre.addWidget(self.verdict)
-        cw = QtWidgets.QWidget()
-        cw.setLayout(centre)
 
         # right: approvals
         self.pending = QtWidgets.QListWidget()
@@ -239,13 +244,13 @@ class MonitorWindow(QtWidgets.QMainWindow):
         if manual:
             approve.setToolTip("Manual mode: press when the positions are set (or the scan is measured) on the "
                                "beamline PC. Nothing is sent from this PC.")
-        approve.setStyleSheet("background:#2a7;color:white;font-weight:bold;")
+        approve.setObjectName("go")
         approve.clicked.connect(lambda: self._decide(True))
         reject = QtWidgets.QPushButton("Not done (reject)" if manual else "Reject")
         reject.clicked.connect(lambda: self._decide(False))
-        right = QtWidgets.QVBoxLayout()
-        right.addWidget(QtWidgets.QLabel("<b>To do by hand, then Done</b>" if manual else
-                                         "<b>Waiting for approval</b>"))
+        rw, right = look.card("To do by hand, then Done" if manual else "Waiting for approval",
+                              "A click on a line shows what it would do; Approve sends it (through the safety checks), "
+                              "Reject tells the agent, with the reason if one is typed.")
         right.addWidget(self.pending, 1)
         right.addWidget(self.detail, 2)
         right.addWidget(self.reason)
@@ -253,11 +258,10 @@ class MonitorWindow(QtWidgets.QMainWindow):
         row.addWidget(approve)
         row.addWidget(reject)
         right.addLayout(row)
-        rw = QtWidgets.QWidget()
-        rw.setLayout(right)
         rw.setMaximumWidth(420)
 
         mid = QtWidgets.QSplitter()
+        mid.setHandleWidth(10)
         mid.addWidget(lw)
         mid.addWidget(cw)
         mid.addWidget(rw)
@@ -279,7 +283,8 @@ class MonitorWindow(QtWidgets.QMainWindow):
         step = QtWidgets.QPushButton("Next step (no model)")
         step.setToolTip("Run the first suggestion of the state machine yourself (works without a model)")
         step.clicked.connect(self._next_step)
-        bottom = QtWidgets.QVBoxLayout()
+        bw, bottom = look.card("Conversation", "The model's words, its tool calls and its questions; type to talk "
+                                               "to the agent or to answer it.")
         bottom.addWidget(self.chat, 1)
         row = QtWidgets.QHBoxLayout()
         row.addWidget(self.input, 1)
@@ -288,19 +293,21 @@ class MonitorWindow(QtWidgets.QMainWindow):
         row.addWidget(self.pause)
         row.addWidget(step)
         bottom.addLayout(row)
-        bw = QtWidgets.QWidget()
-        bw.setLayout(bottom)
 
         split = QtWidgets.QSplitter(QtCore.Qt.Vertical)
+        split.setHandleWidth(10)
         split.addWidget(mid)
         split.addWidget(bw)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 2)
         box = QtWidgets.QVBoxLayout()
+        box.setContentsMargins(18, 14, 18, 14)
+        box.setSpacing(12)
         box.addLayout(top)
         box.addWidget(split, 1)
         w = QtWidgets.QWidget()
         w.setLayout(box)
+        look.apply(self, w)
         self.setCentralWidget(w)
         if self.runner is None:
             self.auto.setEnabled(False)
@@ -354,7 +361,7 @@ class MonitorWindow(QtWidgets.QMainWindow):
         exp = self.a.exp
         for i, s in enumerate(STATE_ROWS):
             item = self.states.item(i)
-            item.setBackground(QtGui.QColor("#ffd36b") if s == exp.state else QtGui.QColor("white"))
+            item.setBackground(QtGui.QColor("#dbeafe") if s == exp.state else QtGui.QColor("white"))
         snap = exp.snapshot()
         self.state_text.setText(f"<b>{exp.state}</b> {snap['target'] or ''} — {snap['state_means']} "
                                 f"(tries {snap['tries_in_this_state']}/{snap['max_tries']})")

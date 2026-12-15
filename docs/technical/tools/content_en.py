@@ -114,7 +114,7 @@ BLOCKS = [
         ["Sample configuration", "A QuickAlignment session (`.json`): the plate, the samples and devices with their positions and heights"],
         ["Proposal (Assistant)", "A move or scan of the Beamtime Assistant waiting for a person's approval (`loop/proposals.py`)"],
         ["MCP", "Model Context Protocol: how an AI agent calls the tools of a program"],
-        ["Digital twin", "The Beamtime Assistant's simulated beamline (`twin/`); brought up to the Assistant of 7 Dec 2026, hidden (not on the servers' desktops)"],
+        ["Digital twin", "The Beamtime Assistant's simulated beamline (`twin/`); brought up to the Assistant of 7 and 15 Dec 2026, hidden (not on the servers' desktops)"],
     ], [1.6, 5]),
 
     # ------------------------------------------------------------------ 2
@@ -857,6 +857,7 @@ BLOCKS = [
         ["`ui/chamber.py`", "Motor positions (Python Control's Main Chamber Positions, read only, or its own program on the servers); `PositionsWindow`: the answers to ARPES viewer's buttons"],
         ["`ui/workbench_link.py`, `viewer_app.py`, `viewer_side.py`, `ui/viewer_link.py`", "ARPES viewer: its start, its adaptation, the link with its windows (section 20)"],
         ["`ui/monitor.py`, `ui/assistant_window.py`", "The agent window (approvals, questions) and the AI assistant window"],
+        ["`ui/look.py`", "Python Control's look for the Assistant's own windows (AI assistant, agent, twin): its style sheet, page title, cards, buttons"],
         ["`stage/service.py`, `stage/navigate.py`", "The stage model (QuickAlignment), targets, the next positions from a SPEM cursor, a line on a map, a map point"],
         ["`control/beamline.py`, `control/safety.py`, `control/manual.py`, `control/panels.py`", "Python Control's gateway and scan engine for the Assistant; the safety plan; manual mode; Undulator / optics panels"],
         ["`loop/experiment.py`, `loop/proposals.py`, `loop/journal.py`", "The routine loop (GOTO, LOCATE, FOCUS, ORIENT, MEASURE), the approval queue, the journal"],
@@ -1063,7 +1064,10 @@ BLOCKS = [
           "then brought up to the Assistant of that day as a whole (owner): Data acquisition opened from its main "
           "panel measures the twin's world (the gateway's backend is the twin's, every scan stepped by the engine); "
           "its window moves to the *go to* row of Targets & positions; it follows Current optics (the macro mirror: "
-          "a large spot, no focus). It stays hidden: no icon on the servers."),
+          "a large spot, no focus). It stays hidden: no icon on the servers. Brought up again on 15 Dec 2026 (owner): "
+          "its window, the AI assistant's and the agent's have Python Control's look (`ui/look.py`); it moves to the "
+          "*go to* row of the quick sample rotation too; a scan of another Data acquisition program (the scan lock "
+          "of srv11 / srv12) holds the agent like a scan of this program (`MainPanel.other_scan`)."),
 
     # ------------------------------------------------------------------ 22
     ("h1", "Verification, tests and maintenance"),

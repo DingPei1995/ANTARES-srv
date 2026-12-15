@@ -2,10 +2,14 @@
 
 Left: the prompt for an AI app (with options) and where the MCP settings are (set once).
 Right: the agent's steps as they run, each with the motors it moved (Pause / Resume, STOP), and the journal.
-Top: one line per card of the main panel (Data storage, Current optics, Samples & devices, Targets & positions - the
-positions its Go to position would send -, ARPES viewer, Data acquisition, Motor positions, what waits for approval),
-refreshed every 1.5 s. The agent's moves and scans are not sent while Data acquisition measures or Go to position
-moves (loop/experiment.py busy_elsewhere); the line "Agent" says so.
+Top: one line per card of the main panel (Data storage with the project connected, Current optics, Samples & devices,
+Targets & positions - the positions its Go to position would send, or its quick sample rotation only -, ARPES viewer,
+Data acquisition with a scan of another Data acquisition program (the scan lock of srv11 / srv12), Motor positions,
+what waits for approval), refreshed every 1.5 s. The agent's moves and scans are not sent while Data acquisition
+measures (here or on the other server) or Go to position moves (loop/experiment.py busy_elsewhere); the line "Agent"
+says so.
+
+The look is Python Control's (ui/look.py): page title, cards, the blue main button, the red STOP (owner, 2026-12-15).
 
 It asks `PositionsWindow.handle` (ui/chamber.py; the same requests ARPES viewer's buttons and
 the MCP server send) in this process, so it does not depend on ARPES viewer being open.
@@ -32,7 +36,8 @@ def goto_line(panel) -> str:
     except (RuntimeError, AttributeError):              # the window was closed meanwhile
         return "not opened yet"
     values = ", ".join(f"{AXIS_NAMES.get(k, k)} {v:.3f}" for k, v in target.items() if v is not None)
-    return f"go to ({text}): {values}"
+    quick = "quick sample rotation only (no sample configuration); " if getattr(qa, "quick", False) else ""
+    return f"{quick}go to ({text}): {values}" if values else f"{quick}go to: nothing yet"
 
 
 class _Bus(QtCore.QObject):
@@ -48,17 +53,21 @@ class AssistantWindow(QtWidgets.QWidget):
         self.resize(1250, 820)
         self.seen, self.steps = 0, []
 
+        from . import look
+        look.apply(self, self)
+
         # -- the cards, monitored ---------------------------------------------------
-        mon = QtWidgets.QGroupBox("Main panel")
-        grid = QtWidgets.QGridLayout(mon)
+        mon, mon_box = look.card("Main panel", "Every card of the main panel, read every 1.5 s. The agent's moves and "
+                                 "scans wait while Data acquisition measures or Go to position moves.")
+        grid = QtWidgets.QGridLayout()
         grid.setHorizontalSpacing(14)
-        grid.setVerticalSpacing(2)
+        grid.setVerticalSpacing(3)
         self.monitor = {}
         for row, (key, title) in enumerate((("data", "Data storage"), ("optics", "Current optics"),
                                             ("samples", "Samples & devices"), ("positions", "Targets & positions"),
                                             ("viewer", "ARPES viewer"), ("acquisition", "Data acquisition"),
                                             ("motors", "Motor positions"), ("agent", "Agent"))):
-            head = QtWidgets.QLabel(f"<b>{title}</b>")
+            head = look.label(title, "rowName")
             text = QtWidgets.QLabel()
             text.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
             text.setWordWrap(True)
@@ -66,56 +75,52 @@ class AssistantWindow(QtWidgets.QWidget):
             grid.addWidget(text, row, 1)
             self.monitor[key] = text
         grid.setColumnStretch(1, 1)
-        self.approvals = QtWidgets.QPushButton("Waiting for approval …")
-        self.approvals.setStyleSheet("font-weight: bold; background: #fff3b0; padding: 4px 10px;")
-        self.approvals.setToolTip("Only in the agent window can a move or scan be approved.")
+        mon_box.addLayout(grid)
+        self.approvals = look.button("Waiting for approval …", "go",
+                                     "Only in the agent window can a move or scan be approved.")
         self.approvals.clicked.connect(lambda: self.panel.positions.show_approvals())
         self.approvals.hide()
-        grid.addWidget(self.approvals, len(self.monitor), 0, 1, 2)
+        mon_box.addWidget(self.approvals)
 
         # -- left: the prompt -----------------------------------------------------
-        intro = QtWidgets.QLabel(
-            "Tick what you want, <b>Copy the prompt</b> and paste it into your AI app (Claude, LM Studio with a "
-            "local model …). The agent then works on this experiment through the Beamtime Assistant's MCP server; "
-            "every move waits for your approval in the agent window, which comes up by itself.")
-        intro.setWordWrap(True)
-        self.option_box = QtWidgets.QGroupBox("Options")
+        left, box = look.card("Prompt for an AI app",
+                              "Tick what you want, Copy the prompt and paste it into your AI app (Claude, LM Studio "
+                              "with a local model …). The agent then works on this experiment through the Beamtime "
+                              "Assistant's MCP server; every move waits for your approval in the agent window, which "
+                              "comes up by itself.")
+        self.option_box = QtWidgets.QWidget()
         self.option_layout = QtWidgets.QVBoxLayout(self.option_box)
+        self.option_layout.setContentsMargins(0, 0, 0, 0)
+        self.option_layout.setSpacing(2)
         self.checks = {}
         self.prompt = QtWidgets.QPlainTextEdit()
-        b_prompt = QtWidgets.QPushButton("Copy the prompt")
-        b_prompt.setStyleSheet("font-weight: bold; padding: 6px 14px;")
+        b_prompt = look.button("Copy the prompt", "go", "Copy it, then paste it into the AI app.")
         b_prompt.clicked.connect(lambda: self._copy(self.prompt.toPlainText()))
-        self.mcp_note = QtWidgets.QLabel()
+        self.mcp_note = look.label("", "muted")
         self.mcp_note.setWordWrap(True)
         self.mcp_note.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
-        self.mcp_note.setStyleSheet("color: #666;")
-        self.status = QtWidgets.QLabel()
+        self.status = look.label("", "muted")
         self.status.setWordWrap(True)
-        left = QtWidgets.QWidget()
-        box = QtWidgets.QVBoxLayout(left)
-        box.setContentsMargins(0, 0, 0, 0)
-        box.addWidget(intro)
+        box.addWidget(look.label("Options", "cardTitle"))
         box.addWidget(self.option_box)
-        box.addWidget(QtWidgets.QLabel("Prompt:"))
+        box.addWidget(look.label("Prompt", "cardTitle"))
         box.addWidget(self.prompt, 1)
         box.addWidget(b_prompt)
         box.addWidget(self.mcp_note)
         box.addWidget(self.status)
 
         # -- right: the agent's steps and the journal ---------------------------------
-        watch = QtWidgets.QGroupBox("The agent's steps")
-        wl = QtWidgets.QVBoxLayout(watch)
+        watch, wl = look.card("The agent's steps", "Every step of the agent with the motors it moved; a click on a "
+                                                   "row shows it in detail. The journal: everything, as it happens.")
         row = QtWidgets.QHBoxLayout()
         self.state = QtWidgets.QLabel("No step yet.")
         self.state.setWordWrap(True)
-        self.pause_button = QtWidgets.QPushButton("Pause the agent")
-        self.pause_button.setToolTip("Hold the agent's moves and scans (it may still read) to work by hand; "
-                                     "Resume lets them through again.")
+        self.pause_button = look.button("Pause the agent", "command",
+                                        "Hold the agent's moves and scans (it may still read) to work by hand; "
+                                        "Resume lets them through again.")
         self.pause_button.clicked.connect(self.toggle_pause)
-        stop = QtWidgets.QPushButton("STOP")
-        stop.setStyleSheet("font-weight: bold; color: white; background: #c62828; padding: 4px 14px;")
-        stop.setToolTip("Stop the running scan and every axis now; what waits for approval is rejected.")
+        stop = look.button("STOP", "stop", "Stop the running scan and every axis now; what waits for approval is "
+                                           "rejected.")
         stop.clicked.connect(lambda: self._do("stop"))
         row.addWidget(self.state, 1)
         row.addWidget(self.pause_button)
@@ -150,9 +155,14 @@ class AssistantWindow(QtWidgets.QWidget):
         wl.addWidget(split, 1)
 
         columns = QtWidgets.QHBoxLayout()
+        columns.setSpacing(12)
         columns.addWidget(left, 4)
         columns.addWidget(watch, 6)
         outer = QtWidgets.QVBoxLayout(self)
+        outer.setContentsMargins(18, 14, 18, 14)
+        outer.setSpacing(12)
+        outer.addWidget(look.title_bar("AI assistant", "Monitors every card of the main panel · moves and scans are "
+                                       "approved in the agent window only"))
         outer.addWidget(mon)
         outer.addLayout(columns, 1)
 
@@ -180,7 +190,7 @@ class AssistantWindow(QtWidgets.QWidget):
     def refresh(self):
         r = self.call("status")
         if not r.get("ok"):
-            self.status.setText(f"<span style='color:#c00'>{r.get('error')}</span>")
+            self.status.setText(f"<span style='color:#b91c1c'>{r.get('error')}</span>")
             return r
         if not self.checks:
             for o in r.get("options") or []:
@@ -213,7 +223,10 @@ class AssistantWindow(QtWidgets.QWidget):
         m = self.monitor
         storage = ""
         if getattr(p, "acq", None) is not None and p.connection_required():
-            storage = "connected · " if p.acq.connected() else "NOT connected · "
+            storage = "NOT connected · "
+            if p.acq.connected():
+                link = p.acq.link() if hasattr(p.acq, "link") else None
+                storage = "connected (%s) · " % link.describe() if link is not None else "connected · "
         m["data"].setText(storage + a.data.path)
         m["optics"].setText(p.optic + (" (no optic: ZP, OSA and capillary parked; no focus steps)"
                                        if getattr(st, "no_optic", False) else ""))
@@ -227,7 +240,9 @@ class AssistantWindow(QtWidgets.QWidget):
                             else "window closed" + "; source: " + p.chamber.backend.host)
         m["positions"].setText(f"{len(st.target_names())} targets; " + goto_line(p))
         acq = getattr(p, "acq", None)
-        m["acquisition"].setText("not on this PC (manual mode)" if acq is None else acq.facts())
+        other = p.other_scan() if hasattr(p, "other_scan") else ""
+        m["acquisition"].setText(("not on this PC (manual mode)" if acq is None else acq.facts()) +
+                                 (f"; another program scans: {other}" if other else ""))
         waiting = a.proposals.pending()
         question = a.pending_question()
         agent = p.positions.agent

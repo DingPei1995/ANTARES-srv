@@ -347,6 +347,7 @@ class _CardScaler(QObject):
     def __init__(self, holder, columns, gap, ratio):
         super(_CardScaler, self).__init__(holder)
         self.holder, self.columns, self.gap, self.ratio, self.busy = holder, columns, gap, ratio, False
+        self.widths = []                                # the last widths of the holder (a scroll bar that comes and goes)
         self.opens = {}                                 # card -> its (hidden) Open button
         for card in [c for c in holder.findChildren(QFrame) if c.parentWidget() is holder]:
             buttons = [b for b in card.findChildren(QPushButton) if b.objectName() == "command"]
@@ -384,6 +385,14 @@ class _CardScaler(QObject):
         width = self.holder.width()
         if not cards or width < 200:
             return
+        # Wider cards are taller (ratio): a vertical scroll bar appears, the holder gets narrower, the cards shorter,
+        # the scroll bar goes, the holder wider... (852 <-> 866 px without end: Qt crashed, Data acquisition opened from
+        # the Beamtime Assistant, 2026-12-15). When the width flips between two values a scroll bar apart, the narrower
+        # layout is kept: it fits both.
+        self.widths = (self.widths + [width])[-4:]
+        w = self.widths
+        if len(w) >= 3 and w[-1] == w[-3] and w[-1] != w[-2] and abs(w[-1] - w[-2]) <= 40:
+            width = min(w[-1], w[-2])
         columns = self.columns
         card_width = (width - self.gap * (columns - 1)) // columns - 1
         heights = []

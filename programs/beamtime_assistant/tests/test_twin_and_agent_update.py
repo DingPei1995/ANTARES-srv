@@ -1,6 +1,7 @@
-"""The digital twin and the AI assistant brought up to the Assistant of 2026-12-07 (both still hidden on the servers):
-Data acquisition on the twin's world, the twin following Current optics, the agent's loop with the macro mirror, the
-agent waiting while the person measures or moves, and the AI assistant window's lines."""
+"""The digital twin and the AI assistant brought up to the Assistant of 2026-12-07 and again of 2026-12-15 (both still
+hidden on the servers): Data acquisition on the twin's world, the twin following Current optics, the agent's loop with
+the macro mirror, the agent waiting while the person measures or moves (2026-12-15: also while another Data
+acquisition program scans), the AI assistant window's lines, and the look of the three windows (2026-12-15)."""
 import pytest
 
 qt = pytest.importorskip("beamtime_assistant.ui._qt")
@@ -111,3 +112,58 @@ def test_main_panel_tells_the_agent_what_the_person_runs_and_the_window_shows_it
     panel.move_measure.running = None
     panel.close()
     assert a.busy_elsewhere is None
+
+
+# ---- 2026-12-15 (owner): the AI assistant and the twin updated again, still hidden, with the look of the other pages
+
+def test_the_agent_waits_while_another_data_acquisition_program_scans(make_assistant, tmp_path, monkeypatch):
+    """A scan started from Data acquisition on the other server (srv11 / srv12: Python Control's scan lock in the
+    shared home folder) holds the agent's moves and scans, as a scan of this program does; the AI assistant's line of
+    Data acquisition names it. Only on the beamline (backend tango): the twin takes no lock."""
+    from beamtime_assistant.ui.main_panel import MainPanel
+    monkeypatch.setenv("ANTARES_SCAN_LOCK_DIR", str(tmp_path / "lock"))
+    (tmp_path / "lock").mkdir()
+    from acquisition import scan_lock
+    a = make_assistant()
+    panel = MainPanel(a, confirm=False, guard=None)
+    token = scan_lock.acquire("SPEM", program="Data acquisition (srv12)")
+    try:
+        assert panel.other_scan() == "" and panel.busy_elsewhere() == ""        # the twin: no lock taken into account
+        a.settings["backend"] = "tango"                                       # as on the beamline
+        assert "SPEM" in panel.other_scan()
+        assert panel.busy_elsewhere().startswith("a scan runs in another Data acquisition program")
+        assert "another Data acquisition program" in a.exp.busy_elsewhere()
+        w = panel.open_assistant()
+        w.monitor_cards()
+        assert "another program scans" in w.monitor["acquisition"].text()
+        assert "waits: a scan runs in another" in w.monitor["agent"].text()
+    finally:
+        scan_lock.release(token)
+        a.settings["backend"] = "twin"
+    assert panel.busy_elsewhere() == ""
+    panel.close()
+
+
+def test_ai_assistant_agent_and_twin_windows_have_the_look_of_the_other_pages(make_assistant):
+    """Python Control's style sheet and the names of its parts (page title, cards, the blue main button, the red STOP),
+    as the main panel; no long explanatory texts on the windows (they are tooltips)."""
+    from beamtime_assistant.twin.app import TwinWindow
+    from beamtime_assistant.ui.main_panel import MainPanel
+    from beamtime_assistant.ui.monitor import MonitorWindow
+    qtw = qt.QtWidgets
+    a = make_assistant()
+    panel = MainPanel(a, confirm=False, guard=None)
+    windows = [panel.open_assistant(), MonitorWindow(a), TwinWindow(panel)]
+    for w in windows:
+        assert "#card" in w.styleSheet() and w.styleSheet() == panel.styleSheet(), type(w).__name__
+        names = {x.objectName() for x in w.findChildren(qtw.QWidget)}
+        assert {"pageTitle", "card", "sectionTitle"} <= names, (type(w).__name__, names)
+        buttons = {b.objectName() for b in w.findChildren(qtw.QPushButton)}
+        assert "go" in buttons, (type(w).__name__, buttons)
+        longest = max(len(x.text()) for x in w.findChildren(qtw.QLabel) if x.objectName() in ("muted", "sectionTitle"))
+        assert longest < 200, type(w).__name__
+    assert {"stop"} <= {b.objectName() for b in windows[0].findChildren(qtw.QPushButton)}
+    assert {"stop"} <= {b.objectName() for b in windows[1].findChildren(qtw.QPushButton)}
+    for w in windows[1:]:
+        w.close()
+    panel.close()

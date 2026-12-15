@@ -29,7 +29,8 @@ redrawn.
 ## Documentation
 
 English only. The screenshots are taken on the digital twin (`src/beamtime_assistant/twin/screenshots.py`); the twin
-was brought up to the Assistant of 2026-12-07 (`twin/README.md`) and stays hidden (no icon on the servers), as the AI
+was brought up to the Assistant of 2026-12-07 and of 2026-12-15 (`twin/README.md`; its windows, the AI assistant's and
+the agent's have Python Control's look, `ui/look.py`) and stays hidden (no icon on the servers), as the AI
 assistant card (`ui.ai_assistant` false on the servers): keep both working with the Assistant, never show them there
 unless asked. Otherwise, after a change visible in a window, run `QT_QPA_PLATFORM=offscreen python src/beamtime_assistant/twin/screenshots.py`
 and update the user guide, `docs/beamtime_assistant/USER_GUIDE.md` at the top of ANTARES-srv. The technical
