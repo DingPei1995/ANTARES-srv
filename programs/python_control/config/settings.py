@@ -25,6 +25,7 @@ DEFAULTS = {
     "timeout_ms": 3000,
     "max_workers": 8,
     "retry_failed_after_s": 20,
+    "poll_serial_groups": ["i12-m-cx1/prep/prevac*"],   # devices of one controller: read one after the other
     "tango_root": "",               # TangoRoot folder for the ATK buttons; empty = \\\\deviceservers\\tango-root, then ../TangoSetting
     "java": "",                     # full path of javaw.exe for ATK / Jive / Astor; empty = javaw found in the PATH
     "trend_tool": "atk",            # Trend on Tango: "atk" = the ATK Trend of TangoRoot (runtime/atk_trend.py), "python" = ui/trend.py

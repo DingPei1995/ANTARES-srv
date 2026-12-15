@@ -16,10 +16,16 @@ main and preparation chambers every 3 s, the motors of the main chamber every 1 
 others (other motors, valves...) every `period`. The loop turns at the shortest of these periods.
 A slow device is read at once when a widget subscribes to it, and at refresh_now() (after a command).
 
+Devices of one controller (`serial_groups`, settings poll_serial_groups: name patterns, * allowed, one group per
+pattern; the PREVAC manipulator by default) are read one after the other by ONE worker, never at the same time
+(stability check, 2026-12-15): their controller also serves COOX, and a burst of parallel requests from this program
+on top of COOX's is what such a controller handles worst. The other devices are read in parallel as before.
+
 Only what is subscribed is read: when a panel is closed its widgets
 unsubscribe and its devices are not read any more. `release_after` seconds
 later the backend drops their network connections (release_idle).
 """
+import fnmatch
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -42,7 +48,7 @@ class Poller(QObject):
     cycle_done = pyqtSignal(int, int)          # devices ok, devices failed
 
     def __init__(self, gateway, period=2.0, workers=8, retry_after=20.0, release_after=60.0, slow_period=None,
-                 slow_devices=()):
+                 slow_devices=(), serial_groups=()):
         super(Poller, self).__init__()
         self.gateway = gateway
         self.period = period
@@ -51,6 +57,10 @@ class Poller(QObject):
             self.slow_devices = {str(d).lower(): float(p) for d, p in slow_devices.items() if p}
         else:
             self.slow_devices = {str(d).lower(): self.slow_period for d in slow_devices} if self.slow_period else {}
+        self.serial_groups = [str(p).lower() for p in (serial_groups or ()) if str(p).strip()]
+        self.max_parallel = {}                 # group -> most devices of the group read at the same time (tests)
+        self._group_now = {}                   # group -> devices of the group being read now
+        self._group_busy = set()               # groups with a batch being read
         self._last_read = {}                   # slow device -> time of its last read
         self._due = set()                      # slow devices to read at the next cycle (new subscriber, refresh_now)
         self.reads = 0                         # device reads started since the start (for the tests)
@@ -90,6 +100,14 @@ class Poller(QObject):
             self._due.update(self._last_read)
         self._wake.set()
 
+    def group_of(self, device):
+        """The serial group (its pattern) of a device, or None."""
+        low = str(device).lower()
+        for pattern in self.serial_groups:
+            if fnmatch.fnmatchcase(low, pattern):
+                return pattern
+        return None
+
     def is_slow(self, device):
         return str(device).lower() in self.slow_devices
 
@@ -128,6 +146,7 @@ class Poller(QObject):
                 by_device.setdefault(key.split("|")[1], []).append(key)
             now = time.time()
             failed = 0
+            batches = {}                           # serial group -> [(device, keys)], read by one worker
             for device, device_keys in by_device.items():
                 with self._lock:
                     fail = self._failed.get(device)
@@ -136,8 +155,9 @@ class Poller(QObject):
                     for key in device_keys:    # keep new subscribers informed
                         self.updated.emit(key, {"ok": False, "error": fail[1]})
                     continue
+                group = self.group_of(device)
                 with self._lock:
-                    if device in self._busy:
+                    if device in self._busy or (group is not None and group in self._group_busy):
                         continue
                     low = device.lower()
                     period = self.period_of(low)
@@ -148,9 +168,19 @@ class Poller(QObject):
                         self._last_read[low] = now
                     self._busy.add(device)
                     self.reads += 1
+                if group is not None:
+                    batches.setdefault(group, []).append((device, device_keys))
+                    continue
                 try:
                     self._pool.submit(self._read_device, device, device_keys)
                 except RuntimeError:           # pool already shut down (program closing)
+                    return
+            for group, batch in batches.items():
+                with self._lock:
+                    self._group_busy.add(group)
+                try:
+                    self._pool.submit(self._read_batch, group, batch)
+                except RuntimeError:
                     return
             self.cycle_done.emit(len(by_device) - failed, failed)
             release = getattr(self.gateway.backend, "release_idle", None)
@@ -162,7 +192,21 @@ class Poller(QObject):
             self._wake.wait(self.tick)
             self._wake.clear()
 
-    def _read_device(self, device, keys):
+    def _read_batch(self, group, batch):
+        """The devices of one serial group, one after the other (the next batch of the group waits for this one)."""
+        try:
+            for device, keys in batch:
+                self._read_device(device, keys, group)
+        finally:
+            with self._lock:
+                self._group_busy.discard(group)
+
+    def _read_device(self, device, keys, group=None):
+        if group is not None:
+            with self._lock:
+                now = self._group_now.setdefault(group, set())
+                now.add(device)
+                self.max_parallel[group] = max(self.max_parallel.get(group, 0), len(now))
         try:
             for key in keys:
                 parts = key.split("|")
@@ -187,6 +231,8 @@ class Poller(QObject):
         finally:
             with self._lock:
                 self._busy.discard(device)
+                if group is not None:
+                    self._group_now.get(group, set()).discard(device)
 
 
 def _short(exc):

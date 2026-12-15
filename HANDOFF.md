@@ -1,4 +1,4 @@
-# Handoff: srv11 / srv12 (state of 2026-12-14)
+# Handoff: srv11 / srv12 (state of 2026-12-15)
 
 What is still open: the checks to do on srv11 / srv12 and the questions not decided yet. What was done, and why, is in
 CHANGELOG.md (newest first); how things work is in the READMEs and `docs/`. Remove an item here once it is checked
@@ -9,6 +9,17 @@ double-click (desktop icon "ANTARES server test" = `launchers/Server_test.sh` ->
 what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads the reports; then fix and merge.**
 
 ## 1. To check on srv11 / srv12
+
+**Stability check (2026-12-15):**
+- Run the server test (desktop icon "ANTARES server test" = `tools/test_stability.sh`, read only, about 1 min), best
+  on srv11 with COOX open and the PREVAC stage idle; upload `reports/stability_<server>_<time>.txt`. To read in it:
+  any SENT line to `prep/prevac` in the operations logs (if none: Python Control sent nothing to the stage); whether
+  the PREVAC axes are on one device server and Tango-polled; their reading time with five readers (timeouts?); the
+  Image32 read time against the 3 s timeout; whether /nfs/srv5 and /nfs/ruche-antares are HARD mounts.
+- The next time the PREVAC stage stops by itself while COOX moves it: note the time; `operation_logs/` of that day
+  shows whether any program of this repository sent anything at that moment.
+- A real scan: the log lines CONTACT LOST / contact back if they occur (how often, how long); a scan with the data
+  connection lost on purpose is not to be tried on a user's data (the simulation test covers it).
 
 **Python Control, tab layout (2026-12-14; `"ui_layout": "windows"` in config/settings.json gives the former layout):**
 - Every page fits the real screen (the widest, Main Chamber Positions, 1673 px beside the 206 px list); the cards of

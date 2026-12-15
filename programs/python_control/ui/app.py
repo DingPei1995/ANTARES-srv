@@ -383,7 +383,7 @@ def run(kind="main", argv=None):
 
     poller = Poller(gateway, settings["poll_period_s"], settings["max_workers"], settings["retry_failed_after_s"],
                     settings.get("release_connections_after_s", 60), settings.get("poll_slow_period_s"),
-                    slow_devices(data, settings))
+                    slow_devices(data, settings), settings.get("poll_serial_groups") or ())
     scans = None
     if kind == "acquisition":                   # the scan engine lives only in the Data acquisition program
         from acquisition.engine import ScanManager

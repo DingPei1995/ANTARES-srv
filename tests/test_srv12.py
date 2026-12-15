@@ -309,19 +309,26 @@ def test_trend_launcher_test_without_display(tmp_path):
     assert len(list(tmp_path.glob("trend_launcher_*.txt"))) == 1
 
 
-def test_no_server_test_now_and_the_motor_limits_and_recording_tests_archived(tmp_path):
-    """tools/ keeps only the current test (owner 2026-12-07); the motor limits test (srv12 2026-12-11) and the
-    recording test (srv12 2026-12-07) were done and archived: tools/ holds no test now and the double-click says so.
-    The archived tests still run: the motor limits one writes its report (no PyTango here: it says so); the recording
-    one (simulation here): its report has every part, its library is one Data format reads."""
+def test_the_stability_test_now_and_the_motor_limits_and_recording_tests_archived(tmp_path):
+    """tools/ keeps only the current test (owner 2026-12-07): the stability check (2026-12-15, read only); the
+    double-click runs it and its report has every part (no PyTango here: it says so). The motor limits test (srv12
+    2026-12-11) and the recording test (srv12 2026-12-07) were done and archived and still run: the motor limits one
+    writes its report; the recording one (simulation here): its report has every part, its library is one Data
+    format reads."""
     top = sorted(os.listdir(os.path.join(REPO, "tools")))
-    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == [], top
+    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == ["stability_check.py",
+                                                                             "test_stability.sh"], top
     assert '"$REPO"/tools/*.sh' in open(os.path.join(REPO, "tools", "lib", "server_test.sh")).read()
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS", "ANTARES_TEST_LOGIN")}
     env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
                ANTARES_SIM_SNAPSHOT="off")
-    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
-    assert out.returncode == 0 and "No server test to run now" in out.stdout, out.stdout + out.stderr
+    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+    report = list(tmp_path.glob("stability_*.txt"))
+    assert out.returncode == 0 and len(report) == 1, out.stdout + out.stderr
+    text = report[0].read_text()
+    assert "Stability check - READ ONLY" in text and "=== 1. What Python Control" in text \
+        and "=== 4. Network disks" in text and "rescue folders" in text and "exit code: 0" in text, text
+    report[0].unlink()
     out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_motor_limits.sh")],
                          env=dict(env, ANTARES_NO_FINAL_BOX="1"), capture_output=True, text=True, timeout=60,
                          stdin=subprocess.DEVNULL)

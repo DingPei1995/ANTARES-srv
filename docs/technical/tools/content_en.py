@@ -343,7 +343,9 @@ BLOCKS = [
     ("p", "Values are identified by a key (`attr|device|attribute` or `state|device`). A background loop groups the "
           "subscribed keys by device and gives each device to a worker of a thread pool (8 workers by default). A "
           "device is never read twice at the same time, and a device that fails is left alone for 20 s "
-          "(`retry_failed_after_s`) so that a few dead devices do not slow down the others. The result comes back "
+          "(`retry_failed_after_s`) so that a few dead devices do not slow down the others. Devices that share one "
+          "controller (`poll_serial_groups`, the PREVAC manipulator by default) are read one after the other by one "
+          "worker, never at the same time: their controller also serves COOX. The result comes back "
           "through a Qt signal, which Qt delivers in the window thread; only there are widgets touched."),
     ("code", "poller", "tango_access/poller.py (shortened)"),
     ("h2", "Write path"),
@@ -628,6 +630,25 @@ BLOCKS = [
           "srv12; its frame context `mbsdata` becomes the at-every-point list). ARPES viewer (1.4.0, `loader/beamlines/antares.py`) reads them into "
           "`scan.per_point`: rows `PerPoint.*` and a *Per-point values* table (CSV) in Experiment info; the "
           "experiment log's T /K gives first..last."),
+    ("h2", "Sudden failures during a scan"),
+    ("p", "Checked on 2026-12-15 (stability check). **A device that stops answering for a while** (a timeout, the "
+          "server unreachable, a busy device server, COOX reading at the same time): a motor state, a position write "
+          "or the analyser state that fails with a connection error is tried again for `communication.grace_s` / "
+          "`analyser.comm_grace_s` (30 s; `acquisition/comm.py`), and the scan log says CONTACT LOST and contact back; "
+          "STOP SCAN works meanwhile. A motor reading UNKNOWN or INIT is not taken as the end of its move (scans, and "
+          "the one-key positions and homing, where the next axis waits: `acquisition/motion.py`). A position "
+          "write that timed out is written again only when the motor is not moving (a position is absolute). The "
+          "analyser image at the end of an acquisition is read again. Lost for longer: the scan stops with a message, "
+          "the analyser is stopped and the points measured are in the file. A move still running after "
+          "`move_timeout_s`: the axis is stopped first. Before the first acquisition, an analyser program that does "
+          "not run is said at once."),
+    ("p", "**The data disk lost** (srv5 staging, or Ruche for com-antares): before each point the NeXus writer "
+          "checks its folder with `os.stat` in a helper thread (`probe_timeout_s`, 10 s), so a hanging network disk "
+          "never blocks the scan. A folder that does not answer, or a write that fails, continues the file in a "
+          "**rescue file** on this computer (`<name>_rescue.nxs`, attributes `rescue_of`, `rescue_from_point`): the scan "
+          "goes on and its log names both files. h5py lets the other threads run during a write but no other h5py "
+          "call (measured): a disk that hangs inside a write therefore cannot be rescued in HDF5; after `stall_s` "
+          "(60 s) the scan stops and the points still in memory are saved as `.npy` + `.jsonl` without h5py."),
     ("h2", "The data connection (Data storage)"),
     ("p", "`acquisition/ruche_link.py` keeps the data **only** in the project folder on Ruche. A proposal's folder "
           "is readable and writable by the proposal account only: at *Connect* the password goes once into the "

@@ -10,6 +10,45 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-15
+
+**Python Control: stability check (owner: what happens when the communication breaks, whether Python Control and
+COOX disturb each other, whether the commands can overload a device, the project's server lost while saving).**
+Read through the Tango access, the poller, the scan engine, the analyser (Tango and TCP), the NeXus writer and the
+data connection; the weak points found, and what was changed:
+- **One failed read ended a scan.** A motor state, a position write or the analyser state that fails with a
+  connection error (timeout, server unreachable, not exported) is now tried again for 30 s (`communication.grace_s`,
+  `analyser.comm_grace_s`; `acquisition/comm.py`); the scan log says CONTACT LOST / contact back; STOP works meanwhile.
+  The analyser image at the end of an acquisition is read again instead of losing the point. Before the first
+  acquisition, an analyser program that does not run is still said at once.
+- **A motor reading UNKNOWN was taken as "arrived"** (UNKNOWN is not a moving state): the scan then measured at a
+  position not reached. UNKNOWN / INIT are now waited for like a lost contact, then the scan stops. The same in the
+  one-key positions and the homing (`acquisition/motion.py`): an axis reading UNKNOWN let the NEXT axis of the list
+  start (Go To Remove Sample is ordered against collisions); now it waits (`unknown_wait_s`, 30 s), then stops the
+  list.
+- **A position write that timed out** may have arrived: the motor moving -> it did, not written again; otherwise
+  written again (absolute position). **A move still running after `move_timeout_s`**: the axis gets its Stop before
+  the scan ends (`motors.stop_on_timeout`), so nothing keeps moving with nobody watching.
+- **The project's disk lost during a scan** stopped the scan; a disk that hangs (NFS hard mount) could block the scan
+  thread for good (the queue of the writer full, no timeout, STOP not working). Now the folder is checked before
+  each point (os.stat in a helper thread, 10 s) and the file goes on in a rescue file on this computer
+  (`<name>_rescue.nxs`, `rescue_of`, `rescue_from_point`; `test_data/` on the servers, then `/var/tmp/antares_rescue`);
+  the scan finishes and its log names both files. Measured here: h5py lets other threads run during a write but no
+  other h5py call, so a disk hanging INSIDE a write cannot be rescued in HDF5: after `stall_s` (60 s) the scan stops
+  and the points in memory are saved as `.npy` + `.jsonl` (no h5py).
+- **Load on one controller:** the four PREVAC axes and their state composer (one controller, which COOX drives too)
+  are read one after the other instead of up to 5 at once (`poll_serial_groups` in settings). The Analyser page's
+  Live image (the whole image, about 3 MB, every second) pauses while a scan runs: the scan reads it already.
+- PREVAC stopping when Python Control was opened: nothing in Python Control sends a command by itself (every write
+  needs Go + Yes; only the STOP buttons send at once, on a click; every command is in the operations log). The
+  likely cause is the controller or a COOX sequence reacting to a slow answer while two programs read; not proven.
+  The server test `tools/test_stability.sh` (read only) reads the operations logs of the last week, the device
+  servers and Tango polling of the PREVAC axes, their reading time with one and five readers, the analyser image
+  read time and the mount options of the network disks.
+- Tests: `tests/test_stability.py` (24 checks, simulation: lost motor, UNKNOWN, timeouts, lost analyser, data disk
+  lost and hanging, serial groups, Live paused); `tests/test_srv12.py` follows the current server test. Technical
+  document: section "Sudden failures during a scan".
+
 ## 2026-12-14
 
 **Python Control and Data acquisition: tab layout, as COOX (owner: "too many windows"; on the branch

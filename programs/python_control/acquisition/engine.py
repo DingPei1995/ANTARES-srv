@@ -27,7 +27,7 @@ import time
 
 from tango_access.gateway import ReadOnlyError
 
-from . import beam_watch, data_format, livedata, modes, nexus_file, preflight, ruche_link, scan_lock, scanserver, storage
+from . import beam_watch, comm, data_format, livedata, modes, nexus_file, preflight, ruche_link, scan_lock, scanserver, storage
 from .analyser import AnalyserError, make_analyser, region_mode
 
 log = logging.getLogger("antares.scan")
@@ -170,6 +170,11 @@ class LiveFile(object):
         except OSError:
             pass
         self._fh = None
+
+
+def errors_short(exc):
+    from tango_access import errors
+    return errors.short(exc)
 
 
 class ScanStopped(Exception):
@@ -366,9 +371,17 @@ class ScanContext(object):
                 self.say("NeXus file closed: %s (%d points, %s)" % (path, self.nexus.count, state))
             except Exception as exc:                    # noqa: BLE001 (its points are already in the file)
                 self.say("NeXus file: closing failed (%s); its points are in the file" % exc)
+            self._nexus_notices()
             folder, nexus, self.nexus = self.nexus.folder, self.nexus, None
             link = ruche_link.current()
             link.idle("writing")
+            if nexus.rescue is not None:                # the end of the scan is in a rescue file on this computer
+                self.say("DATA IN TWO FILES: points 1 to %d in %s, points %d to %d in the RESCUE FILE %s (this "
+                         "computer). Copy the rescue file to the project folder when the data disk is back."
+                         % (nexus.rescue["from_point"] - 1, nexus.rescue["first_path"], nexus.rescue["from_point"],
+                            nexus.count, nexus.rescue["path"]))
+                self.manager.sync_thread = None
+                return where
             link.succeeded("writing")
             if link.connected and os.path.abspath(folder) == os.path.abspath(link.staging_dir()):
                 self.manager.sync_thread = link.after_scan(nexus.path, self.say)
@@ -462,7 +475,9 @@ class ScanContext(object):
                 try:
                     self.nexus.point(done, record, getattr(self, "plan", None))
                 except Exception as exc:                # noqa: BLE001 (the points before stay in the file)
+                    self._nexus_notices()
                     raise ScanError("NeXus file: point %d not written (%s: %s)" % (done, type(exc).__name__, exc))
+                self._nexus_notices()
         self.manager._point(record, done, total)
         if not self.dry:
             self.timing.add("saving", time.time() - saving)
@@ -470,20 +485,81 @@ class ScanContext(object):
             if self.timing.due():
                 self.say(self.timing.line())
 
+    def _nexus_notices(self):
+        """What the NeXus writer has to say (the data disk lost, a rescue file): in the scan log and on the Data
+        storage light."""
+        for line in self.nexus.take_notices() if self.nexus is not None else []:
+            self.say(line)
+            try:
+                link = ruche_link.current()
+                if link.connected:
+                    link.failed("writing", line)
+            except Exception:                           # noqa: BLE001 (the log line is what matters)
+                pass
+
     # ---- motion ----------------------------------------------------------
+    def _grace(self):
+        return comm.grace_of(self.config)
+
+    def _unknown_states(self):
+        """States that say nothing about the move: the device lost its controller (UNKNOWN), or is starting again
+        (INIT). Waited for like a lost contact (communication.grace_s), never taken as the end of the move."""
+        return {s.upper() for s in (self.config.get("communication") or {}).get("unknown_states", ["UNKNOWN", "INIT"])}
+
     def _wait_idle(self, device, moving, timeout):
+        """Until `device` leaves the moving states. A state that cannot be read (timeout, server unreachable) or is
+        UNKNOWN / INIT is NOT the end of the move: it is waited for, at most communication.grace_s (stability check,
+        2026-12-15: before, one read that failed ended the scan, and UNKNOWN was taken as 'arrived'). FAULT ends the
+        scan at once. Still moving after `timeout`: the axis is stopped (motors.stop_on_timeout) and the scan ends."""
         deadline = time.time() + float(timeout)
+        moving = {str(s).upper() for s in moving}
+        grace, lost, why = self._grace(), None, ""
         time.sleep(0.05)
         while True:
             self.checkpoint()
-            state = self.gateway.read_state(device)[0]
-            if state in ("FAULT",):
+            try:
+                state = str(self.gateway.read_state(device)[0]).upper()
+                why = state
+            except Exception as exc:                    # noqa: BLE001 (a connection error is waited for)
+                if not comm.transient(exc):
+                    raise
+                state, why = None, errors_short(exc)
+            if state == "FAULT":
                 raise ScanError("%s is in FAULT" % device)
+            if state is None or state in self._unknown_states():
+                now = time.time()
+                if lost is None:
+                    lost = now
+                    self.say("CONTACT LOST: %s %s while waiting for the end of its move; waiting up to %.0f s"
+                             % (device, why, grace))
+                elif now - lost >= grace:
+                    raise ScanError("%s: no valid state for %.0f s (%s) while waiting for the end of its move: the "
+                                    "scan stopped here. The points measured before are saved. Check the device "
+                                    "(ATK panel, Astor) before starting again." % (device, now - lost, why))
+                time.sleep(0.5)
+                continue
+            if lost is not None:
+                self.say("contact back: %s is %s after %.1f s" % (device, state, time.time() - lost))
+                lost = None
             if state not in moving:
                 return
             if time.time() > deadline:
+                self._stop_axis(device, "still %s after %s s" % (state, timeout))
                 raise ScanError("%s did not finish moving within %s s" % (device, timeout))
             time.sleep(0.1)
+
+    def _stop_axis(self, device, why):
+        """A move that does not end: the axis is stopped (motors.stop_command, default Stop) before the scan ends, so
+        that nothing keeps moving with nobody watching (motors.stop_on_timeout, default true)."""
+        motors = self.config.get("motors") or {}
+        if not motors.get("stop_on_timeout", True):
+            return
+        command = motors.get("stop_command", "Stop")
+        try:
+            self.gateway.command(device, command)
+            self.say("%s %s: %s sent" % (device, why, command))
+        except Exception as exc:                        # noqa: BLE001 (the scan ends anyway; the log says so)
+            self.say("%s %s: %s NOT sent (%s): stop it by hand" % (device, why, command, errors_short(exc)))
 
     def move(self, axis, value):
         """Move one named axis (config/acquisition.json, "motors") and wait for the end."""
@@ -633,6 +709,7 @@ class ScanContext(object):
         device = spec["device"]
         self._ready(axis, device, "motor cooling after the last move")
         tries = int(self.config["motors"].get("disable_retries", 5))
+        lost = None
         for attempt in range(tries + 1):
             try:
                 self.gateway.write_attribute(device, spec["attribute"], value)
@@ -640,12 +717,40 @@ class ScanContext(object):
             except ReadOnlyError:
                 raise
             except Exception as exc:                    # noqa: BLE001 (Tango error)
+                if comm.transient(exc):
+                    lost = lost or time.time()
+                    if self._written_anyway(axis, device, exc, lost):
+                        return
+                    continue
                 text = str(exc)
                 off = self._state_of(device) in self._off_states()
                 if ("DISABLE" not in text.upper() and not off) or attempt >= tries:
                     raise
                 self._ready(axis, device, "refused the position: %s" % (
                     "OFF" if off else "not writable in DISABLE state" if "not writable" in text else "DISABLE"))
+        raise ScanError("%s: the position %g was not accepted after %d tries" % (axis, value, tries + 1))
+
+    def _written_anyway(self, axis, device, exc, lost):
+        """A position write that failed with a connection error (timeout...): it may have arrived. Wait until the
+        device answers again (communication.grace_s at most, counted from `lost`): moving -> the write arrived (True);
+        not moving -> write it again (False; a position is absolute, writing it twice moves it once)."""
+        grace = self._grace()
+        self.say("CONTACT LOST while writing the position of %s (%s); waiting up to %.0f s"
+                 % (axis, errors_short(exc), grace))
+        moving = {s.upper() for s in self.config["motors"].get("moving_states", ["MOVING", "RUNNING"])}
+        while True:
+            self.checkpoint()
+            state = self._state_of(device)
+            if state is not None and state not in self._unknown_states():
+                self.say("contact back: %s is %s after %.1f s%s" % (axis, state, time.time() - lost,
+                                                                     ": the position arrived" if state in moving
+                                                                     else ": the position is written again"))
+                return state in moving
+            if time.time() - lost >= grace:
+                raise ScanError("%s: no answer for %.0f s after writing its position (%s): the scan stopped here. "
+                                "The points measured before are saved. Check the motor (ATK panel, Astor)."
+                                % (axis, time.time() - lost, errors_short(exc)))
+            time.sleep(0.5)
 
     def _read_back(self, axis, spec):
         """The position the axis really reached (its read value), for the points and the windows."""

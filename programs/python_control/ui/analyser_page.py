@@ -482,7 +482,21 @@ class AnalyserPage(QWidget):
 
     def _tick(self):
         if self.live.isChecked() and self.isVisible():
+            if self._scan_running():
+                return
             self.reader.read()
+
+    def _scan_running(self):
+        """A scan runs (this program's, or another Data acquisition program's: the scan lock). Live then pauses: the
+        scan reads the image itself and the Data viewer shows it; a second reader of the whole image (about 3 MB)
+        every second only loads GenAcqTE.vi (stability check, 2026-12-15). Read now still reads."""
+        try:
+            running = self.manager.is_busy() or self.manager.other_scan() is not None
+        except Exception:                               # noqa: BLE001 (the lock file not readable: as no scan)
+            running = False
+        text = "Live (every %g s)" % float(self.spec.get("image_period_s", 1.0))
+        self.live.setText(text + ("  - paused during the scan" if running else ""))
+        return running
 
     def _show_image(self, out):
         try:

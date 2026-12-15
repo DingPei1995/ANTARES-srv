@@ -24,7 +24,8 @@ from tango_access.gateway import ReadOnlyError
 
 DEFAULTS = {"moving_states": ["MOVING", "RUNNING"], "move_timeout_s": 300, "wait_states": ["DISABLE"],
             "disable_wait_s": 600, "disable_retries": 5, "off_states": ["OFF"], "switch_on_when_off": True,
-            "on_command": "On", "on_wait_s": 30, "on_retries": 2, "poll_s": 0.2, "start_delay_s": 0.3}
+            "on_command": "On", "on_wait_s": 30, "on_retries": 2, "poll_s": 0.2, "start_delay_s": 0.3,
+            "unknown_states": ["UNKNOWN", "INIT"], "unknown_wait_s": 30}
 FAULT_STATES = ("FAULT",)
 
 
@@ -154,13 +155,21 @@ class Motion(object):
         accept = {s.upper() for s in accept}
         timeout = float(self.cfg["move_timeout_s"])
         deadline = time.time() + timeout
+        # UNKNOWN / INIT (the device lost its controller, or restarts) is NOT the end of the move: the next axis of
+        # the list must not start (stability check, 2026-12-15). Waited for at most unknown_wait_s, then stopped.
+        unknown, lost = {s.upper() for s in self.cfg.get("unknown_states", ["UNKNOWN", "INIT"])}, None
         self._sleep(float(self.cfg["start_delay_s"]))
         while True:
             self.checkpoint("while %s was moving" % name)
             state = self.state(device)
             if state in FAULT_STATES or (state == "ALARM" and state not in accept):
                 raise MotionError("%s is in %s" % (device, state))
-            if state is not None and state not in moving:
+            if state in unknown:
+                lost = lost or time.time()
+                if time.time() - lost > float(self.cfg.get("unknown_wait_s", 30)):
+                    raise MotionError("%s is %s for %.0f s: the end of its move is not known, the next axes were NOT "
+                                      "moved. Check it in its ATK panel." % (name, state, time.time() - lost))
+            elif state is not None and state not in moving:
                 return state
             if time.time() > deadline:
                 raise MotionError("%s did not finish within %g s (motion.move_timeout_s)" % (name, timeout))

@@ -29,7 +29,7 @@ A *detector window* is a dict: first_x, last_x, first_y, last_y, slices.
 import math
 import time
 
-from . import livedata
+from . import comm, livedata
 
 
 class AnalyserError(Exception):
@@ -112,6 +112,7 @@ class TangoMbsAnalyser(Analyser):
         self._warmup = False                            # the next acquisition is the first one after Fixed -> Swept
         self._last = None                               # (region, detector) of the last configure
         self.expected_s = None
+        self._ran_once = False                          # an acquisition was started: later losses are waited for
 
     def describe(self):
         return "MBS analyser, LabVIEW program GenAcqTE.vi through Tango (%s)" % self.device
@@ -144,8 +145,42 @@ class TangoMbsAnalyser(Analyser):
             return [str(v).strip() for v in values if str(v).strip()]
         return {"lens_mode": clean("lens_modes"), "pass_energy": clean("pass_energies")}
 
+    def _grace(self):
+        """How long a lost analyser is waited for during a scan (config analyser.comm_grace_s, default 30 s). Only
+        once this scan has started an acquisition: before, an analyser program that does not run is said at once."""
+        if not self._ran_once:
+            return 0.0
+        return float(self.cfg.get("comm_grace_s", comm.DEFAULT_GRACE_S))
+
+    def _state_patiently(self, log=None, stop_asked=None):
+        """The state; while it cannot be read (or is UNKNOWN: the TCP link of the direct mode), tried again for
+        _grace() seconds. FAULT is returned at once; None when STOP is asked meanwhile."""
+        grace, lost, why = self._grace(), None, ""
+        while True:
+            try:
+                state = self.state()
+            except AnalyserError as exc:
+                state, why = None, str(exc).splitlines()[0][:200]
+            if state is not None and state != "UNKNOWN":
+                if lost is not None and log:
+                    log("contact back: analyser %s after %.1f s" % (state, time.time() - lost))
+                return state
+            now = time.time()
+            if lost is None:
+                lost = now
+                if grace and log:
+                    log("CONTACT LOST: analyser %s; waiting up to %.0f s" % (why or state, grace))
+            if stop_asked and stop_asked():
+                return None
+            if now - lost >= grace:
+                if state == "UNKNOWN":
+                    return state
+                raise AnalyserError(why if not grace else "the analyser did not answer for %.0f s (%s)"
+                                    % (now - lost, why))
+            time.sleep(0.5)
+
     def _require_idle(self, what):
-        state = self.state()
+        state = self._state_patiently()
         if state in set(self.cfg.get("busy_states", ["RUNNING"])):
             raise AnalyserError("The analyser is acquiring (state %s): %s refused. Stop it first." % (state, what))
         if state in ("FAULT", "UNKNOWN"):
@@ -290,6 +325,8 @@ class TangoMbsAnalyser(Analyser):
         period = float(self.cfg.get("live_image_period_s", 1.0))
         on_frame = context.get("on_frame")
         self.gateway.command(self.device, self.cfg["start_command"])
+        self._ran_once = True
+        log = context.get("log")
         started = time.time()
         deadline = started + float(self.cfg.get("acquire_timeout_s", 3600))
         seen_busy, last_frame, axes = False, started, None
@@ -299,7 +336,9 @@ class TangoMbsAnalyser(Analyser):
             if stop_asked():                                     # STOP of the scan: stop the analyser now
                 self.abort()
                 break
-            state = self.state()
+            state = self._state_patiently(log, stop_asked)
+            if state is None:                                    # STOP asked while the analyser did not answer
+                continue
             if state in ("FAULT", "UNKNOWN"):
                 raise AnalyserError("Analyser state is %s during the acquisition" % state)
             if state in busy:
@@ -319,7 +358,7 @@ class TangoMbsAnalyser(Analyser):
                 raise AnalyserError("Acquisition timeout")
             time.sleep(float(self.cfg.get("poll_s", 0.1)))
         measured = time.time()
-        image = as_counts(self.gateway.read_attribute(self.device, self.attrs["image"])["value"])
+        image = as_counts(self._read_image(log, patient=not stop_asked()))
         read = time.time()
         result = _reduce(image)
         energies, angles = axes or self.axes()
@@ -343,6 +382,24 @@ class TangoMbsAnalyser(Analyser):
                              "frames": frames, "frames_s": frames_s, "expected_s": self.expected_s,
                              "image_shape": list(shape) if shape is not None else None}
         return result
+
+    def _read_image(self, log=None, patient=True):
+        """The image at the end of an acquisition. The measurement is done: a read that fails (a timeout while the
+        analyser program is busy, a TCP hiccup) is tried again for comm_grace_s before the point is given up
+        (stability check, 2026-12-15: before, one failed read lost the point and ended the scan). After a STOP:
+        one try more only."""
+        grace = max(float(self.cfg.get("comm_grace_s", comm.DEFAULT_GRACE_S)), 0.0) if patient else 0.0
+        tries = [0]
+
+        def read():
+            tries[0] += 1
+            return self.gateway.read_attribute(self.device, self.attrs["image"])["value"]
+        try:
+            return comm.patient(read, "analyser image (%s)" % self.attrs["image"], grace, say=log,
+                                retry=lambda exc: comm.errors.describe(exc)[0] != "ATTRIBUTE_NOT_FOUND")
+        except comm.ContactLost as exc:
+            raise AnalyserError("the image of the acquisition could not be read (%d tries in %.0f s): %s"
+                                % (tries[0], exc.seconds, exc))
 
     def abort(self):
         try:

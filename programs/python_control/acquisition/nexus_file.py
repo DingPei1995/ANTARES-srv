@@ -17,6 +17,20 @@ point: between two points it is a complete, closed HDF5 file, so a scan stopped,
 every point written before. HDF5 file locking is off (it fails on NFS). Points not measured keep 0 (as in the
 beamline's files of a stopped scan; the loader cuts them off).
 
+THE DATA DISK LOST DURING A SCAN (stability check, 2026-12-15). Before each point the writer checks that its folder
+answers (os.stat in a helper thread, at most nexus_file.probe_timeout_s): a network folder that hangs then blocks
+the helper, never the scan nor h5py. A folder that does not answer or a write that fails (EIO, stale handle,
+disk full) -> the file is CONTINUED in a RESCUE FILE on this computer (nexus_file.rescue_folders, default the local
+folder below, then /var/tmp/antares_rescue): <name>_rescue.nxs, file attributes rescue_of (the first file),
+rescue_from_point, rescue_reason. The points before stay in the first file; the scan goes on; the scan log and the
+Data storage light say where each part is (copy the rescue file to the project folder when the disk is back).
+nexus_file.rescue false: the scan stops at the first failure, as before.
+A disk that hangs DURING the write of a point (rare: the folder answered just before): h5py lets the other threads
+run (the windows, STOP) but lets no other h5py call through until it returns, so nothing can be written in HDF5
+meanwhile. After nexus_file.stall_s without a point finished, the scan thread stops waiting: the points still in
+memory are saved without h5py (numpy .npy + a .jsonl of their records) in the rescue folder, and the scan ends with
+a message saying where (the analyser is stopped as after any failure).
+
 One top-level entry per region (and per sample position / photon energy of the outer loop), as COOX's NewFile.
 The layout of an entry follows what the scan measures (the loader's case numbers):
 
@@ -213,6 +227,49 @@ def _sensors(record):
     return out
 
 
+class FolderLost(OSError):
+    """The folder of the file does not answer (a network disk gone or hanging)."""
+
+
+def folder_answers(folder, timeout_s=10.0, to_make=False):
+    """(True, "") when os.stat(folder) returns within timeout_s, else (False, why). The stat runs in a daemon
+    thread: on a network disk that hangs, that thread stays blocked, the caller does not (h5py would block every
+    other h5py call of the program). to_make: a folder not made yet answers when its nearest existing parent does."""
+    result = {}
+
+    def probe():
+        path = os.path.abspath(folder)
+        try:
+            while True:
+                try:
+                    os.stat(path)
+                    break
+                except FileNotFoundError:
+                    parent = os.path.dirname(path)
+                    if not to_make or parent == path:
+                        raise
+                    path = parent
+            result["ok"] = True
+        except OSError as exc:
+            result["error"] = exc
+    thread = threading.Thread(target=probe, name="nexus-folder-probe", daemon=True)
+    thread.start()
+    thread.join(float(timeout_s))
+    if thread.is_alive():
+        return False, "%s does not answer (no reply for %g s)" % (folder, float(timeout_s))
+    if "error" in result:
+        return False, "%s: %s" % (folder, result["error"])
+    return True, ""
+
+
+def rescue_folders(config):
+    """Where a file goes on when its own folder is lost: nexus_file.rescue_folders, else the local folder and
+    /var/tmp/antares_rescue (a disk of this computer)."""
+    spec = config.get("nexus_file") or {}
+    folders = spec.get("rescue_folders") or [local_folder(config), os.path.join("/var/tmp", "antares_rescue")]
+    return [f if os.path.isabs(f) else os.path.join(ROOT, f) for f in folders]
+
+
 class NexusFile(object):
     def __init__(self, config, folder=None, root_name=""):
         import h5py                                     # noqa: F401 (fails early when h5py is missing)
@@ -222,10 +279,23 @@ class NexusFile(object):
         self.path = None
         self.count = 0
         spec = config.get("nexus_file") or {}
-        self._queue = queue.Queue(maxsize=max(1, int(spec.get("queue_points", 20))))
+        self._size = max(1, int(spec.get("queue_points", 20)))
+        self._queue = queue.Queue(maxsize=self._size)
         self._error = None
         self._thread = None
         self.flush_timeout_s = float(spec.get("flush_timeout_s", 300))
+        self.probe_timeout_s = float(spec.get("probe_timeout_s", 10))
+        self.stall_s = float(spec.get("stall_s", 60))
+        self.rescue_enabled = bool(spec.get("rescue", True))
+        self.rescue = None                              # {"path", "first_path", "from_point", "reason"} after a switch
+        self.notices = []                               # lines for the scan log (taken by the engine)
+        self._gen = 0                                   # the writer thread in use (an abandoned one stops)
+        self._current = None                            # the item the writer is on
+        self._progress = time.time()                    # when the writer last finished an item
+        self._wlock = threading.RLock()
+        self._stuck = False                             # the writer is stuck inside h5py (see the module text)
+        self._head = {}                                 # the file attributes at the start (for a rescue file)
+        self._file_base = 0                             # points written before the file in use
         self.scan_id = ""
         self.entries = {}                               # key -> {"name", "kind", ...} of the entries written
         self.regions = {}                               # region number -> settings
@@ -262,6 +332,9 @@ class NexusFile(object):
 
     # ---- the steps of a scan -----------------------------------------------------------------------------
     def begin(self, scan, params, info):
+        ok, why = folder_answers(self.folder, self.probe_timeout_s, to_make=True)   # hanging disk: refused, not stuck
+        if not ok:
+            raise FolderLost(why)
         os.makedirs(self.folder, exist_ok=True)
         self.scan_id = info.get("scan_id") or scan.id
         stem = ("%s_%s" % (self.root_name, time.strftime("%Y-%m-%d_%H-%M-%S")) if self.root_name
@@ -271,39 +344,188 @@ class NexusFile(object):
         while os.path.exists(self.path):                # two steps in the same second
             self.path = os.path.join(self.folder, "%s_%d.nxs" % (stem, k))
             k += 1
+        self._head = {"NX_class": "NXroot", "creator": "ANTARES Python Control (acquisition/nexus_file.py)",
+                      "file_time": _now(), "scan": scan.id, "title": scan.title, "state": "running",
+                      "message": "", "points_done": 0, "setup": info.get("setup", ""),
+                      "acquisition_mode": info.get("mode", ""), "backend": info.get("backend", ""),
+                      "start_time": _now(), "end_time": "",
+                      "data_format": json.dumps(info.get("data_format") or {}),
+                      "parameters": json.dumps({k: _jsonable(v) for k, v in params.items()
+                                                if not k.startswith("_")})}
         with h5open(self.path, "w") as fh:
-            fh.attrs.update({"NX_class": "NXroot", "creator": "ANTARES Python Control (acquisition/nexus_file.py)",
-                             "file_time": _now(), "scan": scan.id, "title": scan.title, "state": "running",
-                             "message": "", "points_done": 0, "setup": info.get("setup", ""),
-                             "acquisition_mode": info.get("mode", ""), "backend": info.get("backend", ""),
-                             "start_time": _now(), "end_time": "",
-                             "data_format": json.dumps(info.get("data_format") or {}),
-                             "parameters": json.dumps({k: _jsonable(v) for k, v in params.items()
-                                                       if not k.startswith("_")})})
-        self._thread = threading.Thread(target=self._work, name="nexus-writer", daemon=True)
-        self._thread.start()
+            fh.attrs.update(self._head)
+        self._start_writer(self._queue)
         return self.path
 
     # ---- the background writer ---------------------------------------------------------------------------
-    def _work(self):
+    def _start_writer(self, q):
+        with self._wlock:
+            self._gen += 1
+            self._queue = q
+            self._progress = time.time()
+            self._thread = threading.Thread(target=self._work, args=(self._gen, q), name="nexus-writer", daemon=True)
+            self._thread.start()
+
+    def _work(self, gen, q):
         while True:
-            item = self._queue.get()
+            item = q.get()
             try:
-                if item is None:
-                    return
+                with self._wlock:
+                    if gen != self._gen:                # given up while stuck: what it holds is saved apart
+                        if item is not None:
+                            self._dump_unwritten([item], "late")
+                        return
+                    if item is None:
+                        return
+                    self._current = item
                 if self._error is None:
                     try:
-                        item[0](*item[1:])
+                        self._apply(item)
                     except Exception as exc:            # noqa: BLE001 (given to the scan at its next point)
+                        if gen != self._gen:
+                            return
                         log.exception("NeXus file %s", self.path)
-                        self._error = exc
+                        if self._failover(exc):
+                            try:                        # the same point again, in the rescue file
+                                self._apply(item)
+                            except Exception as again:  # noqa: BLE001
+                                log.exception("NeXus rescue file %s", self.path)
+                                self._error = again
+                        else:
+                            self._error = exc
+                with self._wlock:
+                    if gen == self._gen:
+                        self._current = None
+                        self._progress = time.time()
             finally:
-                self._queue.task_done()
+                q.task_done()
+
+    def _apply(self, item):
+        """One item of the queue; the folder is checked first when it touches the file."""
+        if item[0] in (self._point, self._drop):
+            ok, why = folder_answers(self.folder, self.probe_timeout_s)
+            if not ok:
+                raise FolderLost(why)
+        item[0](*item[1:])
+
+    def _rescue_folder(self):
+        """The first rescue folder that answers (made if needed), or None."""
+        for folder in rescue_folders(self.config):
+            if os.path.abspath(folder) == os.path.abspath(self.folder):
+                continue
+            if not folder_answers(folder, self.probe_timeout_s, to_make=True)[0]:
+                continue
+            try:
+                os.makedirs(folder, exist_ok=True)
+                return folder
+            except OSError:
+                continue
+        return None
+
+    def _failover(self, exc):
+        """(writer thread) The file is continued in a rescue file on this computer (see the module text). False when
+        not possible (switched off, already in a rescue file, no rescue folder answers)."""
+        with self._wlock:
+            if not self.rescue_enabled or self.rescue is not None or self._stuck:
+                return False
+            reason = "%s: %s" % (type(exc).__name__, " ".join(str(exc).split())[:300])
+            stem = os.path.splitext(os.path.basename(self.path))[0]
+            folder = self._rescue_folder()
+            if folder is None:
+                return False
+            try:
+                path, k = os.path.join(folder, stem + "_rescue.nxs"), 2
+                while os.path.exists(path):
+                    path, k = os.path.join(folder, "%s_rescue_%d.nxs" % (stem, k)), k + 1
+                head = dict(self._head, rescue_of=self.path, rescue_from_point=self.count + 1, rescue_reason=reason,
+                            file_time=_now())
+                with h5open(path, "w") as fh:
+                    fh.attrs.update(head)
+            except Exception:                           # noqa: BLE001 (no rescue: the scan stops as before)
+                log.exception("NeXus rescue file in %s", folder)
+                return False
+            self.rescue = {"path": path, "first_path": self.path, "from_point": self.count + 1, "reason": reason}
+            self.notices.append(
+                "DATA DISK LOST (%s). Points 1 to %d are in %s; from point %d on the scan goes on in a RESCUE FILE on "
+                "this computer: %s. Copy it to the project folder when the disk is back."
+                % (reason, self.count, self.path, self.count + 1, path))
+            self.path, self.folder = path, folder
+            self.entries, self._order, self._file_base = {}, [], self.count
+            return True
+
+    def _dump_unwritten(self, items, why):
+        """Points that h5py cannot write (a disk hanging inside a write blocks every h5py call): their images (.npy)
+        and records (.jsonl) in the rescue folder, without h5py. Returns a line for the scan log."""
+        points = [it for it in items if it and it[0] == self._point]
+        if not points:
+            return "no point was waiting"
+        folder = self._rescue_folder()
+        if folder is None:
+            return "%d point(s) LOST: no rescue folder answers" % len(points)
+        stem = os.path.join(folder, os.path.splitext(os.path.basename(self.path))[0] + "_unwritten")
+        np = livedata.np
+        saved = 0
+        for _fn, index, record, image, _plan in points:
+            try:
+                line = dict({k: _jsonable(v) for k, v in record.items() if k not in ARRAYS},
+                            point=index, image_file=None, why=why)
+                if image is not None and np is not None:
+                    name = "%s_point%05d.npy" % (stem, int(index))
+                    np.save(name, np.asarray(image))
+                    line["image_file"] = os.path.basename(name)
+                for key in ("spectrum", "axis", "energies", "angles", "positions"):
+                    if record.get(key) is not None:
+                        line[key] = _jsonable(record[key])
+                with open(stem + ".jsonl", "a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(line) + "\n")
+                saved += 1
+            except Exception:                           # noqa: BLE001 (the next point)
+                log.exception("unwritten point %s", index)
+        return "%d of %d point(s) not in the file were saved apart (numpy + JSON, no h5py): %s.jsonl" % (
+            saved, len(points), stem)
+
+    def _give_up_stuck(self, why):
+        """(scan thread) The writer is stuck inside h5py: the points waiting are saved apart and the scan is told
+        (its next point raises). The stuck thread ends when (if ever) its call returns."""
+        with self._wlock:
+            if self._stuck:
+                return
+            old = self._queue
+            items = [self._current] if self._current is not None else []
+            while True:
+                try:
+                    item = old.get_nowait()
+                except queue.Empty:
+                    break
+                old.task_done()
+                if item is not None:
+                    items.append(item)
+            self._gen += 1
+            self._stuck = True
+            try:
+                old.put_nowait(None)
+            except queue.Full:
+                pass
+            dumped = self._dump_unwritten(items, why)
+            self._error = OSError("%s. The file %s keeps the points written before; %s" % (why, self.path, dumped))
+            self.notices.append("DATA DISK NOT ANSWERING: %s" % self._error)
 
     def _put(self, *item):
-        if self._error is not None:
-            raise self._error
-        self._queue.put(item)                           # waits only when queue_points points are not written yet
+        """Hand an item to the writer (no item: the end mark). The scan waits only while queue_points items are
+        waiting, and never longer than stall_s without the writer finishing one (STOP keeps working meanwhile)."""
+        while True:
+            if self._error is not None and item:
+                raise self._error
+            if self._stuck:
+                return
+            try:
+                self._queue.put(item or None, timeout=0.5)
+                return
+            except queue.Full:
+                pass
+            if time.time() - self._progress > self.stall_s:
+                self._give_up_stuck("the data disk did not finish writing one point in %.0f s (%s)"
+                                    % (time.time() - self._progress, self.folder))
 
     def pending(self):
         return self._queue.qsize()
@@ -361,7 +583,7 @@ class NexusFile(object):
                     del fh[entry["name"]]
                     del self.entries[key]
                 self.count = max(0, self.count - 1)
-            fh.attrs["points_done"] = self.count
+            fh.attrs["points_done"] = self.count - self._file_base
 
     def _point(self, index, record, image, plan):
         import h5py
@@ -408,23 +630,46 @@ class NexusFile(object):
                        (), h5py.string_dtype())
             self._text(g, "end_time", _now())
             self.count += 1
-            fh.attrs["points_done"] = self.count
+            fh.attrs["points_done"] = self.count - self._file_base
             fh.attrs["end_time"] = _now()
 
     def end(self, state, message):
-        """Wait until the writer has written every point (flush_timeout_s at most), then the final state."""
-        self._queue.put(None)
-        if self._thread is not None:
-            self._thread.join(self.flush_timeout_s)
-            if self._thread.is_alive():
-                raise OSError("%d point(s) still not written after %g s (network disk?); they are written as the "
-                              "disk answers, the state stays 'running'" % (self.pending(), self.flush_timeout_s))
+        """Wait until the writer has written every point (flush_timeout_s at most), then the final state. A writer
+        stuck inside h5py: nothing more is asked of h5py (it would wait as well)."""
+        self._put()                                     # the end mark, as the points
+        thread = self._thread
+        if thread is not None and not self._stuck:
+            deadline = time.time() + self.flush_timeout_s     # the points waiting are written; a writer that does
+            while thread.is_alive() and time.time() < deadline:   # not finish one in stall_s is stuck
+                thread.join(0.5)
+                if time.time() - self._progress > self.stall_s:
+                    break
+            if thread.is_alive():
+                self._give_up_stuck("%d point(s) still not written after %g s (network disk?)"
+                                    % (self.pending() + (1 if self._current is not None else 0), self.flush_timeout_s))
+        if self._stuck:
+            raise OSError(str(self._error))
+        ok, why = folder_answers(self.folder, self.probe_timeout_s)
+        if not ok:
+            raise OSError("the final state was not written: %s" % why)
         with h5open(self.path, "a") as fh:
-            fh.attrs.update({"state": state, "message": message or "", "points_done": self.count,
+            fh.attrs.update({"state": state, "message": message or "", "points_done": self.count - self._file_base,
                              "end_time": _now()})
+        if self.rescue is not None:                     # the first part: its state says where the rest is
+            first = self.rescue["first_path"]
+            if folder_answers(os.path.dirname(first), self.probe_timeout_s)[0]:
+                try:
+                    with h5open(first, "a") as fh:
+                        fh.attrs.update({"state": "continued in %s" % self.path, "end_time": _now()})
+                except Exception:                       # noqa: BLE001 (the disk is still away: said in the log)
+                    pass
         if self._error is not None:
             raise OSError("some points were not written: %s" % self._error)
         return self.path
+
+    def take_notices(self):
+        out, self.notices = self.notices, []
+        return out
 
     # ---- helpers -------------------------------------------------------------------------------------
     @staticmethod

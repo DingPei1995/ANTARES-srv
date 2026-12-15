@@ -30,6 +30,11 @@
       "_analyser_device": "Pseudo device name: the Gateway sends it to the TCP link (tango_access/backend_route.py) and the panels show it like the Tango device."
     }
   },
+  "communication": {
+    "grace_s": 30,
+    "unknown_states": ["UNKNOWN", "INIT"],
+    "_comment": "Short losses of contact during a scan (acquisition/comm.py; stability check 2026-12-15). A motor state or a position write that fails with a connection error (timeout, server unreachable, device not exported), or a motor that reads UNKNOWN / INIT, is waited for at most grace_s seconds (the scan log says CONTACT LOST / contact back) before the scan stops; before, one failed read ended the scan, and UNKNOWN was taken as the end of the move. A position write that timed out is checked: the motor moving -> it arrived; otherwise it is written again (a position is absolute). The analyser: analyser.comm_grace_s."
+  },
   "a1soft": {
     "folder": "C:\\A1Soft",
     "_comment": "Read only, never written by this program: <folder>\\GeneralUse\\CalibFolder.txt names the calibration folder; its INSTR\\HardwareDefinitions.txt has *TangoInstance. I12-M -> GenAcqTE.vi starts its Tango device server (tango mode); EPICS -> its TCP server (direct mode). Read from the VI, NOT verified. The Data acquisition window warns when it does not match acquisition_mode."
@@ -124,6 +129,8 @@
     "_busy_states": "States of the xmi: RUNNING, STANDBY, UNKNOWN, FAULT. Idle = STANDBY.",
     "start_grace_s": 2.0,
     "poll_s": 0.1,
+    "comm_grace_s": 30,
+    "_comm_grace_s": "Once a scan has started an acquisition: a state of the analyser that cannot be read (or UNKNOWN: the TCP link of the direct mode) is waited for this many seconds, and the image at the end of an acquisition is read again for this long, before the scan stops (stability check 2026-12-15: a busy GenAcqTE.vi, COOX reading at the same time). Before the first acquisition an analyser that does not answer is said at once. FAULT stops at once.",
     "live_image_period_s": 1.0,
     "_live_image_period_s": "During an acquisition Image32 is read every this many seconds and sent to the Data viewer, so that the cut can be seen growing with the integration time (it grows during the acquisition: monitor 2026-11-12).",
     "live_image_in_raster": false,
@@ -233,6 +240,9 @@
       "RUNNING"
     ],
     "move_timeout_s": 300,
+    "stop_on_timeout": true,
+    "stop_command": "Stop",
+    "_stop_on_timeout": "A motor still moving after move_timeout_s: its stop_command is sent before the scan ends, so that nothing keeps moving with nobody watching (stability check 2026-12-15).",
     "wait_states": ["DISABLE"],
     "disable_wait_s": 600,
     "disable_retries": 5,
@@ -464,6 +474,11 @@
     "required": true,
     "queue_points": 20,
     "flush_timeout_s": 300,
+    "probe_timeout_s": 10,
+    "stall_s": 60,
+    "rescue": true,
+    "rescue_folders": [],
+    "_rescue": "The data disk lost during a scan (stability check 2026-12-15, acquisition/nexus_file.py). Before each point the folder is checked (os.stat, probe_timeout_s at most, in a helper thread: a hanging network disk never blocks the scan). Not answering, or a write that fails -> rescue true: the file is continued in <name>_rescue.nxs in the first of rescue_folders that answers (empty: the local folder, then /var/tmp/antares_rescue), the scan goes on and its log says where each part is; rescue false: the scan stops. A disk that hangs inside a write: after stall_s without a point written the scan stops, the points still in memory are saved as .npy + .jsonl in the rescue folder (h5py cannot write anything while one of its calls hangs).",
     "_snapshot": "Read once at the start of each scan step and written into every entry's ANTARES group as the beamline's (COOX) files do, <device with '-' for '/'>/<attribute>, so ARPES viewer and its experiment log find the positions that were NOT scanned: every motor of motors.axes (the piezo stage as i12-m-cx1-ex-pi/x, y, z), the photon energy of the monochromator, the polarisation of the undulator in use (hu60 / hu256), and the devices below (names from data/sim_snapshot.json, the beamline's own reading). A position the scan sets replaces the one read at the start. Unreadable items are left out.",
     "_per_point": "Read at EVERY point (as the SOLEIL ScanServer recorded its sensors), written as scan_data/data_NN (data_13 on in the entries with a cut; after the sensors otherwise) with long_name = the Tango attribute, e.g. {\"device\": \"i12-m-cx1/ex/tc.2\", \"attribute\": \"temperature\"}. Empty: nothing more than before. Both lists are the DEFAULT of the card Data format of Data acquisition (acquisition/data_format.py), where a person can change them (kept in ~/.antares_data_format.json).",
     "per_point": [],

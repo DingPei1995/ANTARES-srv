@@ -21,6 +21,8 @@
   "timeout_ms": 3000,
   "max_workers": 8,
   "retry_failed_after_s": 20,
+  "_poll_serial_groups": "Devices that share one controller (patterns, * allowed): read one after the other by one worker, never at the same time (stability check 2026-12-15). The PREVAC manipulator: its four axes and its state composer talk to one controller, which COOX drives at the same time; parallel reads from this program came on top of COOX's. Each pattern is one group.",
+  "poll_serial_groups": ["i12-m-cx1/prep/prevac*"],
   "log_read_errors": true,
   "_release_connections_after_s": "A panel reads its devices only while it is open. After it is closed, the Tango connections of the devices that no open window shows are dropped after this many seconds.",
   "release_connections_after_s": 60,
