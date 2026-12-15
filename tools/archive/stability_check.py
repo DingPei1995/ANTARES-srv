@@ -1,4 +1,5 @@
-"""Server test (2026-12-15): stability check - READ ONLY (nothing written, no command). Run by tools/test_stability.sh.
+"""Server test (2026-12-15): stability check - READ ONLY (nothing written, no command). Run by
+tools/archive/test_stability.sh (done on srv12 2026-12-15, archived).
 
 Why (owner, 2026-12-15): what happens when the communication breaks (analyser or motor lost during a scan, the
 project's server lost while a file is written), whether Python Control and COOX disturb each other (the PREVAC
@@ -21,6 +22,7 @@ Nothing is written to any device; no command is sent.
 """
 import glob
 import json
+import re
 import os
 import statistics
 import sys
@@ -28,12 +30,14 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(HERE)
+REPO = os.path.dirname(os.path.dirname(HERE))                  # tools/archive -> the repository
 PC = os.path.join(REPO, "programs", "python_control")
 PREVAC = ["i12-m-cx1/prep/prevac_mt_x", "i12-m-cx1/prep/prevac_mt_y", "i12-m-cx1/prep/prevac_mt_z",
           "i12-m-cx1/prep/prevac_mt_r1", "i12-m-cx1/prep/prevac-statecomposer"]
 OTHERS = ["i12-m-cx1/ex/sample-mt_sn", "i12-m-cx1/ex/sample-mt_st", "i12-m-cx1/ex/pi", "i12-m-cx1/ex/mbs"]
-DISKS = ["/nfs/ruche-antares", "/nfs/srv5", "/nfs/srv5/spool1/tangorecorder", os.path.expanduser("~")]
+# a folder INSIDE each automounted share (autofs mounts it when it is reached; its top folder alone is not enough)
+DISKS = ["/nfs/ruche-antares/antares-soleil", "/nfs/srv5/spool1/tangorecorder", os.path.expanduser("~")]
+ADDRESS = re.compile(r"\b\d{1,3}(\.\d{1,3}){3}\b")          # IP addresses are masked (the repository is public)
 
 
 def section(title):
@@ -215,6 +219,7 @@ def disks():
                 if best is None or len(m[1]) > len(best[1]):
                     best = m
         where = "%s on %s (%s) options %s" % (best[1], best[0], best[2], best[3]) if best else "mount not found"
+        where = ADDRESS.sub("<internal>", where)
         hard = ""
         if best and best[2].startswith("nfs"):
             hard = "  -> %s mount" % ("SOFT" if "soft" in best[3].split(",") else "HARD (a lost server blocks the "

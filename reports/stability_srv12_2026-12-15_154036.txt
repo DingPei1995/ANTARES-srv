@@ -1,0 +1,98 @@
+=== Stability check - READ ONLY
+Tue Dec 15 15:40:36 CET 2026
+srv12.antares.rcl
+TANGO_HOST=tangodb:20001,tangodb:20002  user com-antares
+
+TANGO_HOST=tangodb:20001,tangodb:20002
+
+=== 1. What Python Control / the Beamtime Assistant SENT to the PREVAC devices (operations logs, last week)
+/home/experiences/antares/com-antares/Desktop/ANTARES-srv-main/operation_logs/operations_2026-12-14.log: 22 lines, 0 sent/failed/emergency, 0 to the preparation chamber
+/home/experiences/antares/com-antares/Desktop/ANTARES-srv-main/operation_logs/operations_2026-12-15.log: 7 lines, 0 sent/failed/emergency, 0 to the preparation chamber
+TOTAL: 0 actions logged, 0 of them to the preparation chamber (PREVAC)
+=> Python Control did not send anything to the PREVAC devices in these logs: a stop of the stage was not a command of this program.
+
+=== 2. The devices: server, host, state, polling
+
+--- i12-m-cx1/prep/prevac_mt_x
+class GalilAxis, server ds_ControlBox/I12-M-C00-CA-BAI.1302-MOS.1, host srv7.antares.rcl, exported True
+state STANDBY, ping 29 us
+Tango polling: none (every read goes to the device)
+
+--- i12-m-cx1/prep/prevac_mt_y
+class GalilAxis, server ds_ControlBox/I12-M-C00-CA-BAI.1302-MOS.1, host srv7.antares.rcl, exported True
+state STANDBY, ping 28 us
+Tango polling: none (every read goes to the device)
+
+--- i12-m-cx1/prep/prevac_mt_z
+class GalilAxis, server ds_ControlBox/I12-M-C00-CA-BAI.1302-MOS.1, host srv7.antares.rcl, exported True
+state STANDBY, ping 31 us
+Tango polling: none (every read goes to the device)
+
+--- i12-m-cx1/prep/prevac_mt_r1
+class GalilAxis, server ds_ControlBox/I12-M-C00-CA-BAI.1302-MOS.1, host srv7.antares.rcl, exported True
+state STANDBY, ping 64 us
+Tango polling: none (every read goes to the device)
+
+--- i12-m-cx1/prep/prevac-statecomposer
+class StateComposer, server StateComposer/I12-M-MT-PREVAC, host srv5.antares.rcl, exported True
+state STANDBY, ping 67 us
+Tango polling: none (every read goes to the device)
+
+--- i12-m-cx1/ex/sample-mt_sn
+class PowerPMACAxis, server ds_PowerPMAC/I12-M-C00-CA-BAI.1317-MOS.2_PBR, host srv7.antares.rcl, exported True
+state STANDBY, ping 38 us
+Tango polling: none (every read goes to the device)
+
+--- i12-m-cx1/ex/sample-mt_st
+class PowerPMACAxis, server ds_PowerPMAC/I12-M-C00-CA-BAI.1317-MOS.2_PBR, host srv7.antares.rcl, exported True
+state STANDBY, ping 34 us
+Tango polling: none (every read goes to the device)
+
+--- i12-m-cx1/ex/pi
+class TangoParser, server TangoParser/I12-M-MT2, host srv5.antares.rcl, exported True
+state ON, ping 148 us
+Tango polling: none (every read goes to the device)
+
+--- i12-m-cx1/ex/mbs
+class MBSAcquisition, server MBSAcquisition/I12-M, host antares-pc6.antares.rcl, exported True
+state STANDBY, ping 124 us
+Tango polling: none (every read goes to the device)
+
+Devices per device server (one server usually = one controller):
+  MBSAcquisition/I12-M: i12-m-cx1/ex/mbs  (the server has 2 devices)
+  StateComposer/I12-M-MT-PREVAC: i12-m-cx1/prep/prevac-statecomposer  (the server has 2 devices)
+  TangoParser/I12-M-MT2: i12-m-cx1/ex/pi  (the server has 2 devices)
+  ds_ControlBox/I12-M-C00-CA-BAI.1302-MOS.1: i12-m-cx1/prep/prevac_mt_x, i12-m-cx1/prep/prevac_mt_y, i12-m-cx1/prep/prevac_mt_z, i12-m-cx1/prep/prevac_mt_r1  (the server has 10 devices)
+  ds_PowerPMAC/I12-M-C00-CA-BAI.1317-MOS.2_PBR: i12-m-cx1/ex/sample-mt_sn, i12-m-cx1/ex/sample-mt_st  (the server has 18 devices)
+
+=== 3. Reading time (read only; a MOVING device is skipped)
+i12-m-cx1/prep/prevac_mt_x one reader: median 5.6 ms, slowest 6.3 ms, 0 failed
+i12-m-cx1/prep/prevac_mt_x five readers at once: median 0.2 ms, slowest 1.5 ms, 0 failed
+i12-m-cx1/prep/prevac_mt_y one reader: median 5.7 ms, slowest 6.7 ms, 0 failed
+i12-m-cx1/prep/prevac_mt_y five readers at once: median 0.2 ms, slowest 1.9 ms, 0 failed
+i12-m-cx1/prep/prevac_mt_z one reader: median 5.9 ms, slowest 6.6 ms, 0 failed
+i12-m-cx1/prep/prevac_mt_z five readers at once: median 0.2 ms, slowest 1.6 ms, 0 failed
+i12-m-cx1/prep/prevac_mt_r1 one reader: median 5.8 ms, slowest 6.3 ms, 0 failed
+i12-m-cx1/prep/prevac_mt_r1 five readers at once: median 0.2 ms, slowest 1.0 ms, 0 failed
+i12-m-cx1/prep/prevac-statecomposer one reader: median 0.2 ms, slowest 0.4 ms, 0 failed
+i12-m-cx1/prep/prevac-statecomposer five readers at once: median 0.1 ms, slowest 1.0 ms, 0 failed
+i12-m-cx1/ex/sample-mt_sn one reader: median 4.7 ms, slowest 11.4 ms, 0 failed
+i12-m-cx1/ex/sample-mt_sn five readers at once: median 34.2 ms, slowest 158.5 ms, 0 failed
+i12-m-cx1/ex/sample-mt_st one reader: median 7.0 ms, slowest 148.3 ms, 0 failed
+i12-m-cx1/ex/sample-mt_st five readers at once: median 16.6 ms, slowest 24.0 ms, 0 failed
+analyser Image32 (whole image), 3 reads with a 10 s timeout: 53 ms, 59 ms, 61 ms (Python Control's timeout: timeout_ms of config/settings.json, 3000 ms)
+
+=== 4. Network disks: mount options and answer time
+/nfs/ruche-antares: stat 0.0 ms; / on /dev/mapper/pve-vm--1924012--disk--0 (ext4) options rw,relatime,stripe=16
+/nfs/srv5: stat 0.0 ms; / on /dev/mapper/pve-vm--1924012--disk--0 (ext4) options rw,relatime,stripe=16
+/nfs/srv5/spool1/tangorecorder: stat 0.0 ms; /nfs/srv5/spool1 on srv5:/srv/spool1 (nfs) options rw,relatime,vers=3,rsize=1048576,wsize=1048576,namlen=255,hard,noacl,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=<internal>,mountvers=3,mountport=20048,mountproto=udp,local_lock=none,addr=<internal>  -> HARD (a lost server blocks the program's calls until it is back) mount
+/home/experiences/antares/com-antares: stat 0.0 ms; /home on <internal>:/home (nfs) options rw,relatime,vers=3,rsize=1048576,wsize=1048576,namlen=255,hard,noacl,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=<internal>,mountvers=3,mountport=20048,mountproto=udp,local_lock=none,addr=<internal>  -> HARD (a lost server blocks the program's calls until it is back) mount
+/home/experiences/antares/com-antares/Desktop/ANTARES-srv-main/programs/python_control/scan_results: stat error: [Errno 2] No such file or directory: '/home/experiences/antares/com-antares/Desktop/ANTARES-srv-main/programs/python_control/scan_results'; /home on <internal>:/home (nfs) options rw,relatime,vers=3,rsize=1048576,wsize=1048576,namlen=255,hard,noacl,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=<internal>,mountvers=3,mountport=20048,mountproto=udp,local_lock=none,addr=<internal>  -> HARD (a lost server blocks the program's calls until it is back) mount
+/home/experiences/antares/com-antares/Desktop/ANTARES-srv-main: stat 0.0 ms; /home on <internal>:/home (nfs) options rw,relatime,vers=3,rsize=1048576,wsize=1048576,namlen=255,hard,noacl,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=<internal>,mountvers=3,mountport=20048,mountproto=udp,local_lock=none,addr=<internal>  -> HARD (a lost server blocks the program's calls until it is back) mount
+/var/tmp: stat 0.0 ms; / on /dev/mapper/pve-vm--1924012--disk--0 (ext4) options rw,relatime,stripe=16
+rescue folders (nexus_file.rescue_folders, in this order): /home/experiences/antares/com-antares/Desktop/ANTARES-srv-main/test_data, /var/tmp/antares_rescue
+communication.grace_s 30, analyser.comm_grace_s 30, nexus_file.stall_s 60, probe_timeout_s 10
+exit code: 0
+
+=== Done
+Report: /home/experiences/antares/com-antares/Desktop/ANTARES-srv-main/reports/stability_srv12_2026-12-15_154036.txt

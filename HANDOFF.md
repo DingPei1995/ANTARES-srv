@@ -10,16 +10,15 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 1. To check on srv11 / srv12
 
-**Stability check (2026-12-15):**
-- Run the server test (desktop icon "ANTARES server test" = `tools/test_stability.sh`, read only, about 1 min), best
-  on srv11 with COOX open and the PREVAC stage idle; upload `reports/stability_<server>_<time>.txt`. To read in it:
-  any SENT line to `prep/prevac` in the operations logs (if none: Python Control sent nothing to the stage); whether
-  the PREVAC axes are on one device server and Tango-polled; their reading time with five readers (timeouts?); the
-  Image32 read time against the 3 s timeout; whether /nfs/srv5 and /nfs/ruche-antares are HARD mounts.
-- The next time the PREVAC stage stops by itself while COOX moves it: note the time; `operation_logs/` of that day
-  shows whether any program of this repository sent anything at that moment.
-- A real scan: the log lines CONTACT LOST / contact back if they occur (how often, how long); a scan with the data
-  connection lost on purpose is not to be tried on a user's data (the simulation test covers it).
+**Stability check (2026-12-15; server test done on srv12, archived):**
+- The next time the PREVAC stage stops by itself while COOX moves it: note the time and read the axis's Status in ATK
+  at once (limit switch, motor off, controller error); `operation_logs/` of that day shows whether a program of this
+  repository sent anything then (it keeps one week: the first incident was older).
+- A real scan: the log lines CONTACT LOST / contact back if they occur (how often, how long).
+- Not decided: the home folder (NFS hard mount, its own server) holds the scan lock, the logs, `scan_results/_live`
+  and the first rescue folder (`test_data/`): if that server hangs, the programs hang with it. Moving the live folder
+  and the first rescue folder to a local disk (`/var/tmp`) would remove that for scans; then srv11 could no longer
+  show srv12's live scan. Owner to decide.
 
 **Beamtime Assistant, AI assistant / agent / twin windows (2026-12-15, hidden on the servers):** nothing to check
 there unless the AI assistant is opened to users; then: the agent waits while Data acquisition scans on the OTHER

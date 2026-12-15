@@ -63,6 +63,16 @@ data connection; the weak points found, and what was changed:
   The server test `tools/test_stability.sh` (read only) reads the operations logs of the last week, the device
   servers and Tango polling of the PREVAC axes, their reading time with one and five readers, the analyser image
   read time and the mount options of the network disks.
+- **Server test result (srv12 15:40, `reports/stability_srv12_2026-12-15_154036.txt`, test archived):** no command
+  of Python Control or the Assistant to the preparation chamber in the operations logs (they hold 14-15 Dec only);
+  the PREVAC axes are GalilAxis devices of ONE Galil ControlBox (srv7, 10 axes), no Tango polling; a read takes about
+  6 ms and five readers at once are no slower, none failed: reading cannot overload that controller, so the stop seen
+  once is not explained by Python Control's reads (the cause stays unknown: next time, the axis's Status in ATK).
+  Sample stage (PowerPMAC, 18 axes): at most 158 ms with five readers; the analyser image 53-61 ms (timeout 3000 ms):
+  wide margins. The srv5 spool and the home folder are NFS HARD mounts (a lost server blocks the calls until it is
+  back): the folder check before each point of the NeXus writer is what keeps a scan alive then. Ruche was not
+  mounted at that moment (automount); the archived test now reaches inside each share, and masks IP addresses in its
+  report (the repository is public).
 - Tests: `tests/test_stability.py` (24 checks, simulation: lost motor, UNKNOWN, timeouts, lost analyser, data disk
   lost and hanging, serial groups, Live paused); `tests/test_srv12.py` follows the current server test. Technical
   document: section "Sudden failures during a scan".
