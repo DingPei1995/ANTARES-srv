@@ -12,6 +12,25 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **"During scans": the three check boxes on one line, short names** (owner: too long, ugly): "Restart after beam
+  loss", "Keep intensity (M1A)", "Keep sample point (drift)", "Reference ..." beside Setup; the full titles and the
+  explanations in their tooltips; the notes (beam loss on, the drift reference) on a line below only when set.
+- **Time budget row compact, in minutes** (owner): a number box "60 min" (whole minutes, numbers only), the choice
+  "Nb scans" / "Points" (explained in its tooltip), the button "Fit"; the result on a line below. Photon Energy: the
+  two boxes renamed "Window follows hv" / "Gold E_F calibration" (the explanations in their tooltips): the long
+  labels made the row wider than the window.
+- **Time budget and timing records narrowed to Map/Cut and the SPEM** (owner: Focus and the Motor scans are the
+  staff's, no estimate; photon-energy scans have no reliable time - HU60's grating does not turn linearly, HU256
+  neither). Their budget code and per-point defaults are removed (`time_budget.SCANS`); records only for
+  `scan_timing.scans` (Map/Cut, SPEM). What remains to learn is S-T's DISABLE during rough SPEMs (S-Z moves fast and
+  never disables).
+- **The two server tests measure S-T where it is used** (owner: its usual range -5 .. +5, steps 0.2 / 0.1 / 0.05 mm,
+  several smaller windows averaged; "S-T seems slower on the negative side"): `test_motor_disable.sh` moves S-T in
+  1 mm windows at -4, -2, +2, +4 with steps of 0.2, 0.1 and 0.05 mm, one pass up and one down each (a pass ends at its
+  first DISABLE), then steps with 5 s rests at -4 and +4; it gives per window the time per step up / down, mm/s,
+  DISABLE count, steps before and duration, and the negative side against the positive. `test_scan_timing.sh` makes
+  small rough SPEMs (1 mm of S-T at the step chosen, 3 S-Z points) at the same windows, two each, instead of the
+  Motor scans of S-T / S-Z.
 - **Swept mode timed as a sweep** (owner: "Swept is not like Fixed"). A Swept region lasts energy steps x step time
   x Nb scans, steps = |High - Low| / Step + 1 (one sweep = steps x dwell, as the usual hemispherical analysers;
   checked online: no MBS document gives the exact number of steps, NSLS2's A1Soft-IOC lists TotSteps as unknown);
@@ -28,7 +47,7 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
   axes have it true). `tests/test_srv12.py` follows the current tests in `tools/` (it still expected none: failing
   on main since the M1A test was added, fixed here).
 - **Time budget: a scan set by the time it may take** (owner: "the user often knows only how long a scan may last").
-  A row "Time budget" under Start in Map/Cut and the SPEM: the time (2:00, 90 min, 1.5 h), then "Fit to this time"
+  A row "Time budget" under Start in Map/Cut and the SPEM: the time in minutes, then "Fit"
   sets the number of frames (Nb scans = NoScans; the step time = Frames, e.g. 100 ms, is never changed: a cut lasts
   Frames x NoScans, ACQUISITION_MODES.md), or for a SPEM the number of points (its steps, ranges kept). Map/Cut asks
   the DeflX range and step of every region first and keeps them as given. Estimate: measuring time + points x the time

@@ -329,7 +329,7 @@ def test_the_current_server_tests_and_the_printer_colour_email_review_alarm_serv
     out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stdout + out.stderr
     for prefix, says in (("m1a_lock_", "RESULT"), ("scan_timing_", "RESULT Swept fit"),
-                         ("motor_disable_", "RESULT a)")):
+                         ("motor_disable_", "RESULT summary region")):
         report = list(tmp_path.glob(prefix + "*.txt"))
         assert len(report) == 1, (prefix, out.stdout)
         text = report[0].read_text()

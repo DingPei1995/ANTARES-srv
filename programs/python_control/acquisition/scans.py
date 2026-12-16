@@ -518,10 +518,15 @@ class PhotonEnergyScan(Scan):
          "group": "Energy scan range", "from_monitor": "photon_energy"},
         {"key": "hv_end", "label": "hv final (eV)", "type": "number", "default": 110.0, "group": "Energy scan range"},
         {"key": "hv_step", "label": "hv step (eV)", "type": "number", "default": 1.0, "group": "Energy scan range"},
-        {"key": "follow_hv", "label": "Energy window follows hv (the regions are set for hv initial; at each hv "
-         "they move by hv - hv initial)", "type": "bool", "default": True, "group": "Energy scan range"},
-        {"key": "fermi_calibration", "label": "Use the gold Fermi-edge calibration (the Fermi edge at the same place "
-         "on the analyser's energy axis at every hv)", "type": "bool", "default": False, "group": "Energy scan range"},
+        {"key": "follow_hv", "label": "Window follows hv", "type": "bool", "default": True,
+         "group": "Energy scan range",
+         "help": "The energy regions are set for hv initial; at each hv they move by hv - hv initial (off: the same "
+                 "kinetic energies at every hv, as before)."},
+        {"key": "fermi_calibration", "label": "Gold E_F calibration", "type": "bool", "default": False,
+         "group": "Energy scan range",
+         "help": "The window moves by E_F(hv) - E_F(hv initial) from the gold Fermi-edge calibration "
+                 "(photon_energy_calibration.points): the Fermi edge stays at the same place on the analyser's "
+                 "energy axis at every hv. Refused while the calibration is not measured."},
         DEFLX_FIXED,
     ]
     tables = [{"key": "regions", "label": "Energy regions", "max_rows": 4, "columns": REGION_COLUMNS,
@@ -550,7 +555,7 @@ class PhotonEnergyScan(Scan):
                 raise ScanError("Gold Fermi-edge calibration: not measured yet (photon_energy_calibration.points in "
                                 "config/acquisition.json has %d point(s), 2 at least are needed). Measure it first: "
                                 "the kinetic energy of the gold Fermi edge at several photon energies over the range "
-                                "of your scans; or untick 'Use the gold Fermi-edge calibration' (the window then "
+                                "of your scans; or untick 'Gold E_F calibration' (the window then "
                                 "follows hv - hv initial)." % len(points))
 
     @staticmethod

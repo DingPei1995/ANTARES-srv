@@ -243,9 +243,11 @@ def ask_corrections(parent, manager, seconds):
                       "scan the beam intensity changes (M1A heats) and the sample drifts. Use the automatic "
                       "corrections? They act between two points, after the point is saved, and are noted in the "
                       "data." % (seconds / 3600.0, float(spec["ask_above_h"])), QMessageBox.NoButton, parent)
-    m1a = QCheckBox(position_lock.M1A_TITLE)
+    m1a = QCheckBox(position_lock.M1A_LABEL)
+    m1a.setToolTip(position_lock.M1A_TITLE)
     m1a.setChecked(bool(manager.m1a_lock))
-    drift = QCheckBox(position_lock.DRIFT_TITLE)
+    drift = QCheckBox(position_lock.DRIFT_LABEL)
+    drift.setToolTip(position_lock.DRIFT_TITLE)
     drift.setChecked(bool(manager.drift_lock))
     holder = QVBoxLayout()
     holder.addWidget(m1a)

@@ -11,12 +11,13 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 ## 1. To check on srv11 / srv12
 
 **Three server tests waiting (2026-12-16), one double-click runs them all ("ANTARES server test"):**
-`test_m1a_lock.sh` (WITH beam; without, it only checks that nothing moves), `test_scan_timing.sh` (no beam; ~15 min:
-the analyser Fixed / Swept and the rough motor scans), `test_motor_disable.sh` (no beam; one axis, S-T by default:
-why it goes DISABLE). Upload the three reports; then the swept step count, the per-point times and the DISABLE rule
+`test_m1a_lock.sh` (WITH beam; without, it only checks that nothing moves), `test_scan_timing.sh` (no beam; 15-40
+min: the analyser Fixed / Swept and rough SPEMs in 1 mm S-T windows at -4, -2, +2, +4), `test_motor_disable.sh` (no
+beam; S-T in the same windows with steps of 0.2 / 0.1 / 0.05 mm: why it goes DISABLE, and whether the negative side
+is slower). Upload the three reports; then the swept step count, the per-point times and the DISABLE rule
 go into the code, and the tests to `tools/archive/`.
 
-**Time budget and scan timing (2026-12-16):** try "Time budget" in Map/Cut and a fine SPEM (time typed, Fit: Nb
+**Time budget and scan timing (2026-12-16):** try "Time budget" in Map/Cut and a fine SPEM (minutes, Fit: Nb
 scans changed, step time kept; Map/Cut asks the DeflX first); compare the time shown with the real one. Every real
 scan now adds a record to `~/.antares_supervision/scan_timing.jsonl`; after some weeks of rough scans (rough SPEM,
 Focus, Motor scan, Photon Energy) run `cd programs/python_control && python -m acquisition.scan_timing`: when the
@@ -45,10 +46,10 @@ scan running: it MOVES M1A (reference +-20 UU, an offset of 20 / 40 / 80 UU, the
 the button in Map/Cut: the row must be that point (fine: PI X / PI Y; rough: S-T / S-Z, PI at 150).
 
 **Automatic corrections during long scans (2026-12-16, NOT VERIFIED):** with beam, on a Map/Cut at one point:
-(1) tick "Keep the beam intensity constant (M1A correction ...)", set `position_lock.m1a.check_every_s` low for the
+(1) tick "Keep intensity (M1A)", set `position_lock.m1a.check_every_s` low for the
 test; check that diode C05 is read without moving anything, that the short M1A scan (7 x 20 UU) is a sensible size
 and that the diode comes back to the reference (compare with a Beamline Alignment scan); then the photon energy:
-does moving M1A shift it (Fermi edge)? (2) tick "Keep the beam on the same sample point ...", choose a fine SPEM
+does moving M1A shift it (Fermi edge)? (2) tick "Keep sample point (drift)", choose a fine SPEM
 with contrast, mark the point; move PI X by +3 um by hand between two checks: the next check must bring it back
 (sign of the correction), and the note must name the two points. Open: the piezo's own hysteresis after a check
 (it goes back to the centre from the end of the small SPEM).

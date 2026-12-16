@@ -66,6 +66,9 @@ DEFAULTS = {
 
 M1A_TITLE = "Keep the beam intensity constant (M1A correction from the photodiode)"
 DRIFT_TITLE = "Keep the beam on the same sample point (drift correction with a reference SPEM)"
+# the check boxes (owner 2026-12-16: short names; the titles above in the scan log and the tooltips)
+M1A_LABEL = "Keep intensity (M1A)"
+DRIFT_LABEL = "Keep sample point (drift)"
 
 
 def config_of(config):

@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-How long scans really take (owner, 2026-12-16): one record per real scan step, to learn a conversion from what a
-scan asks for to the time it takes. The time budget (time_budget.py) is open only where the estimate is already
+How long scans really take (owner, 2026-12-16): one record per real step of the scans with a time budget (Map/Cut,
+the SPEM: scan_timing.scans), to learn a conversion from what a scan asks for to the time it takes - above all the
+rough SPEM, whose S-T goes DISABLE during long scans (tools/test_motor_disable.sh). The time budget (time_budget.py) is open only where the estimate is already
 accurate (Map/Cut, the PI SPEM: measuring time + a small time per point); scans that move the rough motors wait for
 them (moves, DISABLE after a move), so their conversion is learned from these records first and opened later.
 
@@ -49,6 +50,12 @@ def path_of(config):
                               or "~/.antares_supervision/scan_timing.jsonl")
 
 
+def scans_of(config):
+    """The scans recorded: those of the time budget (owner 2026-12-16: Map/Cut and the SPEM; Focus, the Motor scans
+    and the photon-energy scans have no time estimate)."""
+    return tuple(((config or {}).get("scan_timing") or {}).get("scans") or ("map_cut", "spem"))
+
+
 def enabled(config):
     return bool(((config or {}).get("scan_timing") or {}).get("enabled", True))
 
@@ -88,7 +95,7 @@ class Counter(object):
 
 def record(ctx, scan, params, state, nexus_path):
     """One record for the step that just ended (ScanContext.end_scan, after the NeXus file is closed)."""
-    if not enabled(ctx.config) or not nexus_path:
+    if not enabled(ctx.config) or not nexus_path or scan.id not in scans_of(ctx.config):
         return None
     if ctx.gateway.backend.name in ("simulation", "twin") and not os.environ.get("ANTARES_SCAN_TIMING_FILE"):
         return None                                     # simulated times would spoil the conversion (tests: own file)

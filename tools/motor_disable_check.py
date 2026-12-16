@@ -1,6 +1,6 @@
-"""Server test (2026-12-16): WHY a PowerPMAC axis goes to DISABLE ("after a few moves, even short ones"; S-T stays
-DISABLE 43-67 s, ZP S 1-5 s). No beam needed. THIS TEST MOVES ONE AXIS (S-T, or S-Z) by at most +-0.5 mm around its
-position, then puts it back.
+"""Server test (2026-12-16): WHY S-T goes to DISABLE during a rough SPEM ("after a few moves, even short ones";
+it stays DISABLE 43-67 s; S-Z never does). No beam needed. THIS TEST MOVES S-T IN 1 mm WINDOWS AT -4, -2, +2, +4 mm,
+then puts it back where it was.
 
 Run by tools/test_motor_disable.sh. The axis is written and watched directly (not through a scan, which would wait
 for DISABLE and hide it); every 0.2 s its State, its Status text and its position are logged, and every change of
@@ -9,14 +9,16 @@ state is reported with the time since the end of the last move. Read only, befor
   - the PowerPMAC's variables of its motor (the controller's ExecLowLevelCmd with QUERIES only - a name, never an
     assignment: Motor[n].I2tSet / I2tTrip (the current-squared x time protection), Motor[n].AmpEna / AmpFault /
     I2tFault / ClosedLoop / InPos, the brake delays...). A name the controller does not know just answers an error.
-Three patterns of moves, which tell the possible rules apart:
-  a) tiny moves (0.02 mm) back and forth, one after the other, until the axis goes DISABLE (at most 40): how many,
-     how far in all, how long in motion before; then how long it stays DISABLE;
-  b) one longer move (0.5 mm) after it is STANDBY again: DISABLE or not, and for how long;
-  c) the tiny moves again with 5 s between them (at most 20): DISABLE again or not.
-An I2t (heat) protection: (a) trips after some moves and (c) much later or never, the time DISABLE grows with the
-moves; a rule per move: every move disables, whatever its length; a duty cycle: the ratio of moving to resting time.
-Refused when the access switch is READ or a scan runs. ANTARES_TEST_SIMULATE=1: the simulation (checks the tool).
+The moves (owner: smaller windows, several of each, averaged; "S-T seems slower on the negative side"):
+  in four 1 mm windows centred at -4, -2, +2, +4, with steps of 0.2, 0.1 and 0.05 mm, one pass up and one down
+  each (a pass ends at its first DISABLE): every move timed; every DISABLE with the steps, the mm and the time in
+  motion since the axis was ready, and how long it lasts; the summary per window (time per step up / down, mm/s,
+  DISABLE count, steps before, duration) and the negative side against the positive; then steps of 0.1 mm with
+  5 s rests at -4 and at +4.
+An I2t (heat) protection: it trips after some moves, sooner when not rested, and the 5 s rests keep it away; a rule
+per move: every move disables, whatever its length; a duty cycle: the ratio of moving to resting time.
+Refused when the access switch is READ, a scan runs, or -5 .. +5 is outside S-T's limits.
+ANTARES_TEST_SIMULATE=1: the simulation (checks the tool only; it never disables).
 """
 import argparse
 import json
@@ -28,7 +30,14 @@ import traceback
 
 sys.path.insert(0, os.getcwd())
 SIMULATE = os.environ.get("ANTARES_TEST_SIMULATE") == "1"
-N_A, N_C, REST_S = (5, 3, 0.1) if SIMULATE else (40, 20, 5.0)   # the simulation never disables: a short run
+FROM, TO = -5.0, 5.0                                            # S-T's usual range (owner 2026-12-16)
+CENTRES = (-4.0, -2.0, 2.0, 4.0)                                # windows in it: the negative side against the positive
+HALF = 0.5                                                      # each window: centre +-0.5 mm
+STEPS = (0.2, 0.1, 0.05)                                        # S-T's usual steps in a rough SPEM
+REPEATS = 2                                                     # per window and step: one pass up, one down
+N_REST, REST_S = (2, 0.1) if SIMULATE else (10, 5.0)            # the simulation never disables: short
+if SIMULATE:
+    CENTRES, STEPS = (-2.0, 2.0), (0.2,)
 QUERIES = ("I2tSet", "I2tTrip", "I2tFault", "AmpEna", "AmpFault", "ClosedLoop", "InPos", "FeFatal", "BrakeOnDelay",
            "BrakeOffDelay", "MaxDac", "FatalFeLimit", "PowerOnMode", "AbortTa")
 
@@ -105,7 +114,7 @@ def low_level(gw, box, motor):
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--axis", default="S-T", choices=["S-T", "S-Z"])
+    parser.add_argument("--axis", default="S-T", choices=["S-T"])
     args = parser.parse_args(argv)
     from acquisition import engine, scan_lock
     from config import settings as settings_module
@@ -141,8 +150,8 @@ def main(argv=None):
         if SIMULATE:                                    # the simulation's position inside the limits
             start = (low + high) / 2.0
             gw.backend._written[(device.lower(), spec["attribute"].lower())] = start
-        if not (low + 0.6 <= start <= high - 0.6):
-            print("REFUSED: %s is within 0.6 mm of its limits: nothing moved" % args.axis)
+        if not (low <= FROM and TO <= high):
+            print("REFUSED: %g .. %g is outside the limits of %s: nothing moved" % (FROM, TO, args.axis))
             return 2
         print("\n=== The axis's settings (read only)")
         try:
@@ -164,52 +173,84 @@ def main(argv=None):
         else:
             print("the motor number is not known (AxisDefinition not read): no PowerPMAC variables")
 
-        print("\n=== a) tiny moves (0.02 mm) back and forth, one after the other, until DISABLE (at most 40)")
-        watch.poll(600, until=lambda s: s not in ("DISABLE", "MOVING", "RUNNING"))
-        in_motion, total, count, state = 0.0, 0.0, 0, None
-        for k in range(N_A):
-            target = start + (0.02 if k % 2 == 0 else 0.0)
-            took, state = watch.move(target)
-            count, in_motion, total = count + 1, in_motion + took, total + 0.02
-            time.sleep(0.3)
-            state = watch.poll(0.6)
-            if state == "DISABLE":
-                break
-        print("RESULT a) %s after %d moves (%.2f mm in all, %.1f s in motion)" % (
-            "DISABLE" if state == "DISABLE" else "NOT DISABLE", count, total, in_motion))
-        if motor is not None and state == "DISABLE":
-            print("    PowerPMAC now: %s" % json.dumps(low_level(gw, box, motor)))
-        if state == "DISABLE":
-            began = time.time()
-            state = watch.poll(600, until=lambda s: s not in ("DISABLE",))
-            print("RESULT a) DISABLE for %.1f s, then %s" % (time.time() - began, state))
+        moves = []                                      # (region, step, direction, distance, seconds)
+        events = []                                     # (region, step, steps since ready, mm, seconds moving, wait)
+        for centre in CENTRES:
+            for step in STEPS:
+                for rep in range(REPEATS):
+                    up = rep % 2 == 0
+                    first = centre - HALF if up else centre + HALF
+                    print("\n=== region %+g, steps of %g mm %s (pass %d)" % (centre, step, "up" if up else "down",
+                                                                         rep + 1))
+                    watch.poll(600, until=lambda s: s not in ("DISABLE", "MOVING", "RUNNING"))
+                    watch.move(first)
+                    watch.poll(600, until=lambda s: s not in ("DISABLE", "MOVING", "RUNNING"))
+                    position, since, moving_s = first, 0, 0.0
+                    for k in range(int(round(2 * HALF / step))):
+                        position += step if up else -step
+                        took, _state = watch.move(position)
+                        moves.append((centre, step, "up" if up else "down", step, took))
+                        since, moving_s = since + 1, moving_s + took
+                        state = watch.poll(1.0)
+                        if state == "DISABLE":
+                            began = time.time()
+                            detail = ""
+                            if motor is not None and not events:
+                                detail = json.dumps(low_level(gw, box, motor))
+                            state = watch.poll(600, until=lambda s: s not in ("DISABLE",))
+                            wait = time.time() - began
+                            events.append((centre, step, since, since * step, moving_s, wait))
+                            print("RESULT region %+g step %g: DISABLE after %d steps (%.3g mm, %.1f s moving), for "
+                                  "%.1f s%s" % (centre, step, since, since * step, moving_s, wait,
+                                                ("; PowerPMAC: " + detail) if detail else ""))
+                            break                       # this pass ends at its first DISABLE
+                    else:
+                        print("RESULT region %+g step %g: NOT DISABLE in %d steps (%.3g mm, %.1f s moving)" % (
+                            centre, step, since, since * step, moving_s))
 
-        print("\n=== b) one move of 0.5 mm (and back), STANDBY before")
-        for target in (start + 0.5, start):
-            took, state = watch.move(target)
-            state = watch.poll(2.0)
-            began = time.time()
-            if state == "DISABLE":
-                state = watch.poll(600, until=lambda s: s not in ("DISABLE",))
-            print("RESULT b) to %.4g: %.1f s in motion; %s%s" % (
-                target, took, "DISABLE for %.1f s" % (time.time() - began) if time.time() - began > 0.5 else
-                "not DISABLE", ""))
+        print("\n=== Summary (means over the passes)")
+        for centre in CENTRES:
+            for step in STEPS:
+                times = [m[4] for m in moves if m[0] == centre and m[1] == step]
+                up = [m[4] for m in moves if m[0] == centre and m[1] == step and m[2] == "up"]
+                down = [m[4] for m in moves if m[0] == centre and m[1] == step and m[2] == "down"]
+                mine = [e for e in events if e[0] == centre and e[1] == step]
+                if not times:
+                    continue
+                print("RESULT summary region %+g step %g: %.2f s per step (up %s, down %s), %.3f mm/s; DISABLE %d of "
+                      "%d passes%s" % (
+                          centre, step, sum(times) / len(times), "%.2f s" % (sum(up) / len(up)) if up else "-",
+                          "%.2f s" % (sum(down) / len(down)) if down else "-", step * len(times) / sum(times),
+                          len(mine), REPEATS, (", after %.1f steps, for %.0f s" % (
+                              sum(e[2] for e in mine) / len(mine), sum(e[5] for e in mine) / len(mine))) if mine else ""))
+        for side, test in (("negative", lambda c: c < 0), ("positive", lambda c: c > 0)):
+            times = [m[4] / m[3] for m in moves if test(m[0])]
+            mine = [e for e in events if test(e[0])]
+            if times:
+                print("RESULT %s side: %.2f s per mm moved (mean of %d moves); %d DISABLE%s" % (
+                    side, sum(times) / len(times), len(times), len(mine),
+                    ", mean %.0f s" % (sum(e[5] for e in mine) / len(mine)) if mine else ""))
 
-        print("\n=== c) tiny moves (0.02 mm) with 5 s between them (at most 20)")
-        count, state = 0, None
-        for k in range(N_C):
-            target = start + (0.02 if k % 2 == 0 else 0.0)
-            watch.move(target)
-            count += 1
-            state = watch.poll(REST_S)
+        for centre in (CENTRES[0], CENTRES[-1]):
+            print("\n=== steps of 0.1 mm with %g s rests at %+g (at most %d)" % (REST_S, centre, N_REST))
+            watch.poll(600, until=lambda s: s not in ("DISABLE", "MOVING", "RUNNING"))
+            position = centre - HALF
+            watch.move(position)
+            watch.poll(600, until=lambda s: s not in ("DISABLE", "MOVING", "RUNNING"))
+            count, state = 0, None
+            for k in range(N_REST):
+                position += 0.1
+                watch.move(position)
+                count += 1
+                state = watch.poll(REST_S)
+                if state == "DISABLE":
+                    break
+            print("RESULT rests %+g: %s after %d steps with %g s rests" % (
+                centre, "DISABLE" if state == "DISABLE" else "NOT DISABLE", count, REST_S))
             if state == "DISABLE":
-                break
-        print("RESULT c) %s after %d moves with 5 s rests" % ("DISABLE" if state == "DISABLE" else "NOT DISABLE",
-                                                               count))
-        if state == "DISABLE":
-            began = time.time()
-            state = watch.poll(600, until=lambda s: s not in ("DISABLE",))
-            print("RESULT c) DISABLE for %.1f s" % (time.time() - began))
+                began = time.time()
+                watch.poll(600, until=lambda s: s not in ("DISABLE",))
+                print("RESULT rests %+g: DISABLE for %.1f s" % (centre, time.time() - began))
         if motor is not None:
             print("PowerPMAC at the end: %s" % json.dumps(low_level(gw, box, motor)))
         return 0

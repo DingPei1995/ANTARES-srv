@@ -1,5 +1,5 @@
-"""Server test (2026-12-16): how long scans really take, without beam. THIS TEST MOVES S-T, S-Z (+-0.1 mm) AND
-PI X / PI Y (+-2 um) around their positions, and sets the analyser; every motor goes back where it was.
+"""Server test (2026-12-16): how long scans really take, without beam. THIS TEST MOVES S-T in 1 mm windows at -4,
+-2, +2, +4 mm (rough SPEMs), S-Z (+-0.05 mm) and PI X / PI Y (+-2 um), and sets the analyser; every motor goes back.
 
 Run by tools/test_scan_timing.sh (double-click), in programs/python_control with site/ on the path. Real scans of the
 Data acquisition engine (limits, anti-collision, scan lock, as from the windows), NeXus files in test_data/
@@ -10,8 +10,10 @@ scan_timing/; each scan also adds its record to the shared scan timing file (acq
    3 DeflX points each: the analyser's TotSteps / NoSteps read after each, its real time per point, against
    steps x step time (|High - Low| / Step + 1): time = a x steps + b gives how many steps the sweep adds (the
    detector's energy width?) and the time per sweep beyond them;
-3. the scans moving the rough motors: Motor scan of S-T and of S-Z (+-0.1 mm, 5 points), a rough SPEM 3 x 3 (S-T x
-   S-Z, 0.05 mm), a PI SPEM 5 x 5 (1 um), the analyser 50 ms x 1: the moves, the DISABLE waits, the time per point.
+3. rough SPEMs in 1 mm S-T windows centred at -4, -2, +2, +4, two each (S-T step 0.2 mm, or 0.1 / 0.05: --st-step;
+   S-T goes DISABLE during long scans, S-Z does not: only 3 S-Z points around where it is): per window the time per
+   line, S-T's time per move, the DISABLE wait per line; the negative side against the positive, and a PI SPEM 5 x 5 (1 um), the analyser 50 ms x 1: S-T's moves and
+   DISABLE waits per step, the time per point. Every motor goes back where it was.
 The report gives every number and the proposed changes (nothing is changed on the server). Refused when the access
 switch is READ or a scan runs. ANTARES_TEST_SIMULATE=1: the simulation backend (checks the tool only).
 """
@@ -24,6 +26,8 @@ import traceback
 
 sys.path.insert(0, os.getcwd())                                 # Python Control's folder (the .sh starts here)
 SIMULATE = os.environ.get("ANTARES_TEST_SIMULATE") == "1"
+ST_CENTRES, ST_HALF, ST_REPEATS = (-4.0, -2.0, 2.0, 4.0), 0.5, 2   # 1 mm S-T windows in -5 .. +5 (owner 2026-12-16)
+ST_STEP = 0.2                                                   # its usual S-T steps: 0.2, 0.1, 0.05 (--st-step)
 
 
 def access_is_read():
@@ -79,7 +83,13 @@ def run(manager, scan_id, params, label, timeout_s=1200):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-motors", action="store_true", help="the analyser only (parts 1 and 2)")
+    parser.add_argument("--st-step", type=float, default=0.2, choices=[0.2, 0.1, 0.05],
+                        help="the S-T step of the rough SPEM (-5 .. +5)")
     args = parser.parse_args(argv)
+    global ST_STEP, ST_CENTRES, ST_REPEATS
+    ST_STEP = args.st_step
+    if SIMULATE:                                                # the tool only: two short rough SPEMs
+        ST_CENTRES, ST_REPEATS = (-2.0, 2.0), 1
     from acquisition import engine, scan_lock
     from config import settings as settings_module
     from tango_access import gateway as gateway_module
@@ -97,6 +107,8 @@ def main(argv=None):
     gw = gateway_module.make_gateway(settings, data)
     gw.set_read_only(False)
     manager = engine.ScanManager(gw)
+    if SIMULATE:                                                # the simulated plate meets the OSA: no optic body
+        manager.set_setup("no_beam_no_optic")
     config = manager.config
     axes = config["motors"]["axes"]
     an = config["analyser"]
@@ -169,16 +181,37 @@ def main(argv=None):
             print("NOT ALL POSITIONS READ: part 3 skipped")
             return 1
         quick = {"lens_mode": lens, "pass_energy": pe, "fix_energy": centre, "step_time_ms": 50, "n_scans": 1}
-        region = dict(quick, enabled=True, mode="Fixed")
-        for axis in ("S-T", "S-Z"):
-            run(manager, "motor_scan", dict(x_axis=axis, y_axis="none", x_from=now[axis] - 0.1, x_to=now[axis] + 0.1,
-                                            x_step=0.05, keep="Total intensity", regions=[region]),
-                "Motor scan %s %.4g .. %.4g mm, 5 points" % (axis, now[axis] - 0.1, now[axis] + 0.1))
-            run(manager, "goto_position", {"moves": "%s=%r" % (axis, now[axis]), "origin": "scan timing test"},
-                "%s back to %.4g" % (axis, now[axis]))
-        run(manager, "spem", dict(quick, mode="rough", x_from=now["S-T"] - 0.05, x_to=now["S-T"] + 0.05, x_step=0.05,
-                                  y_from=now["S-Z"] - 0.05, y_to=now["S-Z"] + 0.05, y_step=0.05),
-            "Rough SPEM 3 x 3 (S-T x S-Z, 0.05 mm; the piezo to 150 first)")
+        # rough SPEMs in 1 mm S-T windows across S-T's usual range (owner: several of each, averaged; "S-T seems
+        # slower on the negative side"; S-Z never disables: only 3 points around where it is)
+        rows = []
+        for centre in ST_CENTRES:
+            for rep in range(ST_REPEATS):
+                lines = int(round(2 * ST_HALF / ST_STEP)) + 1
+                status, record = run(manager, "spem", dict(
+                    quick, mode="rough", x_from=centre - ST_HALF, x_to=centre + ST_HALF, x_step=ST_STEP,
+                    y_from=now["S-Z"] - 0.05, y_to=now["S-Z"] + 0.05, y_step=0.05),
+                    "Rough SPEM %d: S-T %+g +-%g step %g (%d lines) x S-Z 3 points" % (
+                        rep + 1, centre, ST_HALF, ST_STEP, lines), timeout_s=1800)
+                if record:
+                    st = record["rough"].get("S-T") or {}
+                    rows.append((centre, record["wall_s"] or 0.0, lines, st.get("seconds", 0.0), st.get("moves", 0),
+                                 record["disable_wait_s"], record["off_wait_s"], record["measure_s"], record["points"]))
+        print("\n=== Rough SPEM summary (means of %d per window; S-T step %g)" % (ST_REPEATS, ST_STEP))
+        for centre in ST_CENTRES:
+            mine = [r for r in rows if r[0] == centre]
+            if not mine:
+                continue
+            n = float(len(mine))
+            print("RESULT rough SPEM S-T %+g: %.1f s per line in all; S-T %.2f s per move; DISABLE %.1f s per line, "
+                  "OFF %.1f s; beyond the measuring time %.2f s per point" % (
+                      centre, sum(r[1] / r[2] for r in mine) / n, sum(r[3] / max(1, r[4]) for r in mine) / n,
+                      sum(r[5] / r[2] for r in mine) / n, sum(r[6] for r in mine) / n,
+                      sum((r[1] - r[7]) / max(1, r[8]) for r in mine) / n))
+        for side, test in (("negative", lambda c: c < 0), ("positive", lambda c: c > 0)):
+            mine = [r for r in rows if test(r[0])]
+            if mine:
+                print("RESULT rough SPEM %s side: %.1f s per line, DISABLE %.1f s per line" % (
+                    side, sum(r[1] / r[2] for r in mine) / len(mine), sum(r[5] / r[2] for r in mine) / len(mine)))
         run(manager, "goto_position", {"moves": "S-T=%r; S-Z=%r; PI X=%r; PI Y=%r" % (
             now["S-T"], now["S-Z"], now["PI X"], now["PI Y"]), "origin": "scan timing test"}, "all back")
         run(manager, "spem", dict(quick, mode="fine", x_from=now["PI X"] - 2, x_to=now["PI X"] + 2, x_step=1,

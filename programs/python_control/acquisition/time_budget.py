@@ -13,18 +13,20 @@ Frames, e.g. 100 ms, stays as the user set it):
     points    a SPEM only: the steps of both axes alike, their ranges kept.
 Map/Cut: the DeflX range and step are the user's (the window asks for them first), never changed here.
 
-OPEN only where this estimate is accurate (time_budget.open: Map/Cut, the PI SPEM "spem:fine"): the scans moving the
-rough motors also wait for them (moves, DISABLE), which scan_timing.py records until a conversion is learned; their
-budget is written here and opened later by adding them to time_budget.open.
+ONLY Map/Cut and the SPEM (owner 2026-12-16: Focus and the Motor scans are the staff's, no estimate; a photon-energy
+scan has no reliable time - HU60's grating does not turn linearly, HU256 neither). Open where the estimate is
+accurate (time_budget.open: Map/Cut, the PI SPEM "spem:fine"); the rough SPEM ("spem:rough") waits for S-T, which goes
+DISABLE during long scans: it is opened once scan_timing.py's records and tools/test_motor_disable.sh tell how long.
 """
 import copy
 import math
 
+SCANS = ("map_cut", "spem")                             # the only scans with a time budget
 DEFAULTS = {"open": ["map_cut", "spem:fine"],
-            "overhead_s": {"map_cut": 0.3, "spem:fine": 0.15, "spem:rough": 1.0, "focus": 1.0, "photon_energy": 15.0,
-                           "motor_scan": 1.0, "default": 0.5}}
-ADJUST = (("n_scans", "Nb scans (number of frames; the step time stays)"),
-          ("points", "Number of points (the steps; the ranges stay)"))
+            "overhead_s": {"map_cut": 0.3, "spem:fine": 0.15, "spem:rough": 1.0, "default": 0.3}}
+ADJUST = (("n_scans", "Nb scans"), ("points", "Points"))
+ADJUST_HELP = {"n_scans": "the number of frames (Nb scans); the step time stays as it is",
+               "points": "the number of points (the steps of both axes); the ranges stay"}
 
 
 def adjust_choices(scan_id):
@@ -46,7 +48,7 @@ def key_of(scan_id, params):
 
 
 def is_open(config, scan_id, params=None):
-    return key_of(scan_id, params or {}) in config_of(config)["open"]
+    return scan_id in SCANS and key_of(scan_id, params or {}) in config_of(config)["open"]
 
 
 def overhead(config, scan_id, params, records=()):
@@ -76,7 +78,7 @@ def _regions(params):
 def _mutate(scan_id, params, adjust, f, config):
     """A copy of params with `adjust` scaled by f (f > 1: a longer scan)."""
     out = copy.deepcopy(params)
-    holders = _regions(out) if scan_id in ("map_cut", "photon_energy", "motor_scan") else [out]
+    holders = _regions(out) if scan_id == "map_cut" else [out]
     if adjust == "n_scans":
         for h in holders:
             h["n_scans"] = int(max(1, round(float(h.get("n_scans") or 1) * f)))
@@ -115,7 +117,7 @@ def fit(scan, params, config, target_s, adjust, records=()):
                 changed[key] = _nice(changed[key])
     result = estimate(scan, changed, config, records)
     note = ""
-    holders = _regions(changed) if scan.id in ("map_cut", "photon_energy", "motor_scan") else [changed]
+    holders = _regions(changed) if scan.id == "map_cut" else [changed]
     if adjust == "n_scans" and result["total_s"] > 1.1 * target_s and all(int(h.get("n_scans") or 1) <= 1
                                                                           for h in holders):
         note = ("even 1 frame per point lasts longer than this: fewer points, or a shorter step time (yours to "

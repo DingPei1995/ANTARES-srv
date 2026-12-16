@@ -412,8 +412,8 @@ def ui_tests():
     from widgets.base import Scope
     scope = Scope(ctx.gateway, ctx.poller, win, win)
     boxes = {b.text(): b for b in win.findChildren(QCheckBox)}
-    restart = boxes.get("Restart the scan after a beam loss")
-    m1a, drift = boxes.get(position_lock.M1A_TITLE), boxes.get(position_lock.DRIFT_TITLE)
+    restart = boxes.get("Restart after beam loss")
+    m1a, drift = boxes.get(position_lock.M1A_LABEL), boxes.get(position_lock.DRIFT_LABEL)
     check("Data acquisition: the two boxes under 'Restart the scan after a beam loss' (same card), NOT ticked",
           restart is not None and m1a is not None and drift is not None and not m1a.isChecked()
           and not drift.isChecked() and m1a.parentWidget() is restart.parentWidget()

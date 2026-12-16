@@ -1469,29 +1469,41 @@ class ScanPage(QWidget):
         sid = self.schema["id"]
         if not any(k == sid or k.startswith(sid + ":") for k in time_budget.config_of(self.manager.config)["open"]):
             return None
+        from PyQt5.QtWidgets import QSpinBox
         frame = QFrame()
         frame.setObjectName("card")
-        row = QHBoxLayout(frame)
-        row.setContentsMargins(10, 4, 10, 4)
-        row.addWidget(label("Time budget", "rowName", "The time this scan may take: 'Fit to this time' sets the "
+        lines = QVBoxLayout(frame)
+        lines.setContentsMargins(10, 4, 10, 4)
+        lines.setSpacing(2)
+        row = QHBoxLayout()
+        lines.addLayout(row)
+        row.addWidget(label("Time budget", "rowName", "The time this scan may take, in minutes: 'Fit' sets the "
                             "number of frames (Nb scans; the step time stays as it is)%s. Estimate: measuring time + "
                             "the time per point of the moves and readout (learned from the scans made, else a "
                             "default)." % (", or for a SPEM the number of points" if sid == "spem" else
                                            "; the DeflX range and step are asked first")))
-        self.budget_time = QLineEdit()
-        self.budget_time.setPlaceholderText("e.g. 2:00, 90 min, 1.5 h")
-        self.budget_time.setMaximumWidth(150)
+        self.budget_time = QSpinBox()                   # minutes, numbers only (owner 2026-12-16)
+        self.budget_time.setRange(1, 6000)
+        self.budget_time.setValue(60)
+        self.budget_time.setSuffix(" min")
+        self.budget_time.setMaximumWidth(110)
         row.addWidget(self.budget_time)
         self.budget_adjust = QComboBox()
         for key, text in time_budget.adjust_choices(sid):
             self.budget_adjust.addItem(text, key)
+            self.budget_adjust.setItemData(self.budget_adjust.count() - 1, time_budget.ADJUST_HELP[key], Qt.ToolTipRole)
+        self.budget_adjust.setToolTip("What 'Fit' changes: " + "; ".join(
+            "%s = %s" % (text, time_budget.ADJUST_HELP[key]) for key, text in time_budget.adjust_choices(sid)))
         row.addWidget(self.budget_adjust)
-        fit = QPushButton("Fit to this time")
+        fit = QPushButton("Fit")
+        fit.setToolTip("Set the scan to the time given (nothing starts)")
         fit.clicked.connect(self.fit_budget)
         row.addWidget(fit)
+        row.addStretch(1)
         self.budget_note = label("", "muted")
         self.budget_note.setWordWrap(True)
-        row.addWidget(self.budget_note, 1)
+        self.budget_note.setVisible(False)
+        lines.addWidget(self.budget_note)
         return frame
 
     def ask_deflx(self, rows):
@@ -1535,12 +1547,7 @@ class ScanPage(QWidget):
         """Fit the scan to the time typed (nothing starts): the number of frames (or a SPEM's points) changed."""
         from acquisition import time_budget
         scan, config = self.manager.scans[self.schema["id"]], self.manager.config
-        try:
-            target = time_budget.parse_duration(self.budget_time.text())
-        except ValueError:
-            QMessageBox.information(self, "Time budget", "Type the time the scan may take: 2:00 (h:mm), 90 min, "
-                                    "1.5 h, or a number of minutes.")
-            return None
+        target = 60.0 * self.budget_time.value()        # minutes
         values = self.form.values()
         if not time_budget.is_open(config, scan.id, values):
             QMessageBox.information(self, "Time budget", "Only the PI (fine) SPEM for now: the rough motors' moves "
@@ -1579,6 +1586,7 @@ class ScanPage(QWidget):
         if note:
             text += "  " + note[0].upper() + note[1:] + "."
         self.budget_note.setText(text)
+        self.budget_note.setVisible(True)
         return changed, result, note
 
     # ---- the analyser settings of the form = the analyser now, when the window opens ----------------------

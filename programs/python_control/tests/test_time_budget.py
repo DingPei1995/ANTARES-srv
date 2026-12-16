@@ -228,7 +228,7 @@ def ui_tests():
         asked.append([i for i, _ in rows])
         return {i: (-4.0, 4.0, 1.0) for i, _ in rows}
     page.ask_deflx = ask
-    page.budget_time.setText("0:30")
+    page.budget_time.setValue(30)
     got = page.fit_budget()
     values = page.form.values()
     regions = values["regions"]
@@ -247,7 +247,7 @@ def ui_tests():
     check("Map/Cut Fit, the DeflX question cancelled: nothing changed", page.form.values()["regions"] == before)
     spem = win.ensure_page("spem")
     spem.form.set_values(dict(FINE))
-    spem.budget_time.setText("1:00")
+    spem.budget_time.setValue(60)
     spem.fit_budget()
     values = spem.form.values()
     check("SPEM (fine) Fit: Nb scans 80, step time 100", int(values["n_scans"]) == 80

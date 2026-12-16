@@ -336,7 +336,7 @@ when a check fails** (`acquisition/preflight.py`):
 - **Beam shutter VS.10 (CX0)** (`beam_shutter`): before a scan measuring with the analyser or the MCP (not the
   photodiodes of the beamline alignment), Start reads its state; when it is not open a box asks: open it (Open,
   through the gateway, then waits until OPEN), start with it closed, or cancel. The scan log notes it too.
-- **Restart the scan after a beam loss** (`beam_loss`, `acquisition/beam_watch.py`): a check box of the Data
+- **Restart the scan after a beam loss** (box "Restart after beam loss", `beam_loss`, `acquisition/beam_watch.py`): a check box of the Data
   acquisition window, **off at every start** (not ticked: nothing is watched, as before). Ticked, a real scan
   measuring the beam reads the front end (TDL) every second. It goes to DISABLE (closed by the machine; closed by hand
   is not a beam loss) or the ring current (its attribute `current`) falls below 200 mA (0 at a beam loss): VS.10 is
@@ -350,12 +350,12 @@ when a check fails** (`acquisition/preflight.py`):
   Both act between two points, after the point is measured and written to the file, and every correction is noted
   with the two points it falls between (scan log; the next point's record `correction`; NeXus file attributes
   `corrections`, `corrections_text`; result `.json`).
-  - *Keep the beam intensity constant (M1A correction from the photodiode)*: the diode upstream of the main chamber
+  - *Keep intensity (M1A)* (keep the beam intensity constant, M1A corrected from the photodiode): the diode upstream of the main chamber
     (`C05`, read without moving it, divided by the ring current) at the first point is the reference; every 5 min it
     is read again; a change of more than 5 % (up or down) moves M1A, after a short M1A scan (7 x 20 UU), to where the
     diode gives the REFERENCE again (a constant intensity, not the maximum), on the same side of the peak as at the
     start; one correction moves M1A by at most 300 UU (never more than 1000 UU from the M1A of the start). Not in scans that move M1A or the photon energy.
-  - *Keep the beam on the same sample point (drift correction with a reference SPEM)*: ticking it asks for a fine SPEM
+  - *Keep sample point (drift)* (the drift corrected with a reference SPEM; button "Reference ..."): ticking it asks for a fine SPEM
     WITH CONTRAST (a file, or the last SPEM) and the measurement point clicked on it (`ui/position_lock_dialog.py`).
     "Find the check area" decides, by testing on that image, the smallest area and coarsest step that still find a
     drift up to 10 um (a flat image, or a point too close to the edge, is refused with the reason); the half width
@@ -374,7 +374,7 @@ when a check fails** (`acquisition/preflight.py`):
   fitted by a parabola, whose minimum is the focus, between the steps. The cursor goes there (the nearest point, at
   the edge), a line under the image says it (warnings: at an end of the range, the width hardly changing), and
   "Go to" moves the optic to the fitted value.
-- **Time budget** (Map/Cut, PI SPEM; `acquisition/time_budget.py`): the time a scan may take -> "Fit to this time"
+- **Time budget** (Map/Cut, PI SPEM; the rough SPEM later; no other scan: `acquisition/time_budget.py`): the time a scan may take (minutes) -> "Fit"
   sets Nb scans (the number of frames; the step time stays) or, for a SPEM, the number of points; Map/Cut asks its
   DeflX range and step first. Estimate = measuring + points x the per-point time of the moves and readout (learned
   from `scan_timing`, else `time_budget.overhead_s`). Other scans: closed until their conversion is learned.
