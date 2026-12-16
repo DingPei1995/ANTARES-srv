@@ -10,6 +10,8 @@ One repository for the beamline servers srv11 / srv12 and the Windows PC of the 
   edit its `_vendor/` or `_apps/`). Its digital twin is frozen: its loop tests are not run unless the owner asks
   (see its CLAUDE.md). It uses Python Control where it is (no copy since 2026-12-01: no sync after a
   change of Python Control); `python -m pytest` there.
+- `programs/snip/`: ANTARES Snip, a standalone screenshot tool for the servers (owner, 2026-12-16): NOT connected to
+  any other program (its own launcher, installer and test). Leave it alone in every update that does not mention it.
 - `docs/`: the documentation of both programs (since 2026-12-02): `docs/technical/` the technical document (built from
   `docs/technical/tools/content_en.py` with `python build_pdf.py en`; update it when the architecture of either program
   changes), `docs/python_control/`, `docs/beamtime_assistant/` (the user guide).

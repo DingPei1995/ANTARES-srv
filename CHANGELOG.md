@@ -12,6 +12,10 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **ANTARES Snip (`programs/snip/`), a standalone screenshot tool** (owner: the servers' tool closes after each
+  capture). Double-click `Install_Snip.sh` once for the desktop icon. Region or full screen (with a delay), the
+  window stays open; pen, highlighter, rectangle, arrow, text in six colours and four widths, undo / redo; save (PNG,
+  JPG), quick save, copy. Not connected to any other program; left alone unless mentioned (CLAUDE.md).
 - **PANIC emails: one email per receiver (owner).** The review reached all four, but the "To" field showed only the
   first (PyAlarm's SendMail: `msg['To'] = receivers[0]`; the others got it like a hidden copy). PyAlarm is not
   changed: `runtime/alarms.send` now calls SendMail once per receiver, so each person sees their own address, and the
