@@ -16,13 +16,12 @@ edit is `~/.antares_backups/alarm_config_2026-12-16_125936.json` on the shared h
 alarms of ALARM.1 then stay active), the other stopped servers (srv5, srv7, b1302-pci1h) and the hosts that do not
 answer (antares-pc1-3, b1303-srv2): known to the staff, or to look at?
 
-**Alarm system test (2026-12-16, current: `tools/test_alarms.sh`, the double-click "ANTARES server test"):** answer
-Yes in the first box (the default button is No): two emails to %DING, A through PyAlarm, B directly from srv12 to the
-same mail server; after a few minutes say in the last box which arrived (look in the spam folder too). The first run
-(before 2026-12-16 afternoon) sent PyAlarm the subject and the message in the wrong order: run it again. Upload `reports/alarms_<server>_<time>.txt`. Then decide with Stephane (owner of the
-alarm devices) what to change: alarms for the empty devices (main chamber pressure, temperatures), the gauges that
-read NaN, `AlertOnRecovery = Thrue`, the bursts of the same email (report section "Proposed": `AlarmThreshold 3`,
-`MaxMessagesPerAlarm 3`); and whether Python Control shows the active alarms (read only).
+**Alarm system (test done 2026-12-16, archived):** the PyAlarm path reaches %DING; srv12 may not relay mail.
+To decide with Stephane (owner of the alarm devices), then edit in Jive and Init (backup:
+`~/.antares_backups/alarm_config_2026-12-16_125936.json`): against the bursts `AlarmThreshold 3` and
+`MaxMessagesPerAlarm 3` (and `AlertOnRecovery` True or False); alarms for the empty devices (main chamber pressure,
+temperatures); the NaN gauge `i12-m-cx1/vi/jaull.4`; `Thrue` on MAINCHPRESSURE; TangoTest/1-3 stopped (ALARM.1). After
+the edit, run `tools/archive/test_alarms.sh` again. Not decided: an alarm line in Python Control (read only).
 
 **Stability check (2026-12-15; server test done on srv12, archived):**
 - The next time the PREVAC stage stops by itself while COOX moves it: note the time and read the axis's Status in ATK

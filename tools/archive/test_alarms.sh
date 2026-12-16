@@ -1,14 +1,16 @@
 #!/bin/bash -l
 # Server test (2026-12-16): the beamline's alarm system (PANIC / PyAlarm on srv10) and ONE test email to %DING.
+# Done (srv12 2026-12-16 13:14, reports/alarms_srv12_2026-12-16_131409.txt: A arrived, B 'Relay access denied';
+# archived); run it again after an alarm is edited.
 # Double-click this file, or the desktop icon "ANTARES server test" (tools/lib/server_test.sh) runs it.
-# Part 1, READ ONLY: tools/alarm_check.py reads every alarm device I12-M/CA/ALARM.* (formulas, receivers, settings,
+# Part 1, READ ONLY: tools/archive/alarm_check.py reads every alarm device I12-M/CA/ALARM.* (formulas, receivers, settings,
 # active / failed alarms, last emails), the mail settings and the PhoneBook (addresses masked in the report), and
 # every attribute of every formula now (a NaN or unreadable value means that alarm cannot fire).
 # Part 2, only if you answer Yes in the first box: the test email to %DING by two paths: A through the PyAlarm command
 # SendMail of the test device ALARM.1 (the path of a real alarm), B directly from this server to the same mail server.
 # No alarm, property or receiver is changed; nothing else is sent.
 # At the end a box asks whether the email arrived. Report: reports/alarms_<server>_<time>.txt (upload it). About 1 min.
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
 REPORT="$REPORTS/alarms_$(hostname -s)_$(date +%F_%H%M%S).txt"
@@ -40,7 +42,7 @@ fi
     else
         (cd "$REPO/programs/python_control" && env -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
             PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 \
-            timeout 300 "$PY" -u "$REPO/tools/alarm_check.py" --send "$send" --to "$TO" 2>&1)
+            timeout 300 "$PY" -u "$REPO/tools/archive/alarm_check.py" --send "$send" --to "$TO" 2>&1)
         echo "exit code: $?"
     fi
     echo

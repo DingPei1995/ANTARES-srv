@@ -1,5 +1,5 @@
 """Server test (2026-12-16): the beamline's alarm system (PANIC / PyAlarm), and ONE test email to %DING.
-Run by tools/test_alarms.sh.
+Run by tools/archive/test_alarms.sh (done on srv12 2026-12-16 13:14, archived).
 
 The alarm emails (e.g. "TAG: BeamLine_Pressure_Control ... Alarm receivers are: %STEPHANE,%PAVEL,%JOSE,%DING") are
 sent by Tango devices of class PyAlarm (I12-M/CA/ALARM.*, device servers PyAlarm/* on srv10), not by COOX and not by
@@ -281,7 +281,8 @@ def check(tango, receiver="%DING"):
         start = time.time()
         try:
             socket.create_connection((host, port), timeout=5).close()
-            show("  %s:%d reachable from %s (%.0f ms): Python Control could send its own emails from here"
+            show("  %s:%d reachable from %s (%.0f ms); the mail server may still refuse to relay from here "
+                 "(srv12 2026-12-16: '554 Relay access denied': only srv10's PyAlarm may send)"
                  % (host, port, socket.gethostname(), 1000 * (time.time() - start)))
         except OSError as exc:
             show("  %s:%d NOT reachable from %s (%s): only srv10's PyAlarm sends the emails"
@@ -380,7 +381,7 @@ def main(argv=None):
     section("Findings")
     for line in findings or ["nothing wrong found"]:
         show("  - %s" % line)
-    print("\ntest email: %s" % ("not asked" if sent is None else "A %s | B %s" % (sent["A"].split(";")[0][:60],
+    show("\ntest email: %s" % ("not asked" if sent is None else "A %s | B %s" % (sent["A"].split(";")[0][:60],
                                                                                  sent["B"][:60])))
     return 0
 

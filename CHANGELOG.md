@@ -12,6 +12,13 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Alarm test done (srv12 13:14, `reports/alarms_srv12_2026-12-16_131409.txt`; archived: `tools/archive/test_alarms.sh`).**
+  Email A (PyAlarm SendMail on srv10) ARRIVED at %DING: the alarm emails work. Email B (directly from srv12 to the
+  same mail server) was refused: `554 5.7.1 Relay access denied`: only srv10 may send through that server, so a
+  program on srv11 / srv12 that must send an alert asks PyAlarm (SendMail, `[message, subject, receivers]`), never
+  SMTP. Also read: the pressure alarm fired 5 times since 2026-10-30 (last 2026-12-07 13:58); `jaull.4` still NaN;
+  the test alarms of ALARM.1 cannot read tango/tangotest/1-3 (stopped on srv5). The report's last line showed the
+  receiver's address unmasked (fixed; the stored copy is masked).
 - **Alarm test: the test email could not arrive as sent (fixed).** PyAlarm's SendMail takes `[message, subject,
   receivers]` (its description "message,subject,receivers"); the test sent the subject first. And with the smtp
   method PyAlarm 7 answers `FAILED` even when the mail went out and does not count it in SentEmails, so its answer
