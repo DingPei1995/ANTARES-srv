@@ -309,22 +309,30 @@ def test_trend_launcher_test_without_display(tmp_path):
     assert len(list(tmp_path.glob("trend_launcher_*.txt"))) == 1
 
 
-def test_no_server_test_now_and_the_alarm_servers_stability_motor_limits_and_recording_tests_archived(tmp_path):
-    """tools/ keeps only the current test (owner 2026-12-07); the alarm test and the servers survey (srv12
+def test_alarm_review_is_current_and_the_alarm_servers_stability_motor_limits_and_recording_tests_archived(tmp_path):
+    """tools/ keeps only the current step (owner 2026-12-07): the alarm review sent through PANIC (2026-12-16); the
+    double-click writes it and sends nothing without a Yes. The alarm test and the servers survey (srv12
     2026-12-16), the stability check (srv12 2026-12-15), the motor limits test (srv12 2026-12-11) and the recording
-    test (srv12 2026-12-07) were done and archived: tools/ holds no test now and the double-click says so. The
+    test (srv12 2026-12-07) were done and archived. The
     archived tests still run: the alarm test sends no email without a Yes (no display here) and says when PyTango is
     missing; the survey writes its report; the stability one writes its report with every part (no PyTango here: it
     says so); the motor limits one writes its report; the recording one (simulation here): its report has every
     part, its library is one Data format reads."""
     top = sorted(os.listdir(os.path.join(REPO, "tools")))
-    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == [], top
+    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == ["alarm_review.py",
+                                                                               "send_alarm_review.sh"], top
     assert '"$REPO"/tools/*.sh' in open(os.path.join(REPO, "tools", "lib", "server_test.sh")).read()
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS", "ANTARES_TEST_LOGIN")}
     env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
                ANTARES_SIM_SNAPSHOT="off")
+    # the current step (2026-12-16): the alarm review sent through PANIC; without a Yes (no display here) nothing
     out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
-    assert out.returncode == 0 and "No server test to run now" in out.stdout, out.stdout + out.stderr
+    review = [r for r in tmp_path.glob("alarm_review_*.txt") if "_mail_" not in r.name]
+    assert out.returncode == 0 and len(review) == 1, out.stdout + out.stderr
+    text = review[0].read_text()
+    assert "send: no" in text and "(SendMail), answer" not in text and "exit code (write): 0" in text, text
+    for path in tmp_path.glob("alarm_review_*"):
+        path.unlink()
     for script, prefix in (("test_alarms.sh", "alarms_"), ("test_servers.sh", "servers_")):
         out = subprocess.run([os.path.join(REPO, "tools", "archive", script)],
                              env=dict(env, ANTARES_NO_FINAL_BOX="1"), capture_output=True, text=True, timeout=60,

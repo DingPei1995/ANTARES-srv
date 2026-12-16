@@ -16,6 +16,12 @@ edit is `~/.antares_backups/alarm_config_2026-12-16_125936.json` on the shared h
 alarms of ALARM.1 then stay active), the other stopped servers (srv5, srv7, b1302-pci1h) and the hosts that do not
 answer (antares-pc1-3, b1303-srv2): known to the staff, or to look at?
 
+**Alarm review through PANIC (2026-12-16, current: `tools/send_alarm_review.sh`, the double-click):** read the
+preview, answer Yes to send it to %STEPHANE, %PAVEL, %JOSE, %DING; upload `reports/alarm_review_<server>_<time>.txt`
+and `reports/alarm_review_mail_<server>_<time>.txt`; say whether the accents-free French is fine (with PyAlarm on
+Python 3, `--accents` would keep them). Next, if wanted: an ANTARES-srv notifier that watches the PyAlarm devices and
+sends each alarm in the readable bilingual form (runtime/alarms.py) through PyAlarm, with its own burst limit.
+
 **Alarm system (test done 2026-12-16, archived):** the PyAlarm path reaches %DING; srv12 may not relay mail.
 To decide with Stephane (owner of the alarm devices), then edit in Jive and Init (backup:
 `~/.antares_backups/alarm_config_2026-12-16_125936.json`): against the bursts `AlarmThreshold 3` and

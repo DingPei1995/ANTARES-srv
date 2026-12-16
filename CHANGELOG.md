@@ -12,6 +12,18 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Readable, bilingual alarm messages (`programs/python_control/runtime/alarms.py`, `config/alarm_names.json`).**
+  Owner: alarms that a person can read, in English and French, not a row of numbers. The module reads the PANIC
+  alarms (formula, receivers, values, Tango units and labels) and writes per alarm: its title, its state, the rule in
+  words ("alarm when one of 12 values goes above 1.0e-07 mbar, checked every 10 s"), what is over the limit with a
+  readable name ("Penning gauge of the main chamber (CX1)"), what has no value (NaN: cannot raise the alarm), and the
+  others summed up; names from `alarm_names.json`, else `interface.json`. Sending goes through PyAlarm's SendMail
+  (the only sender the mail server accepts), accents as plain letters (PyAlarm 7 mail is us-ascii).
+- **The review of the alarm system, sent through PANIC (`tools/send_alarm_review.sh`, `tools/alarm_review.py`).**
+  One double-click: the email (how the alarm emails work, why the same email comes several times and the settings
+  proposed, the other findings, the alarms now in the readable form; English then French) is shown, then sent after a
+  Yes (default No) to the receivers of BeamLine_Pressure_Control (%STEPHANE, %PAVEL, %JOSE, %DING). Nothing in the
+  alarm configuration is changed. French strings in the repository: an exception the owner asked for (CLAUDE.md).
 - **Alarm test done (srv12 13:14, `reports/alarms_srv12_2026-12-16_131409.txt`; archived: `tools/archive/test_alarms.sh`).**
   Email A (PyAlarm SendMail on srv10) ARRIVED at %DING: the alarm emails work. Email B (directly from srv12 to the
   same mail server) was refused: `554 5.7.1 Relay access denied`: only srv10 may send through that server, so a
