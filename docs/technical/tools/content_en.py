@@ -564,7 +564,7 @@ BLOCKS = [
     ("shot", "20_acquisition.png", 0.9, "Figure 12 - Data acquisition's launcher: the acquisition mode, the Setup line, the Data storage line (the data connection, set in the Beamtime Assistant), the cards and STOP SCAN."),
     ("table", ["Line of the launcher", "Meaning"], [
         ["Acquisition mode", "`tango` (GenAcqTE.vi is the Tango device `i12-m-cx1/ex/mbs`) or `direct` (its TCP server); `config/acquisition.json`"],
-        ["Setup", "Normal (beam on the sample, ZP or capillary in place); Beam, no optic (ZP, OSA and capillary parked: the macro mirror); Test: no beam, no ZP / capillary"],
+        ["Current optics", "Zone plate + OSA, Capillary or Macro mirror: the Beamtime Assistant's choice, one setting for every program; it sets the scan setup (Macro mirror: beam, no optic). The test setup without beam only from the start (--setup)"],
         ["Data storage", "The data connection: connected folder and file names, or NOT connected (the measurements are locked on the servers). *Show in the Beamtime Assistant*, or alone *Connect the data ...*"],
     ], [1.6, 5]),
     ("h2", "One generic scan"),
@@ -699,7 +699,8 @@ BLOCKS = [
           "recommends the focus (`acquisition/focus_finder.py`): each optic step's profile across the beam is fitted "
           "(an edge: error function; a feature: Gaussian) for the spot width, the beam's width^2 against the optic "
           "position is fitted by a parabola, and the cursor goes to its minimum; \"Go to\" moves the optic there. "
-          "A rectangle drawn on a SPEM image fills the SPEM or Focus window of Data acquisition (a \"range:\" "
+          "A box or a straight line drawn with the viewer's own buttons (\"Next region (box)\", \"Focus line\"; "
+          "without them a click is only the cursor) fills the SPEM or Focus window of Data acquisition (a \"range:\" "
           "message). The Photon Energy scan moves its energy window with hv (`Plan.region_at`): by hv - hv initial, "
           "or by the gold Fermi-edge calibration; its frames record `Energy_shift_eV` and `Fermi_level_KE`, which "
           "ARPES viewer takes as each frame's Fermi level (older files: an assumed work function, as before). "

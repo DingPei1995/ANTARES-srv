@@ -10,9 +10,11 @@ analyser cut (angle x energy), the constant-energy map (angle x scanned value) a
     view.set_inverted(x, y)             draw an axis reversed (x: large values on the left; y: large values at
                                         the bottom), as ARPES viewer draws ANTARES spatial scans (display only)
     view.clicked(x, y)                  signal, in axis units, when the image is clicked
-    view.drag_enabled = True            a drag of the mouse (more than 6 pixels) draws a rectangle and, on release,
-    view.dragged(x0, y0, x1, y1)        emits its corners in axis units (start, end; inside the image); a short
-                                        click stays a click
+    view.set_draw("box" | "line" | None) a drawing tool (a line: horizontal or vertical only) (owner 2026-12-16: only on purpose, never by a click): while
+                                        one is set, a press does NOT select a point; the drag draws a box or a line,
+                                        which stays drawn, and on release
+    view.dragged(x0, y0, x1, y1)        gives its two ends in axis units (inside the image); None: the clicks as
+                                        before (clicked)
 
 Pixels without a value (NaN: point not measured yet, energy outside that cut) are light grey.
 
@@ -323,6 +325,25 @@ class ImageView(QWidget):
         return None if pixel is None else float(self.data[pixel[1], pixel[0]])
 
     # ---- events --------------------------------------------------------------
+    def set_draw(self, mode):
+        """The drawing tool: "box", "line" or None (no tool: a click selects a point, as before)."""
+        self.drag_mode = mode
+        self._drag_start, self._drag_rect, self._drag_line = None, None, None
+        self.setCursor(Qt.CrossCursor if mode else Qt.ArrowCursor)
+        self.update()
+
+    def clear_drawing(self):
+        self._drag_rect, self._drag_line = None, None
+        self.update()
+
+    @staticmethod
+    def _snapped(start, pos):
+        """The end of a line drawn from `start`: horizontal or vertical, whichever the mouse went more."""
+        from PyQt5.QtCore import QPoint
+        if abs(pos.x() - start.x()) >= abs(pos.y() - start.y()):
+            return QPoint(pos.x(), start.y())
+        return QPoint(start.x(), pos.y())
+
     def _clamped(self, pos):
         """The axis values of a screen position, held inside the image."""
         area = self._area()
@@ -332,9 +353,12 @@ class ImageView(QWidget):
 
     def mouseMoveEvent(self, event):
         start = getattr(self, "_drag_start", None)
-        if start is not None and getattr(self, "drag_enabled", False):
+        if start is not None and getattr(self, "drag_mode", None):
             if (event.pos() - start).manhattanLength() > 6:
-                self._drag_rect = QRectF(QPointF(start), QPointF(event.pos())).normalized()
+                if self.drag_mode == "line":           # horizontal or vertical only (owner 2026-12-16)
+                    self._drag_line = (QPointF(start), QPointF(self._snapped(start, event.pos())))
+                else:
+                    self._drag_rect = QRectF(QPointF(start), QPointF(event.pos())).normalized()
                 self.update()
         got = self._to_axis(event.pos())
         pixel = None if got is None else self.pixel_of(*got)
@@ -360,18 +384,29 @@ class ImageView(QWidget):
 
     def mousePressEvent(self, event):
         got = self._to_axis(event.pos())
-        if got is not None and event.button() == Qt.LeftButton:
-            self._drag_start, self._drag_rect = event.pos(), None
-            self.clicked.emit(got[0], got[1])
+        if got is None or event.button() != Qt.LeftButton:
+            return
+        if getattr(self, "drag_mode", None):            # a drawing tool: the press starts the drawing only
+            self._drag_start, self._drag_rect, self._drag_line = event.pos(), None, None
+            self.update()
+            return
+        self.clicked.emit(got[0], got[1])
 
     def mouseReleaseEvent(self, event):
-        start, rect = getattr(self, "_drag_start", None), getattr(self, "_drag_rect", None)
-        self._drag_start, self._drag_rect = None, None
-        if start is None or rect is None or not getattr(self, "drag_enabled", False):
+        start = getattr(self, "_drag_start", None)
+        self._drag_start = None
+        if start is None or not getattr(self, "drag_mode", None):
             return
-        self.update()
-        a, b = self._clamped(start), self._clamped(event.pos())
+        if getattr(self, "_drag_rect", None) is None and getattr(self, "_drag_line", None) is None:
+            return                                      # a click with a tool set: nothing drawn
+        end = self._snapped(start, event.pos()) if self.drag_mode == "line" else event.pos()
+        a, b = self._clamped(start), self._clamped(end)
         if a is not None and b is not None:
+            if self.drag_mode == "line":                # exactly along one axis
+                if abs(end.x() - start.x()) >= abs(end.y() - start.y()):
+                    b = (b[0], a[1])
+                else:
+                    b = (a[0], b[1])
             self.dragged.emit(a[0], a[1], b[0], b[1])
 
     def paintEvent(self, event):
@@ -427,6 +462,11 @@ class ImageView(QWidget):
         if getattr(self, "_drag_rect", None) is not None:
             p.setPen(QPen(QColor("#ffffff"), 1.5, Qt.DashLine))
             p.drawRect(self._drag_rect.intersected(area))
+        if getattr(self, "_drag_line", None) is not None:
+            p.setPen(QPen(QColor("#ffffff"), 2.0))
+            p.drawLine(*self._drag_line)
+            for end in self._drag_line:
+                p.drawEllipse(end, 3.0, 3.0)
         if self.hover:
             p.setPen(QColor(style.TEXT))
             box = QRectF(area.left() + 4, area.top() + 4, fm.horizontalAdvance(self.hover) + 10, fm.height() + 4)

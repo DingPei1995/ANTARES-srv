@@ -83,6 +83,8 @@ class AcquisitionHost:
             scans.set_setup(settings["setup"])
         ctx = styled(AppContext(settings, data, gateway, poller, scans))
         ctx.data_storage_host = self.show_data_storage
+        # Data acquisition's "Current optics" box changes the Assistant's own (main_panel.set_optic), set by the panel
+        ctx.optic_host = getattr(self, "optic_host", None)
         self.ctx = ctx
         self.follow_optic()
         from runtime import atk
@@ -103,10 +105,9 @@ class AcquisitionHost:
         want = "beam_no_optic" if optic == current_optics.MACRO_MIRROR else "normal"
         if ctx.scans.setup != want:
             ctx.scans.set_setup(want)
-            window = self.window if self.is_open() else None
-            if window is not None:                      # its Setup line shows it
-                window.setup.setCurrentIndex(max(0, window.setup.findData(want)))
-                window._setup_shown()
+        window = self.window if self.is_open() else None
+        if window is not None and hasattr(window, "follow_optic"):     # its "Current optics" box shows it
+            window.follow_optic()
 
     def link(self):
         """The data connection of this process (Python Control's ruche_link)."""

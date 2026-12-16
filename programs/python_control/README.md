@@ -215,12 +215,12 @@ as its ATK panel does; give the name or the number. The two undulators number th
 
 | Undulator | Device | Values |
 |---|---|---|
-| HU60 | `ans-c12/ei/m-hu60.1_energy` | LH 1, LV 2, CL 3, CR 4, TILT0 5 |
+| HU60 | `ans-c12/ei/m-hu60.1_energy` | LH 1, LV 2, CL 3, CR 4 (the ATK panel's 5 TILT0 is not offered) |
 | HU256 | `ans-c12/ei/m-hu256.1_energy` | LV 0, LH 1, AV 2, AH 3, CR 4, CL 5 |
 
 A polarisation gives flux only over a photon-energy range (ANTARES flux curves): HU256 LH, CL and CR 8-700 eV,
 LV 15-700 eV; HU60 LH 95-1500 eV, CL / CR 120-1500 eV, LV 150-1500 eV (HU60 flux falls above about
-900-1000 eV). AV, AH and TILT0 have no curve. On HU256 the beam intensity drops a lot above 100 eV. When a
+900-1000 eV). AV and AH have no curve. On HU256 the beam intensity drops a lot above 100 eV. When a
 step, a Photon Energy Scan or a scan list would use a polarisation outside its range (or one without a
 range), or HU256 above 100 eV, the program WARNS: when the step is added, in the Start confirmation and in
 the scan log. It does not refuse. Writing the polarisation has not yet been tried
@@ -271,7 +271,7 @@ another one closes the first, and is refused while the first one is scanning.
 | Analyser (GenAcqTE.vi) | The MBS analyser as on the front panel of GenAcqTE.vi (see "Analyser page" below) |
 | SPEM | Image with the analyser in fixed mode. Rough: X (slow) = S-T, Y (fast) = S-Z. Fine: X = PI X, Y = PI Y |
 | Focus Scan | Zone plate: X (slow) = ZP S. Capillary: X = CAP-MT-TS. Y (fast): S-Z, PI X or PI Y. *Set PI X / PI Y now...* (confirmed) sets the piezo axis not scanned to *PI X fixed* / *PI Y fixed* (both with S-Z; the fields start with the piezo as read); the scan itself leaves the piezo where it is |
-| Map/Cut Scan | For each sample position and energy region: step DeflX (from = to: one cut; a range: a map). Live sample position with "Add the current position to the table"; current DeflX |
+| Map/Cut Scan | For each sample position and energy region: step DeflX (from = to: one cut; a range: a map). Live sample position with "Add current position" and "Add viewer cursor" (a SPEM's point in the Data viewer); current DeflX |
 | Photon Energy Scan | Steps the beamline energy (same device as the Undulator panel); shows the current beamline and mono energy; "hv initial = current energy" |
 | Scan sequence (combine scans) | Combines the scans of the other windows into one sequence, run in order. "Add …" opens the window of one of the four measurements; set it up there and press **Add these settings to the scan sequence**: it is recorded as the next step. Also a step "photon energy / polarisation" (see "Polarisation" below). Move, remove, save / load the list |
 | Beamline Alignment | M1 motors and photodiodes (readings, positions, Go, ATK); scan: M1A to the start, then both diodes read at each M1A position and drawn. Tango only, no analyser |
@@ -316,9 +316,11 @@ simulation): `ANTARES_NEXUS_DIR`, else the local folder (`ANTARES_NEXUS_FALLBACK
 `scan_results/nexus/`), named `<YYYYmmdd_HHMMSS>_<scan>.nxs`. The scan is refused when the file cannot be created
 (`nexus_file.required`, needs h5py). Start options for tests: `--open <window>` and `--setup <setup>`.
 
-**Setup** (line under the mode banner; start value `setup` in `config/acquisition.json`): *Normal* (beam on the
-sample, ZP or capillary in place); *Beam, no optic* (ZP and capillary in their parking positions); *Test: no beam, no
-ZP / capillary*. Without optic the anti-collision model has no optic body (the plate against the analyser only) and an
+**Current optics** (line under the mode banner; the same choice as the Beamtime Assistant's card, one setting for
+every program, `config/current_optics.py`): *Zone plate + OSA*, *Capillary* or *Macro mirror* (no optic: ZP, OSA and
+capillary parked). It sets the scan setup: Macro mirror -> *Beam, no optic*, otherwise *Normal*. The test setup
+*no beam, no ZP / capillary* is chosen only at the start (`--setup no_beam_no_optic`, the server scan tests); the
+line says so, and choosing an optic leaves it. Without optic the anti-collision model has no optic body (the plate against the analyser only) and an
 S-Rn / S-Rz scan turns without keeping a sample point (no focus); without beam VS.10 is not asked. The setup is shown
 in the Start box and written in the scan log and the result file.
 
@@ -387,15 +389,16 @@ when a check fails** (`acquisition/preflight.py`):
   a scan with a coarser optic step offers "Refine around the focus" (+-2 steps around it, a fifth of the step).
 - **Beamline Alignment** opens with M1A from / to = M1A now -+ 500 (`scan_half_range.M1A`), 50 steps; the button
   "M1A scan: around M1A now" sets them again.
-- **Scan ranges from the Data viewer** (a drag on a SPEM image): a SPEM over the rectangle, or a Focus scan along
-  its longer side (the other piezo axis fixed at its middle), filled in that window of Data acquisition; nothing
-  moves.
+- **Scan ranges from the Data viewer**: the buttons "Next region (box)" (SPEM / Focus images: the next scan of the
+  same kind over the box) and "Focus line" (SPEM: a horizontal or vertical line, a Focus scan along it); after the
+  drawing the button reads "Send parameters to scan": that window of Data acquisition is filled and shown; nothing
+  moves. Without a tool a click on the image is only the cursor. A Focus scan is drawn with ZP S / CAP S vertical.
 - **Photon Energy scan: the energy window follows hv** (box, on by default: the regions are set for hv initial and
   move by hv - hv initial; with the box "Use the gold Fermi-edge calibration", by E_F(hv) - E_F(hv initial) from
   `photon_energy_calibration.points`, refused while not measured). The NeXus frames record `Energy_shift_eV` and,
   with the calibration, `Fermi_level_KE` (ARPES viewer refers each frame to it).
-- **Sample position from the Data viewer's cursor** (Map/Cut, button "Add the Data viewer's cursor (SPEM)" by "Add
-  the current position to the table"): the viewer writes the point its cursor is on (`scan_results/viewer_cursor.json`,
+- **Sample position from the Data viewer's cursor** (Map/Cut, button "Add viewer cursor" by "Add current
+  position"): the viewer writes the point its cursor is on (`scan_results/viewer_cursor.json`,
   `livedata.write_cursor`); a fine SPEM gives PI X / PI Y (Rough off), a rough SPEM S-T / S-Z (Rough on, PI at 150).
 - **Keep the same sample point**: refused when the focus of the optic is not on the sample plate (bring the sample
   into the beam and focus it first).

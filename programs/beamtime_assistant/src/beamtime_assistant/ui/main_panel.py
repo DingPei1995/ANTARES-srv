@@ -172,6 +172,8 @@ class MainPanel(QtWidgets.QMainWindow):
         self.server = WorkbenchServer(self.positions.handle, self.positions)   # ARPES viewer's buttons, the agent
         # Data acquisition in this process (not with backend "manual": this PC does not measure)
         self.acq = None if assistant.beamline.manual else AcquisitionHost(assistant, self.show_data_storage)
+        if self.acq is not None:                            # Data acquisition's "Current optics" box: this panel's
+            self.acq.optic_host = self.set_optic
         self.storage = None                                 # Python Control's Data storage card (top)
         from .move_measure import MoveMeasure
         self.move_measure = MoveMeasure(self)               # Targets & positions: Go to position

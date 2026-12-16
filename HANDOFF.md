@@ -30,8 +30,9 @@ range; write them in `programs/python_control/config/acquisition.json` `photon_e
 refused; the window follows hv - hv initial. Also check on a first Photon Energy scan that the window moving with hv
 keeps the Fermi edge in view.
 
-**Scan range from the Data viewer (2026-12-16):** on a SPEM in the Data viewer, drag a rectangle: the SPEM / Focus
-window of Data acquisition must be filled with it (nothing moves).
+**Scan range from the Data viewer (2026-12-16):** on a SPEM in the Data viewer, "Next region (box)" / "Focus line",
+draw, "Send parameters to scan": the SPEM / Focus window of Data acquisition must be filled with it and shown
+(nothing moves); a Focus image now has ZP S / CAP S vertical: is it the way it should be?
 
 **Focus scan, recommended focus (2026-12-16):** after a real Focus scan across an edge, the Data viewer puts the
 cursor on the recommended optic position: does it agree with the eye / a SPEM there? Then "Refine around the focus" (the finer Focus scan around it; the value
@@ -42,7 +43,7 @@ edge nor one small feature may fool it: the edge widths of every step are in the
 scan running: it MOVES M1A (reference +-20 UU, an offset of 20 / 40 / 80 UU, the correction) and puts it back; upload
 `reports/m1a_lock_<server>_<time>.txt`. Without beam it only checks that nothing moves (run it again with beam).
 
-**Map/Cut "Add the Data viewer's cursor (SPEM)" (2026-12-16):** open a SPEM in the Data viewer, click a point, press
+**Map/Cut "Add viewer cursor" (2026-12-16):** open a SPEM in the Data viewer, click a point, press
 the button in Map/Cut: the row must be that point (fine: PI X / PI Y; rough: S-T / S-Z, PI at 150).
 
 **Automatic corrections during long scans (2026-12-16, NOT VERIFIED):** with beam, on a Map/Cut at one point:

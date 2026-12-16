@@ -113,9 +113,10 @@ def main():
     # ---- polarisation: integer attribute of the undulator in use (ATK panels, 2026-11-26) ----------
     acq = engine.load_config()
     resolve = engine.resolve_polarisation
-    check("polarisation HU60: LH 1, LV 2, CL 3, CR 4, TILT0 5 (names in any case, or the number)",
-          [resolve(acq, "HU60", v)[1:] for v in ("LH", "lv", "CL", "4", "TILT0")] ==
-          [(1, "LH"), (2, "LV"), (3, "CL"), (4, "CR"), (5, "TILT0")])
+    check("polarisation HU60: LH 1, LV 2, CL 3, CR 4 (names in any case, or the number); TILT0 not offered",
+          [resolve(acq, "HU60", v)[1:] for v in ("LH", "lv", "CL", "4")] ==
+          [(1, "LH"), (2, "LV"), (3, "CL"), (4, "CR")]
+          and raises(engine.ScanError, lambda: resolve(acq, "HU60", "TILT0")))
     check("polarisation HU256: LV 0, LH 1, AV 2, AH 3, CR 4, CL 5, on m-hu256.1_energy",
           [resolve(acq, "HU256", v)[1] for v in ("LV", "LH", "AV", "AH", "CR", "CL")] == [0, 1, 2, 3, 4, 5]
           and resolve(acq, "HU256", "0")[0] == "ans-c12/ei/m-hu256.1_energy")
@@ -153,10 +154,9 @@ def main():
     check("energy range: HU60 LV from 150 eV -> 120 eV warned; LH at 1000 eV fine; HU60 at 50 eV: none possible",
           "120" in (warn(acq, "HU60", "lv", [120]) or "") and warn(acq, "HU60", "LH", [1000]) is None
           and "No polarisation of HU60" in (warn(acq, "HU60", "LH", [50]) or ""))
-    check("energy range: AV / TILT0 have no flux curve -> 'no known energy range'; unknown read-back -> nothing",
-          "no known energy range" in (warn(acq, "HU256", "AV", [100]) or "")
-          and "no known energy range" in (warn(acq, "HU60", "TILT0", [300]) or "")
-          and warn(acq, "HU60", "12.5", [300]) is None)
+    check("energy range: AV has no flux curve -> 'no known energy range'; TILT0 (not offered) and an unknown "
+          "read-back -> nothing", "no known energy range" in (warn(acq, "HU256", "AV", [100]) or "")
+          and warn(acq, "HU60", "TILT0", [300]) is None and warn(acq, "HU60", "12.5", [300]) is None)
     from acquisition import generic, scans as scans_module
     blocked = engine.ScanManager(gw, acq)            # as delivered: Capillary and macro mirror open, the ZP waits
     pe0 = {"scan": "photon_energy", "parameters": {"hv_start": 10, "hv_end": 30, "hv_step": 5, "optic": "ZP",

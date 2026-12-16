@@ -203,12 +203,13 @@ def main():
           win.raster.inverted == (True, False) and not win._raster_swap, (win.raster.inverted, win._raster_swap))
     from ui.viewer import spatial_orientation
     check("orientation as ARPES viewer: ST/SZ both reversed; SZ first is swapped; a line along ST / PIX reversed; "
-          "other axes untouched",
+          "a Focus scan with its optic (ZP S / CAP S) vertical; other axes untouched",
           spatial_orientation("S-T", "S-Z") == (False, True, True)
           and spatial_orientation("S-Z", "S-T") == (True, True, True)
           and spatial_orientation("PI Y", "PI X") == (True, True, False)
           and spatial_orientation("S-T") == (False, True, False) and spatial_orientation("PI Y") == (False, False, False)
-          and spatial_orientation("ZP S", "PI Y") == (False, False, False)
+          and spatial_orientation("ZP S", "PI Y") == (True, False, False)       # Focus: the optic vertical
+          and spatial_orientation("CAP S", "S-Z") == (True, False, False)
           and spatial_orientation("DeflX (deg)") == (False, False, False))
     view = win.raster                                    # reversed axes: a click gives the value under the mouse
     area = view._area()

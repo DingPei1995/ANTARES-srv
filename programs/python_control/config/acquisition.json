@@ -618,8 +618,8 @@
     "undulators": {
       "HU60": {
         "device": "ans-c12/ei/m-hu60.1_energy",
-        "values": {"LH": 1, "LV": 2, "CL": 3, "CR": 4, "TILT0": 5},
-        "_values": "1 Linear Horizontal, 2 Linear Vertical, 3 Circular Left, 4 Circular Right, 5 TILT0",
+        "values": {"LH": 1, "LV": 2, "CL": 3, "CR": 4},
+        "_values": "1 Linear Horizontal, 2 Linear Vertical, 3 Circular Left, 4 Circular Right (the ATK panel also lists 5 TILT0: not offered, owner 2026-12-16)",
         "energy_ranges": {"LH": [95, 1500], "LV": [150, 1500], "CL": [120, 1500], "CR": [120, 1500]}
       },
       "HU256": {

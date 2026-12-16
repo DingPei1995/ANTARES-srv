@@ -19,7 +19,7 @@ import os
 
 from PyQt5.QtCore import QSize, Qt
 from PyQt5.QtGui import QColor
-from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox,
+from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QFrame, QGridLayout, QGroupBox,
                              QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
                              QProgressBar, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -675,15 +675,7 @@ class ScanForm(QWidget):
             else:
                 pair.addWidget(boxes[name], 1, Qt.AlignTop)
                 pair = None
-        files = QHBoxLayout()
-        save, load = QPushButton("Save parameters..."), QPushButton("Load parameters...")
-        save.clicked.connect(self._save)
-        load.clicked.connect(self._load)
-        files.addWidget(save)
-        files.addWidget(load)
-        files.addStretch(1)
-        column.addLayout(files)
-        column.addStretch(1)
+        column.addStretch(1)                            # no Save / Load parameters (owner 2026-12-16)
 
     # ---- the lines of the scanned motors ------------------------------------
     def _axis_row(self, box, axis):
@@ -956,23 +948,6 @@ class ScanForm(QWidget):
         if key in self.inputs:
             self.inputs[key][1].setText(str(value))
 
-    def _save(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Save parameters", "%s.json" % self.schema["id"], "JSON (*.json)")
-        if path:
-            with open(path, "w", encoding="utf-8") as fh:
-                json.dump({"scan": self.schema["id"], "parameters": self.values()}, fh, indent=1)
-
-    def _load(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Load parameters", "", "JSON (*.json)")
-        if not path:
-            return
-        try:
-            with open(path, "r", encoding="utf-8") as fh:
-                content = json.load(fh)
-            self.set_values(content.get("parameters", content))
-        except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "Load parameters", "Cannot read this file:\n%s" % exc)
-
 
 class Monitor(QFrame):
     """Live read-backs of a scan window, compact: name | state | read value unit | [new value + Go] | [ATK].
@@ -1187,8 +1162,8 @@ class ScanPage(QWidget):
         if self.form.axis_rows:
             self.form.axis_changed = lambda axis, motor: self.request_centre(axis, keep_width=False)
             self.form.centre_requested = lambda axis: self.request_centre(axis, keep_width=True)
-            for row in self.form.axis_rows.values():
-                row["centre"].setVisible(True)
+            for row in self.form.axis_rows.values():     # SPEM: no "Around now" (owner 2026-12-16); its ranges
+                row["centre"].setVisible(schema["id"] != "spem")   # still start around the positions at the opening
             from PyQt5.QtCore import QTimer
             QTimer.singleShot(0, lambda: [self.request_centre(a, keep_width=not self.fill_tables)
                                           for a in list(self.form.axis_rows)])
@@ -1499,49 +1474,14 @@ class ScanPage(QWidget):
         fit.setToolTip("Set the scan to the time given (nothing starts)")
         fit.clicked.connect(self.fit_budget)
         row.addWidget(fit)
+        row.addWidget(label("Set the Analyser Setting first%s" % (" (its DeflX range and step)" if sid == "map_cut"
+                                                                   else ""), "muted"))
         row.addStretch(1)
         self.budget_note = label("", "muted")
         self.budget_note.setWordWrap(True)
         self.budget_note.setVisible(False)
         lines.addWidget(self.budget_note)
         return frame
-
-    def ask_deflx(self, rows):
-        """Map/Cut: the DeflX from / to / step of each enabled region, asked before the time is fitted (owner: the
-        user's choice, never changed by the program). rows [(row index, region)]; returns {row: (from, to, step)}
-        or None (cancelled)."""
-        from PyQt5.QtWidgets import QDialog, QDialogButtonBox
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Map/Cut: DeflX range and step")
-        grid = QGridLayout(dialog)
-        grid.addWidget(QLabel("The DeflX range and step of each region decide the number of points. Check them: the "
-                              "time budget then changes only the number of frames (Nb scans)."), 0, 0, 1, 4)
-        for col, text in enumerate(("Region", "DeflX from", "DeflX to", "DeflX step")):
-            grid.addWidget(QLabel(text), 1, col)
-        edits = {}
-        for k, (index, region) in enumerate(rows):
-            grid.addWidget(QLabel("%d (position %s)" % (index + 1, region.get("position") or "All")), k + 2, 0)
-            boxes = []
-            for col, key in enumerate(("deflx_from", "deflx_to", "deflx_step"), 1):
-                box = QLineEdit("" if region.get(key) in (None, "") else str(region.get(key)))
-                grid.addWidget(box, k + 2, col)
-                boxes.append(box)
-            edits[index] = boxes
-        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        grid.addWidget(buttons, len(rows) + 2, 0, 1, 4)
-        self.deflx_dialog = (dialog, edits)             # the tests reach the boxes here
-        if dialog.exec_() != QDialog.Accepted:
-            return None
-        out = {}
-        for index, boxes in edits.items():
-            try:
-                out[index] = tuple(float(b.text()) for b in boxes)
-            except ValueError:
-                QMessageBox.warning(self, "Map/Cut", "Region %d: DeflX from, to and step must be numbers." % (index + 1))
-                return None
-        return out
 
     def fit_budget(self):
         """Fit the scan to the time typed (nothing starts): the number of frames (or a SPEM's points) changed."""
@@ -1553,15 +1493,13 @@ class ScanPage(QWidget):
             QMessageBox.information(self, "Time budget", "Only the PI (fine) SPEM for now: the rough motors' moves "
                                     "and waits are being recorded until their time can be estimated.")
             return None
-        if scan.id == "map_cut":
-            rows = [(i, r) for i, r in enumerate(values.get("regions") or []) if r.get("enabled")]
-            asked = self.ask_deflx(rows)
-            if asked is None:
+        if scan.id == "map_cut":                        # its DeflX: the user's, from the Analyser Setting
+            missing = [i + 1 for i, r in enumerate(values.get("regions") or []) if r.get("enabled") and any(
+                r.get(k) in (None, "") for k in ("deflx_from", "deflx_to", "deflx_step"))]
+            if missing:
+                QMessageBox.information(self, "Time budget", "Set the Analyser Setting first: region(s) %s have no "
+                                        "DeflX from / to / step." % ", ".join(str(m) for m in missing))
                 return None
-            for index, (low, high, step) in asked.items():
-                for key, value in (("deflx_from", low), ("deflx_to", high), ("deflx_step", step)):
-                    self.form.set_cell("regions", index, key, "%.6g" % value)
-            values = self.form.values()
         try:
             params = scan.clean(values, config)
         except ScanError as exc:
@@ -1682,12 +1620,12 @@ class ScanPage(QWidget):
             rows = self._axis_rows(["S-N", "S-T", "S-Z", "S-Rz", "S-Rn", "PI X", "PI Y", "PI Z"])
             monitor = Monitor("Sample stage now", rows, scope, sample_stop, columns=4)
             if sid == "map_cut":
-                button = QPushButton("Add the current position to the table")
+                button = QPushButton("Add current position")
                 button.setToolTip("Adds a row to 'Sample positions' with the current S-N, S-Z, S-T, PI X, PI Y")
                 button.clicked.connect(lambda: self._add_position(monitor))
                 monitor.head.insertWidget(monitor.head.count() - 1, button)
-                cursor = QPushButton("Add the Data viewer's cursor (SPEM)")
-                cursor.setToolTip("The Data viewer shows a SPEM: adds a row to 'Sample positions' at the point its\n"
+                cursor = QPushButton("Add viewer cursor")
+                cursor.setToolTip("Adds the Data viewer's cursor on a SPEM: a row to 'Sample positions' at the point its\n"
                                   "cursor is on. Fine SPEM (PI X x PI Y): Rough off, PI X / PI Y of the cursor, the\n"
                                   "stage as it is now. Rough SPEM (S-T x S-Z): Rough on, S-T / S-Z of the cursor, S-N\n"
                                   "now, PI X / PI Y where the rough SPEM puts them.")

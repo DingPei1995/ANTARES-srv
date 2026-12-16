@@ -15,8 +15,9 @@ of the Beamtime Assistant's main panel, which runs this program in its own proce
 line has a "Connect the data..." button that opens the same page (RecordingPage).
 All the scans are the same generic scan (acquisition/generic.py); each window is a quick form for it.
 A scan window does not open the Data viewer by itself: the viewer opens when its scan has the first data.
-The "Setup" line chooses the end station: normal; beam without optic (ZP and capillary parked); or a test without
-beam and without ZP / capillary.
+The "Current optics" line is the Beamtime Assistant's choice (Zone plate + OSA / Capillary / Macro mirror, one
+setting for every program); it sets the scan setup (Macro mirror: beam without optic). The test setup without beam and
+without ZP / capillary is chosen only at the start (--setup).
 
 A window reads its devices only while it is open; closing the launcher closes them all.
 """
@@ -29,7 +30,7 @@ from PyQt5.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, 
                              QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QTableWidget,
                              QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from acquisition.engine import SETUP_TITLES, ScanError
+from acquisition.engine import ScanError
 from widgets.base import Scope
 from widgets.controls import AtkButton, CommandButton, set_control
 from widgets.device_card import label
@@ -227,9 +228,14 @@ class QueuePage(QWidget):
         names = list(undulators[chosen]["values"]) if chosen in undulators else \
             [n for u in undulators.values() for n in u.get("values", {})]
         names = list(dict.fromkeys(names))              # one each, in the order of the undulator
-        polarisation.addItem("(unchanged)", "")
+        now = self.manager.current_polarisation(chosen) if chosen in undulators else None
+        known = {n.upper(): n for n in names}
+        now = known.get(str(now or "").strip().upper())
+        # the first item: the polarisation now (read from the undulator in use): choosing it changes nothing
+        polarisation.addItem("%s (now)" % now if now else "(now: not read) - unchanged", "")
         for name in names:
-            polarisation.addItem(name, name)
+            if name != now:
+                polarisation.addItem(name, name)
         polarisation.setToolTip("The polarisations of the undulator in use (%s); greyed: no flux at the photon "
                                 "energy typed above (the flux curves, polarisation.energy_ranges)" % (chosen or
                                                                                                     "none selected"))
@@ -1135,44 +1141,71 @@ class AcquisitionWindow(BaseWindow):
         except RuntimeError:
             self.ctx.off_staff_mode(self._staff_mode)
 
-    # ---- the setup of the end station: normal, or a test without beam and without ZP / capillary ------------
+    # ---- the optic in use, as the Beamtime Assistant's "Current optics" (owner 2026-12-16: the same choice) --------
     def _setup_row(self):
+        """"Current optics": Zone plate + OSA / Capillary / Macro mirror, ONE global setting for every program
+        (config/current_optics.py; the Beamtime Assistant's card of the same name). It sets the scan setup as the
+        Assistant does: Macro mirror (ZP, OSA, capillary parked) -> "Beam, no optic", otherwise normal. The test
+        setup without beam (--setup no_beam_no_optic, the server scan tests) is shown, and left by choosing an optic."""
         from PyQt5.QtWidgets import QComboBox
+        from config import current_optics as co
         frame = QFrame()
         frame.setObjectName("card")
         row = QHBoxLayout(frame)
         row.setContentsMargins(10, 4, 10, 4)
-        row.addWidget(label("Setup", "sectionTitle"))
+        row.addWidget(label("Current optics", "sectionTitle"))
         self.setup = QComboBox()
-        for name, text in SETUP_TITLES.items():
-            self.setup.addItem(text, name)
-        self.setup.setCurrentIndex(max(0, self.setup.findData(self.ctx.scans.setup)))
-        self.setup.setToolTip("Without optic (ZP and capillary parked, with or without beam): the anti-collision "
-                              "model has no optic body (the plate against the analyser only), and S-Rn / S-Rz scans "
-                              "turn without keeping a sample point (no focus). Without beam (test): the Start of a "
-                              "scan does not ask for VS.10 either.")
+        for name in co.OPTICS:
+            self.setup.addItem(co.TITLES[name], name)
+        self.setup.setToolTip("The focusing optic in use, for every program (written to %s): the anti-collision "
+                              "model and the scan forms; Macro mirror = no optic (ZP, OSA and capillary parked). The "
+                              "same choice as the Beamtime Assistant's 'Current optics'." % co.path())
         self.setup.activated.connect(self._setup_chosen)
         row.addWidget(self.setup)
         self.setup_note = label("", "muted")
         self.setup_note.setWordWrap(True)
         row.addWidget(self.setup_note, 1)
-        self._setup_shown()
+        self.follow_optic()
         return frame
 
-    def _setup_chosen(self, _index):
-        try:
-            self.ctx.scans.set_setup(self.setup.currentData())
-            self.ctx.gateway.log_action("Data acquisition setup: %s" % self.setup.currentText())
-        except ScanError as exc:
-            QMessageBox.information(self, "Setup", str(exc))
-            self.setup.setCurrentIndex(max(0, self.setup.findData(self.ctx.scans.setup)))
+    def follow_optic(self):
+        """The box shows the optic in use (the global setting); the scan setup follows it, unless a scan runs or the
+        test setup without beam was chosen at the start."""
+        from config import current_optics as co
+        manager = self.ctx.scans
+        optic = co.read()
+        if optic is None:                               # never set: from the scan setup
+            optic = co.MACRO_MIRROR if manager.setup == "beam_no_optic" else co.ZONE_PLATE
+        elif not manager.is_busy() and manager.setup != "no_beam_no_optic":
+            want = "beam_no_optic" if optic == co.MACRO_MIRROR else "normal"
+            if manager.setup != want:
+                manager.set_setup(want)
+        self.setup.setCurrentIndex(max(0, self.setup.findData(optic)))
         self._setup_shown()
+
+    def _setup_chosen(self, _index):
+        from config import current_optics as co
+        name = self.setup.currentData()
+        manager = self.ctx.scans
+        try:
+            if manager.is_busy():
+                raise ScanError("A scan is running: the optic is changed after it")
+            host = getattr(self.ctx, "optic_host", None)
+            if host is not None:                        # in the Beamtime Assistant: its own Current optics
+                host(name)
+            else:
+                co.write(name, by="Data acquisition")
+            manager.set_setup("beam_no_optic" if name == co.MACRO_MIRROR else "normal")
+            self.ctx.gateway.log_action("Data acquisition: current optics %s" % co.TITLES[name])
+        except (ScanError, OSError) as exc:
+            QMessageBox.information(self, "Current optics", str(exc))
+        self.follow_optic()
 
     def _setup_shown(self):
         test, no_optic = self.ctx.scans.no_beam(), self.ctx.scans.no_optic()
         self.setup_note.setText(
-            "TEST SETUP: no beam, no ZP / capillary. Back to Normal for real measurements." if test else
-            "ZP and capillary must be parked." if no_optic else "")
+            "TEST SETUP: no beam, no ZP / capillary (chosen at the start). Choose the optic to leave it." if test else
+            "ZP, OSA and capillary must be parked." if no_optic else "")
         self.setup_note.setObjectName("warn" if no_optic else "muted")
         self.setup_note.style().unpolish(self.setup_note)
         self.setup_note.style().polish(self.setup_note)

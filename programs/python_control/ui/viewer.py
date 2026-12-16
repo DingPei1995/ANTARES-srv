@@ -21,7 +21,8 @@ Layout
                   the width. For an hv scan the energy can be taken relative to hv (E_kin - hv).
           raster  SPEM / focus scan: image of the total intensity of every point; click a pixel to see
                   its cut on the right. Drawn as ARPES viewer draws ANTARES spatial scans
-                  (spatial_orientation()): ST / PIX across, SZ / PIY up; ST, SZ and PIX reversed.
+                  (spatial_orientation()): ST / PIX across, SZ / PIY up; ST, SZ and PIX reversed; a Focus scan
+                  with its optic (ZP S / CAP S) vertical.
           cut     analyser test run: the spectrum (sum over the angles).
           curve   other scans (beamline alignment...): the curves against the scanned value; a Beamline scan
                   (staff): one curve per detector ("series").
@@ -67,6 +68,7 @@ ANGLE_LABEL = livedata.ANGLE_AXIS      # the detector axis along the slit; "Posi
 #: beamline's own software does: ST and PIX run large to small left to right, SZ small to large going down, PIY up.
 REVERSED = {"st": True, "sz": True, "pix": True, "piy": False}
 HORIZONTAL, VERTICAL = ("st", "pix"), ("sz", "piy")
+FOCUS_OPTICS = ("ZP S", "CAP S")                        # a Focus scan's slow axis: drawn VERTICAL (owner 2026-12-16)
 
 
 def stage_of(label):
@@ -81,6 +83,8 @@ def spatial_orientation(x_label, y_label=None):
     """(swap, invert_x, invert_y) for a scan of x_label (and y_label), as ARPES viewer's
     antares_spatial_orientation: swap when x is the vertical stage; inversions of the screen axes. A line scan
     (no y) along ST / PIX is drawn reversed. Anything else: (False, False, False)."""
+    if y_label is not None and str(x_label or "").split("(")[0].strip() in FOCUS_OPTICS:
+        return True, False, False                       # a Focus scan: the optic (ZP S / CAP S) drawn vertical
     s1, s2 = stage_of(x_label), stage_of(y_label)
     if y_label is None:
         return False, bool(s1 in HORIZONTAL and REVERSED[s1]), False
@@ -139,6 +143,44 @@ def drag_requests(x_label, y_label, a, b, config=None):
             text += " (%s stays where it is)" % other
         out.append((text, {"kind": "focus", "values": values}))
     return out
+
+
+def box_request(scan_id, x_label, y_label, a, b, config=None):
+    """The next region of the same scan from a box (owner 2026-12-16: SPEM and Focus alike): {"kind", "values"} or
+    None. A SPEM: its image type (fine PI X x PI Y / rough S-T x S-Z) over the box; a Focus scan: the optic's range
+    (X) and the range across the beam (Y)."""
+    config = config if config is not None else _scan_config()
+    lo_x, hi_x = sorted((float(a[0]), float(b[0])))
+    lo_y, hi_y = sorted((float(a[1]), float(b[1])))
+    if scan_id == "focus":
+        values = {"x_from": float("%.6g" % lo_x), "x_to": float("%.6g" % hi_x), "y_from": float("%.6g" % lo_y),
+                  "y_to": float("%.6g" % hi_y)}
+        if y_label in (config.get("focus_y_axes") or ["S-Z", "PI X", "PI Y"]):
+            values["y_axis"] = y_label
+        return {"kind": "focus", "values": values}
+    for text, request in drag_requests(x_label, y_label, a, b, config):
+        if request["kind"] == "spem":
+            return request
+    return None
+
+
+def line_request(x_label, y_label, a, b, config=None):
+    """A Focus scan along a line drawn on a SPEM (owner 2026-12-16: its two ends; the line horizontal or vertical,
+    ImageView): the axis along it is the fast axis, from the first end to the second; the other piezo axis fixed at
+    the line's value (its middle, for a line not quite straight). None: not possible."""
+    config = config if config is not None else _scan_config()
+    ends = {x_label: (float(a[0]), float(b[0])), y_label: (float(a[1]), float(b[1]))}
+    axes = list(config.get("focus_y_axes") or ["S-Z", "PI X", "PI Y"])
+    order = sorted((x_label, y_label), key=lambda n: -abs(ends[n][1] - ends[n][0]))
+    line = next((n for n in order if n in axes), None)
+    if line is None:
+        return None
+    other = y_label if line == x_label else x_label
+    values = {"y_axis": line, "y_from": float("%.6g" % ends[line][0]), "y_to": float("%.6g" % ends[line][1])}
+    fixed = {"PI X": "pix_fixed", "PI Y": "piy_fixed"}.get(other)
+    if fixed:
+        values[fixed] = float("%.6g" % ((ends[other][0] + ends[other][1]) / 2.0))
+    return {"kind": "focus", "values": values}
 
 
 def _motor_axes():
@@ -364,8 +406,7 @@ class ViewerWindow(QMainWindow):
         raster_box.setContentsMargins(0, 0, 0, 0)
         self.raster = ImageView("The image appears when the first points arrive.")
         self.raster.clicked.connect(self._raster_clicked)
-        self.raster.drag_enabled = True                 # a rectangle: the range of a SPEM / a Focus scan
-        self.raster.dragged.connect(self._raster_dragged)
+        self.raster.dragged.connect(self._drawn)       # a box / a line, drawn only with its button (below)
         raster_box.addWidget(self.raster, 1)
         raster_row = QHBoxLayout()
         self.image_of = QComboBox()                     # Beamline scan: which detector is drawn
@@ -375,6 +416,21 @@ class ViewerWindow(QMainWindow):
         self.image_of.currentIndexChanged.connect(lambda _i: self._draw_raster())
         raster_row.addWidget(self.image_of)
         raster_row.addWidget(LevelBar(self.raster), 1)
+        # the next scan from the image (owner 2026-12-16): one button per tool, never hidden in a menu; a click on the
+        # image stays the cursor unless a tool is chosen. Draw -> "Send parameters to scan" -> the scan window
+        self.box_button = QPushButton("Next region (box)")
+        self.box_button.setToolTip("Draw a box on the image: the next scan of the same kind (SPEM: its X / Y ranges; "
+                                   "Focus: the optic's range and the range across the beam). Then 'Send parameters "
+                                   "to scan' fills that window in Data acquisition and shows it (nothing moves).")
+        self.box_button.clicked.connect(lambda: self._tool_clicked("box"))
+        raster_row.addWidget(self.box_button)
+        self.line_button = QPushButton("Focus line")
+        self.line_button.setToolTip("Draw a line, horizontal or vertical, between two points of the SPEM: a Focus "
+                                    "scan along it (that axis is the fast axis, from the first point to the second; "
+                                    "the other piezo axis fixed at the line). Then 'Send parameters to scan'.")
+        self.line_button.clicked.connect(lambda: self._tool_clicked("line"))
+        raster_row.addWidget(self.line_button)
+        self._tool, self._pending = None, None
         self.find_focus = QPushButton("Find the focus")
         self.find_focus.setToolTip("Focus scan: the optic position where the profile across the beam is the sharpest\n"
                                    "(the smallest edge width: range / steepest slope, so the brightness does not count),\n"
@@ -509,6 +565,9 @@ class ViewerWindow(QMainWindow):
         self._focus_pick = None
         if hasattr(self, "focus_note"):
             self.focus_note.setText("")
+        if hasattr(self, "box_button"):                 # a new scan: a tool left armed (or a box drawn) is dropped
+            self._reset_tool()
+            self.raster.clear_drawing()
         if self.npz is not None:
             try:
                 self.npz.close()
@@ -1042,42 +1101,90 @@ class ViewerWindow(QMainWindow):
 
     def _raster_tick(self):
         self._draw_raster()
+        self._tools_shown()
         if self.last.isChecked() and self.points:
             self._select(len(self.points), from_live=True)
 
-    def _raster_dragged(self, x0, y0, x1, y1):
-        """A rectangle drawn on the image: a menu - a SPEM over it, or a Focus scan along it; the chosen one fills
-        the form of that window in Data acquisition ("range:" message; nothing moves)."""
+    # ---- the next scan from the image: a box (next region) or a line (Focus scan) --------------------------------
+    def _image_axes(self):
         pts = [p for p in self.points if "ix" in p]
-        if not pts:
+        return (pts[-1].get("x_label", ""), pts[-1].get("y_label", "")) if pts else (None, None)
+
+    def _tools_shown(self):
+        """Next region: SPEM and Focus images; Focus line: SPEM images whose axes a Focus scan can take."""
+        if not hasattr(self, "box_button"):
+            return
+        sid = getattr(self, "scan_id", "")
+        x_label, y_label = self._image_axes()
+        box = self.view == "raster" and x_label is not None and (sid == "focus" or bool(box_request(
+            "spem", x_label, y_label, (0, 0), (1, 1))))
+        line = self.view == "raster" and sid != "focus" and x_label is not None and line_request(
+            x_label, y_label, (0, 0), (1, 1)) is not None
+        self.box_button.setVisible(bool(box))
+        self.line_button.setVisible(bool(line))
+        if not (box or line) and self._tool:
+            self._reset_tool()
+
+    def _reset_tool(self):
+        self._tool, self._pending = None, None
+        self.raster.set_draw(None)
+        self.box_button.setText("Next region (box)")
+        self.line_button.setText("Focus line")
+        self.box_button.setEnabled(True)
+        self.line_button.setEnabled(True)
+
+    def _tool_clicked(self, tool):
+        """First click: draw (the image's clicks no longer move the cursor); after drawing: 'Send parameters to
+        scan' sends them; clicked while drawing: cancelled."""
+        if self._tool == tool and self._pending is not None:
+            request = self._pending
+            self._reset_tool()
+            self.raster.clear_drawing()
+            self.send_range(request)
+            return
+        if self._tool == tool:                          # cancelled
+            self._reset_tool()
+            self.raster.clear_drawing()
+            self.note.setText("")
+            return
+        self._reset_tool()
+        self._tool = tool
+        self.raster.set_draw(tool)
+        button, other = (self.box_button, self.line_button) if tool == "box" else (self.line_button, self.box_button)
+        button.setText("Cancel (%s)" % tool)
+        other.setEnabled(False)
+        self.note.setText("Draw a %s on the image%s." % (
+            "box" if tool == "box" else "line between two points", "" if tool == "box" else
+            " (horizontal or vertical; from the first point to the second)"))
+
+    def _drawn(self, x0, y0, x1, y1):
+        """The box / line drawn: its parameters wait for 'Send parameters to scan'."""
+        if not self._tool:
             return
         if getattr(self, "_raster_swap", False):           # picture axes = (scan y, scan x)
             x0, y0, x1, y1 = y0, x0, y1, x1
-        choices = drag_requests(pts[-1].get("x_label", ""), pts[-1].get("y_label", ""), (x0, y0), (x1, y1))
-        if not choices:
-            self.note.setText("This image (%s x %s) gives no scan range." % (pts[-1].get("x_label"),
-                                                                             pts[-1].get("y_label")))
+        x_label, y_label = self._image_axes()
+        if self._tool == "box":
+            request = box_request(getattr(self, "scan_id", ""), x_label, y_label, (x0, y0), (x1, y1))
+        else:
+            request = line_request(x_label, y_label, (x0, y0), (x1, y1))
+        if request is None:
+            self.note.setText("This image (%s x %s) gives no scan range." % (x_label, y_label))
             return
-        from PyQt5.QtGui import QCursor
-        from PyQt5.QtWidgets import QMenu
-        menu = QMenu(self)
-        actions = {menu.addAction(text): request for text, request in choices}
-        menu.addSeparator()
-        menu.addAction("Cancel")
-        chosen = self.choose_drag(menu)
-        if chosen in actions:
-            self.send_range(actions[chosen])
-
-    def choose_drag(self, menu):
-        from PyQt5.QtGui import QCursor
-        return menu.exec_(QCursor.pos())
+        self._pending = request
+        button = self.box_button if self._tool == "box" else self.line_button
+        button.setText("Send parameters to scan")
+        self.note.setText("%s: %s. 'Send parameters to scan' fills the %s window (or draw again)." % (
+            "Next region" if self._tool == "box" else "Focus line", ", ".join(
+                "%s %s" % (k, v) for k, v in request["values"].items()),
+            "SPEM" if request["kind"] == "spem" else "Focus scan"))
 
     def send_range(self, request):
         """The range to Data acquisition, which fills the form (it asks nothing: nothing moves)."""
         from runtime import desktop
         request = dict(request, origin="Data viewer: %s" % (getattr(self, "scan_title", "") or "image"))
         if single_instance.ask("acquisition", "range:" + json.dumps(request), desktop=desktop.of(self)):
-            self.note.setText("Sent to Data acquisition: the %s window is filled (check it, then Start)."
+            self.note.setText("Sent to Data acquisition: the %s window is filled and shown (check it, then Start)."
                               % ("SPEM" if request["kind"] == "spem" else "Focus scan"))
         else:
             QMessageBox.warning(self, "Scan range", "The Data acquisition program is not running: open it, then "

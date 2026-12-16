@@ -39,11 +39,6 @@
  ],
  "beamtime_assistant:test_ui_apps": [
   {
-   "date": "2026-12-14 12:32",
-   "host": "vm",
-   "seconds": 85.3
-  },
-  {
    "date": "2026-12-14 13:05",
    "host": "vm",
    "seconds": 88.1
@@ -87,14 +82,14 @@
    "date": "2026-12-16 19:56",
    "host": "vm",
    "seconds": 85.2
+  },
+  {
+   "date": "2026-12-16 22:16",
+   "host": "vm",
+   "seconds": 86.7
   }
  ],
  "python_control:test_acquisition_modes": [
-  {
-   "date": "2026-12-14 13:34",
-   "host": "vm",
-   "seconds": 88.7
-  },
   {
    "date": "2026-12-15 13:02",
    "host": "vm",
@@ -139,6 +134,11 @@
    "date": "2026-12-16 20:57",
    "host": "vm",
    "seconds": 89.1
+  },
+  {
+   "date": "2026-12-16 22:15",
+   "host": "vm",
+   "seconds": 93.7
   }
  ],
  "python_control:test_agent_acquisition": [
@@ -304,6 +304,11 @@
    "date": "2026-12-16 20:46",
    "host": "vm",
    "seconds": 0.9
+  },
+  {
+   "date": "2026-12-16 22:19",
+   "host": "vm",
+   "seconds": 0.7
   }
  ],
  "python_control:test_goto_and_lock": [
@@ -398,19 +403,14 @@
    "date": "2026-12-16 21:38",
    "host": "vm",
    "seconds": 140.1
+  },
+  {
+   "date": "2026-12-16 22:13",
+   "host": "vm",
+   "seconds": 142.2
   }
  ],
  "python_control:test_presets_interlock": [
-  {
-   "date": "2026-12-14 11:33",
-   "host": "vm",
-   "seconds": 26.7
-  },
-  {
-   "date": "2026-12-14 11:56",
-   "host": "vm",
-   "seconds": 26.6
-  },
   {
    "date": "2026-12-14 12:11",
    "host": "vm",
@@ -450,6 +450,16 @@
    "date": "2026-12-16 17:03",
    "host": "vm",
    "seconds": 26.6
+  },
+  {
+   "date": "2026-12-16 22:12",
+   "host": "vm",
+   "seconds": 26.6
+  },
+  {
+   "date": "2026-12-16 22:16",
+   "host": "vm",
+   "seconds": 26.8
   }
  ],
  "python_control:test_printing": [
@@ -523,14 +533,24 @@
    "date": "2026-12-16 21:39",
    "host": "vm",
    "seconds": 1.2
+  },
+  {
+   "date": "2026-12-16 22:09",
+   "host": "vm",
+   "seconds": 2.5
+  },
+  {
+   "date": "2026-12-16 22:15",
+   "host": "vm",
+   "seconds": 1.5
+  },
+  {
+   "date": "2026-12-16 22:17",
+   "host": "vm",
+   "seconds": 2.1
   }
  ],
  "python_control:test_scan_window_fixes": [
-  {
-   "date": "2026-12-14 13:18",
-   "host": "vm",
-   "seconds": 9.7
-  },
   {
    "date": "2026-12-14 13:34",
    "host": "vm",
@@ -575,6 +595,11 @@
    "date": "2026-12-16 20:46",
    "host": "vm",
    "seconds": 9.7
+  },
+  {
+   "date": "2026-12-16 22:11",
+   "host": "vm",
+   "seconds": 9.8
   }
  ],
  "python_control:test_stability": [
@@ -615,11 +640,6 @@
   }
  ],
  "python_control:test_tab_layout": [
-  {
-   "date": "2026-12-15 13:47",
-   "host": "vm",
-   "seconds": 27.4
-  },
   {
    "date": "2026-12-16 04:09",
    "host": "vm",
@@ -664,6 +684,11 @@
    "date": "2026-12-16 21:39",
    "host": "vm",
    "seconds": 27.6
+  },
+  {
+   "date": "2026-12-16 22:11",
+   "host": "vm",
+   "seconds": 27.8
   }
  ],
  "python_control:test_tab_layout.py": [
@@ -703,6 +728,11 @@
    "date": "2026-12-16 21:39",
    "host": "vm",
    "seconds": 3.4
+  },
+  {
+   "date": "2026-12-16 22:09",
+   "host": "vm",
+   "seconds": 3.7
   }
  ],
  "python_control:test_trend_library": [
@@ -723,11 +753,6 @@
   }
  ],
  "python_control:test_ui_panels": [
-  {
-   "date": "2026-12-16 04:28",
-   "host": "vm",
-   "seconds": 55.4
-  },
   {
    "date": "2026-12-16 13:31",
    "host": "vm",
@@ -772,6 +797,11 @@
    "date": "2026-12-16 21:39",
    "host": "vm",
    "seconds": 56.5
+  },
+  {
+   "date": "2026-12-16 22:10",
+   "host": "vm",
+   "seconds": 59.2
   }
  ],
  "python_control:test_ui_panels.py": [
@@ -787,16 +817,6 @@
   }
  ],
  "python_control:test_viewer": [
-  {
-   "date": "2026-12-14 13:18",
-   "host": "vm",
-   "seconds": 44.9
-  },
-  {
-   "date": "2026-12-15 13:09",
-   "host": "vm",
-   "seconds": 44.7
-  },
   {
    "date": "2026-12-16 04:29",
    "host": "vm",
@@ -834,6 +854,16 @@
   },
   {
    "date": "2026-12-16 20:45",
+   "host": "vm",
+   "seconds": 44.6
+  },
+  {
+   "date": "2026-12-16 22:16",
+   "host": "vm",
+   "seconds": 44.6
+  },
+  {
+   "date": "2026-12-16 22:19",
    "host": "vm",
    "seconds": 44.6
   }

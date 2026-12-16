@@ -112,7 +112,8 @@ Samples & devices and Targets & positions (its optic choice there is locked), th
 and Data acquisition's anti-collision check and the default optic of its scan forms. **Macro mirror means no
 optic at the sample**: the ZP, the OSA and the capillary are all in their parking positions. Then no optic body is
 in the anti-collision models (Data acquisition's and the Assistant's), *Go to position* moves no optic axis, Data
-acquisition's *Setup* becomes *Beam, no optic* (unless the test setup without beam is chosen), and QuickAlignment,
+acquisition's *Current optics* shows the same choice (changing it there changes it here) and its scans run without
+optic (unless the test setup without beam is chosen), and QuickAlignment,
 which has no model without optic, uses the zone plate's stage constants. It cannot be changed while a scan runs.
 
 The plate can sit **tilted in its holder** (*Plate tilt along u / v*, in degrees: the plate surface rises towards

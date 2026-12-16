@@ -12,6 +12,25 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Data viewer: drawing only with its own buttons** (owner: the box and the cursor should not conflict; no hidden
+  menus). Before, a press always moved the cursor, also when it started a box. Now a click on the image is only the
+  cursor; "Next region (box)" (SPEM and Focus images: the next scan of the same kind - SPEM ranges, or the Focus
+  scan's optic range and the range across the beam) and "Focus line" (SPEM images: a line between two points,
+  forced horizontal or vertical; that axis is the Focus scan's fast axis from the first point to the second, the
+  other piezo axis fixed at the line) arm a drawing tool (the button then reads "Cancel"); once drawn it reads "Send
+  parameters to scan", which fills that window in Data acquisition and shows it. A new scan drops a tool left armed.
+  A Focus scan is drawn with its optic (ZP S / CAP S) vertical (owner). Checked with real mouse events: the values
+  sent are the motors' (a swapped Focus image, PI X drawn reversed), and scans stopped part-way give no error
+  (`test_scan_inputs.py`).
+- **Data acquisition aligned with the owner's review of the screenshots.** "Setup" replaced by **Current optics**, the
+  Beamtime Assistant's own choice (Zone plate + OSA / Capillary / Macro mirror, one setting for every program; it sets
+  the scan setup as the Assistant does; changed there, it changes the Assistant's card through `ctx.optic_host`); the
+  test setup without beam stays a start option (`--setup`). The scan windows have no Save / Load parameters any more;
+  Map/Cut's buttons are "Add current position" and "Add viewer cursor"; the SPEM has no "Around now" buttons (its
+  ranges still start around the positions when it opens). The Map/Cut time budget reads the Analyser Setting as it is
+  (no DeflX question; a hint "Set the Analyser Setting first" beside Fit; a region without DeflX is said). The
+  polarisation list starts with the one read from the undulator now ("LH (now)": no change), not "(unchanged)", and
+  HU60's TILT0 (listed in its ATK panel) is not offered any more.
 - **"During scans": the three check boxes on one line, short names** (owner: too long, ugly): "Restart after beam
   loss", "Keep intensity (M1A)", "Keep sample point (drift)", "Reference ..." beside Setup; the full titles and the
   explanations in their tooltips; the notes (beam loss on, the drift reference) on a line below only when set.

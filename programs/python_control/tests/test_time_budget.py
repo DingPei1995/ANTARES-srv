@@ -124,7 +124,7 @@ def budget_tests():
           and abs(regions[1]["n_scans"] - 2 * regions[0]["n_scans"]) <= 1
           and [r["deflx_step"] for r in regions] == [0.5, 0.5] and abs(result["total_s"] - 1800) < 120,
           ([(r["n_scans"], r["step_time_ms"], r["deflx_step"]) for r in regions], result["total_s"]))
-    check("Map/Cut: no 'number of points' choice (its DeflX is asked)", [k for k, _ in
+    check("Map/Cut: no 'number of points' choice (its DeflX is the user's)", [k for k, _ in
                                                                         time_budget.adjust_choices("map_cut")] == ["n_scans"])
     from acquisition import generic
     swept = dict(REGION, mode="Swept", low_energy=90.0, high_energy=92.0, energy_step=0.5)
@@ -198,7 +198,7 @@ def timing_tests():
 
 
 def ui_tests():
-    from PyQt5.QtWidgets import QApplication, QDialog
+    from PyQt5.QtWidgets import QApplication, QDialog, QLabel
     from config import settings as settings_module
     from tango_access import interlock
     from tango_access.poller import Poller
@@ -222,29 +222,31 @@ def ui_tests():
     page = win.ensure_page("map_cut")
     check("Map/Cut window: the 'Time budget' row", hasattr(page, "budget_time"))
     page.form.set_values(json.loads(json.dumps(MAP)))
-    asked = []
-
-    def ask(rows):
-        asked.append([i for i, _ in rows])
-        return {i: (-4.0, 4.0, 1.0) for i, _ in rows}
-    page.ask_deflx = ask
     page.budget_time.setValue(30)
-    got = page.fit_budget()
+    page.fit_budget()
     values = page.form.values()
     regions = values["regions"]
-    check("Map/Cut Fit: the DeflX range and step asked first and kept as given; the frames changed, step time 100",
-          asked == [[0, 1]] and [float(r["deflx_from"]) for r in regions] == [-4.0, -4.0]
-          and [float(r["deflx_step"]) for r in regions] == [1.0, 1.0]
+    check("Map/Cut Fit: from the Analyser Setting as it is (DeflX -2 .. 2 step 0.5 kept, step time 100), the frames "
+          "changed", [float(r["deflx_from"]) for r in regions] == [-2.0, -2.0]
+          and [float(r["deflx_step"]) for r in regions] == [0.5, 0.5]
           and [float(r["step_time_ms"]) for r in regions] == [100.0, 100.0]
           and abs(int(regions[1]["n_scans"]) - 2 * int(regions[0]["n_scans"])) <= 1 and int(regions[0]["n_scans"]) > 2,
-          (asked, regions))
-    check("Map/Cut Fit: the result line", "Nb scans" in page.budget_note.text() and "about" in page.budget_note.text(),
+          regions)
+    check("Map/Cut Fit: the result line; the hint 'Set the Analyser Setting first' beside Fit",
+          "Nb scans" in page.budget_note.text() and "about" in page.budget_note.text()
+          and any("Set the Analyser Setting first" in w.text() for w in page.findChildren(QLabel)),
           page.budget_note.text())
-    asked[:] = []
-    page.ask_deflx = lambda rows: asked.append(1) or None
+    page.form.set_cell("regions", 1, "deflx_step", "")
     before = page.form.values()["regions"]
-    page.fit_budget()
-    check("Map/Cut Fit, the DeflX question cancelled: nothing changed", page.form.values()["regions"] == before)
+    said = []
+    original = scan_page.QMessageBox.information
+    scan_page.QMessageBox.information = staticmethod(lambda *a, **k: said.append(a[2]))
+    try:
+        page.fit_budget()
+    finally:
+        scan_page.QMessageBox.information = original
+    check("Map/Cut Fit, a region without its DeflX step: said, nothing changed", said and "region(s) 2" in said[0]
+          and page.form.values()["regions"] == before, said)
     spem = win.ensure_page("spem")
     spem.form.set_values(dict(FINE))
     spem.budget_time.setValue(60)

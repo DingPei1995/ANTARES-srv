@@ -494,8 +494,8 @@ def ui_tests():
     window = win.open_key("map_cut")
     from PyQt5.QtWidgets import QPushButton
     texts = [b.text() for b in window.findChildren(QPushButton)] if window is not None else []
-    check("Map/Cut window: the button next to 'Add the current position to the table'",
-          "Add the Data viewer's cursor (SPEM)" in texts and "Add the current position to the table" in texts, texts)
+    check("Map/Cut window: 'Add viewer cursor' next to 'Add current position'",
+          "Add viewer cursor" in texts and "Add current position" in texts, texts)
     if window is not None:
         window.force_close = True
         window.close()

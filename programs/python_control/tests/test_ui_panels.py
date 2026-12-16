@@ -520,14 +520,24 @@ def main():
     pump(0.1)
     check("Motor scan, SigRay vs MCP and Beamline scan: shown only in staff mode", hidden_before and shown
           and not any(c.isVisible() for c in staff_cards))
-    check("setup: Normal by default; 'Test: no beam, no ZP / capillary' and 'Beam, no optic' can be chosen",
-          acq.setup.currentData() == "normal" and acq.setup.count() == 3 and scans.setup == "normal")
-    acq.setup.setCurrentIndex(acq.setup.findData("no_beam_no_optic"))
+    from config import current_optics as co
+    check("'Current optics' as the Beamtime Assistant's: Zone plate + OSA / Capillary / Macro mirror; Zone plate when "
+          "never set; the scan setup normal", [acq.setup.itemText(i) for i in range(acq.setup.count())]
+          == [co.TITLES[n] for n in co.OPTICS] and acq.setup.currentData() == co.ZONE_PLATE and scans.setup == "normal")
+    acq.setup.setCurrentIndex(acq.setup.findData(co.MACRO_MIRROR))
     acq._setup_chosen(acq.setup.currentIndex())
-    test_on = scans.no_beam() and scans.no_optic() and "TEST SETUP" in acq.setup_note.text()
-    acq.setup.setCurrentIndex(acq.setup.findData("normal"))
+    macro = scans.setup == "beam_no_optic" and co.read() == co.MACRO_MIRROR and "parked" in acq.setup_note.text()
+    acq.setup.setCurrentIndex(acq.setup.findData(co.ZONE_PLATE))
     acq._setup_chosen(acq.setup.currentIndex())
-    check("setup chosen in the launcher goes to the scan manager", test_on and not scans.no_optic())
+    check("an optic chosen: written for every program, the scan setup follows (Macro mirror -> beam, no optic)",
+          macro and scans.setup == "normal" and co.read() == co.ZONE_PLATE)
+    scans.set_setup("no_beam_no_optic")                 # --setup no_beam_no_optic (the server scan tests)
+    acq.follow_optic()
+    test_on = scans.no_beam() and "TEST SETUP" in acq.setup_note.text()
+    acq._setup_chosen(acq.setup.currentIndex())
+    check("the test setup without beam (from the start) is shown, and left by choosing an optic",
+          test_on and scans.setup == "normal")
+    os.remove(co.path())                                # the optic of the other tests stays unset
     parsed = settings_module.load(["--simulate", "--module", "acquisition", "--open", "spem", "--setup",
                                    "no_beam_no_optic"])
     opened_spem = acq.open_start("sequence") is not None and "acq:@custom" in ctx.windows

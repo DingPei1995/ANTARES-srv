@@ -166,9 +166,8 @@ def ui_tests():
     app = QApplication.instance() or QApplication([])
     import numpy as np
 
-    # ---- the image widget: a drag gives the rectangle, a click stays a click
+    # ---- the image widget: no tool -> a click is the cursor (a drag draws nothing); a tool -> it draws, no cursor
     view = ImageView()
-    view.drag_enabled = True
     view.resize(400, 300)
     view.set_data(np.arange(100.0).reshape(10, 10), [0.0, 1.0, 10], [0.0, 1.0, 10], "PI X", "PI Y")
     view.show()
@@ -176,23 +175,165 @@ def ui_tests():
     view.dragged.connect(lambda *a: got.append(a))
     view.clicked.connect(lambda x, y: clicks.append((x, y)))
     area = view._area()
-    a = QPoint(int(area.left() + 0.2 * area.width()), int(area.bottom() - 0.2 * area.height()))
-    b = QPoint(int(area.left() + 0.7 * area.width()), int(area.bottom() - 0.6 * area.height()))
+
+    def at(fx, fy):
+        return QPoint(int(area.left() + fx * area.width()), int(area.bottom() - fy * area.height()))
     from PyQt5.QtCore import QEvent
     from PyQt5.QtGui import QMouseEvent
 
     def send(kind, pos, buttons):
         QApplication.sendEvent(view, QMouseEvent(kind, pos, Qt.LeftButton, buttons, Qt.NoModifier))
-    send(QEvent.MouseButtonPress, a, Qt.LeftButton)
-    send(QEvent.MouseMove, b, Qt.LeftButton)
-    send(QEvent.MouseButtonRelease, b, Qt.NoButton)
+
+    def drag(p, q):
+        send(QEvent.MouseButtonPress, p, Qt.LeftButton)
+        send(QEvent.MouseMove, q, Qt.LeftButton)
+        send(QEvent.MouseButtonRelease, q, Qt.NoButton)
+    drag(at(0.2, 0.2), at(0.7, 0.6))
+    check("image without a tool: the press is the cursor, a drag draws nothing", len(clicks) == 1 and not got,
+          (clicks, got))
+    view.set_draw("box")
+    drag(at(0.2, 0.2), at(0.7, 0.6))
     # the picture spans -0.5 .. 9.5 (half a pixel beyond the centres): 20 % -> 1.5, 70 % -> 6.5, 60 % -> 5.5
-    check("image: a drag gives its corners in axis units", len(got) == 1 and abs(got[0][0] - 1.5) < 0.1
-          and abs(got[0][2] - 6.5) < 0.1 and abs(got[0][1] - 1.5) < 0.1 and abs(got[0][3] - 5.5) < 0.1, got)
-    send(QEvent.MouseButtonPress, a, Qt.LeftButton)
-    send(QEvent.MouseButtonRelease, a, Qt.NoButton)
-    check("image: a click stays a click (no rectangle)", len(got) == 1 and len(clicks) == 2, (got, clicks))
+    check("box tool: the box's corners in axis units, and the cursor NOT moved", len(got) == 1 and len(clicks) == 1
+          and abs(got[0][0] - 1.5) < 0.1 and abs(got[0][2] - 6.5) < 0.1 and abs(got[0][1] - 1.5) < 0.1
+          and abs(got[0][3] - 5.5) < 0.1, (got, clicks))
+    view.set_draw("line")
+    drag(at(0.2, 0.3), at(0.8, 0.4))                    # mostly horizontal: made horizontal
+    drag(at(0.5, 0.1), at(0.55, 0.9))                   # mostly vertical: made vertical
+    check("line tool: forced horizontal / vertical (the other coordinate of both ends the same)", len(got) == 3
+          and got[1][1] == got[1][3] and abs(got[1][2] - got[1][0]) > 4 and got[2][0] == got[2][2]
+          and abs(got[2][3] - got[2][1]) > 6, got[1:])
     view.close()
+
+    # ---- the requests: a box (the next region, SPEM and Focus alike) and a line (a Focus scan)
+    box = viewer_module.box_request("spem", "PI X", "PI Y", (150.0, 154.0), (140.0, 160.0))
+    check("box on a fine SPEM: the next fine SPEM over it", box == {"kind": "spem", "values": {
+        "mode": "fine", "x_from": 140.0, "x_to": 150.0, "y_from": 154.0, "y_to": 160.0}}, box)
+    box = viewer_module.box_request("focus", "ZP S", "S-Z", (2.0, 0.1), (1.0, -0.1))
+    check("box on a Focus image: the next Focus scan (optic range, the range across the beam)", box == {
+        "kind": "focus", "values": {"x_from": 1.0, "x_to": 2.0, "y_from": -0.1, "y_to": 0.1, "y_axis": "S-Z"}}, box)
+    line = viewer_module.line_request("PI X", "PI Y", (150.0, 157.0), (140.0, 157.0))
+    check("line on a fine SPEM (horizontal): a Focus scan along PI X from the first point to the second, PI Y fixed",
+          line == {"kind": "focus", "values": {"y_axis": "PI X", "y_from": 150.0, "y_to": 140.0, "piy_fixed": 157.0}},
+          line)
+
+    # ---- the Data viewer: one button per tool; draw -> "Send parameters to scan" -> sent; cancel
+    viewer = viewer_module.ViewerWindow()
+    viewer.follow.setChecked(False)
+    viewer._handle("start", {"view": "raster", "scan": "spem", "title": "SPEM", "total": 9})
+    for k in range(9):
+        viewer._handle("point", {"ix": k // 3, "iy": k % 3, "nx": 3, "ny": 3, "x": 140.0 + k // 3, "y": 150.0 + k % 3,
+                                 "x_label": "PI X", "y_label": "PI Y", "total": float(k)})
+    viewer._raster_tick()
+    sent = []
+    viewer.send_range = lambda request: sent.append(request)
+    shown = not viewer.box_button.isHidden() and not viewer.line_button.isHidden()
+    viewer.box_button.click()
+    armed = viewer.raster.drag_mode == "box" and viewer.box_button.text() == "Cancel (box)" \
+        and not viewer.line_button.isEnabled()
+    viewer._drawn(140.0, 150.0, 141.0, 152.0)
+    ready = viewer.box_button.text() == "Send parameters to scan"
+    viewer.box_button.click()
+    check("viewer, SPEM: 'Next region (box)' -> draw -> 'Send parameters to scan' -> sent; then back to the cursor",
+          shown and armed and ready and sent == [{"kind": "spem", "values": {"mode": "fine", "x_from": 140.0,
+                                                                             "x_to": 141.0, "y_from": 150.0,
+                                                                             "y_to": 152.0}}]
+          and viewer.raster.drag_mode is None and viewer.box_button.text() == "Next region (box)", (sent,))
+    viewer.line_button.click()
+    viewer.line_button.click()
+    check("viewer: a tool clicked again before drawing is cancelled", viewer.raster.drag_mode is None
+          and viewer.line_button.text() == "Focus line" and len(sent) == 1)
+    viewer._handle("start", {"view": "raster", "scan": "focus", "title": "Focus", "total": 4})
+    for k in range(4):
+        viewer._handle("point", {"ix": k // 2, "iy": k % 2, "nx": 2, "ny": 2, "x": 1.0 + k // 2, "y": 0.1 * (k % 2),
+                                 "x_label": "ZP S", "y_label": "S-Z", "total": float(k)})
+    viewer._raster_tick()
+    check("viewer, Focus image: 'Next region (box)' offered, no 'Focus line'", not viewer.box_button.isHidden()
+          and viewer.line_button.isHidden())
+    viewer.close()
+
+    # ---- the coordinates sent back are the motors': real mouse events on the drawn image (swapped / reversed)
+    def press_drag(widget, p, q):
+        for kind, pos, buttons in ((QEvent.MouseButtonPress, p, Qt.LeftButton), (QEvent.MouseMove, q, Qt.LeftButton),
+                                   (QEvent.MouseButtonRelease, q, Qt.NoButton)):
+            QApplication.sendEvent(widget, QMouseEvent(kind, pos, Qt.LeftButton, buttons, Qt.NoModifier))
+
+    def screen(raster, h, v):
+        """The screen point of the picture's axis values (h across, v up), whatever the inversions."""
+        area = raster._area()
+        x0, x1 = raster._extent(raster.x_axis)
+        y0, y1 = raster._extent(raster.y_axis)
+        return QPoint(int(round(raster._px(area, h, x0, x1))), int(round(raster._py(area, v, y0, y1))))
+
+    def close(values, expected, tolerance):
+        return all(abs(float(values[k]) - v) <= tolerance for k, v in expected.items())
+    viewer = viewer_module.ViewerWindow()
+    viewer.follow.setChecked(False)
+    viewer.resize(1300, 900)
+    viewer.show()
+    viewer._handle("start", {"view": "raster", "scan": "focus", "title": "Focus", "total": 21 * 21})
+    for ix in range(21):
+        for iy in range(21):
+            viewer._handle("point", {"ix": ix, "iy": iy, "nx": 21, "ny": 21, "x": 1.0 + 0.1 * ix, "y": -0.1 + 0.01 * iy,
+                                     "x_label": "ZP S", "y_label": "S-Z", "total": float(ix + iy)})
+    viewer._raster_tick()
+    app.processEvents()
+    swapped = viewer._raster_swap and viewer.raster.labels[0] == "S-Z" and viewer.raster.labels[1] == "ZP S"
+    viewer.send_range = lambda request: None
+    viewer.box_button.click()
+    press_drag(viewer.raster, screen(viewer.raster, -0.05, 1.5), screen(viewer.raster, 0.05, 2.5))
+    focus_box = (viewer._pending or {}).get("values") or {}
+    check("Focus image: the optic (ZP S) drawn vertical; a box drawn on it gives ZP S 1.5 .. 2.5 and S-Z -0.05 .. "
+          "0.05 (the motors, not the screen)", swapped and close(focus_box, {"x_from": 1.5, "x_to": 2.5, "y_from": -0.05,
+                                                                             "y_to": 0.05}, 0.03),
+          (viewer.raster.labels, focus_box))
+    viewer.box_button.click()                           # sent (to nothing here)
+    viewer._handle("start", {"view": "raster", "scan": "spem", "title": "SPEM", "total": 441})
+    for ix in range(21):
+        for iy in range(21):
+            viewer._handle("point", {"ix": ix, "iy": iy, "nx": 21, "ny": 21, "x": 140.0 + 0.5 * ix,
+                                     "y": 150.0 + 0.25 * iy, "x_label": "PI X", "y_label": "PI Y", "total": float(ix)})
+    viewer._raster_tick()
+    app.processEvents()
+    reversed_x = viewer.raster.inverted[0]
+    viewer.box_button.click()
+    press_drag(viewer.raster, screen(viewer.raster, 141.0, 151.0), screen(viewer.raster, 143.0, 152.5))
+    spem_box = (viewer._pending or {}).get("values") or {}
+    check("fine SPEM (PI X drawn reversed): a box gives PI X 141 .. 143, PI Y 151 .. 152.5",
+          reversed_x and close(spem_box, {"x_from": 141.0, "x_to": 143.0, "y_from": 151.0, "y_to": 152.5}, 0.06),
+          (reversed_x, spem_box))
+    viewer.box_button.click()
+
+    # ---- scans stopped part-way: nothing fails
+    viewer._handle("start", {"view": "raster", "scan": "focus", "title": "Focus", "total": 21 * 41})
+    sys.argv = ["x"]
+    import tests.test_focus_finder as F
+    half = [p for p in F.focus_scan() if p["ix"] < 10]
+    for record in half:
+        viewer._handle("point", dict(record))
+    try:
+        viewer._handle("end", {"scan": "focus", "state": "stopped", "message": "Stopped by the user"})
+        stopped_ok = bool(viewer.focus_note.text())
+    except Exception as exc:                            # noqa: BLE001
+        stopped_ok = exc
+    check("a Focus scan stopped after 10 of 21 optic steps: the recommendation (or its reason) given, no error",
+          stopped_ok is True, (stopped_ok, viewer.focus_note.text()))
+    viewer._handle("start", {"view": "raster", "scan": "spem", "title": "SPEM", "total": 441})
+    for k in range(200):                                # stopped in the middle of a line
+        viewer._handle("point", {"ix": k // 21, "iy": k % 21, "nx": 21, "ny": 21, "x": 140.0 + 0.5 * (k // 21),
+                                 "y": 150.0 + 0.25 * (k % 21), "x_label": "PI X", "y_label": "PI Y",
+                                 "total": float(k)})
+    viewer._handle("end", {"scan": "spem", "state": "stopped", "message": ""})
+    viewer._raster_tick()
+    app.processEvents()
+    viewer.box_button.click()
+    try:
+        press_drag(viewer.raster, screen(viewer.raster, 141.0, 151.0), screen(viewer.raster, 142.0, 152.0))
+        partial = (viewer._pending or {}).get("kind") == "spem"
+    except Exception as exc:                            # noqa: BLE001
+        partial = exc
+    check("a SPEM stopped half-way: the box still works", partial is True, partial)
+    viewer.close()
 
     # ---- what a rectangle gives
     fine = viewer_module.drag_requests("PI X", "PI Y", (140.0, 160.0), (150.0, 154.0))
@@ -262,6 +403,7 @@ def ui_tests():
     def exec_(dialog):
         _dialog, energy, combo = queue.beam_dialog
         seen["names"] = [combo.itemData(i) for i in range(combo.count())]
+        seen["texts"] = [combo.itemText(i) for i in range(combo.count())]
         energy.setText("50")
         seen["enabled"] = {combo.itemData(i): combo.model().item(i).isEnabled() for i in range(combo.count())}
         combo.setCurrentIndex(combo.findData("CR"))
@@ -273,16 +415,18 @@ def ui_tests():
     try:
         if interlock_obj is not None:                   # HU60 in use, without writing the state file
             interlock_obj.selected = lambda group: "HU60" if group == "undulator" else None
+        queue.manager.current_polarisation = lambda undulator=None: "LH"     # read from the undulator now
         queue.add_beam()
     finally:
         acquisition_module.QDialog.exec_ = original
         acquisition_module.QMessageBox.warning = warning
     chosen = interlock_obj.selected("undulator") if interlock_obj is not None else None
-    check("polarisation: a drop-down of the undulator in use ('(unchanged)' first)", seen.get("names")
-          and seen["names"][0] == "" and "CR" in seen["names"] and "LH" in seen["names"], (chosen, seen.get("names")))
+    check("polarisation: the one now first ('LH (now)': nothing changed), then the others of the undulator in use; "
+          "no TILT0", seen.get("names") and seen["names"][0] == "" and seen["texts"][0] == "LH (now)"
+          and seen["names"][1:] == ["LV", "CL", "CR"], (chosen, seen.get("texts")))
     if chosen == "HU60":
-        check("polarisation: no flux at 50 eV on HU60 -> greyed out", seen["enabled"].get("LH") is False
-              and seen["enabled"].get("") is True, seen.get("enabled"))
+        check("polarisation: no flux at 50 eV on HU60 -> greyed out", seen["enabled"].get("LV") is False
+              and seen["enabled"].get("CR") is False and seen["enabled"].get("") is True, seen.get("enabled"))
     added = queue.items[-1]["parameters"] if queue.items else {}
     check("polarisation: the chosen one goes into the step (CR at 50 eV, or unchanged when greyed)",
           added.get("energy") == "50" and added.get("polarisation") in ("CR", ""), added)
