@@ -141,3 +141,27 @@ def test_aliases_of_aliases_and_masking():
     assert alarm_check.resolve("%team", book) == "ding.test@example.org,s.test@example.org"
     assert alarm_check.mask("to jose.x@synchrotron-soleil.fr via 10.1.2.3") == "to j***@synchrotron-soleil.fr via x.x.x.x"
     assert math.isnan(alarm_check.value_of(FakeTango(), "i12-m-cx1/vi/jaull.4/pressure")[0])
+
+
+def test_why_the_same_email_comes_several_times(capsys):
+    """PRESSURECONTROL (AlarmThreshold 1, PollingPeriod 10, AlertOnRecovery True, no cap): one reading sends an
+    ALARM, every return below the limit a RECOVERED; the proposal is printed, nothing written."""
+    fake = FakeTango()
+    _, _, findings = alarm_check.check(fake, "%DING")
+    out = capsys.readouterr().out
+    pressure = [f for f in findings if "PRESSURECONTROL" in f.upper()]
+    assert any("AlarmThreshold 1" in f for f in pressure) and any("RECOVERED email at every return" in f
+                                                                  for f in pressure)
+    assert any("MaxMessagesPerAlarm 0" in f for f in pressure)
+    assert not any("MAINCHPRESSURE" in f.upper() and "AlarmThreshold" in f for f in findings)   # no alarm there
+    assert "ALARM after 1 poll(s) in a row = 10 s" in out
+    assert {c[1] for c in fake.sent} == {"EvaluateFormula"}
+
+
+def test_proposed_settings_stop_the_bursts():
+    lines, problems = alarm_check.email_behaviour(dict(alarm_check.DEFAULTS, PollingPeriod="10",
+                                                       AlertOnRecovery="True", **alarm_check.PROPOSED))
+    assert not problems and "30 s over the limit" in lines[0] and "3 messages per alarm" in lines[-1]
+    lines, problems = alarm_check.email_behaviour({"PollingPeriod": "10", "AlarmThreshold": "1",
+                                                   "AlertOnRecovery": "True"})
+    assert len(problems) == 3

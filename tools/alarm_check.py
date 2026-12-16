@@ -16,6 +16,9 @@ edited with Jive or the PANIC GUI, then Init of the device.
 2. Only with --send yes (the box of test_alarms.sh): ONE email to the receiver (%DING) through the PyAlarm command
    SendMail of the test device (ALARM.1, the one with the TangoTest alarms), the same path as a real alarm: device on
    srv10 -> SMTP -> inbox. No alarm, property or receiver is changed. Then SentEmails is read again.
+3. Why the same email comes several times in a few minutes (owner, 2026-12-16): each device's cycle settings with
+   PyAlarm's defaults, what they send per alarm (email_behaviour), how often each alarm fired (PastAlarms), the
+   emails per address; and the settings PROPOSED against it (printed, never written).
 
 The report goes to the public repository: email addresses and IP addresses are masked.
 """
@@ -33,6 +36,12 @@ TEST_DEVICE = "i12-m/ca/alarm.1-antares-60"        # the test alarms on tango/ta
 SETTINGS = ("PollingPeriod", "AlarmThreshold", "AlertOnRecovery", "Reminder", "AutoReset", "RethrowAttribute",
             "Enabled", "StartupDelay", "EvalTimeout", "UseProcess", "MaxMessagesPerAlarm", "MailMethod",
             "FromAddress")
+#: PyAlarm's own defaults (panic/properties.py, ALARM_CYCLE and ALARM_LOGS), used when neither the device nor the
+#: class sets the property
+DEFAULTS = {"PollingPeriod": "15", "AlarmThreshold": "3", "AlertOnRecovery": "false", "Reminder": "0",
+            "AutoReset": "3600", "MaxMessagesPerAlarm": "0", "RethrowAttribute": "False"}
+#: what would stop the bursts of the same email (see email_behaviour); proposed, never written by this test
+PROPOSED = {"AlarmThreshold": "3", "MaxMessagesPerAlarm": "3", "AutoReset": "3600", "Reminder": "0"}
 LISTS = ("ActiveAlarms", "FailedAlarms", "DisabledAlarms", "AcknowledgedAlarms", "LastAlarm")
 
 
@@ -60,6 +69,10 @@ def tagged(lines):
     return out
 
 
+def alarm_count(props):
+    return len(tagged(props.get("AlarmList")))
+
+
 def attributes_of(formula):
     return sorted(set(ATTRIBUTE.findall(formula or "")))
 
@@ -83,6 +96,46 @@ def resolve(receiver, book):
     if value and "%" in value:                          # an alias of aliases
         value = ",".join(filter(None, (resolve(v, book) for v in value.split(","))))
     return value
+
+
+def _true(value):
+    return str(value).strip().lower() not in ("", "0", "false", "no", "none")
+
+
+def email_behaviour(settings):
+    """How many emails one alarm sends, from its cycle settings (PyAlarm 7, ds/PyAlarm.py process_alarm):
+
+    - ALARM: when the formula is true for AlarmThreshold polls in a row; sent once until the alarm is reset.
+    - RECOVERED (if AlertOnRecovery): when the formula has been false long enough for the counter to fall back to 0
+      (it goes down by one per false poll). The flag is cleared as soon as the formula is true again, so a value
+      going back and forth across the limit sends one RECOVERED at EVERY return below it, with no time limit.
+    - AUTORESET (if AlertOnRecovery): AutoReset seconds after the recovery; the next true formula is a new ALARM.
+    - REMINDER (if Reminder > 0): every Reminder seconds while active.
+    - MaxMessagesPerAlarm > 0: at most that many messages per alarm until it is reset (the only hard cap).
+    Returns (lines, problems)."""
+    period = float(settings.get("PollingPeriod") or 15)
+    threshold = max(1, int(float(settings.get("AlarmThreshold") or 3)))
+    recovery = _true(settings.get("AlertOnRecovery"))
+    reset = float(settings.get("AutoReset") or 0)
+    reminder = float(settings.get("Reminder") or 0)
+    cap = int(float(settings.get("MaxMessagesPerAlarm") or 0))
+    lines = ["ALARM after %d poll(s) in a row = %g s over the limit" % (threshold, threshold * period),
+             "RECOVERED: %s" % ("at every return below the limit (after %g s below)" % (threshold * period)
+                                if recovery else "not sent"),
+             "AUTORESET: %s" % (("sent %g s after the recovery" % reset if recovery else "silent, after %g s" % reset)
+                                if reset else "never (reset by hand)"),
+             "REMINDER: %s" % ("every %g s while active" % reminder if reminder else "none"),
+             "cap: %s" % ("%d messages per alarm until reset" % cap if cap else "NONE")]
+    problems = []
+    if threshold == 1:
+        problems.append("AlarmThreshold 1: ONE reading over the limit (%g s) sends an ALARM" % period)
+    if recovery and threshold < 3:
+        problems.append("AlertOnRecovery with %g s of confirmation: a value going back and forth across the limit "
+                        "(valves, pumps, a gauge starting) sends one RECOVERED email at every return below it"
+                        % (threshold * period))
+    if not cap:
+        problems.append("MaxMessagesPerAlarm 0: no limit on the number of emails per alarm")
+    return lines, problems
 
 
 def sendmail_argin(description, subject, text, receivers):
@@ -175,6 +228,15 @@ def check(tango, receiver="%DING"):
                                    + list(SETTINGS))
         settings = ", ".join("%s=%s" % (k, list(props[k])[0]) for k in SETTINGS if list(props.get(k, [])))
         print("  settings: %s" % (settings or "(defaults)"))
+        effective = {}
+        for key, default in DEFAULTS.items():           # the device's, else the class's, else PyAlarm's default
+            effective[key] = (list(props.get(key, [])) or list(klass.get(key, [])) or [default])[0]
+        print("  emails per alarm (%s):" % ", ".join("%s=%s" % kv for kv in sorted(effective.items())))
+        lines, problems = email_behaviour(effective)
+        for line in lines:
+            print("     %s" % line)
+        if alarm_count(props):
+            findings += ["%s: %s" % (name, p) for p in problems]
         for key in ("AlertOnRecovery", "RethrowAttribute"):
             value = (list(props.get(key, [])) or [""])[0]
             if value and value.lower() not in ("true", "false", "1", "0", "yes", "no"):
@@ -206,9 +268,14 @@ def check(tango, receiver="%DING"):
             value = read(proxy, item, default=[])
             if value not in ([], (), None, ""):
                 show("  %s: %s" % (item, list(value) if not isinstance(value, str) else value))
+        past = list(read(proxy, "PastAlarms", default=[]) or [])
+        if past:                                        # "TAG:date:formula", newest first: how often each fired
+            print("  PastAlarms: %d episode(s) since the device started; newest: %s" % (
+                len(past), "; ".join(":".join(str(p).split(":")[:4])[:60] for p in past[:5])))
         sent = read(proxy, "SentEmails", default=[])
-        if sent not in ([], (), None, ""):
-            show("  SentEmails (last 3): %s" % [list(s) if not isinstance(s, str) else s for s in list(sent)[-3:]])
+        if sent not in ([], (), None, ""):              # [address, count] per receiver since the device started
+            show("  SentEmails (per address, since the device started): %s"
+                 % [list(s) if not isinstance(s, str) else s for s in list(sent)])
     section("4. Can THIS server reach the mail server (TCP connect only, nothing sent)?")
     found = re.search(r"smtp:([^:\s]+)(?::(\d+))?", method)
     if found:
@@ -275,6 +342,12 @@ def main(argv=None):
         return 0
     names, book, findings = check(tango, args.to)
     sent = send(tango, names, book, args.to) if args.send.strip().lower() == "yes" else None
+    section("Proposed against the bursts of the same email (NOT written by this test)")
+    print("  on each alarm device, with Jive (or the PANIC GUI), then Init of the device:")
+    for key, value in PROPOSED.items():
+        print("    %-20s %s" % (key, value))
+    print("  AlertOnRecovery: keep True for one 'recovered' email per episode (with AlarmThreshold 3 it needs 3 polls "
+          "below the limit), or False for the ALARM email only.")
     section("Findings")
     for line in findings or ["nothing wrong found"]:
         show("  - %s" % line)

@@ -12,6 +12,17 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Server test: the servers and their tools, with a backup (`tools/test_servers.sh`, `tools/server_survey.py`).**
+  Owner: check the other servers and the tools there, keep a backup to use later. Read only: every host of the Tango
+  database with its device servers and classes, its Starter (running / stopped servers), ping, ssh port; over ssh
+  only where no password is needed (BatchMode); this server's tools, Python environments (PyTango, PANIC, taurus...)
+  and TangoRoot jars. Backup in `~/.antares_backups/` (private, full): the survey and the whole PANIC alarm
+  configuration (to put an alarm back after an edit); a masked copy to upload. Offline: `--show <file> [host]`.
+- **Alarm test: why the same email comes several times in a few minutes.** PyAlarm 7 (`process_alarm`) sends ALARM
+  once per episode, but with `AlertOnRecovery` a RECOVERED at EVERY return below the limit; with `AlarmThreshold 1`
+  (ANTARES, 10 s polls) one reading is enough either way, and `MaxMessagesPerAlarm 0` sets no cap. The test now shows,
+  per device, the effective settings (PyAlarm's defaults where unset), what they send, how often each alarm fired,
+  and PROPOSES (never writes) `AlarmThreshold 3`, `MaxMessagesPerAlarm 3`, `AutoReset 3600`, `Reminder 0`.
 - **Server test: the alarm system (`tools/test_alarms.sh`, `tools/alarm_check.py`).** The alarm emails ("TAG:
   BeamLine_Pressure_Control ... Alarm receivers are: %STEPHANE,%PAVEL,%JOSE,%DING") come from the Tango PANIC
   devices of class PyAlarm (`I12-M/CA/ALARM.*`, servers `PyAlarm/*` on srv10), not from COOX: formulas, receivers
