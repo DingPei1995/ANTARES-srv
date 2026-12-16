@@ -72,6 +72,12 @@ def main():
     printing.ask = lambda window, job, ctx=None, program="": asked.append((job, program)) or "PDF x.pdf"
     check("the program's title bar has Print / PDF... (one button: the pages' own are hidden in the tab layout)",
           main_panel.header.print_button.isVisibleTo(main_panel))
+    head = main_panel.header
+    check("Print / PDF and Staff mode on the left by the title, the emergency buttons alone on the right (owner: "
+          "away from STOP)", head.print_button.geometry().right() < head.staff.geometry().left()
+          < head.source.geometry().left() < head.stop_all.geometry().left()
+          and head.stop_all.geometry().left() - head.staff.geometry().right() > 250,
+          (head.print_button.geometry(), head.staff.geometry(), head.stop_all.geometry()))
     main_panel.header.print_page()
     job = asked[-1][0]
     check("on the overview: the overview's picture", job["title"].endswith("overview") and job["picture"] is not None

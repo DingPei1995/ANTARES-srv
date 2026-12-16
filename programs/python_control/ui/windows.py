@@ -82,24 +82,9 @@ class Header(QWidget):
         self.title_label = label(title, "appTitle")
         row.addWidget(self.title_label)
         self.row = row
-        row.addStretch(1)
-        backend = ctx.gateway.backend
-        simulated = backend.name == "simulation"
-        source = QLabel("SIMULATION" if simulated else "Tango: %s" % backend.host)
-        source.setToolTip("Values are fake" if simulated else "Tango database")
-        source.setStyleSheet(style.pill(("#fff7ed", "#9a3412", "#fdba74") if simulated
-                                        else ("#eff6ff", "#1e40af", "#bfdbfe")))
-        self.mode = QLabel("")
-        self.staff = QCheckBox("Staff mode")
-        self.staff.setToolTip("Beamline staff only: shows Homing, Jive and Astor on the main panel (asks once whether "
-                              "you are beamline staff, or the staff password).")
-        self.staff.setChecked(getattr(ctx, "staff_mode", False))
-        self.staff.clicked.connect(self._staff_clicked)
-        if hasattr(ctx, "on_staff_mode"):
-            ctx.on_staff_mode(self._staff_changed)
-        self.source = source
-        for widget in (source, self.mode, self.staff):
-            row.addWidget(widget)
+        # owner 2026-12-16: the buttons that do something (print, staff mode) stay on the left, by the title, far from
+        # the emergency buttons on the right, so that they are not pressed by mistake
+        row.addSpacing(18)
         # owner 2026-12-16: print the page shown, or save it as PDF (widgets/printing.py), as COOX printed its screens
         self.print_button = QPushButton("Print / PDF...")
         self.print_button.setToolTip("Print what this window shows (the picture and its readings / tables), or save "
@@ -110,7 +95,26 @@ class Header(QWidget):
         from PyQt5.QtGui import QKeySequence
         from PyQt5.QtWidgets import QShortcut
         self.print_key = QShortcut(QKeySequence.Print, window, activated=self.print_page)
-        row.addSpacing(8)
+        self.staff = QCheckBox("Staff mode")
+        self.staff.setToolTip("Beamline staff only: shows Homing, Jive and Astor on the main panel (asks once whether "
+                              "you are beamline staff, or the staff password).")
+        self.staff.setChecked(getattr(ctx, "staff_mode", False))
+        self.staff.clicked.connect(self._staff_clicked)
+        if hasattr(ctx, "on_staff_mode"):
+            ctx.on_staff_mode(self._staff_changed)
+        row.addWidget(self.staff)
+        row.addStretch(1)
+        backend = ctx.gateway.backend
+        simulated = backend.name == "simulation"
+        source = QLabel("SIMULATION" if simulated else "Tango: %s" % backend.host)
+        source.setToolTip("Values are fake" if simulated else "Tango database")
+        source.setStyleSheet(style.pill(("#fff7ed", "#9a3412", "#fdba74") if simulated
+                                        else ("#eff6ff", "#1e40af", "#bfdbfe")))
+        self.mode = QLabel("")
+        self.source = source
+        for widget in (source, self.mode):              # information only, between the buttons and the emergency ones
+            row.addWidget(widget)
+        row.addSpacing(28)
         self.stop_all = QPushButton("STOP ALL MOTORS")
         self.stop_all.setObjectName("emergencyStop")
         self.stop_all.clicked.connect(lambda: ctx.emergency_click(emergency.STOP_MOTORS, window))

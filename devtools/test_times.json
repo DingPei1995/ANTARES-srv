@@ -385,6 +385,11 @@
    "date": "2026-12-16 15:51",
    "host": "vm",
    "seconds": 4.9
+  },
+  {
+   "date": "2026-12-16 15:56",
+   "host": "vm",
+   "seconds": 4.7
   }
  ],
  "python_control:test_ruche_link": [
@@ -535,6 +540,11 @@
    "date": "2026-12-16 15:52",
    "host": "vm",
    "seconds": 28.1
+  },
+  {
+   "date": "2026-12-16 15:56",
+   "host": "vm",
+   "seconds": 28.0
   }
  ],
  "python_control:test_trend_library": [
@@ -611,6 +621,11 @@
    "date": "2026-12-16 15:52",
    "host": "vm",
    "seconds": 61.0
+  },
+  {
+   "date": "2026-12-16 15:57",
+   "host": "vm",
+   "seconds": 60.2
   }
  ],
  "python_control:test_viewer": [

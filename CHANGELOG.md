@@ -12,6 +12,11 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Title bar: Print / PDF away from the emergency buttons** (owner: "keep the functional buttons away from STOP, not
+  to press them by mistake"; the print button had been put just before STOP ALL MOTORS, unlike the demo). Print / PDF
+  and Staff mode are now on the left, by the window's title; the data source and the mode in the middle; STOP ALL
+  MOTORS and CLOSE FRONT END alone on the right (`ui/windows.py` Header). The Data viewer's button was already on the
+  left (STOP SCAN on another line); the Beamtime Assistant's main panel has no stop button. Test: `test_printing.py`.
 - **Print / PDF: the giant header and footer fixed; automatic orientation** (owner: two printed pages, Main Chamber
   Positions and Vacuum, with huge cut-off black letters at the top and bottom; "why not choose the scale or the
   orientation from the content?"). The page is drawn in points on a 1200 dpi printer: the fonts were sized for 1200 dpi
