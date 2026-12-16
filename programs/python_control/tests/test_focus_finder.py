@@ -67,6 +67,13 @@ def main():
           and abs(coarse["x"] - 2.3) < 0.5, coarse.get("x"))
     print("     " + focus_finder.describe(result))
 
+    check("the recommendation is rounded to 0.01 (the optic's precision)",
+          abs(result["x"] * 100 - round(result["x"] * 100)) < 1e-6, result["x"])
+    check("steps of 1 (coarser than 0.01): refine offered, +-2 steps around it at a fifth of the step",
+          result["refine"] == {"x_from": round(result["x"] - 2, 2), "x_to": round(result["x"] + 2, 2), "x_step": 0.2},
+          result["refine"])
+    fine = focus_finder.find_focus(focus_scan(best=2.3, xs=np.arange(2.2, 2.401, 0.01)))
+    check("steps of 0.01: no refine", fine["ok"] and fine["refine"] is None, fine.get("refine"))
     outside = focus_finder.find_focus(focus_scan(best=14.0))
     check("the focus beyond the range: the end recommended, with a warning to extend it", outside["ok"]
           and outside["x"] >= 9.0 and any("END" in w for w in outside["warnings"]), outside)
@@ -93,6 +100,12 @@ def main():
           "Recommended focus: ZP S" in view.focus_note.text() and len(moves) == 1 and moves[0][0] == "ZP S"
           and abs(moves[0][1] - result["x"]) < 1e-3 and moves[0][1] != 2.0, (view.focus_note.text(), moves))
     check("viewer: the edge width of every step in the log", "edge width (S-Z) at each ZP S" in view.log.toPlainText())
+    sent = []
+    view.send_range = lambda request: sent.append(request)
+    check("viewer: 'Refine around the focus' shown (steps of 1)", not view.refine_focus.isHidden())
+    view.refine_focus.click()
+    check("viewer: refine fills the Focus scan with the finer range", sent == [{"kind": "focus",
+                                                                              "values": result["refine"]}], sent)
     other = next(p for p in view.points if p["x"] == -5.0 and p["iy"] == 3)
     view._select(view.points.index(other) + 1)
     check("viewer: another point chosen: 'Go to' gives that point's value", view.goto_moves() == [("ZP S", -5.0)],

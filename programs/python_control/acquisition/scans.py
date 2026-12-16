@@ -779,10 +779,11 @@ class BeamlineAlignment(Scan):
                    "photodiodes (C05 and CX0) are read after the integration time. Both currents are drawn against "
                    "the M1A position. Reports the position of the maximum; nothing is moved to it.")
     fields = [
-        {"key": "m1a_from", "label": "M1A from", "type": "number", "default": None, "group": "M1A scan",
-         "from_monitor": "M1A"},
-        {"key": "m1a_to", "label": "M1A to", "type": "number", "default": None, "group": "M1A scan"},
-        {"key": "n_steps", "label": "Nb steps", "type": "int", "default": 20, "group": "M1A scan"},
+        {"key": "m1a_from", "label": "M1A from (window: M1A now - 500)", "type": "number", "default": None,
+         "group": "M1A scan"},
+        {"key": "m1a_to", "label": "M1A to (window: M1A now + 500)", "type": "number", "default": None,
+         "group": "M1A scan"},
+        {"key": "n_steps", "label": "Nb steps", "type": "int", "default": 50, "group": "M1A scan"},
         {"key": "integration_s", "label": "Integration time (s)", "type": "number", "default": 1.0, "group": "M1A scan"},
         {"key": "use_cx0_diode", "label": "Result from the diode at CX0 (normal use); off = diode at C05",
          "type": "bool", "default": True, "group": "M1A scan"},

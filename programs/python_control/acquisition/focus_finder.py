@@ -134,8 +134,15 @@ def row_width(ys, profile):
     return 2.3548 * math.sqrt(max(var - step * step / 12.0, (step / 10.0) ** 2)), mean, span, noise
 
 
-def find_focus(points, value=None):
-    """The recommended focus of a Focus scan. Returns a dict:
+PRECISION = 0.01                                        # ZP S / CAP S: the recommendation to 0.01 (owner)
+
+
+def _round(value, precision):
+    return round(round(float(value) / precision) * precision, 10)
+
+
+def find_focus(points, value=None, precision=PRECISION):
+    """The recommended focus of a Focus scan, rounded to `precision` (the optic's 0.01). Returns a dict:
     ok, why (when not ok), x (the fitted optic position), x_label, ix (the nearest measured step), y (the edge at that
     step), y_label, iy (the nearest measured point there), width (at the best step, Y units), widths [(x, width or
     None)], warnings [text]."""
@@ -192,8 +199,16 @@ def find_focus(points, value=None):
                                "step is too coarse" % x_label)
     edge = rows[best][1]
     iy = int(np.nanargmin(np.abs(ys - edge))) if edge is not None else int(z.shape[1] // 2)
+    x = _round(x, precision)
     out.update(ok=True, x=x, ix=best, y=edge, iy=iy, width=rows[best][0],
-               widest=max(rows[i][0] for i in usable))
+               widest=max(rows[i][0] for i in usable), precision=precision, refine=None)
+    measured = sorted(float(v) for v in xs if not np.isnan(v))
+    step = float(np.median(np.diff(measured))) if len(measured) > 1 else 0.0
+    end = any("END" in w for w in out["warnings"])
+    if step > precision * 1.001 and not end:            # coarser than the optic's 0.01: a finer scan around it
+        new = max(precision, _round(step / 5.0, precision))
+        out["refine"] = {"x_from": _round(x - 2 * step, precision), "x_to": _round(x + 2 * step, precision),
+                         "x_step": new}
     return out
 
 
@@ -201,8 +216,15 @@ def describe(result):
     """One line for the viewer."""
     if not result.get("ok"):
         return "Focus: no recommendation (%s)." % result.get("why", "")
-    text = ("Recommended focus: %s = %.6g (edge width %.3g there, %.3g at the widest; %s). The cursor is on it: "
-            "press 'Go to'." % (result["x_label"], result["x"], result["width"], result["widest"], result["y_label"]))
+    decimals = max(0, int(round(-math.log10(result.get("precision") or PRECISION))))
+    text = ("Recommended focus: %s = %.*f (edge width %.3g there, %.3g at the widest; %s). The cursor is on it: "
+            "press 'Go to'." % (result["x_label"], decimals, result["x"], result["width"], result["widest"],
+                                result["y_label"]))
+    if result.get("refine"):
+        r = result["refine"]
+        text += ("  The steps were coarser than %g: 'Refine around the focus' sets the Focus scan to %.*f .. %.*f, "
+                 "step %.*f." % (result.get("precision") or PRECISION, decimals, r["x_from"], decimals, r["x_to"],
+                                 decimals, r["x_step"]))
     if result["warnings"]:
         text += "  WARNING: " + "; ".join(result["warnings"]) + "."
     return text

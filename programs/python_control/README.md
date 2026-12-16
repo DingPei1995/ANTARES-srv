@@ -374,6 +374,10 @@ when a check fails** (`acquisition/preflight.py`):
   fitted by a parabola, whose minimum is the focus, between the steps. The cursor goes there (the nearest point, at
   the edge), a line under the image says it (warnings: at an end of the range, the width hardly changing), and
   "Go to" moves the optic to the fitted value.
+- **Focus precision and refine**: the recommended focus is rounded to `focus_precision` (0.01 for ZP S / CAP S);
+  a scan with a coarser optic step offers "Refine around the focus" (+-2 steps around it, a fifth of the step).
+- **Beamline Alignment** opens with M1A from / to = M1A now -+ 500 (`scan_half_range.M1A`), 50 steps; the button
+  "M1A scan: around M1A now" sets them again.
 - **Scan ranges from the Data viewer** (a drag on a SPEM image): a SPEM over the rectangle, or a Focus scan along
   its longer side (the other piezo axis fixed at its middle), filled in that window of Data acquisition; nothing
   moves.

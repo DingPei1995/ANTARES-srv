@@ -237,6 +237,23 @@ def ui_tests():
           values.get("y_axis") == "PI X" and values.get("y_from") == 140.0 and values.get("y_to") == 150.0
           and values.get("piy_fixed") == 157.0, {k: values.get(k) for k in ("y_axis", "y_from", "y_to", "piy_fixed")})
 
+    # ---- Beamline Alignment: M1A from / to = M1A now -+ 500, 50 steps
+    gw.backend._written[("i12-m-c02/op/mir1-mt_rz.2", "position")] = 1234.5
+    align = win.ensure_page("beamline_alignment")
+    end = time.time() + 15
+    while time.time() < end and not getattr(align, "_m1a_filled", False):
+        app.processEvents()
+        time.sleep(0.05)
+    values = {k: number(v) for k, v in align.form.values().items()} if align is not None else {}
+    check("Beamline Alignment opens with M1A now -+ 500 (734.5 .. 1734.5) and 50 steps",
+          values.get("m1a_from") == 734.5 and values.get("m1a_to") == 1734.5 and values.get("n_steps") == 50,
+          {k: values.get(k) for k in ("m1a_from", "m1a_to", "n_steps")})
+    align.form.set_values({"m1a_from": "0", "m1a_to": "1"})
+    align.m1a_around(2000.0)
+    values = {k: number(v) for k, v in align.form.values().items()}
+    check("its button: around the M1A given (2000 -> 1500 .. 2500)", values.get("m1a_from") == 1500.0
+          and values.get("m1a_to") == 2500.0, values)
+
     # ---- the polarisation drop-down
     queue = win.ensure_page("@custom")
     interlock_obj = getattr(gw, "interlock", None)

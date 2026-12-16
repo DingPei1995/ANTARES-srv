@@ -1189,6 +1189,11 @@ class ScanPage(QWidget):
             from PyQt5.QtCore import QTimer
             QTimer.singleShot(0, lambda: [self.request_centre(a, keep_width=not self.fill_tables)
                                           for a in list(self.form.axis_rows)])
+        if schema["id"] == "beamline_alignment":         # M1A from / to: M1A now -+ 500 (owner, 2026-12-16)
+            self._m1a_filled = False
+            spec = self.manager.config["motors"]["axes"].get("M1A")
+            if spec:
+                self.scope.watch_attribute(spec["device"], spec["attribute"], self._m1a_now)
 
     # ---- the settings of a previous scan ------------------------------------------------------------------------
     def _last_scan_row(self):
@@ -1328,6 +1333,25 @@ class ScanPage(QWidget):
     def half_range(self, motor):
         spans = self.manager.config.get("scan_half_range") or {}
         return float(spans.get(motor, spans.get("default", 0.2)))
+
+    def _m1a_now(self, payload):
+        """The first reading of M1A after the window opens: the scan around it (scan_half_range.M1A, 500)."""
+        if self._m1a_filled or not payload.get("ok"):
+            return
+        try:
+            value = float(payload.get("value"))
+        except (TypeError, ValueError):
+            return
+        self._m1a_filled = True
+        self.m1a_around(value)
+
+    def m1a_around(self, value):
+        """M1A from / to = value -+ scan_half_range.M1A (500 UU)."""
+        if value is None:
+            QMessageBox.information(self, "M1A", "M1A could not be read yet.")
+            return
+        half = self.half_range("M1A")
+        self.form.set_values({"m1a_from": "%.6g" % (float(value) - half), "m1a_to": "%.6g" % (float(value) + half)})
 
     def request_centre(self, axis, keep_width=True):
         """From / to of the line `axis` around the position of its motor (read now): +- the half width of the form
@@ -1544,6 +1568,11 @@ class ScanPage(QWidget):
                          {"device": "i12-m-c02/op/mir1-statecomposer", "command": "StopAll", "label": "STOP M1"}, columns=2)
             m1.outer.addWidget(label("COOX reference:  M1ABC 16379 (HU256) / -27277 (HU60);   standard M1A 14525 "
                                      "(HU256) / 17192 (HU60).", "muted"))
+            around = QPushButton("M1A scan: around M1A now (+-%g)" % self.half_range("M1A"))
+            around.setToolTip("M1A from / to = M1A read now -+ %g (config scan_half_range.M1A); also done when the "
+                              "window opens" % self.half_range("M1A"))
+            around.clicked.connect(lambda: self.m1a_around(m1.value("M1A")))
+            m1.outer.addWidget(around)
             out.append(m1)
             rows = ["Diode current"]
             rows += [("Diode %s" % k, v["device"], v["attribute"], False) for k, v in diodes.items()

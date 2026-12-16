@@ -12,6 +12,14 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Focus: the recommendation to 0.01, and "Refine around the focus"** (owner: the optic's precision is 0.01). The
+  recommended ZP S / CAP S is rounded to `focus_precision` (0.01; "Go to" moves there). When the scan's optic step
+  is coarser, the Data viewer offers "Refine around the focus": the Focus window is filled with +-2 of those steps
+  around it at a fifth of the step (at least 0.01); nothing moves. Not offered when the best is at an end of the
+  range (extend it instead). `test_focus_finder.py` (17 checks).
+- **Beamline Alignment: M1A now +-500, 50 steps** (owner). When the window opens, M1A from / to are set around M1A
+  read then (`scan_half_range.M1A` 500; the field "from_monitor" was never read by the windows: M1A from had to be
+  typed); a button "M1A scan: around M1A now" does it again; Nb steps 50 by default. `test_scan_inputs.py`.
 - **Photon Energy scan: the energy window follows hv** (owner). New box "Energy window follows hv", on by default:
   the regions are set for hv initial and moved at each hv by hv - hv initial (before: the same kinetic energies at
   every hv, so the Fermi edge walked out of a narrow window); off: as before. Box "Use the gold Fermi-edge

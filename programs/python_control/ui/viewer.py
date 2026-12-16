@@ -383,6 +383,13 @@ class ViewerWindow(QMainWindow):
         self.find_focus.clicked.connect(lambda: self._recommend_focus())
         self.find_focus.setVisible(False)
         raster_row.addWidget(self.find_focus)
+        self.refine_focus = QPushButton("Refine around the focus")
+        self.refine_focus.setToolTip("The optic's steps were coarser than its precision (0.01): fills the Focus scan\n"
+                                     "of Data acquisition with +-2 of those steps around the focus found, at a fifth\n"
+                                     "of the step (at least 0.01). Nothing moves; check it and Start.")
+        self.refine_focus.clicked.connect(self._refine_focus)
+        self.refine_focus.setVisible(False)
+        raster_row.addWidget(self.refine_focus)
         self.raster_goto = self._goto_button()
         raster_row.addWidget(self.raster_goto)
         raster_row.addWidget(self._aspect_box(self.raster))
@@ -613,8 +620,8 @@ class ViewerWindow(QMainWindow):
             axis = str(record.get(key + "_label") or "").strip()
             if axis in motors and isinstance(record.get(key), (int, float)):
                 value = float(record[key])
-                if key == "x" and pick is not None and pick[0] is record:   # the recommended focus: the fitted value
-                    value = float("%.6g" % pick[1])
+                if key == "x" and pick is not None and pick[0] is record:   # the recommended focus (to 0.01)
+                    value = float(pick[1])
                 out.append((axis, value))
         return out
 
@@ -623,13 +630,18 @@ class ViewerWindow(QMainWindow):
         on = getattr(self, "scan_id", "") == "focus"
         self.find_focus.setVisible(on)
         self.focus_note.setVisible(on)
+        if not on:
+            self.refine_focus.setVisible(False)
 
     def _recommend_focus(self):
         """The sharpest optic position: the cursor on it (the nearest measured point, at the edge), the line under the
         image says it, the log lists the edge width of every step; 'Go to' moves the optic to the fitted value."""
         from acquisition import focus_finder
-        result = focus_finder.find_focus(self.points)
-        self._focus_pick = None
+        label = next((p.get("x_label") for p in self.points if p.get("x_label")), "")
+        precision = float((_scan_config().get("focus_precision") or {}).get(label, focus_finder.PRECISION))
+        result = focus_finder.find_focus(self.points, precision=precision)
+        self._focus_pick, self._focus_refine = None, result.get("refine")
+        self.refine_focus.setVisible(bool(result.get("refine")))
         if not result["ok"]:
             self.focus_note.setText(focus_finder.describe(result))
             self.focus_note.setStyleSheet("color:#d32f2f;")
@@ -654,6 +666,12 @@ class ViewerWindow(QMainWindow):
                 "%.6g: %s" % (x, "%.3g" % w if w is not None else "-") for x, w in result["widths"])))
         self.log.appendPlainText(focus_finder.describe(result))
         return result
+
+    def _refine_focus(self):
+        """The Focus scan again around the focus found, finer (focus_finder: refine); Data acquisition fills it."""
+        refine = getattr(self, "_focus_refine", None)
+        if refine:
+            self.send_range({"kind": "focus", "values": dict(refine)})
 
     def _write_cursor(self, record, number):
         """The chosen point for the scan windows (Map/Cut: "Add the Data viewer's cursor (SPEM)"):
