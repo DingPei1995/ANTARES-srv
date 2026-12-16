@@ -6,6 +6,7 @@ Server tests whose reports were read and acted on (see CHANGELOG.md and `reports
 
 | file | what it read | done |
 |---|---|---|
+| `test_html_mail.sh` (`html_mail_check.py`) | srv12's own mail program and two colour (HTML) test emails to %DING: none arrived (postfix without relayhost, no DNS for synchrotron-soleil.fr) | srv12 2026-12-16 |
 | `send_alarm_review.sh` (`alarm_review.py`) | the alarm review sent THROUGH PANIC to %STEPHANE, %PAVEL, %JOSE, %DING (English / French, TEST notice; plain text: PyAlarm shows no colours) | srv12 2026-12-16 |
 | `test_alarms.sh` (`alarm_check.py`) | the PANIC alarm devices (formulas, receivers, cycle settings, what they send), the PhoneBook, every formula's values; a test email to %DING through PyAlarm (A) and directly (B) | srv12 2026-12-16 |
 | `test_servers.sh` (uses `../lib/server_survey.py`) | every host of the Tango database (servers, Starter, ping, ssh), this server's tools and Python environments; a private backup in `~/.antares_backups/` with the whole PANIC alarm configuration (run again for a new backup; `python tools/lib/server_survey.py --show <file> [host]`) | srv12 2026-12-16 |

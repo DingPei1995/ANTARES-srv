@@ -16,10 +16,10 @@ edit is `~/.antares_backups/alarm_config_2026-12-16_125936.json` on the shared h
 alarms of ALARM.1 then stay active), the other stopped servers (srv5, srv7, b1302-pci1h) and the hosts that do not
 answer (antares-pc1-3, b1303-srv2): known to the staff, or to look at?
 
-**Colour email test (2026-12-16, current: `tools/test_html_mail.sh`):** answer Yes (two emails to %DING only),
-say in the last box which arrived and whether the colours show; upload `reports/html_mail_<server>_<time>.txt`. If
-one arrives in colour: `send.method "sendmail"` in `config/alarm_rules.json` for the notifier. If none: the alarms
-stay with PANIC (plain text, one field per line), as the owner prefers; IT could still allow srv11 / srv12 later.
+**Alarm emails (2026-12-16):** only srv10's PyAlarm can send (srv12: direct SMTP refused, its postfix has no relay
+and no DNS for synchrotron-soleil.fr). The alarms stay with PANIC, plain text, one field per line; the notifier keeps
+`send.method "pyalarm"`. Colours only if IT gives srv11 / srv12 a relay (then `"sendmail"` or `"smtp"`). Two test
+emails to %DING are stuck in srv12's postfix queue (harmless; root could remove them: `postsuper -d ALL`).
 The review (sent 2026-12-16 13:48 to the four, archived): wait for the colleagues to confirm they received it.
 Idea (owner): the same sending can tell a user that a scan has finished (Data acquisition), once the path is known.
 

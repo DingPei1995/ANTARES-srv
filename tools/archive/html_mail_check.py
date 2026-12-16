@@ -1,5 +1,5 @@
 """Server test (2026-12-16): can an alarm email in COLOUR (HTML) reach the inbox from srv12? Only %DING receives it.
-Run by tools/test_html_mail.sh.
+Run by tools/archive/test_html_mail.sh (done on srv12 2026-12-16 14:09: nothing arrived; archived).
 
 Why: the review email of 2026-12-16 went through PyAlarm's SendMail (srv10), which sends plain text only: no colours
 (owner: "the email does not show the colours"). Sending directly from srv12 to the mail server was refused ("554 Relay

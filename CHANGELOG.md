@@ -12,6 +12,12 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Colour email test done (srv12 14:09; archived): srv12 cannot send email.** Its postfix has no relayhost and
+  srv12 cannot resolve synchrotron-soleil.fr ("Name service error ... Host not found"): both test emails stayed in
+  the queue, none arrived. With the direct SMTP refused earlier ("Relay access denied"), only srv10's PyAlarm can
+  send. Decision (owner): the alarms stay with PANIC, plain text with one field per line; colours only if IT one day
+  gives srv11 / srv12 a relay. The two queued test emails cannot leave (no DNS); postfix drops them after its
+  queue lifetime (5 days by default).
 - **reports/ emptied (owner):** the 5 reports of the server tests kept in it (2026-12-07 .. 12-16) were removed (the .txt / .json.gz reports
   of 2026-12-16 had never been committed: .gitignore keeps them out); what they
   showed is in the entries below and in HANDOFF.md. From now on a report is removed once read (reports/README.md).

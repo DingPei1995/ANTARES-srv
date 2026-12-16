@@ -1,5 +1,7 @@
 #!/bin/bash -l
 # Server test (2026-12-16): can an alarm email in COLOUR (HTML) reach the inbox from srv12? Only %DING receives it.
+# Done (srv12 2026-12-16 14:09: NO. postfix has no relayhost and srv12 cannot resolve synchrotron-soleil.fr, so both
+# emails stayed in the queue; archived). Colours need IT; the alarms stay with PANIC, plain text.
 # Double-click this file, or the desktop icon "ANTARES server test" (tools/lib/server_test.sh) runs it.
 # Why: the review email went through PyAlarm (srv10), which sends plain text only: no colours. Direct SMTP from srv12
 # was refused. Left to try: srv12's own mail program (sendmail / postfix), which may forward through another relay.
@@ -7,7 +9,7 @@
 # Part 2, only if you answer Yes in the first box: TWO emails in colour to %DING only (A with the alarm system's
 # sender, B with this account's own), with a TEST banner and SIMULATED values; then the queue again.
 # At the end a box asks which arrived and whether the colours show. Report: reports/html_mail_<server>_<time>.txt.
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 HERE="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
