@@ -142,12 +142,147 @@ TOOLS = [
           "read-only mode or when agent control is disabled. Only commands offered by the interface are accepted.",
           {"device": DEVICE, "command": {"type": "string"}, "argument": {}}, ["device", "command"]),
     _tool("write_attribute", "ACTS ON THE BEAMLINE: write a set-point. Refused in read-only mode or when agent "
-          "control is disabled. Only set-points of the interface are accepted.",
+          "control is disabled. Only set-points of the interface are accepted. Checked first as in the windows: "
+          "the staff's motor limits, the limits of a scan axis and, for the sample stage, piezo, ZP S and CAP S, "
+          "the anti-collision model on the positions read now; a refusal sends nothing.",
           {"device": DEVICE, "attribute": {"type": "string"}, "value": {}}, ["device", "attribute", "value"]),
+    # ---- Data acquisition, besides the scans (2026-12-16) ----
+    _tool("interpret_request", "Turn the person's request (in English words) into the tool to call. Answer "
+          "'clear': call its next_call. 'unclear': show the person the numbered options and ask which one is "
+          "meant; never pick one yourself. Reads only.",
+          {"text": {"type": "string", "description": "the person's request, translated to English if needed"}},
+          ["text"]),
+    _tool("get_acquisition_state", "Data acquisition now: setup (normal / beam_no_optic / no_beam_no_optic), "
+          "restart after a beam loss on or off, the data connection, the data format, the scan running and "
+          "whether the inputs are locked by a scan. Reads only."),
+    _tool("set_acquisition_setup", "Data acquisition's Setup: 'normal' (beam, ZP or capillary in place), "
+          "'beam_no_optic' (ZP and capillary parked), 'no_beam_no_optic' (test without beam). Not during a scan.",
+          {"setup": {"type": "string", "enum": ["normal", "beam_no_optic", "no_beam_no_optic"]}}, ["setup"]),
+    _tool("set_beam_loss_restart", "Data acquisition's check box 'Restart the scan after a beam loss': on = a beam "
+          "loss closes VS.10 and pauses the scan, beam back = it opens again and goes on. Not during a scan.",
+          {"on": {"type": "boolean"}}, ["on"]),
+    _tool("get_data_connection", "The data connection (Data storage): connected or not, project, folder of the new "
+          "files, file name prefix, whether the scans need it here, the last project. Reads only."),
+    _tool("connect_data", "Connect the data to a project. Only 'com-antares' (commissioning, no password): a "
+          "proposal needs its password, which the person types in Data storage (never through an agent).",
+          {"project": {"type": "string"}, "folder": {"type": "string", "description": "e.g. 2026/Run5/Sample_A"},
+           "prefix": {"type": "string", "description": "start of the file names"}}, ["project"]),
+    _tool("set_data_folder", "The folder of the new files inside the connected project (made if new) and the start "
+          "of their names. Not during a scan.",
+          {"folder": {"type": "string", "description": "e.g. 2026/Run5/Sample_A"}, "prefix": {"type": "string"}},
+          ["folder"]),
+    _tool("disconnect_data", "Disconnect the data (Data storage's Disconnect). Not during a scan."),
+    _tool("browse_data_folder", "One folder of the connected project: its subfolders and files. Reads only.",
+          {"folder": {"type": "string", "description": "inside the project; empty = its top"}}),
+    _tool("get_data_format", "The Data format card: what the NeXus file records about the beamline, 'snapshot' "
+          "(read once per scan step) and 'per_point' (read at every point), defaults and suggestions. Reads only."),
+    _tool("set_data_format", "Change the Data format lists for the next scans. Items are 'domain/family/member/"
+          "attribute'. snapshot / per_point replace a list; add / remove change it item by item, e.g. "
+          "add={\"per_point\": [\"i12-m-cx1/ex/tc.2/temperature\"]}. Not during a scan.",
+          {"snapshot": {"type": "array", "items": {"type": "string"}},
+           "per_point": {"type": "array", "items": {"type": "string"}},
+           "add": {"type": "object"}, "remove": {"type": "object"}}),
+    _tool("reset_data_format", "The Data format lists back to the configuration's (the Default button). "
+          "Not during a scan."),
+    _tool("check_scan_list", "Check a scan sequence without starting it: the points of each step, what is refused "
+          "and the warnings (lens mode, polarisation). Sends nothing.",
+          {"steps": {"type": "array", "items": {"type": "object"},
+                     "description": '[{"scan": "spem", "parameters": {...}}, ...]'}}, ["steps"]),
+    _tool("load_scan_list", "Read a scan list file saved by Data acquisition (Save of the scan sequence). Reads only.",
+          {"path": {"type": "string"}}, ["path"]),
+    _tool("save_scan_list", "Save a scan sequence to a .json file (as the window's Save), after checking it.",
+          {"path": {"type": "string"}, "steps": {"type": "array", "items": {"type": "object"}}}, ["path", "steps"]),
 ]
 
 
-def call_tool(service, name, a):
+#: the tools of Data acquisition: sent to the running Data acquisition program (its API, api/bridge.py) when it
+#: runs, so that they act on that program (its scans, setup, data connection) and show in its window
+ACQUISITION = {"list_scans", "scan_list", "scan_dry_run", "get_scan_status", "get_dry_run_actions", "get_scan_points",
+               "get_scan_cut", "start_scan", "control_scan", "get_acquisition_state", "set_acquisition_setup",
+               "set_beam_loss_restart", "get_data_connection", "connect_data", "set_data_folder", "disconnect_data",
+               "browse_data_folder", "check_scan_list", "save_scan_list"}
+#: of those, the ones about the program's own state: run here, they only concern this MCP server's process
+PROCESS_STATE = {"get_acquisition_state", "set_acquisition_setup", "set_beam_loss_restart", "get_data_connection",
+                 "connect_data", "set_data_folder", "disconnect_data", "browse_data_folder"}
+
+
+def forwarded(name, a):
+    """The reply of the running Data acquisition program for a tool of ACQUISITION, or None when it does not run."""
+    from api import bridge
+    if name not in ACQUISITION:
+        return None
+    try:
+        values = bridge.read_config("acquisition")
+    except bridge.BridgeUnavailable:
+        return None
+    if not _alive(values.get("pid")):
+        return None
+    try:
+        reply = bridge.request("tools/" + name, {"arguments": a}, "acquisition", timeout=60.0)
+    except bridge.BridgeUnavailable:
+        return None
+    except RuntimeError as exc:                         # the program refused: its own words
+        raise ApiError(str(exc), 400)
+    if isinstance(reply, dict):
+        reply = dict(reply, _program="Data acquisition (pid %s)" % values.get("pid"))
+    return reply
+
+
+def _alive(pid):
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (TypeError, ValueError, OSError):
+        return False
+
+
+def call_tool(service, name, a, forward=True):
+    """Run a tool. forward=True (the MCP server): a tool of Data acquisition goes to the running Data acquisition
+    program when there is one; the HTTP API of that program calls with forward=False (it is the program)."""
+    if forward:
+        reply = forwarded(name, a)
+        if reply is not None:
+            return reply
+    result = _call(service, name, a)
+    if forward and name in PROCESS_STATE and isinstance(result, dict) and \
+            service.settings.get("_mcp_process"):
+        result = dict(result, _program="this MCP server only: the Data acquisition program is not running (open "
+                                       "it to act on its setup, data connection and scans)")
+    return result
+
+
+def _call(service, name, a):
+    if name == "interpret_request":
+        from mcp_server import intent
+        return intent.interpret(a["text"], service)
+    if name == "get_acquisition_state":
+        return service.acquisition_state()
+    if name == "set_acquisition_setup":
+        return service.set_setup(a["setup"])
+    if name == "set_beam_loss_restart":
+        return service.set_beam_restart(a["on"])
+    if name == "get_data_connection":
+        return service.data_connection()
+    if name == "connect_data":
+        return service.data_connect(a["project"], a.get("folder") or "", a.get("prefix"))
+    if name == "set_data_folder":
+        return service.data_set_folder(a["folder"], a.get("prefix"))
+    if name == "disconnect_data":
+        return service.data_disconnect()
+    if name == "browse_data_folder":
+        return service.data_browse(a.get("folder") or "")
+    if name == "get_data_format":
+        return service.data_format()
+    if name == "set_data_format":
+        return service.data_format_set(a.get("snapshot"), a.get("per_point"), a.get("add"), a.get("remove"))
+    if name == "reset_data_format":
+        return service.data_format_reset()
+    if name == "check_scan_list":
+        return service.scan_list_check(a["steps"])
+    if name == "load_scan_list":
+        return service.scan_list_file(a["path"])
+    if name == "save_scan_list":
+        return service.scan_list_file(a["path"], a["steps"])
     if name == "get_status":
         return service.status()
     if name == "get_read_errors":
@@ -227,7 +362,7 @@ def call_tool(service, name, a):
     raise ApiError("no tool called %r" % name, 404)
 
 
-VERSION = "1.1"
+VERSION = "1.2"
 INSTRUCTIONS = """\
 ANTARES beamline hardware (Tango), through the same rules as the windows. Call get_status first: it
 says the backend (simulation or tango), the read-only switch and whether agents may act. Reading is
@@ -238,12 +373,17 @@ read_vacuum_overview, read_equipment, read_attribute; scans: list_scans, get_sca
 get_acquisition_mode (tango / direct, where the data go), read_analyser (GenAcqTE.vi as on its front
 panel), get_beamline_scan (a COOX scan running: then start_scan is refused), get_dry_run_actions,
 get_scan_points, get_scan_cut (EDC / MDC
-of an analyser cut). The full reference with every tool,
+of an analyser cut). Data acquisition besides the scans: get_acquisition_state, setup, beam-loss
+restart, data connection, data format, scan lists; they act on the running Data acquisition program.
+When a request of the person is not clear, call interpret_request; if it answers "unclear", ask the
+person which of its options is meant and never guess. The full reference with every tool,
 HTTP route and service method is mcp_server/API.md."""
 
 #: tools that change something (beamline, interface state, a running scan); every other tool only reads
 ACTING = {"emergency_action", "select_exclusive", "go_preset", "stop_preset", "scan_list", "scan_dry_run",
-          "start_scan", "control_scan", "send_command", "write_attribute"}
+          "start_scan", "control_scan", "send_command", "write_attribute", "set_acquisition_setup",
+          "set_beam_loss_restart", "connect_data", "set_data_folder", "disconnect_data", "set_data_format",
+          "reset_data_format", "save_scan_list"}
 
 
 def build_server(service):
@@ -263,6 +403,19 @@ def build_server(service):
     return Server("antares-hardware", VERSION, tools, INSTRUCTIONS)
 
 
+def make_service(settings=None):
+    """The Service of a process of its own (this server, mcp_server/local_chat.py): config/settings.json, the
+    read-only switch fixed for the process, the interface data with its corrections."""
+    settings = settings if settings is not None else settings_module.load([])
+    settings["allow_unlock_in_ui"] = False              # the switch cannot be changed from this process
+    settings["_mcp_process"] = True
+    with open(os.path.join(ROOT, "data", "interface.json"), "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    from config import corrections
+    corrections.apply(data)       # config/tango_corrections.json
+    return Service(make_gateway(settings, data), data, settings)
+
+
 def main(argv=None):
     import io
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -278,13 +431,8 @@ def main(argv=None):
     stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", newline="\n")
     sys.stdout = sys.stderr                             # anything printed by mistake goes to stderr
     crash_guard.setup_logging("mcp")
-    settings = settings_module.load([])
-    settings["allow_unlock_in_ui"] = False              # the switch cannot be changed from this process
-    with open(os.path.join(ROOT, "data", "interface.json"), "r", encoding="utf-8") as fh:
-        data = json.load(fh)
-    from config import corrections
-    corrections.apply(data)       # config/tango_corrections.json
-    service = Service(make_gateway(settings, data), data, settings)
+    service = make_service()
+    settings = service.settings
     log.info("MCP server ready: backend=%s read_only=%s", settings["backend"], settings["read_only"])
     try:
         build_server(service).serve(stdin, stdout)

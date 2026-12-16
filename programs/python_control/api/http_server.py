@@ -22,12 +22,27 @@ applies here. By default it listens on 127.0.0.1 only.
     POST /api/scans/<id>/dry_run    body: {"parameters": {...}}   lists the actions, sends nothing
     POST /api/scans/<id>/start      body: {"parameters": {...}}   ACTS
     POST /api/scans/pause | resume | stop
+    GET  /api/acquisition                               Data acquisition: setup, beam-loss restart, data, format, scan
+    POST /api/acquisition/setup         body: {"setup": "normal" | "beam_no_optic" | "no_beam_no_optic"}   ACTS
+    POST /api/acquisition/beam_restart  body: {"on": true}                ACTS (restart the scan after a beam loss)
+    GET  /api/acquisition/data                          the data connection (Data storage)
+    GET  /api/acquisition/data/browse?folder=2026/Run5  one folder of the connected project
+    POST /api/acquisition/data/connect  body: {"project": "com-antares", "folder": ..., "prefix": ...}   ACTS
+    POST /api/acquisition/data/folder   body: {"folder": "2026/Run5/Sample_A", "prefix": ...}           ACTS
+    POST /api/acquisition/data/disconnect                                                                ACTS
+    GET  /api/acquisition/format                        the Data format card (snapshot, per_point)
+    POST /api/acquisition/format        body: {"snapshot": [...], "per_point": [...], "add": {}, "remove": {}}   ACTS
+    POST /api/acquisition/format/reset                                                                   ACTS
+    POST /api/scans/list/check          body: {"steps": [...]}    points and warnings of a scan list, sends nothing
+    POST /api/interpret                 body: {"text": "..."}     a request in words -> the tool, or options to ask
+    GET  /api/tools                                         every MCP tool (name, acts, arguments)
+    POST /api/tools/<tool>              body: {"arguments": {...}}   any MCP tool, same rules (the MCP server uses it)
     GET  /api/devices/<domain>/<family>/<member>/state
     GET  /api/devices/<domain>/<family>/<member>/attributes/<attribute>
     POST /api/devices/<domain>/<family>/<member>/commands/<command>      body: {"argument": ...}
     POST /api/devices/<domain>/<family>/<member>/attributes/<attribute>  body: {"value": ...}
 
-The two POST routes act on the beamline. They answer 403 unless read-only is
+The POST routes marked ACTS (and the devices' POST routes) act. They answer 403 unless read-only is
 off AND agent_control_enabled is true (see api/service.py).
 
 Every request needs the header X-API-Token: the token is written with the port to
@@ -142,10 +157,46 @@ def _make_handler(service, token):
                     return service.scan_points(query.get("last", 50))
                 if p == ["scans", "cut"]:
                     return service.scan_cut(query.get("point"), query.get("energy"), query.get("width", 0.05))
+                if p == ["acquisition"]:
+                    return service.acquisition_state()
+                if p == ["acquisition", "data"]:
+                    return service.data_connection()
+                if p == ["acquisition", "data", "browse"]:
+                    return service.data_browse(query.get("folder", ""))
+                if p == ["acquisition", "format"]:
+                    return service.data_format()
+                if p == ["tools"]:
+                    from mcp_server.server import ACTING, TOOLS
+                    return [{"name": t["name"], "acts": t["name"] in ACTING, "arguments": t["inputSchema"],
+                             "description": t["description"]} for t in TOOLS]
                 if len(p) == 5 and p[0] == "devices" and p[4] == "state":
                     return service.read_state("/".join(p[1:4]))
                 if len(p) == 6 and p[0] == "devices" and p[4] == "attributes":
                     return service.read_attribute("/".join(p[1:4]), p[5])
+            if method == "POST" and p[:1] == ["acquisition"]:
+                if p == ["acquisition", "setup"]:
+                    return service.set_setup(body.get("setup"))
+                if p == ["acquisition", "beam_restart"]:
+                    return service.set_beam_restart(body.get("on"))
+                if p == ["acquisition", "data", "connect"]:
+                    return service.data_connect(body.get("project"), body.get("folder", ""), body.get("prefix"))
+                if p == ["acquisition", "data", "folder"]:
+                    return service.data_set_folder(body.get("folder"), body.get("prefix"))
+                if p == ["acquisition", "data", "disconnect"]:
+                    return service.data_disconnect()
+                if p == ["acquisition", "format"]:
+                    return service.data_format_set(body.get("snapshot"), body.get("per_point"), body.get("add"),
+                                                   body.get("remove"))
+                if p == ["acquisition", "format", "reset"]:
+                    return service.data_format_reset()
+            if method == "POST" and p == ["scans", "list", "check"]:
+                return service.scan_list_check(body.get("steps"))
+            if method == "POST" and p == ["interpret"]:
+                from mcp_server import intent
+                return intent.interpret(body.get("text", ""), service)
+            if method == "POST" and len(p) == 2 and p[0] == "tools":
+                from mcp_server.server import call_tool
+                return call_tool(service, p[1], body.get("arguments") or {}, forward=False)
             if method == "POST" and len(p) == 2 and p[0] == "emergency":
                 return service.emergency_do(p[1])
             if method == "POST" and p[:2] == ["scans", "list"] and len(p) == 3 and p[2] in ("dry_run", "start"):

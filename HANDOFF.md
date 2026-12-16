@@ -1,4 +1,4 @@
-# Handoff: srv11 / srv12 (state of 2026-12-15)
+# Handoff: srv11 / srv12 (state of 2026-12-16)
 
 What is still open: the checks to do on srv11 / srv12 and the questions not decided yet. What was done, and why, is in
 CHANGELOG.md (newest first); how things work is in the READMEs and `docs/`. Remove an item here once it is checked
@@ -19,6 +19,16 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
   and the first rescue folder (`test_data/`): if that server hangs, the programs hang with it. Moving the live folder
   and the first rescue folder to a local disk (`/var/tmp`) would remove that for scans; then srv11 could no longer
   show srv12's live scan. Owner to decide.
+
+**Agents and Data acquisition (2026-12-16; simulation only so far):** before `agent_control_enabled` is set on a
+server: (1) with Data acquisition open, `python -m mcp_server --list-tools` and one read tool through the MCP
+server (e.g. `get_acquisition_state`) show the program's state (reply `_program: Data acquisition (pid ...)`); (2) a
+write of a stage motor through the API is refused by the anti-collision check where the window's scan is (needs the
+real positions); (3) a small local model (llama.cpp on a server PC or the analyser PC) with
+`python -m mcp_server.local_chat --once "..."`: which requests it gets right, which come back as options. Not
+decided: whether the AI assistant of the Beamtime Assistant should also reach these tools (its agent goes through
+its own approvals; the Python Control MCP does not reach the Data acquisition hosted in the Assistant, whose API is
+off by design).
 
 **Beamtime Assistant, AI assistant / agent / twin windows (2026-12-15, hidden on the servers):** nothing to check
 there unless the AI assistant is opened to users; then: the agent waits while Data acquisition scans on the OTHER

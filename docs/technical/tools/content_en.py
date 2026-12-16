@@ -709,9 +709,18 @@ BLOCKS = [
         "The HTTP API listens on `127.0.0.1` only (8765 main panel, 8766 Data acquisition). Each start writes a random "
         "token to `~/.antares_supervision/agent_bridge_<program>.json`, readable by the user only; every request must "
         "carry it in `X-API-Token`.",
-        "The MCP server (`python -m mcp_server`) is a separate process over stdio with 34 tools; the 10 that act are "
-        "marked `readOnlyHint: false`.",
-        "Acting needs `read_only: false` **and** `agent_control_enabled: true`, then still passes the Gateway.",
+        "The MCP server (`python -m mcp_server`) is a separate process over stdio with 53 tools; the 18 that act are "
+        "marked `readOnlyHint: false`. The tools of Data acquisition (scans, scan lists, setup, restart after a beam "
+        "loss, data connection, data format) are sent to the running Data acquisition program (`POST "
+        "/api/tools/<tool>` of its API), so that they act on that program and show in its window.",
+        "Acting needs `read_only: false` **and** `agent_control_enabled: true`, then still passes the Gateway. A value "
+        "written to a set-point is checked as in the windows: the staff's motor limits, the axis limits and, for the "
+        "axes of the stage model, the anti-collision check on the positions read now (a rotation on the way). The "
+        "password of a proposal is never sent through an agent.",
+        "Small local models: `interpret_request` (`mcp_server/intent.py`) turns the person's words into the call, or "
+        "into numbered options when it is not sure, which the model shows to the person; "
+        "`python -m mcp_server.local_chat` runs a model of a local OpenAI-compatible server (llama.cpp) with two "
+        "tools, and the program asks the person before every call that acts.",
     ]),
     ("code", "mcp_config", "Client configuration and an HTTP call"),
 

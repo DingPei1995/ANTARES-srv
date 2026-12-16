@@ -29,7 +29,7 @@ from PyQt5.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, 
                              QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QTableWidget,
                              QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from acquisition.engine import ScanError
+from acquisition.engine import SETUP_TITLES, ScanError
 from widgets.base import Scope
 from widgets.controls import AtkButton, CommandButton, set_control
 from widgets.device_card import label
@@ -59,9 +59,6 @@ CARD_TEXT = {"@analyser": "The MBS analyser as on the LabVIEW front panel, with 
              "motor_scan": "One or two axes (any motor, DeflX, hv) against the analyser.",
              "sigray_mcp": "Capillary alignment: PI X x PI Z against the MCP intensity.",
              "beamline_scan": "Any one or two motors against any detectors (beamline optics checks)."}
-SETUP_TITLES = {"normal": "Normal: beam on the sample, ZP or capillary in place",
-                "beam_no_optic": "Beam, no optic: ZP and capillary parked",
-                "no_beam_no_optic": "Test: no beam, no ZP / capillary"}
 
 
 def summary_of(scan_id, params):

@@ -23,7 +23,7 @@ commands and set-points the interface offers can be used.
 Working rules: call `get_status` first; run `scan_dry_run` before `start_scan`; an error says what
 was wrong -- read it rather than retrying; never go around the read-only switch.
 
-## 1. MCP tools (38)
+## 1. MCP tools (53)
 
 `*` = required. **acts**: changes something (beamline, interface state, a scan); the others only read.
 
@@ -66,7 +66,22 @@ was wrong -- read it rather than retrying; never go around the read-only switch.
 | `start_scan` | **acts** | `scan*` (string), `parameters` (object) | ACTS ON THE BEAMLINE: start a scan (moves axes, drives the analyser). Refused in read-only mode or when agent control is disabled. Run scan_dry_run first. |
 | `control_scan` | **acts** | `action*` (pause / resume / stop) | Pause, resume or stop the running scan. Stopping does not move axes back. |
 | `send_command` | **acts** | `device*` (string), `command*` (string), `argument` | ACTS ON THE BEAMLINE: send a command (e.g. Open, Close) to a device. Refused in read-only mode or when agent control is disabled. Only commands offered by the interface are accepted. |
-| `write_attribute` | **acts** | `device*` (string), `attribute*` (string), `value*` | ACTS ON THE BEAMLINE: write a set-point. Refused in read-only mode or when agent control is disabled. Only set-points of the interface are accepted. |
+| `write_attribute` | **acts** | `device*` (string), `attribute*` (string), `value*` | ACTS ON THE BEAMLINE: write a set-point. Refused in read-only mode or when agent control is disabled. Only set-points of the interface are accepted. Checked first as in the windows: the staff's motor limits, the limits of a scan axis and, for the sample stage, piezo, ZP S and CAP S, the anti-collision model on the positions read now; a refusal sends nothing. |
+| `interpret_request` | reads | `text*` (string) | Turn the person's request (in English words) into the tool to call. Answer 'clear': call its next_call. 'unclear': show the person the numbered options and ask which one is meant; never pick one yourself. Reads only. |
+| `get_acquisition_state` | reads | - | Data acquisition now: setup (normal / beam_no_optic / no_beam_no_optic), restart after a beam loss on or off, the data connection, the data format, the scan running and whether the inputs are locked by a scan. Reads only. |
+| `set_acquisition_setup` | **acts** | `setup*` (normal / beam_no_optic / no_beam_no_optic) | Data acquisition's Setup: 'normal' (beam, ZP or capillary in place), 'beam_no_optic' (ZP and capillary parked), 'no_beam_no_optic' (test without beam). Not during a scan. |
+| `set_beam_loss_restart` | **acts** | `on*` (boolean) | Data acquisition's check box 'Restart the scan after a beam loss': on = a beam loss closes VS.10 and pauses the scan, beam back = it opens again and goes on. Not during a scan. |
+| `get_data_connection` | reads | - | The data connection (Data storage): connected or not, project, folder of the new files, file name prefix, whether the scans need it here, the last project. Reads only. |
+| `connect_data` | **acts** | `project*` (string), `folder` (string), `prefix` (string) | Connect the data to a project. Only 'com-antares' (commissioning, no password): a proposal needs its password, which the person types in Data storage (never through an agent). |
+| `set_data_folder` | **acts** | `folder*` (string), `prefix` (string) | The folder of the new files inside the connected project (made if new) and the start of their names. Not during a scan. |
+| `disconnect_data` | **acts** | - | Disconnect the data (Data storage's Disconnect). Not during a scan. |
+| `browse_data_folder` | reads | `folder` (string) | One folder of the connected project: its subfolders and files. Reads only. |
+| `get_data_format` | reads | - | The Data format card: what the NeXus file records about the beamline, 'snapshot' (read once per scan step) and 'per_point' (read at every point), defaults and suggestions. Reads only. |
+| `set_data_format` | **acts** | `snapshot` (array), `per_point` (array), `add` (object), `remove` (object) | Change the Data format lists for the next scans. Items are 'domain/family/member/attribute'. snapshot / per_point replace a list; add / remove change it item by item, e.g. add={"per_point": ["i12-m-cx1/ex/tc.2/temperature"]}. Not during a scan. |
+| `reset_data_format` | **acts** | - | The Data format lists back to the configuration's (the Default button). Not during a scan. |
+| `check_scan_list` | reads | `steps*` (array) | Check a scan sequence without starting it: the points of each step, what is refused and the warnings (lens mode, polarisation). Sends nothing. |
+| `load_scan_list` | reads | `path*` (string) | Read a scan list file saved by Data acquisition (Save of the scan sequence). Reads only. |
+| `save_scan_list` | **acts** | `path*` (string), `steps*` (array) | Save a scan sequence to a .json file (as the window's Save), after checking it. |
 
 ## 2. HTTP routes
 
@@ -88,6 +103,21 @@ GET  /api/scans/cut?point=12&energy=95.6&width=0.05     2D cut of a point: axes,
 POST /api/scans/<id>/dry_run    body: {"parameters": {...}}   lists the actions, sends nothing
 POST /api/scans/<id>/start      body: {"parameters": {...}}   ACTS
 POST /api/scans/pause | resume | stop
+GET  /api/acquisition                               Data acquisition: setup, beam-loss restart, data, format, scan
+POST /api/acquisition/setup         body: {"setup": "normal" | "beam_no_optic" | "no_beam_no_optic"}   ACTS
+POST /api/acquisition/beam_restart  body: {"on": true}                ACTS (restart the scan after a beam loss)
+GET  /api/acquisition/data                          the data connection (Data storage)
+GET  /api/acquisition/data/browse?folder=2026/Run5  one folder of the connected project
+POST /api/acquisition/data/connect  body: {"project": "com-antares", "folder": ..., "prefix": ...}   ACTS
+POST /api/acquisition/data/folder   body: {"folder": "2026/Run5/Sample_A", "prefix": ...}           ACTS
+POST /api/acquisition/data/disconnect                                                                ACTS
+GET  /api/acquisition/format                        the Data format card (snapshot, per_point)
+POST /api/acquisition/format        body: {"snapshot": [...], "per_point": [...], "add": {}, "remove": {}}   ACTS
+POST /api/acquisition/format/reset                                                                   ACTS
+POST /api/scans/list/check          body: {"steps": [...]}    points and warnings of a scan list, sends nothing
+POST /api/interpret                 body: {"text": "..."}     a request in words -> the tool, or options to ask
+GET  /api/tools                                         every MCP tool (name, acts, arguments)
+POST /api/tools/<tool>              body: {"arguments": {...}}   any MCP tool, same rules (the MCP server uses it)
 GET  /api/devices/<domain>/<family>/<member>/state
 GET  /api/devices/<domain>/<family>/<member>/attributes/<attribute>
 POST /api/devices/<domain>/<family>/<member>/commands/<command>      body: {"argument": ...}
@@ -99,10 +129,20 @@ POST /api/devices/<domain>/<family>/<member>/attributes/<attribute>  body: {"val
 | Method | What it does |
 |---|---|
 | `acquisition_mode()` | How the analyser is driven and where the data go: mode 'tango' (GenAcqTE.vi as the Tango device, NeXus on the server through the RecordingManager) or 'direct' (TCP server of GenAcqTE.vi, files on this PC), the recording settings, and what the A1Soft files say GenAcqTE.vi starts with. Read only; the mode is changed in config/acquisition.json (acquisition_mode) and needs a restart. |
+| `acquisition_state()` | What the Data acquisition window shows above its cards: setup, beam-loss restart, data connection, data format, the scan running (here or in another program), the acquisition mode. Read only. |
 | `analyser_readings(image=False)` | Everything the Analyser page shows, read now (reading only), grouped as on the front panel of GenAcqTE.vi: acquisition, region parameters, deflectors, detector window and parameters, scales, lists. image=True adds the image now: shape (slices x energy steps), axes, total, EDC. |
+| `axis_of(device, attribute)` | The axis of config/acquisition.json (motors.axes) on device/attribute, or None. |
 | `beamline_scan()` | What runs on the beamline: the ScanServer state (busy = a scan this program did not start, e.g. from COOX; scans of this program are then refused). Read only. |
 | `command(device, name, argument=None)` | - |
 | `connection_test_report(errors_only=True)` | Result of the last run of tools/readonly_test.py (it is not started from here). |
+| `data_browse(folder='')` | One folder of the connected project: its subfolders and its files (newest first). Read only. |
+| `data_connect(project, folder='', prefix=None)` | Connect the data to a project. Only the commissioning project (no password) here: the password of a proposal is typed by the person in Data storage, never sent through an agent. |
+| `data_connection()` | The data connection of this program: connected, project, folder of the new files, file name prefix, whether the scans need it here, the last project (to go back to), the activity and the last error. |
+| `data_disconnect()` | Disconnect the data (as the person's Disconnect: the last project is forgotten). |
+| `data_format(brief=False)` | The two lists of the Data format card: snapshot (read once per scan step) and per_point (read at every point), the configuration's defaults, and whether the person's choice differs from them. |
+| `data_format_reset()` | Back to the configuration's lists (the Default button). |
+| `data_format_set(snapshot=None, per_point=None, add=None, remove=None)` | Change the lists for the next scans: snapshot / per_point replace a list (["device/attribute", ...]); add / remove: {"per_point": [...], "snapshot": [...]} change it item by item. Only attributes that exist are kept (checked by reading them once). Not during a scan (the file of a scan cannot change). |
+| `data_set_folder(folder, prefix=None)` | The folder of the new files inside the project (made if new, e.g. 2026/Run5/Sample_A) and the start of their names (default: the last part of the folder). |
 | `dry_run_actions(last=200)` | Every action of the last dry run (scan_dry_run / scan_list with dry_run), newest last. Dry runs no longer go to the Data viewer: this is where their list is. |
 | `emergency()` | The two emergency actions (priority: close front end, then stop all motors) and their targets. |
 | `emergency_do(kind)` | ACTS: "close_front_end" or "stop_all_motors". Needs the same permission as any command. |
@@ -111,6 +151,7 @@ POST /api/devices/<domain>/<family>/<member>/attributes/<attribute>  body: {"val
 | `exclusive_select(group, option)` | Choose which option may be controlled. Sends nothing, but changes what is allowed, so it needs the same permission as acting. |
 | `homing(procedure=None)` | Homing instructions copied from the COOX screens (config/homing.json). |
 | `layout(panel=None)` | The tree of the interface: panels > groups > devices (config/layout.json). |
+| `motion_checks(device, attribute, value)` | Check a value before it is written; the list of the checks passed, or ApiError 403 (nothing sent). |
 | `panel(panel_id)` | One panel: its groups with the devices, what can be read, set and commanded. |
 | `panels()` | The panels of the main panel, in the order of their push buttons. |
 | `preset_go(group, preset)` | - |
@@ -124,12 +165,16 @@ POST /api/devices/<domain>/<family>/<member>/attributes/<attribute>  body: {"val
 | `read_state(device)` | - |
 | `scan_control(action)` | - |
 | `scan_cut(point=None, energy=None, width=0.05)` | The 2D analyser cut of one point of the current or last scan (default: the last point with a cut), reduced to numbers an agent can use: shape, axes, the spectrum summed over the angles (EDC) and, if `energy` (kinetic, eV) is given, the angular profile there, integrated over `width` (MDC). The cut itself is the binned copy that the Data viewer shows (scan_results/_live/cut_<n>.npy). |
+| `scan_list_check(steps)` | Check a scan sequence without starting it: each step's points (or why it is refused) and the warnings (lens mode, polarisation) of the window's Add / Start. Sends nothing. |
+| `scan_list_file(path, steps=None)` | Read a scan list saved by the window's Save (steps not given), or save `steps` there (.json). |
 | `scan_list_start(steps, dry_run=True)` | The scan sequence: steps = [{"scan": id, "parameters": {...}}, ...], run in order. |
 | `scan_points(last=50)` | The last points of the current or last scan (spectra shortened). |
 | `scan_start(scan_id, parameters=None, dry_run=True)` | dry_run=True lists the actions and sends nothing (always allowed). |
 | `scan_status()` | - |
 | `scans()` | The scans with their parameters (types, defaults). |
 | `sections()` | - |
+| `set_beam_restart(on)` | The check box "Restart the scan after a beam loss" (off at every start of the program). |
+| `set_setup(setup)` | The Setup row: normal / beam_no_optic / no_beam_no_optic (test without beam). Changes how the scans are checked (anti-collision without optic bodies, VS.10 not asked without beam): acting. |
 | `status()` | - |
 | `tango_tools()` | Java tools of the main panel and of the ATK buttons: TangoRoot folder, Java, jars found, and the result of the last tools/atk_test.py run. Starts nothing. |
 | `unclassified()` | Devices in no panel yet, and the devices removed from the interface (with the reason). |

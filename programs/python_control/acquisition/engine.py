@@ -43,6 +43,9 @@ FRAME_FILE = "frame.npy"                    # the cut being integrated now (full
 # ScanManager.setup: the end station as it is (config "setup"): beam and focusing optic, beam without optic (ZP and
 # capillary parked), or neither (a test without beam)
 SETUPS = ("normal", "beam_no_optic", "no_beam_no_optic")
+SETUP_TITLES = {"normal": "Normal: beam on the sample, ZP or capillary in place",
+                "beam_no_optic": "Beam, no optic: ZP and capillary parked",
+                "no_beam_no_optic": "Test: no beam, no ZP / capillary"}
 
 
 def check_axis_value(config, axis, value, what=""):

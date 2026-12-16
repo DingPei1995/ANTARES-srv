@@ -31,7 +31,7 @@ About 15,000 lines of Python in 73 files (launchers and empty `__init__.py` incl
   (`Data_Acquisition.pyw`, with the scan engine `acquisition/`) and the Data viewer
   (`Data_Viewer.pyw`, files only). They share no memory.
 - **Agents** use `api/service.py` through HTTP or MCP. **Every new function must be added
-  to `api/service.py`, `api/http_server.py` and `mcp_server/server.py`, then regenerate
+  to `api/service.py`, `api/http_server.py` and `mcp_server/server.py` (its words to `mcp_server/intent.py`), then regenerate
   `mcp_server/API.md` (`python -m mcp_server.catalog --write`).** ARPES viewer is the reference for the
   agent interface (protocol, readOnlyHint, generated reference, token file of the HTTP API).
 
@@ -166,7 +166,9 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 |---|---|---|---|
 | `api/service.py` | Everything an agent may ask, with the agent rules | Important | Yes |
 | `api/http_server.py` | Local JSON API (`127.0.0.1:8765` main panel, `8766` Data acquisition) | Important | Yes (simulation) |
-| `mcp_server/server.py`, `mcp_server/__main__.py` | MCP server over stdio (`python -m mcp_server`), 34 tools (`get_scan_cut`: EDC / MDC of a cut), `ACTING` = the 10 tools that act | Important | stdio, `tests/test_catalog.py` |
+| `mcp_server/server.py`, `mcp_server/__main__.py` | MCP server over stdio (`python -m mcp_server`), 53 tools (`get_scan_cut`: EDC / MDC of a cut; everything of Data acquisition, sent to the running Data acquisition program), `ACTING` = the 18 tools that act | Important | stdio, `tests/test_catalog.py`, `tests/test_agent_acquisition.py` |
+| `mcp_server/intent.py` | `interpret_request`: the person's words (English) -> the call, or numbered options when not sure (for small local models) | Important | `tests/test_agent_acquisition.py` |
+| `mcp_server/local_chat.py` | `python -m mcp_server.local_chat`: a local model (llama.cpp, OpenAI-compatible) in a terminal chat; two tools; the person says `[y/N]` before every call that acts | Optional | `tests/test_agent_acquisition.py` (fake model server) |
 | `mcp_server/protocol.py` | The MCP protocol: the same file as ARPES viewer's `agent/protocol.py` (keep identical) | Critical | `tests/test_catalog.py` |
 | `mcp_server/catalog.py`, `mcp_server/API.md` | The agent's reference, generated from the tools, the HTTP routes and `api/service.py` (`python -m mcp_server.catalog --write`) | Important, Generated | `tests/test_catalog.py` |
 | `api/bridge.py` | Port + random token of the running program's HTTP API in `~/.antares_supervision/agent_bridge_<program>.json` (as ARPES viewer's agent bridge); `request()` client | Important | Simulation |

@@ -12,6 +12,25 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Python Control, agents: a value written through the API or MCP is checked as in the windows.** `write_attribute`
+  went straight to the device: no staff motor limits (the panels' fields check them), no axis limits, no
+  anti-collision (only scans had it). Now: the staff's motor limits, the limits of a scan axis and, for the axes of
+  the stage model (S-T, S-N, S-Z, S-Rn, S-Rz, PI X, PI Y, ZP S, CAP S), the anti-collision model on the positions
+  read now (a rotation checked every degree on the way); when the model cannot be used the write is refused too
+  (`api/service.py` `motion_checks`).
+- **Everything of Data acquisition in the API and MCP** (owner: the AI mode should cover every operation): setup,
+  restart after a beam loss, the data connection (connect / folder / disconnect / browse; a proposal's password is
+  never sent through an agent, only `com-antares` connects there), the Data format card, scan lists (check, save,
+  load), its state. Refused without agent control and while a scan runs (here or in another program), as the
+  greyed-out window. The MCP server sends these tools and the scan tools to the running Data acquisition program
+  (new `POST /api/tools/<tool>`), so they act on that program and show in its window; 53 tools, 18 act
+  (`SETUP_TITLES` moved to `acquisition/engine.py`).
+- **Small local models** (owner: understand the person's words, offer the possible readings when not sure):
+  `interpret_request` (`mcp_server/intent.py`) turns a request into the call, or into numbered options ("stop" ->
+  stop the scan / stop all motors / stop the one-key position; "move S-T by 0.1" -> the absolute target read now, or
+  only read); `python -m mcp_server.local_chat` runs a model of a local OpenAI-compatible server (llama.cpp) with two
+  tools, and the program asks the person `[y/N]` before every call that acts. Tests: `tests/test_agent_acquisition.py`
+  (59 checks, a fake model server). Docs: Python Control README, `mcp_server/README.md`, the technical document.
 - **Python Control, tab layout: Trend / Jive / Astor entries stayed blue.** Their entries in the left list open
   another window or program (no page in the list), so they were never unchecked once clicked. They are no longer
   checkable: a click opens the tool and the entry keeps its normal colour (`ui/shell.py` `add_card`; check in

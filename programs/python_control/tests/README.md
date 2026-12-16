@@ -7,6 +7,7 @@
 | `test_presets_interlock.py` | 62: layout, HU60 / HU256 lock, polarisation per undulator and its energy range, one-key positions, emergency, agent rules |
 | `test_tango_backend.py` | 49: real PyTango with local test devices |
 | `test_catalog.py` | 10: MCP protocol and generated reference |
+| `test_agent_acquisition.py` | 59: agents and Data acquisition: write checks (motor limits, axis limits, anti-collision), setup / beam-loss restart / data connection / data format / scan lists through the API and MCP, forwarding to the running program, `interpret_request`, the local-model chat with a fake model server |
 | `test_acquisition_modes.py` | 109: tango / direct modes (fake GenAcqTE TCP server), ScanServer, dry runs, Analyser page, API / MCP |
 | `test_scan_window_fixes.py` | 32: motor DISABLE waited for, read-back positions, time left, Map/Cut rough motors, forms named after the motors, remembered parameters, viewer map size / exact pixels |
 

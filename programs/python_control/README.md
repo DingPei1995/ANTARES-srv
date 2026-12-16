@@ -512,7 +512,9 @@ setting, `Start`.
 
 Rules on top of the read-only switch (`api/service.py`): only devices of the interface;
 acting needs `read_only: false` **and** `agent_control_enabled: true`; only the commands
-and set-points the interface offers.
+and set-points the interface offers. A value written to a set-point is checked as in the windows
+(2026-12-16): the staff's motor limits, the limits of a scan axis and, for the sample stage, the piezo,
+ZP S and CAP S, the anti-collision model on the positions read now (a rotation checked on the way).
 
 **Same conventions as ARPES viewer** (the reference for Ding's programs). The agent's reference is
 generated from the program: **`mcp_server/API.md`** (`python -m mcp_server.catalog --write` after every
@@ -544,13 +546,29 @@ bridge of ARPES viewer; `api/bridge.py`, from Python `bridge.request("scans/stat
 | `POST /api/scans/<id>/dry_run`, `/api/scans/list/dry_run` | Lists the actions, sends nothing. Body `{"parameters": {...}}` or `{"steps": [...]}` |
 | `POST /api/scans/<id>/start`, `/api/scans/list/start`, `/api/scans/pause|resume|stop` | **Acts** (start) |
 | `POST /api/devices/…/commands/<cmd>`, `…/attributes/<attr>` | **Acts** |
+| `GET /api/acquisition`; `POST /api/acquisition/setup`, `/beam_restart` | Data acquisition's state; its setup and the restart after a beam loss (**act**) |
+| `GET /api/acquisition/data`, `/data/browse?folder=`; `POST /api/acquisition/data/connect`, `/folder`, `/disconnect` | The data connection (**act**; a proposal's password is never sent through an agent: only `com-antares`) |
+| `GET /api/acquisition/format`; `POST /api/acquisition/format`, `/format/reset` | The Data format card (**act**) |
+| `POST /api/scans/list/check` | Points and warnings of a scan list; sends nothing |
+| `POST /api/interpret` `{"text": ...}` | A request in words -> the call, or numbered options to ask about |
+| `GET /api/tools`; `POST /api/tools/<tool>` `{"arguments": {...}}` | Any MCP tool, same rules |
 
 **MCP server**: `python -m mcp_server` (or `mcp_server/server.py`), a separate process started by the
 MCP client; no extra package. The protocol is `mcp_server/protocol.py`, the same file as ARPES viewer's
-`agent/protocol.py`: `readOnlyHint` on every tool (false for the 10 that act), an error inside a tool comes
+`agent/protocol.py`: `readOnlyHint` on every tool (false for the 18 that act), an error inside a tool comes
 back as a tool error with its text, a missing argument says what the tool takes, batches. `--list-tools`
-marks the acting tools. 34 tools (`get_scan_cut`, `list_panels`, `get_tango_tools`, `get_panel`, `get_layout`, `get_emergency`,
-`emergency_action`, `scan_list`, `read_vacuum_overview`, `list_presets`, `go_preset`…).
+marks the acting tools. 53 tools: the beamline (panels, equipment, vacuum, presets, emergency, set-points,
+commands) and everything of Data acquisition (scans, scan lists, setup, restart after a beam loss, data
+connection, data format). The tools of Data acquisition go to the running Data acquisition program (its HTTP
+API), so they act on that program and show in its window; when it does not run, they run in the MCP process and
+say so.
+
+**Small local models** (2026-12-16): `interpret_request` turns the person's words (in English: the model
+translates) into the call to make, or, when it is not sure, into numbered options that the model shows to the
+person (`mcp_server/intent.py`; e.g. "stop" -> stop the scan / stop all motors / stop the one-key position).
+`python -m mcp_server.local_chat` is a chat in the terminal with a model of an OpenAI-compatible server on this
+computer (llama.cpp `llama-server ... --jinja`; setting `local_llm`): by default the model gets only two tools,
+`interpret_request` and `run_tool`, and the program itself asks the person `[y/N]` before every call that acts.
 
 ```json
 {"mcpServers": {"antares": {"command": "python",
@@ -558,8 +576,8 @@ marks the acting tools. 34 tools (`get_scan_cut`, `list_panels`, `get_tango_tool
 ```
 
 **Rule for developers: every new function of the interface must also be added to
-`api/service.py`, `api/http_server.py` and `mcp_server/server.py`, then `python -m mcp_server.catalog --write`
-(the agent's reference `mcp_server/API.md`). ARPES viewer is the reference for the agent interface.**
+`api/service.py`, `api/http_server.py` and `mcp_server/server.py` (and its words to `mcp_server/intent.py`),
+then `python -m mcp_server.catalog --write` (the agent's reference `mcp_server/API.md`). ARPES viewer is the reference for the agent interface.**
 
 ## Connecting to the real Tango system
 

@@ -16,6 +16,8 @@ DEFAULTS = {
     "api_enabled": True,            # local HTTP API, started with the window
     "api_host": "127.0.0.1",        # keep 127.0.0.1: reachable from this computer only
     "api_port": 8765,
+    "local_llm": {"base_url": "http://127.0.0.1:8080/v1", "model": "local", "temperature": 0.2,
+                  "max_tokens": 1024, "api_key": ""},   # mcp_server/local_chat.py: an OpenAI-compatible server (llama.cpp)
     "api_token": "",                # empty: a new random token at each start (api/bridge.py); requests carry X-API-Token
     "confirm_on_close": True,       # ask before closing the window
     "poll_period_s": 2.0,           # motors, valves and everything else: every 2 s
