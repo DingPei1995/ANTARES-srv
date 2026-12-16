@@ -12,6 +12,14 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Salsa configurations checked** (owner: the Salsa folder of COOX copied to the Test-data repository; only the
+  check that Data acquisition reads the right sources is needed now, the rest kept for later):
+  `docs/python_control/SALSA_REFERENCE.md`. Every Tango source read by both Salsa and Data acquisition (sample, PI,
+  ZP, OSA, pinhole, M1A, mono, beamline energy, both diodes, the MBS image and its axes, DeflX, the CX0 camera of
+  the MCP) has the same device and attribute; not seen in Salsa: the capillary motors, slit gaps, grating / mirror Rx,
+  exit slit position, M3Z / M4Z. The scans run in the last month (historic.log) all have their Data acquisition scan.
+  Kept for later: motor vs diode / Io scans, mono x undulator maps, gas cell, XIA, the MCP ROI counters and parser
+  (SigRay vs MCP). No program change.
 - **Print / PDF in the programs** (owner, after the demos). Python Control: Print / PDF... (Ctrl+P) in every window's
   title bar (tab layout: the program's, for the page shown or the overview); prints or saves as PDF the picture of the
   page, every value / state / valve it shows (where, unit, colour of its level), its tables and logs; the trend adds

@@ -134,6 +134,8 @@ server (its line "waits: a scan runs in another Data acquisition program").
 - Data writing from srv11 / srv12 (decided 2026-12-01, srv5 short of memory): watch the free space of the spool
   (staging of proposals) and the gzip CPU on srv11 for SPEM with 800 slices.
 - Motors moved by hand from a panel during a scan are not locked (only scans lock each other).
+- Salsa features kept for later (`docs/python_control/SALSA_REFERENCE.md` section 2): motor vs diode / Io scans,
+  mono x undulator maps, gas cell, XIA, MCP ROI counters / parser for SigRay vs MCP. Not wanted now (owner 2026-12-16).
 
 ## 3. Facts about srv11 / srv12
 
