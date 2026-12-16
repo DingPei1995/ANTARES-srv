@@ -1,0 +1,19 @@
+# Moteur HEASON
+# Sample
+i12-m-cx1/ex/sample-mt_sn/position
+i12-m-cx1/ex/sample-mt_st/position
+i12-m-cx1/ex/sample-mt_sz/position
+i12-m-cx1/ex/sample-mt_srn/position
+i12-m-cx1/ex/sample-mt_srz/position
+#Zone Plate and OSA
+i12-m-cx1/op/zp-mt_zs/position
+i12-m-cx1/op/zp-mt_zx/position
+i12-m-cx1/op/zp-mt_zz/position
+
+i12-m-cx1/op/osa-mt_os/position
+i12-m-cx1/op/osa-mt_ox/position
+i12-m-cx1/op/osa-mt_oz/position
+# pinhole
+i12-m-cx1/op/pin-mt_ps/position
+i12-m-cx1/op/pin-mt_px/position
+i12-m-cx1/op/pin-mt_pz/position

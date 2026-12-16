@@ -4,7 +4,8 @@ logs/
 # written by the programs while they run (results, trends, their logs and work folders)
 programs/python_control/logs/
 programs/python_control/scan_results/
-programs/python_control/config/trends/
+programs/python_control/config/trends/*
+!programs/python_control/config/trends/library/
 programs/beamtime_assistant/logs/
 programs/beamtime_assistant/data/
 programs/beamtime_assistant/agent_workflow.md

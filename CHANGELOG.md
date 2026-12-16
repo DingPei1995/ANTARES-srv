@@ -19,7 +19,8 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
   (`ui/trend_chooser.py`) lists them with a filter and their curves, marks the curves no longer in the Tango library
   (Keithleys, manipulator motors, valve states...), then starts the ATK Trend with the file (a list becomes an ATK
   file: pressures left in log). This program's trend window gets a "Saved trend" drop-down. API / MCP
-  `list_saved_trends`. Tests: `programs/python_control/tests/test_trend_library.py`.
+  `list_saved_trends`. Tests: `programs/python_control/tests/test_trend_library.py`. The two .gitignore files kept all
+  of `config/trends/` out (the trends people save): `config/trends/library/` is delivered now, a test checks it.
 - **HEASON anticollision: what it is, and a read-only server test of its limits (`tools/test_heason.sh`).** The old
   script of the Test-data repository (HEASON_anticollision, a py3 copy) only switches the PowerPMAC controller's own
   anticollision of the 11 main-chamber motors (SN SRz SRn ST SZ, OSA, ZP) on or off, via

@@ -50,6 +50,9 @@ def main():
     check("a list: pressures on the left (log), the other values on the right, the comments as labels",
           all((c["axis"] == "y1") == (c["attribute"].lower() == "pressure") for c in cx1["curves"])
           and cx1["axes"]["y1"]["log"] and any(c["label"] for c in cx1["curves"]), cx1["curves"][:3])
+    import subprocess
+    ignored = subprocess.run(["git", "check-ignore", "-q", degas["path"]], cwd=ROOT).returncode == 0
+    check("the library is delivered (not ignored by git, as the trends people save are)", not ignored)
     flagged = {e["title"]: e["unknown"] for e in entries if e["unknown"]}
     check("curves not in the Tango library are flagged (Keithleys, the manipulator motors, valve states)",
           known is None or ("Keithleys - 2450 1" in flagged and "ManipulatorMotor" in flagged
