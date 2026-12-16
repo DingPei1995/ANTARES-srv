@@ -91,11 +91,6 @@
  ],
  "python_control:test_acquisition_modes": [
   {
-   "date": "2026-12-15 13:02",
-   "host": "vm",
-   "seconds": 85.5
-  },
-  {
    "date": "2026-12-15 13:16",
    "host": "vm",
    "seconds": 80.1
@@ -139,6 +134,11 @@
    "date": "2026-12-16 22:15",
    "host": "vm",
    "seconds": 93.7
+  },
+  {
+   "date": "2026-12-16 22:31",
+   "host": "vm",
+   "seconds": 91.5
   }
  ],
  "python_control:test_agent_acquisition": [
@@ -733,6 +733,11 @@
    "date": "2026-12-16 22:09",
    "host": "vm",
    "seconds": 3.7
+  },
+  {
+   "date": "2026-12-16 22:29",
+   "host": "vm",
+   "seconds": 3.6
   }
  ],
  "python_control:test_trend_library": [

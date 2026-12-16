@@ -297,7 +297,9 @@ the confirmation box and press **Move**.
 exactly where the configuration says (it can sit 0–2 mm off), so look around with the piezo. **Data acquisition** →
 **SPEM**: *Image* **fine** (piezo: X (slow) = PI X, Y (fast) = PI Y), PI X from 0 to 300 µm, PI Y from 0 to 300 µm,
 a step of e.g. 10 µm; the analyser settings in fixed mode (an energy where the sample shines, e.g. a core level or
-the valence band). **Start**. The Data viewer opens with the first data.
+the valence band). If you know how long the SPEM may take, type it in **Time budget** (minutes) and press **Fit**:
+it sets *Nb scans* (the number of frames; the step time you chose is kept), or the steps if you choose *Points*
+(set the analyser first). **Start**. The Data viewer opens with the first data.
 
 ![SPEM in Data acquisition](../python_control/screenshots/22_acquisition_spem.png)
 
@@ -305,7 +307,8 @@ the valence band). **Start**. The Data viewer opens with the first data.
 back to step 3 with the position found.)
 
 **Step 5 — The sample found: Data viewer → Go to, then centre the piezo.** In the **Data viewer**, click the pixel of
-the sample on the SPEM image: the button under the image becomes **Go to PI X …, PI Y …** — press it; Data
+the sample on the SPEM image (a click on the image only moves the cursor; nothing is drawn unless a drawing button
+is pressed, see steps 6 and 7): the button under the image becomes **Go to PI X …, PI Y …** — press it; Data
 acquisition asks first, checks and moves the piezo there. Then in Targets & positions, Stage & Optics: **Read the
 motors now** (the fields now hold the PIX / PIY where the sample is) and **Centre the piezo**: ST / SZ that put the
 same point on the beam with the piezo back at 150 / 150 µm (SN kept, the optic refocused). Answer *Yes* to correct
@@ -314,20 +317,32 @@ placed). **Go to position…** → **Move**.
 
 ![The SPEM in the Data viewer: click the sample, Go to PI X, PI Y](../python_control/screenshots/32_viewer_spem.png)
 
-**Step 6 — Focus scan on an edge of the sample, Data viewer → go to the best focus.** **Data acquisition** → **Focus
-Scan**: the focusing optic (ZP or Capillary), the fast axis across the edge (S-Z for a horizontal edge; the piezo
-axis that is not scanned is set with **Set PI X / PI Y now…**), ZP S (slow) over e.g. ±150 µm around now, the fast
-axis over e.g. ±0.5 mm across the edge. **Start**. In the Data viewer, click the point where the edge is sharpest:
-the button becomes **Go to ZP S …** (only the optic moves) — press it.
+**Step 6 — Focus scan on an edge of the sample, Data viewer → go to the best focus.** The quickest way: on the SPEM
+in the Data viewer press **Focus line**, draw a line across an edge of the sample (it is kept horizontal or
+vertical: along PI X or PI Y, from the first point to the second) and press **Send parameters to scan**: the
+**Focus Scan** window of Data acquisition opens with that fast axis, its range and the other piezo axis fixed on the
+line. Or set it by hand in **Data acquisition** → **Focus Scan**: the focusing optic (ZP or Capillary), the fast axis
+across the edge (S-Z for a horizontal edge; the piezo axis that is not scanned is set with **Set PI X / PI Y now…**),
+the fast axis over e.g. ±0.5 mm across the edge. ZP S (slow) over e.g. ±150 µm around now. **Start**.
+In the Data viewer the Focus image is drawn with the optic (ZP S / CAP S) vertical. At the end of the scan the viewer
+**recommends the focus**: the line under the image gives ZP S (to 0.01) and the spot width; the cursor is already on
+it and the button reads **Go to ZP S …** (only the optic moves) — press it. If the scan's steps were coarser than
+0.01, **Refine around the focus** fills a finer Focus scan around it (Start it, then Go to again). *Find the focus*
+does it again on a scan opened from a file.
 
 ![Focus Scan](../python_control/screenshots/23_acquisition_focus.png)
 
-**Step 7 — SPEM fine scan.** SPEM again, *fine*, on the sample only: a smaller PI X / PI Y range around it with a
-finer step (e.g. 2 µm), now in focus. Choose the point to measure on it and bring it there as in step 5 (Data
+**Step 7 — SPEM fine scan.** SPEM again, *fine*, on the sample only: on the first SPEM in the Data viewer press
+**Next region (box)**, draw a box around the sample and press **Send parameters to scan**: the SPEM window opens
+with that PI X / PI Y range (choose a finer step, e.g. 2 µm), now in focus. (A box on a Focus image gives the next
+Focus scan the same way.) Choose the point to measure on it and bring it there as in step 5 (Data
 viewer → Go to, Read the motors now, Centre the piezo, Go to position…).
 
 **Step 8 — Map on the sample; the rotation from the constant-energy contour.** **Data acquisition** → **Map/Cut**: a
-deflector map (DeflX) at the point. In the Data viewer (or in ARPES viewer, with *Quick add…*) look at the map at
+deflector map (DeflX) at the point. Its *Sample positions* table is filled with **Add current position** (the
+stage now) or **Add viewer cursor** (the point the Data viewer's cursor is on, on a SPEM). Set the energy regions
+(Analyser Setting, with their DeflX range and step) first; then **Time budget** (minutes) and **Fit** set their
+*Nb scans* (the step time and the DeflX are kept). For a long map tick the **During scans** boxes (section 8b). In the Data viewer (or in ARPES viewer, with *Quick add…*) look at the map at
 constant energy (e.g. at E_F): from the symmetry of the equal-energy contour (the high-symmetry directions, e.g. the
 mirror lines or the Γ-K direction of a 6-fold contour) read the angle by which the sample must turn in plane so that
 the wanted direction lies along (or across) the slit. That angle is the change of **SRn**.
@@ -369,6 +384,19 @@ connection and *Show in the Beamtime Assistant* brings the main panel to the fro
 
 ![Data acquisition](images/17_data_acquisition.png)
 
+Above the cards:
+
+- **Current optics** — the same choice as the main panel's (section 2): changing it in one changes it in the other.
+- **During scans** — three boxes, off at every start (their tooltips explain them):
+  - *Restart after beam loss*: a beam loss closes VS.10 and pauses the scan; when the beam is back the scan goes
+    back a few points and goes on;
+  - *Keep intensity (M1A)*: the photodiode upstream of the main chamber is read every 5 min; a change of more than
+    5 % (up or down) is corrected by M1A (at most 300 UU at a time), after the point being measured is saved;
+  - *Keep sample point (drift)*: asks for a fine SPEM with contrast and the point marked on it (**Reference …**);
+    small SPEMs around the point every 10 min bring PI X / PI Y back onto it.
+  Without beam nothing is corrected. Every correction is written in the data with the two points it falls between.
+  A scan measuring for more than 4 h asks at its Start whether to use the two corrections.
+
 | Card | What |
 |---|---|
 | Analyser (GenAcqTE.vi) | the MBS analyser as on the LabVIEW front panel, with its E vs K image |
@@ -383,6 +411,13 @@ connection and *Show in the Beamtime Assistant* brings the main panel to the fro
 
 - **Opening a card sends nothing and runs nothing.** A scan or a dry run only starts from its own
   button; the Data viewer opens when a scan has its first data.
+- **Time budget** (Map/Cut and the fine SPEM): the time a scan may take, in minutes; *Fit* changes the number of
+  frames (Nb scans), never the step time; for a SPEM it can change the points instead.
+- **Photon Energy Scan**: *Window follows hv* (on by default) moves the energy window with the photon energy (set
+  for hv initial, moved by hv − hv initial); *Gold E_F calibration* keeps the Fermi edge at the same place on the
+  analyser's energy axis, once the calibration is measured on gold.
+- **Scan sequence → Add photon energy / polarisation…**: the polarisation is chosen from the list of the undulator
+  in use, the one now first (*LH (now)*: no change); those without flux at the energy typed are greyed out.
 - **Until the project folder is connected** the measurement windows are locked (on the beamline servers).
 - **Reading and writing as Python Control's own program**: on the servers the access switch decides (WRITE: scans
   and moves are sent, each one confirmed and logged by Python Control); read only otherwise. On the digital twin,

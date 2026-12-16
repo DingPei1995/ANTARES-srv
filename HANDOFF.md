@@ -10,6 +10,10 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 1. To check on srv11 / srv12
 
+**Scan timing file (2026-12-16):** if the Python Control tests were run on srv11 / srv12 after today's updates, look
+at `~/.antares_supervision/scan_timing.jsonl`: lines whose "backend" is not "tango" came from tests (fixed since):
+remove them.
+
 **Three server tests waiting (2026-12-16), one double-click runs them all ("ANTARES server test"):**
 `test_m1a_lock.sh` (WITH beam; without, it only checks that nothing moves), `test_scan_timing.sh` (no beam; 15-40
 min: the analyser Fixed / Swept and rough SPEMs in 1 mm S-T windows at -4, -2, +2, +4), `test_motor_disable.sh` (no

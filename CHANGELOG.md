@@ -12,6 +12,16 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Documentation brought up to date**: the user guide (`docs/beamtime_assistant/USER_GUIDE.md`: the SPEM's time
+  budget, the viewer's click = cursor, *Focus line* and *Next region (box)* with *Send parameters to scan*, the
+  recommended focus and *Refine*, Map/Cut's *Add current position* / *Add viewer cursor* and its budget, Data
+  acquisition's *Current optics* and *During scans*, the long-scan question, the Photon Energy window, the
+  polarisation list), Python Control's and the guide's screenshots (taken again), the technical document.
+- **Scan timing records only from the real Tango backend** (found while taking the screenshots: a test's fake Tango
+  backend, named "tango-test", had written 21 records to the home folder; some tests even call theirs "tango"):
+  `scan_timing.real_beamline` checks the backend class itself (also behind the direct mode's router). If the tests
+  were run on srv11 / srv12 after today's updates, `~/.antares_supervision/scan_timing.jsonl` may hold such records:
+  their "backend" field is not "tango" - remove those lines.
 - **Data viewer: drawing only with its own buttons** (owner: the box and the cursor should not conflict; no hidden
   menus). Before, a press always moved the cursor, also when it started a box. Now a click on the image is only the
   cursor; "Next region (box)" (SPEM and Focus images: the next scan of the same kind - SPEM ranges, or the Focus

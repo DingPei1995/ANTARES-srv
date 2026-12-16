@@ -195,6 +195,21 @@ def timing_tests():
           model is not None and abs(model["coef"][0] - 1.02) < 1e-6 and abs(model["coef"][1] - 0.4) < 1e-6
           and abs(model["coef"][2] - 6.0) < 1e-6 and abs(model["coef"][3] - 1.0) < 1e-6, model)
     check("report: readable", any("per unit of S-T" in line for line in scan_timing.report(synthetic)))
+    from tango_access.backend_route import RoutingBackend
+    from tango_access.backend_tango import TangoBackend
+
+    class FakeTango(SimBackend):
+        name = "tango"                                  # as some tests call their fake backend
+
+    class Gw(object):
+        def __init__(self, backend):
+            self.backend = backend
+    real = object.__new__(TangoBackend)
+    check("records only on the real Tango backend (also behind the direct mode's router); never the simulation or a "
+          "test's fake 'tango'", scan_timing.real_beamline(Gw(real))
+          and scan_timing.real_beamline(Gw(RoutingBackend(real, {})))
+          and not scan_timing.real_beamline(Gw(FakeTango(None, snapshot=False)))
+          and not scan_timing.real_beamline(Gw(SimBackend(None, snapshot=False))))
 
 
 def ui_tests():
