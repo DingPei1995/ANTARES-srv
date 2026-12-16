@@ -433,6 +433,9 @@ def main():
     trend.close()
     started, upstream_start = [], atk_trend.start
     ctx.gateway.backend.name = "tango"                  # as on the beamline (nothing reaches a real device)
+    import ui.trend_chooser as trend_chooser           # the "what to read?" window (tests/test_trend_library.py):
+    upstream_choose = trend_chooser.choose              # answered "Empty trend" here, as the Trend opened before
+    trend_chooser.choose = lambda parent=None: ("empty", None)
     try:
         atk_trend.start = lambda gw, st, f=None, wait_s=2.0: started.append(f) or "ATK Trend started"
         before = len(ctx.windows)
@@ -448,6 +451,7 @@ def main():
         fallback.close()
     finally:
         atk_trend.start = upstream_start
+        trend_chooser.choose = upstream_choose
         del ctx.gateway.backend.name
     pump(0.2)
     check("a closed trend stops its reader thread", trend.sampler._stop.is_set())

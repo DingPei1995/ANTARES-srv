@@ -709,7 +709,7 @@ BLOCKS = [
         "The HTTP API listens on `127.0.0.1` only (8765 main panel, 8766 Data acquisition). Each start writes a random "
         "token to `~/.antares_supervision/agent_bridge_<program>.json`, readable by the user only; every request must "
         "carry it in `X-API-Token`.",
-        "The MCP server (`python -m mcp_server`) is a separate process over stdio with 53 tools; the 18 that act are "
+        "The MCP server (`python -m mcp_server`) is a separate process over stdio with 54 tools; the 18 that act are "
         "marked `readOnlyHint: false`. The tools of Data acquisition (scans, scan lists, setup, restart after a beam "
         "loss, data connection, data format) are sent to the running Data acquisition program (`POST "
         "/api/tools/<tool>` of its API), so that they act on that program and show in its window.",

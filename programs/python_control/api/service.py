@@ -674,6 +674,16 @@ class Service(object):
             json.dump({"type": "antares-scan-list", "steps": steps}, fh, indent=1)
         return {"file": path, "saved": len(steps)}
 
+    # ---- the saved trends (config/trends/library/, runtime/trend_library.py) ----------------------------------
+    def saved_trends(self):
+        """The saved trends offered when the Trend opens: the ATK Trend's own files and the attribute lists, with
+        their curves and the curves not in the Tango library. Read only (a trend only reads)."""
+        from runtime import trend_library
+        return [{"id": e["id"], "title": e["title"], "kind": e["kind"], "refresh_s": e.get("refresh_s"),
+                 "curves": ["%s/%s (%s)" % (c["device"], c["attribute"], c["axis"]) for c in e["curves"]],
+                 "not_in_tango_library": e["unknown"]}
+                for e in trend_library.catalogue(known=trend_library.known_attributes())]
+
     # ---- acting ----------------------------------------------------------
     def _can_act(self):
         return not self.gateway.read_only and bool(self.settings.get("agent_control_enabled"))

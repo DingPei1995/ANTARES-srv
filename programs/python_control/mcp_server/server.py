@@ -146,6 +146,8 @@ TOOLS = [
           "the staff's motor limits, the limits of a scan axis and, for the sample stage, piezo, ZP S and CAP S, "
           "the anti-collision model on the positions read now; a refusal sends nothing.",
           {"device": DEVICE, "attribute": {"type": "string"}, "value": {}}, ["device", "attribute", "value"]),
+    _tool("list_saved_trends", "The saved trends offered when the Trend opens (the ATK Trend's own files and "
+          "attribute lists of config/trends/library/): their curves, and those not in the Tango library. Reads only."),
     # ---- Data acquisition, besides the scans (2026-12-16) ----
     _tool("interpret_request", "Turn the person's request (in English words) into the tool to call. Answer "
           "'clear': call its next_call. 'unclear': show the person the numbered options and ask which one is "
@@ -252,6 +254,8 @@ def call_tool(service, name, a, forward=True):
 
 
 def _call(service, name, a):
+    if name == "list_saved_trends":
+        return service.saved_trends()
     if name == "interpret_request":
         from mcp_server import intent
         return intent.interpret(a["text"], service)

@@ -7,6 +7,7 @@
 | `test_presets_interlock.py` | 62: layout, HU60 / HU256 lock, polarisation per undulator and its energy range, one-key positions, emergency, agent rules |
 | `test_tango_backend.py` | 49: real PyTango with local test devices |
 | `test_catalog.py` | 10: MCP protocol and generated reference |
+| `test_trend_library.py` | 16: the saved trends (every file read, an ATK file made of a list), the chooser (groups, filter, last choice), the trend window's drop-down, on Tango the chooser before the ATK Trend (Cancel opens nothing) |
 | `test_alarm_notifier.py` | 25: the alarm notifier (off until enabled; one email per category and episode, worse, back to normal, reopen, daily cap; the fixed red / yellow / green format, English and French; sending through PyAlarm) |
 | `test_agent_acquisition.py` | 59: agents and Data acquisition: write checks (motor limits, axis limits, anti-collision), setup / beam-loss restart / data connection / data format / scan lists through the API and MCP, forwarding to the running program, `interpret_request`, the local-model chat with a fake model server |
 | `test_acquisition_modes.py` | 109: tango / direct modes (fake GenAcqTE TCP server), ScanServer, dry runs, Analyser page, API / MCP |

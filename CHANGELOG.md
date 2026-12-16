@@ -12,6 +12,22 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Trend: what to read is chosen when it opens** (owner: no folder to look for, no config to open step by step).
+  The beamline's saved trends (owner's Test-data repository) are in `programs/python_control/config/trends/library/`:
+  `atk/` the ATK Trend's own files (Config_Trends: 16, of which 2 saved without curves are not offered) and `lists/`
+  the attribute lists of the ATK Tuning panel (ConfigTuning: 15; the `~` editor copies left out). On Tango a window
+  (`ui/trend_chooser.py`) lists them with a filter and their curves, marks the curves no longer in the Tango library
+  (Keithleys, manipulator motors, valve states...), then starts the ATK Trend with the file (a list becomes an ATK
+  file: pressures left in log). This program's trend window gets a "Saved trend" drop-down. API / MCP
+  `list_saved_trends`. Tests: `programs/python_control/tests/test_trend_library.py`.
+- **HEASON anticollision: what it is, and a read-only server test of its limits (`tools/test_heason.sh`).** The old
+  script of the Test-data repository (HEASON_anticollision, a py3 copy) only switches the PowerPMAC controller's own
+  anticollision of the 11 main-chamber motors (SN SRz SRn ST SZ, OSA, ZP) on or off, via
+  `pbr.antares/ca/heason-anticollision-ctrl_dataviewer` (password, then a code written to Admin_CTRL; its log shows
+  it switched 2022-06 .. 2023-01). The Tango library of 2026-12-07 found it OFF and its limits and positions all 0
+  (SN 0 while the motor was at 64.6 mm): its limits are not known. The test reads them live beside the motors' own
+  software limits and Python Control's motor limits; nothing is switched or written. The py3 copy cannot work as
+  written: Python 3 salts hash() per process, so its password check and the code it writes change at every start.
 - **Colour email test done (srv12 14:09; archived): srv12 cannot send email.** Its postfix has no relayhost and
   srv12 cannot resolve synchrotron-soleil.fr ("Name service error ... Host not found"): both test emails stayed in
   the queue, none arrived. With the direct SMTP refused earlier ("Relay access denied"), only srv10's PyAlarm can

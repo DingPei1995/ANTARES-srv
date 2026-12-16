@@ -1,6 +1,6 @@
 # mcp_server/ - MCP server for AI agents
 
-`python -m mcp_server` (stdio). 53 tools; the 18 that act are marked `readOnlyHint: false` (`ACTING` in `server.py`).
+`python -m mcp_server` (stdio). 54 tools; the 18 that act are marked `readOnlyHint: false` (`ACTING` in `server.py`).
 
 | File | Role |
 |---|---|

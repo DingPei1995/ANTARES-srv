@@ -30,6 +30,7 @@ DEFAULTS = {
     "poll_serial_groups": ["i12-m-cx1/prep/prevac*"],   # devices of one controller: read one after the other
     "tango_root": "",               # TangoRoot folder for the ATK buttons; empty = \\\\deviceservers\\tango-root, then ../TangoSetting
     "java": "",                     # full path of javaw.exe for ATK / Jive / Astor; empty = javaw found in the PATH
+    "trend_chooser": True,          # Trend on Tango: first "what to read?" (ui/trend_chooser.py, the saved trends)
     "trend_tool": "atk",            # Trend on Tango: "atk" = the ATK Trend of TangoRoot (runtime/atk_trend.py), "python" = ui/trend.py
     "log_read_errors": True,        # failed reads go to logs/tango_read_errors.log
     "release_connections_after_s": 60,   # Tango connections of devices no open window shows are dropped after this

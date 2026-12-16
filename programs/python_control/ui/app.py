@@ -116,8 +116,10 @@ class AppContext(object):
             from .trend import TrendWindow
             note = self._open_atk_trend(parent_window)
             if note is True:
-                return None                                     # the ATK Trend is open: nothing more here
-            window = self.open_window("trend", lambda parent: TrendWindow(self, parent, standalone=standalone),
+                return None                                     # the ATK Trend is open (or Cancel): nothing more here
+            entry, self._trend_entry = getattr(self, "_trend_entry", None), None
+            window = self.open_window("trend", lambda parent: TrendWindow(self, parent, standalone=standalone,
+                                                                          entry=entry),
                                       parent_window, unique=False)
             if window is not None and note:
                 window.statusBar().showMessage(note, 15000)
@@ -140,10 +142,20 @@ class AppContext(object):
         True: it started. Otherwise the Python trend opens: None, or the reason why ATK could not start."""
         if self.settings.get("trend_tool", "atk") != "atk" or self.gateway.backend.name != "tango":
             return None
-        from runtime import atk, atk_trend
+        from runtime import atk, atk_trend, trend_library
         default = os.path.join(atk_trend.FOLDER, "default.txt")
+        settings_file = default if os.path.isfile(default) else None
+        self._trend_entry = None
+        if self.settings.get("trend_chooser", True):     # owner 2026-12-16: choose what to read, no folder to find
+            from .trend_chooser import choose
+            choice, entry = choose(parent_window)
+            if choice is None:
+                return True                                     # Cancel: nothing opens
+            if choice == "open":
+                self._trend_entry = entry                       # for this program's trend if ATK cannot start
+                settings_file = trend_library.settings_file(entry)
         try:
-            text = atk_trend.start(self.gateway, self.settings, default if os.path.isfile(default) else None)
+            text = atk_trend.start(self.gateway, self.settings, settings_file)
         except (atk.AtkError, OSError) as exc:
             log.warning("ATK Trend not started: %s", exc)
             QMessageBox.warning(parent_window, "ATK Trend",

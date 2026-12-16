@@ -10,6 +10,14 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 1. To check on srv11 / srv12
 
+**HEASON anticollision (2026-12-16, current: `tools/test_heason.sh`, read only):** run it, upload
+`reports/heason_<server>_<time>.txt`. Then confirm the limits of the 11 main-chamber motors (Python Control's
+`config/motor_limits.json` vs the controller's) and decide whether the HEASON anticollision should be ON (it was
+OFF on 2026-12-07; switching it is the staff's, not this program's).
+
+**Trend chooser (2026-12-16):** open Trend from Python Control on srv11 / srv12: the "what to read?" window, then the
+ATK Trend with the chosen file (the Keithley trends: their devices were not in the Tango library on 2026-12-07).
+
 **Servers survey (done srv12 2026-12-16; archived):** the backup of the alarm configuration as it was before any
 edit is `~/.antares_backups/alarm_config_2026-12-16_125936.json` on the shared home: keep it. Run
 `tools/archive/test_servers.sh` again for a new backup after an edit. Open: srv5's TangoTest/1-3 are stopped (the test

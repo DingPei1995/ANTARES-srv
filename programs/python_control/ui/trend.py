@@ -361,7 +361,7 @@ class AddCurveDialog(QDialog):
 
 
 class TrendWindow(BaseWindow):
-    def __init__(self, ctx, parent_window=None, standalone=False, config_path=None):
+    def __init__(self, ctx, parent_window=None, standalone=False, config_path=None, entry=None):
         super(TrendWindow, self).__init__(ctx, "Trend", None, parent_window, standalone, emergency=False)
         self.curves = []
         self.axes = {a: {"log": False, "auto": True, "min": 0.0, "max": 1.0, "unit": ""} for a in ("y1", "y2")}
@@ -394,6 +394,15 @@ class TrendWindow(BaseWindow):
         self.span.setDecimals(1)
         self.span.valueChanged.connect(self._settings_changed)
         bar.addWidget(self.span)
+        bar.addWidget(label("Saved trend"))
+        self.saved = QComboBox()                        # owner 2026-12-16: the saved trends, no folder to look for
+        self.saved.setToolTip("The saved trends of config/trends/library/ (the ATK Trend's files and the attribute "
+                              "lists): choosing one replaces the curves")
+        self.saved.setMinimumWidth(260)
+        self._saved_entries = []
+        self._fill_saved()
+        self.saved.activated.connect(self._saved_chosen)
+        bar.addWidget(self.saved)
         bar.addStretch(1)
         for text, slot, tip in (("Load config...", self.load_config, "Curves and settings from a JSON file"),
                                 ("Save config...", self.save_config, "Curves and every setting to a JSON file"),
@@ -453,6 +462,8 @@ class TrendWindow(BaseWindow):
         self._show_title()
         if config_path:
             self._load(config_path)
+        elif entry is not None:
+            self.use_entry(entry)
 
     # ---- axis settings -----------------------------------------------------
     def _axis_box(self, axis, title):
@@ -711,6 +722,33 @@ class TrendWindow(BaseWindow):
                                 % (exc, path))
 
     # ---- files ---------------------------------------------------------------
+    def _fill_saved(self):
+        from runtime import trend_library
+        try:
+            self._saved_entries = trend_library.catalogue()
+        except OSError:
+            self._saved_entries = []
+        self.saved.clear()
+        self.saved.addItem("- choose -", None)
+        for entry in self._saved_entries:
+            self.saved.addItem("%s%s (%d)" % ("" if entry["kind"] == "atk" else "list: ", entry["title"],
+                                              len(entry["curves"])), entry["id"])
+
+    def _saved_chosen(self, index):
+        entry_id = self.saved.itemData(index)
+        entry = next((e for e in self._saved_entries if e["id"] == entry_id), None)
+        if entry is not None:
+            self.use_entry(entry)
+
+    def use_entry(self, entry):
+        """Show a saved trend (runtime/trend_library.py): its curves and axes replace the ones shown."""
+        from runtime import trend_library
+        self.apply_config(trend_library.trend_config(entry))
+        index = self.saved.findData(entry["id"])
+        if index >= 0:
+            self.saved.setCurrentIndex(index)
+        self.statusBar().showMessage("Saved trend: %s (%d curves)" % (entry["title"], len(entry["curves"])), 8000)
+
     def config(self):
         return {"type": "antares-trend", "version": 1, "saved": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "interval_s": self.interval.value(), "span_min": self.span.value(),

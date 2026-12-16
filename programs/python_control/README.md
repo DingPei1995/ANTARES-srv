@@ -163,6 +163,15 @@ its own buttons add attributes, choose Y1 / Y2, log scale, and load / save confi
 (2026-11-30). `"trend_tool": "python"` in `config/settings.json` keeps this program's trend window below; it also
 opens in simulation and when the ATK Trend cannot start (a box says why).
 
+**What to read is chosen first** (2026-12-16; `ui/trend_chooser.py`, `runtime/trend_library.py`): on Tango a window
+lists the saved trends of `config/trends/library/` - the ATK Trend's own files (`atk/`, the beamline's Config_Trends:
+pressures of CX1 / CX0, M1 PT100s and cooling, cryostat, Keithleys, beamline intensity, UHRx...) and the attribute
+lists (`lists/`, the ATK Tuning files of ConfigTuning: a trend is made of them, pressures on the left in log scale) -
+with a filter (a name, a device, an attribute), the curves of the one chosen, and the curves no longer in the Tango
+library marked (!). Open trend / Empty trend / Cancel; the last choice comes first next time. This program's trend
+window has the same list in its "Saved trend" drop-down. A new file dropped into those folders appears in the list.
+`"trend_chooser": false` opens the ATK Trend directly as before. API `GET /api/trends`, MCP `list_saved_trends`.
+
 This program's trend window: each click on "Trend" opens a new window. Curves are added from the list of devices or
 by typing a device and an attribute. Two value axes: Y1 (left) and Y2 (right); a curve
 can only join an axis that has its unit (the first curve fixes the unit), so e.g.
@@ -557,7 +566,7 @@ bridge of ARPES viewer; `api/bridge.py`, from Python `bridge.request("scans/stat
 MCP client; no extra package. The protocol is `mcp_server/protocol.py`, the same file as ARPES viewer's
 `agent/protocol.py`: `readOnlyHint` on every tool (false for the 18 that act), an error inside a tool comes
 back as a tool error with its text, a missing argument says what the tool takes, batches. `--list-tools`
-marks the acting tools. 53 tools: the beamline (panels, equipment, vacuum, presets, emergency, set-points,
+marks the acting tools. 54 tools: the beamline (panels, equipment, vacuum, presets, emergency, set-points,
 commands) and everything of Data acquisition (scans, scan lists, setup, restart after a beam loss, data
 connection, data format). The tools of Data acquisition go to the running Data acquisition program (its HTTP
 API), so they act on that program and show in its window; when it does not run, they run in the MCP process and
