@@ -702,7 +702,12 @@ BLOCKS = [
           "A rectangle drawn on a SPEM image fills the SPEM or Focus window of Data acquisition (a \"range:\" "
           "message). The Photon Energy scan moves its energy window with hv (`Plan.region_at`): by hv - hv initial, "
           "or by the gold Fermi-edge calibration; its frames record `Energy_shift_eV` and `Fermi_level_KE`, which "
-          "ARPES viewer takes as each frame's Fermi level (older files: an assumed work function, as before)."),
+          "ARPES viewer takes as each frame's Fermi level (older files: an assumed work function, as before). "
+          "Map/Cut and the PI SPEM have a time budget (`acquisition/time_budget.py`): the time asked sets the number "
+          "of frames (never the step time) or the SPEM's points; every real scan step records its timing "
+          "(`acquisition/scan_timing.py`: start in the file name, end at the file's close, measuring time, rough "
+          "moves, DISABLE waits) so that a conversion for the scans moving the rough motors can be fitted before "
+          "their budget is opened."),
     ("p", "Two more check boxes under it (off at every start; the Start of a scan measuring longer than 4 h asks about "
           "them) give automatic corrections during long scans, `acquisition/position_lock.py`. `generic._Runner` calls "
           "`ScanContext.between_points` before every point (between lines when the ScanServer makes them), after the "

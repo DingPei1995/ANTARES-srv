@@ -160,8 +160,9 @@ def cut_of(result):
 
 
 def region_seconds(region):
-    """How long one cut of the region lasts: Frames (ms) x NoScans."""
-    return float(region.get("step_time_ms") or 0) * float(region.get("n_scans") or 1) / 1000.0
+    """How long one cut of the region lasts: Frames (ms) x NoScans, x the energy steps in Swept
+    (generic.region_seconds)."""
+    return generic.region_seconds(region)
 
 
 def _image_point(image, energies, angles):

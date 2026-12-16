@@ -1143,6 +1143,9 @@ class ScanPage(QWidget):
             self._nexus_timer.start(2000)
             self._show_nexus_name()
         body.addWidget(self.run)
+        budget = self._budget_row()                     # the time budget (Map/Cut, the PI SPEM)
+        if budget is not None:
+            body.addWidget(budget)
         # 1. the analyser as it is now (the same panel in every analyser scan window)
         self.analyser_panel = None
         if analyser:
@@ -1438,7 +1441,145 @@ class ScanPage(QWidget):
         if seconds:
             text += ";  measuring alone about %s (the moves add to it; the time left is shown during the scan)" \
                 % hms(seconds)
+        try:                                            # the time budget's estimate: with the moves and readout
+            from acquisition import time_budget
+            if time_budget.is_open(self.manager.config, scan.id, params):
+                est = time_budget.estimate(scan, params, self.manager.config, self._timing_records())
+                text += ";  with the moves and readout about %s (%.2f s per point, %s)" % (
+                    hms(est["total_s"]), est["per_point_s"], est["source"])
+        except Exception:                               # noqa: BLE001 (the line above stays)
+            pass
         return text
+
+    # ---- the time budget (acquisition/time_budget.py): the scan set by the time it may take ---------------------
+    def _timing_records(self):
+        """The scan timing records (scan_timing.py), read again at most once a minute."""
+        import time as _time
+        from acquisition import scan_timing
+        cached = getattr(self, "_timing_cache", None)
+        if cached is None or _time.time() - cached[0] > 60:
+            cached = (_time.time(), scan_timing.load(self.manager.config))
+            self._timing_cache = cached
+        return cached[1]
+
+    def _budget_row(self):
+        """'Time budget': the time the scan may take; Fit changes the number of frames (Nb scans; the step time
+        stays) or, for a SPEM, the number of points. Shown for the scans of time_budget.open only."""
+        from acquisition import time_budget
+        sid = self.schema["id"]
+        if not any(k == sid or k.startswith(sid + ":") for k in time_budget.config_of(self.manager.config)["open"]):
+            return None
+        frame = QFrame()
+        frame.setObjectName("card")
+        row = QHBoxLayout(frame)
+        row.setContentsMargins(10, 4, 10, 4)
+        row.addWidget(label("Time budget", "rowName", "The time this scan may take: 'Fit to this time' sets the "
+                            "number of frames (Nb scans; the step time stays as it is)%s. Estimate: measuring time + "
+                            "the time per point of the moves and readout (learned from the scans made, else a "
+                            "default)." % (", or for a SPEM the number of points" if sid == "spem" else
+                                           "; the DeflX range and step are asked first")))
+        self.budget_time = QLineEdit()
+        self.budget_time.setPlaceholderText("e.g. 2:00, 90 min, 1.5 h")
+        self.budget_time.setMaximumWidth(150)
+        row.addWidget(self.budget_time)
+        self.budget_adjust = QComboBox()
+        for key, text in time_budget.adjust_choices(sid):
+            self.budget_adjust.addItem(text, key)
+        row.addWidget(self.budget_adjust)
+        fit = QPushButton("Fit to this time")
+        fit.clicked.connect(self.fit_budget)
+        row.addWidget(fit)
+        self.budget_note = label("", "muted")
+        self.budget_note.setWordWrap(True)
+        row.addWidget(self.budget_note, 1)
+        return frame
+
+    def ask_deflx(self, rows):
+        """Map/Cut: the DeflX from / to / step of each enabled region, asked before the time is fitted (owner: the
+        user's choice, never changed by the program). rows [(row index, region)]; returns {row: (from, to, step)}
+        or None (cancelled)."""
+        from PyQt5.QtWidgets import QDialog, QDialogButtonBox
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Map/Cut: DeflX range and step")
+        grid = QGridLayout(dialog)
+        grid.addWidget(QLabel("The DeflX range and step of each region decide the number of points. Check them: the "
+                              "time budget then changes only the number of frames (Nb scans)."), 0, 0, 1, 4)
+        for col, text in enumerate(("Region", "DeflX from", "DeflX to", "DeflX step")):
+            grid.addWidget(QLabel(text), 1, col)
+        edits = {}
+        for k, (index, region) in enumerate(rows):
+            grid.addWidget(QLabel("%d (position %s)" % (index + 1, region.get("position") or "All")), k + 2, 0)
+            boxes = []
+            for col, key in enumerate(("deflx_from", "deflx_to", "deflx_step"), 1):
+                box = QLineEdit("" if region.get(key) in (None, "") else str(region.get(key)))
+                grid.addWidget(box, k + 2, col)
+                boxes.append(box)
+            edits[index] = boxes
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        grid.addWidget(buttons, len(rows) + 2, 0, 1, 4)
+        self.deflx_dialog = (dialog, edits)             # the tests reach the boxes here
+        if dialog.exec_() != QDialog.Accepted:
+            return None
+        out = {}
+        for index, boxes in edits.items():
+            try:
+                out[index] = tuple(float(b.text()) for b in boxes)
+            except ValueError:
+                QMessageBox.warning(self, "Map/Cut", "Region %d: DeflX from, to and step must be numbers." % (index + 1))
+                return None
+        return out
+
+    def fit_budget(self):
+        """Fit the scan to the time typed (nothing starts): the number of frames (or a SPEM's points) changed."""
+        from acquisition import time_budget
+        scan, config = self.manager.scans[self.schema["id"]], self.manager.config
+        try:
+            target = time_budget.parse_duration(self.budget_time.text())
+        except ValueError:
+            QMessageBox.information(self, "Time budget", "Type the time the scan may take: 2:00 (h:mm), 90 min, "
+                                    "1.5 h, or a number of minutes.")
+            return None
+        values = self.form.values()
+        if not time_budget.is_open(config, scan.id, values):
+            QMessageBox.information(self, "Time budget", "Only the PI (fine) SPEM for now: the rough motors' moves "
+                                    "and waits are being recorded until their time can be estimated.")
+            return None
+        if scan.id == "map_cut":
+            rows = [(i, r) for i, r in enumerate(values.get("regions") or []) if r.get("enabled")]
+            asked = self.ask_deflx(rows)
+            if asked is None:
+                return None
+            for index, (low, high, step) in asked.items():
+                for key, value in (("deflx_from", low), ("deflx_to", high), ("deflx_step", step)):
+                    self.form.set_cell("regions", index, key, "%.6g" % value)
+            values = self.form.values()
+        try:
+            params = scan.clean(values, config)
+        except ScanError as exc:
+            QMessageBox.information(self, "Time budget", str(exc))
+            return None
+        adjust = self.budget_adjust.currentData()
+        changed, result, note = time_budget.fit(scan, params, config, target, adjust, self._timing_records())
+        if scan.id == "map_cut":
+            enabled = [i for i, r in enumerate(values.get("regions") or []) if r.get("enabled")]
+            for index, region in zip(enabled, [r for r in changed["regions"] if r.get("enabled")]):
+                self.form.set_cell("regions", index, "n_scans", int(region["n_scans"]))
+            what = "Nb scans %s" % ", ".join(str(int(r["n_scans"])) for r in changed["regions"] if r.get("enabled"))
+        elif adjust == "points":
+            self.form.set_values({"x_step": "%.6g" % changed["x_step"], "y_step": "%.6g" % changed["y_step"]})
+            what = "steps %.3g x %.3g (%d points)" % (changed["x_step"], changed["y_step"], result["points"])
+        else:
+            self.form.set_values({"n_scans": int(changed["n_scans"])})
+            what = "Nb scans %d" % int(changed["n_scans"])
+        text = "%s: about %s (measuring %s + moves / readout %s; %.2f s per point, %s)." % (
+            what, hms(result["total_s"]), hms(result["measure_s"]), hms(result["overhead_s"]), result["per_point_s"],
+            result["source"])
+        if note:
+            text += "  " + note[0].upper() + note[1:] + "."
+        self.budget_note.setText(text)
+        return changed, result, note
 
     # ---- the analyser settings of the form = the analyser now, when the window opens ----------------------
     def _watch_analyser(self):

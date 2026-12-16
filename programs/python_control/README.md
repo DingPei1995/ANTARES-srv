@@ -374,6 +374,15 @@ when a check fails** (`acquisition/preflight.py`):
   fitted by a parabola, whose minimum is the focus, between the steps. The cursor goes there (the nearest point, at
   the edge), a line under the image says it (warnings: at an end of the range, the width hardly changing), and
   "Go to" moves the optic to the fitted value.
+- **Time budget** (Map/Cut, PI SPEM; `acquisition/time_budget.py`): the time a scan may take -> "Fit to this time"
+  sets Nb scans (the number of frames; the step time stays) or, for a SPEM, the number of points; Map/Cut asks its
+  DeflX range and step first. Estimate = measuring + points x the per-point time of the moves and readout (learned
+  from `scan_timing`, else `time_budget.overhead_s`). Other scans: closed until their conversion is learned.
+- **Swept regions** are timed as sweeps: energy steps (|High - Low| / Step + 1) x step time x Nb scans
+  (`generic.region_seconds`); the real analyser's TotSteps is used for its expected time.
+- **Scan timing records** (`acquisition/scan_timing.py`): every real scan step -> `~/.antares_supervision/
+  scan_timing.jsonl` (start in the file name, end when the file is closed, measuring time, rough axes' distances and
+  move times, DISABLE / OFF waits); `python -m acquisition.scan_timing` prints the conversion.
 - **Focus precision and refine**: the recommended focus is rounded to `focus_precision` (0.01 for ZP S / CAP S);
   a scan with a coarser optic step offers "Refine around the focus" (+-2 steps around it, a fifth of the step).
 - **Beamline Alignment** opens with M1A from / to = M1A now -+ 500 (`scan_half_range.M1A`), 50 steps; the button

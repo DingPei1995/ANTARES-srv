@@ -91,16 +91,6 @@
  ],
  "python_control:test_acquisition_modes": [
   {
-   "date": "2026-12-14 13:02",
-   "host": "vm",
-   "seconds": 93.7
-  },
-  {
-   "date": "2026-12-14 13:17",
-   "host": "vm",
-   "seconds": 91.1
-  },
-  {
    "date": "2026-12-14 13:34",
    "host": "vm",
    "seconds": 88.7
@@ -139,6 +129,16 @@
    "date": "2026-12-16 20:16",
    "host": "vm",
    "seconds": 95.2
+  },
+  {
+   "date": "2026-12-16 20:41",
+   "host": "vm",
+   "seconds": 85.4
+  },
+  {
+   "date": "2026-12-16 20:57",
+   "host": "vm",
+   "seconds": 89.1
   }
  ],
  "python_control:test_agent_acquisition": [
@@ -161,6 +161,11 @@
    "date": "2026-12-16 19:55",
    "host": "vm",
    "seconds": 2.1
+  },
+  {
+   "date": "2026-12-16 20:46",
+   "host": "vm",
+   "seconds": 2.1
   }
  ],
  "python_control:test_alarm_notifier": [
@@ -176,16 +181,6 @@
   }
  ],
  "python_control:test_beam_loss": [
-  {
-   "date": "2026-12-14 11:58",
-   "host": "vm",
-   "seconds": 26.4
-  },
-  {
-   "date": "2026-12-14 12:13",
-   "host": "vm",
-   "seconds": 26.8
-  },
   {
    "date": "2026-12-14 12:29",
    "host": "vm",
@@ -225,6 +220,16 @@
    "date": "2026-12-16 19:55",
    "host": "vm",
    "seconds": 26.3
+  },
+  {
+   "date": "2026-12-16 20:46",
+   "host": "vm",
+   "seconds": 26.3
+  },
+  {
+   "date": "2026-12-16 20:58",
+   "host": "vm",
+   "seconds": 26.4
   }
  ],
  "python_control:test_catalog": [
@@ -294,14 +299,14 @@
    "date": "2026-12-16 20:14",
    "host": "vm",
    "seconds": 1.3
+  },
+  {
+   "date": "2026-12-16 20:46",
+   "host": "vm",
+   "seconds": 0.9
   }
  ],
  "python_control:test_goto_and_lock": [
-  {
-   "date": "2026-12-14 11:34",
-   "host": "vm",
-   "seconds": 9.9
-  },
   {
    "date": "2026-12-14 11:57",
    "host": "vm",
@@ -346,6 +351,11 @@
    "date": "2026-12-16 16:59",
    "host": "vm",
    "seconds": 10.0
+  },
+  {
+   "date": "2026-12-16 20:46",
+   "host": "vm",
+   "seconds": 9.9
   }
  ],
  "python_control:test_position_lock": [
@@ -373,6 +383,16 @@
    "date": "2026-12-16 17:36",
    "host": "vm",
    "seconds": 142.7
+  },
+  {
+   "date": "2026-12-16 20:43",
+   "host": "vm",
+   "seconds": 142.1
+  },
+  {
+   "date": "2026-12-16 21:00",
+   "host": "vm",
+   "seconds": 141.1
   }
  ],
  "python_control:test_presets_interlock": [
@@ -483,14 +503,14 @@
    "date": "2026-12-16 20:14",
    "host": "vm",
    "seconds": 1.6
+  },
+  {
+   "date": "2026-12-16 20:46",
+   "host": "vm",
+   "seconds": 1.2
   }
  ],
  "python_control:test_scan_window_fixes": [
-  {
-   "date": "2026-12-14 13:03",
-   "host": "vm",
-   "seconds": 9.7
-  },
   {
    "date": "2026-12-14 13:18",
    "host": "vm",
@@ -535,6 +555,11 @@
    "date": "2026-12-16 20:18",
    "host": "vm",
    "seconds": 9.7
+  },
+  {
+   "date": "2026-12-16 20:46",
+   "host": "vm",
+   "seconds": 9.7
   }
  ],
  "python_control:test_stability": [
@@ -562,14 +587,19 @@
    "date": "2026-12-16 16:59",
    "host": "vm",
    "seconds": 15.3
+  },
+  {
+   "date": "2026-12-16 20:46",
+   "host": "vm",
+   "seconds": 15.1
+  },
+  {
+   "date": "2026-12-16 20:58",
+   "host": "vm",
+   "seconds": 15.1
   }
  ],
  "python_control:test_tab_layout": [
-  {
-   "date": "2026-12-14 13:33",
-   "host": "vm",
-   "seconds": 27.7
-  },
   {
    "date": "2026-12-15 13:08",
    "host": "vm",
@@ -614,6 +644,11 @@
    "date": "2026-12-16 19:54",
    "host": "vm",
    "seconds": 27.7
+  },
+  {
+   "date": "2026-12-16 20:45",
+   "host": "vm",
+   "seconds": 27.8
   }
  ],
  "python_control:test_tab_layout.py": [
@@ -626,6 +661,18 @@
    "date": "2026-12-16 15:56",
    "host": "vm",
    "seconds": 28.0
+  }
+ ],
+ "python_control:test_time_budget": [
+  {
+   "date": "2026-12-16 20:39",
+   "host": "vm",
+   "seconds": 3.4
+  },
+  {
+   "date": "2026-12-16 20:56",
+   "host": "vm",
+   "seconds": 3.6
   }
  ],
  "python_control:test_trend_library": [
@@ -646,11 +693,6 @@
   }
  ],
  "python_control:test_ui_panels": [
-  {
-   "date": "2026-12-15 14:12",
-   "host": "vm",
-   "seconds": 60.2
-  },
   {
    "date": "2026-12-16 04:10",
    "host": "vm",
@@ -695,6 +737,11 @@
    "date": "2026-12-16 20:17",
    "host": "vm",
    "seconds": 59.4
+  },
+  {
+   "date": "2026-12-16 20:44",
+   "host": "vm",
+   "seconds": 59.5
   }
  ],
  "python_control:test_ui_panels.py": [
@@ -710,11 +757,6 @@
   }
  ],
  "python_control:test_viewer": [
-  {
-   "date": "2026-12-14 13:03",
-   "host": "vm",
-   "seconds": 44.7
-  },
   {
    "date": "2026-12-14 13:18",
    "host": "vm",
@@ -759,19 +801,14 @@
    "date": "2026-12-16 20:18",
    "host": "vm",
    "seconds": 44.9
+  },
+  {
+   "date": "2026-12-16 20:45",
+   "host": "vm",
+   "seconds": 44.6
   }
  ],
  "srv:pytest tests": [
-  {
-   "date": "2026-12-16 13:02",
-   "host": "vm",
-   "seconds": 80.8
-  },
-  {
-   "date": "2026-12-16 13:14",
-   "host": "vm",
-   "seconds": 86.6
-  },
   {
    "date": "2026-12-16 13:33",
    "host": "vm",
@@ -811,6 +848,16 @@
    "date": "2026-12-16 17:08",
    "host": "vm",
    "seconds": 87.1
+  },
+  {
+   "date": "2026-12-16 20:51",
+   "host": "vm",
+   "seconds": 101.3
+  },
+  {
+   "date": "2026-12-16 20:56",
+   "host": "vm",
+   "seconds": 129.3
   }
  ]
 }

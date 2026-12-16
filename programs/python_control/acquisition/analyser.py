@@ -266,7 +266,14 @@ class TangoMbsAnalyser(Analyser):
             frames = self._read("step_time")
         if scans is None:
             scans = self._read("n_scans")
-        self.expected_s = float(frames) * float(scans) / 1000.0 if frames and scans else None
+        steps = 1
+        if swept:                                       # a sweep: every energy step for the step time
+            from .generic import sweep_steps
+            try:
+                steps = int(self._read("tot_steps") or 0) or sweep_steps(region)
+            except (TypeError, ValueError):
+                steps = sweep_steps(region)
+        self.expected_s = float(frames) * float(scans) * steps / 1000.0 if frames and scans else None
 
     def _mode_now(self, modes):
         """'fixed' / 'swept' as the analyser has it now (its Acquisition attribute), None when it cannot be read."""

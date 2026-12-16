@@ -28,7 +28,7 @@ import time
 from tango_access.gateway import ReadOnlyError
 
 from . import (beam_watch, comm, data_format, livedata, modes, nexus_file, position_lock, preflight, ruche_link,
-               scan_lock, scanserver, storage)
+               scan_lock, scan_timing, scanserver, storage)
 from .analyser import AnalyserError, make_analyser, region_mode
 
 log = logging.getLogger("antares.scan")
@@ -304,6 +304,8 @@ class ScanContext(object):
         self.scan_id = scan.id
         self.step_points = 0
         self.timing = PointTiming()
+        self.counter = scan_timing.Counter()             # moves and waits of this step (scan_timing.record)
+        self._step = (scan, params)
         self.store = storage.NoStorage()
         if self.config.get("_mode", {}).get("storage") == "local" and scan.save_result:
             if self.dry:
@@ -377,6 +379,11 @@ class ScanContext(object):
                 self.say("NeXus file: closing failed (%s); its points are in the file" % exc)
             self._nexus_notices()
             folder, nexus, self.nexus = self.nexus.folder, self.nexus, None
+            if not self.dry and getattr(self, "_step", None) is not None:
+                try:                                    # how long it really took (scan_timing.py)
+                    scan_timing.record(self, self._step[0], self._step[1], state, nexus.path)
+                except Exception as exc:                # noqa: BLE001 (a record must never disturb the scan's end)
+                    self.say("scan timing not recorded (%s)" % exc)
             link = ruche_link.current()
             link.idle("writing")
             if nexus.rescue is not None:                # the end of the scan is in a rescue file on this computer
@@ -451,6 +458,11 @@ class ScanContext(object):
     def point(self, record, done, total):
         """One finished point. First the storage of the mode gets it (full image), then the Data viewer
         and the result (binned cut)."""
+        counter = getattr(self, "counter", None)
+        if counter is not None and (self._acquired or record.get("by") == "scanserver"):
+            counter.measure_s += getattr(self, "_region_s", 0.0)    # the time asked: step time x Nb scans
+            if getattr(self, "_region_swept", False):                # (x the energy steps of a sweep)
+                counter.swept_measure_s += getattr(self, "_region_s", 0.0)
         self._acquired = False
         record = dict(record)
         lock = getattr(self.manager, "_position_lock", None)
@@ -597,13 +609,26 @@ class ScanContext(object):
         check_axis_value(self.config, axis, value)
         self.checkpoint()
         before = self.positions.get(axis, self.read_positions.get(axis))
+        start_at = before                               # the scan timing's start (read when not known yet)
+        if before is None and not self.dry:             # the first move of this axis: from where (scan timing)
+            try:
+                start_at = float(self.gateway.read_attribute(spec["device"], spec.get("read_attribute")
+                                                           or spec["attribute"])["value"])
+            except Exception:                           # noqa: BLE001 (not read: its distance is not counted)
+                start_at = None
         self.positions[axis] = float(value)
         if self._act("move %s to %g   (%s/%s)" % (axis, value, spec["device"], spec["attribute"])):
+            counter = getattr(self, "counter", None)
+            began = time.time()
+            waits = counter.disable_wait_s + counter.off_wait_s if counter is not None else 0.0
             self._write_when_enabled(axis, spec, float(value))
             written = time.time()
             self._wait_idle(spec["device"], set(motors["moving_states"]), motors["move_timeout_s"])
             self._settle(axis, spec, before, float(value), written)
             self._read_back(axis, spec)
+            if counter is not None:                     # the move alone: the DISABLE / OFF waits are counted apart
+                waited = counter.disable_wait_s + counter.off_wait_s - waits
+                counter.moved(axis, start_at, float(value), time.time() - began - waited)
 
     # The piezo stage (PI X / PI Y / PI Z) is an analogue output (i12-m-cx1/ex/pi over the card i12-m-cx1/ex/mao.1):
     # its state never shows MOVING and its read-back (Xmao ...) is the voltage written, not a sensor (Tango library,
@@ -660,6 +685,7 @@ class ScanContext(object):
         self.say("%s is OFF (it stayed disabled too long): sending %s/%s, as in its ATK panel" % (
             axis, device, command))
         self.manager._set(waiting="%s OFF: switching it ON" % axis)
+        began = time.time()
         try:
             self.gateway.command(device, command)
             start = time.time()
@@ -676,6 +702,8 @@ class ScanContext(object):
                 time.sleep(float(motors.get("disable_poll_s", 0.5)))
         finally:
             self.manager._set(waiting=None)
+            if getattr(self, "counter", None) is not None:
+                self.counter.off_wait_s += time.time() - began
 
     def _ready(self, axis, device, why):
         """Before a write: OFF -> switched ON; DISABLE -> waited for (and switched ON if it goes OFF meanwhile)."""
@@ -721,6 +749,8 @@ class ScanContext(object):
                 time.sleep(float(motors.get("disable_poll_s", 0.5)))
         finally:
             self.manager._set(waiting=None)
+            if getattr(self, "counter", None) is not None:
+                self.counter.disable_wait_s += time.time() - start
 
     def _write_when_enabled(self, axis, spec, value):
         device = spec["device"]
@@ -800,10 +830,13 @@ class ScanContext(object):
     def set_photon_energy(self, value):
         spec = self.config["photon_energy"]
         self.checkpoint()
-        self.photon_energy = float(value)
+        before, self.photon_energy = self.photon_energy, float(value)
         if self._act("set photon energy to %g eV   (%s/%s)" % (value, spec["device"], spec["attribute"])):
+            began = time.time()
             self.gateway.write_attribute(spec["device"], spec["attribute"], float(value))
             self._wait_idle(spec["device"], set(spec["moving_states"]), spec["move_timeout_s"])
+            if getattr(self, "counter", None) is not None:
+                self.counter.moved("hv", before, float(value), time.time() - began)
 
     def read_exit_slit(self):
         """At the start of an energy-dependent scan: read the exit slit aperture (mono1/exitSlitAperture). It is the
@@ -902,6 +935,9 @@ class ScanContext(object):
             self.analyser.configure(region, detector)
         # the detector axis along the slit: angle, or position in a spatial lens mode (the Data viewer's label)
         self.manager.lens_mode = region.get("lens_mode") or self.manager.lens_mode
+        from . import generic
+        self._region_s = generic.region_seconds(region)     # Swept: x the energy steps of the sweep
+        self._region_swept = generic.sweep_steps(region) > 1
         if livedata.is_spatial(region.get("lens_mode")):
             self.say("Lens mode %s is SPATIAL: the detector axis along the slit is the position on the sample (mm, "
                      "+-2.5 mm), not the angle; A1Soft keeps DeflX at 0 in this mode." % region.get("lens_mode"))
@@ -909,7 +945,11 @@ class ScanContext(object):
     def set_deflector_x(self, value):
         self.checkpoint()
         if self._act("set analyser DeflX to %g" % value):
+            began = time.time()
             self.analyser.set_deflector_x(value)
+            if getattr(self, "counter", None) is not None:
+                self.counter.moved("DeflX", getattr(self, "_deflx", None), float(value), time.time() - began)
+        self._deflx = float(value)
 
     def acquire(self, dwell_s=None, x=None, y=None):
         self.checkpoint()

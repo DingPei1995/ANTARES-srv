@@ -12,6 +12,38 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Swept mode timed as a sweep** (owner: "Swept is not like Fixed"). A Swept region lasts energy steps x step time
+  x Nb scans, steps = |High - Low| / Step + 1 (one sweep = steps x dwell, as the usual hemispherical analysers;
+  checked online: no MBS document gives the exact number of steps, NSLS2's A1Soft-IOC lists TotSteps as unknown);
+  before, every region was timed as Fixed (step time x Nb scans). `generic.region_seconds`, used by every estimate,
+  the time budget, the timing records (also `swept_measure_s`) and the scan log's comparison; on the real analyser
+  the expected time of a sweep uses its own TotSteps (new read-back `tot_steps`).
+- **Two server tests, no beam needed** (owner: "measure it"): `tools/test_scan_timing.sh` - the analyser in Fixed,
+  in Swept with three regions (does the sweep add steps: TotSteps, a fit time = a x steps + b), Motor scans of S-T /
+  S-Z, a rough and a PI SPEM (moves, DISABLE waits); every motor goes back. `tools/test_motor_disable.sh` - why a
+  PowerPMAC axis goes DISABLE: its settings (GetAdvancedAxisParams), its motor's PowerPMAC variables (queries only:
+  I2t, amplifier, brake), and three patterns of moves (tiny moves one after the other, one longer move, tiny moves
+  with 5 s rests) with every change of state timed: an I2t (heat) protection, a rule per move or a duty cycle look
+  different. From the Tango library: the sample axes are PowerPMACAxis with EnableDutyCycle false (the two composed
+  axes have it true). `tests/test_srv12.py` follows the current tests in `tools/` (it still expected none: failing
+  on main since the M1A test was added, fixed here).
+- **Time budget: a scan set by the time it may take** (owner: "the user often knows only how long a scan may last").
+  A row "Time budget" under Start in Map/Cut and the SPEM: the time (2:00, 90 min, 1.5 h), then "Fit to this time"
+  sets the number of frames (Nb scans = NoScans; the step time = Frames, e.g. 100 ms, is never changed: a cut lasts
+  Frames x NoScans, ACQUISITION_MODES.md), or for a SPEM the number of points (its steps, ranges kept). Map/Cut asks
+  the DeflX range and step of every region first and keeps them as given. Estimate: measuring time + points x the time
+  per point of the moves and readout (learned from the records, 3 finished runs of the same scan, else a default);
+  the line under Start shows it too. OPEN only for Map/Cut and the PI (fine) SPEM (`time_budget.open`); the rough
+  SPEM is refused with the reason; the other scans have the code but no row (their rough motors wait: learned first).
+  `acquisition/time_budget.py`.
+- **Scan timing records** (owner: learn the conversion for the scans moving the rough motors). Every real scan step
+  adds a line to `~/.antares_supervision/scan_timing.jsonl` (the shared home of srv11 / srv12; not in simulation):
+  the start written in the NeXus file name, the end when the file is closed, the real running time, the pure
+  measuring time (step time x Nb scans of every analyser point), each rough axis's distance and move time, DeflX /
+  piezo moves, the DISABLE and OFF waits. `python -m acquisition.scan_timing` prints the per-point times and the
+  conversion fitted for the rough scans (wall = a measuring + b points + c per unit of each axis + d waits + e); open
+  more scans in `time_budget.open` once it predicts well. `acquisition/scan_timing.py`; test `test_time_budget.py`
+  (25 checks).
 - **Focus: the recommendation to 0.01, and "Refine around the focus"** (owner: the optic's precision is 0.01). The
   recommended ZP S / CAP S is rounded to `focus_precision` (0.01; "Go to" moves there). When the scan's optic step
   is coarser, the Data viewer offers "Refine around the focus": the Focus window is filled with +-2 of those steps

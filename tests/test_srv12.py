@@ -309,19 +309,33 @@ def test_trend_launcher_test_without_display(tmp_path):
     assert len(list(tmp_path.glob("trend_launcher_*.txt"))) == 1
 
 
-def test_no_server_test_now_and_the_printer_colour_email_review_alarm_servers_stability_motor_limits_archived(tmp_path):
-    """tools/ keeps only the current test (owner 2026-12-07); none now: the printer test, the colour email test, the
-    alarm review, the alarm test and the servers survey (srv12 2026-12-16), the stability check (2026-12-15), the
-    motor limits test (2026-12-11) and the recording test (2026-12-07) were done and archived, and the double-click
-    says so. The archived tests still run without sending or printing anything (no display here)."""
+def test_the_current_server_tests_and_the_printer_colour_email_review_alarm_servers_stability_motor_limits_archived(
+        tmp_path):
+    """tools/ keeps only the current tests (owner 2026-12-07): the M1A correction test, the scan timing test and the
+    motor DISABLE test (2026-12-16); the double-click runs them, in simulation here (no display: no question), each
+    writing its report.
+    The printer test, the colour email test, the alarm review, the alarm test and the servers survey (srv12
+    2026-12-16), the stability check (2026-12-15), the motor limits test (2026-12-11) and the recording test
+    (2026-12-07) were done and archived; they still run without sending or printing anything (no display here)."""
     top = sorted(os.listdir(os.path.join(REPO, "tools")))
-    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == [], top
+    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == [
+        "m1a_lock_check.py", "motor_disable_check.py", "scan_timing_check.py", "test_m1a_lock.sh",
+        "test_motor_disable.sh", "test_scan_timing.sh"], top
     assert '"$REPO"/tools/*.sh' in open(os.path.join(REPO, "tools", "lib", "server_test.sh")).read()
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS", "ANTARES_TEST_LOGIN")}
     env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
-               ANTARES_SIM_SNAPSHOT="off")
-    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
-    assert out.returncode == 0 and "No server test to run now" in out.stdout, out.stdout + out.stderr
+               ANTARES_SIM_SNAPSHOT="off", ANTARES_NEXUS_DIR=str(tmp_path / "nexus"),
+               ANTARES_SCAN_TIMING_FILE=str(tmp_path / "scan_timing.jsonl"), HOME=str(tmp_path))
+    out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
+    assert out.returncode == 0, out.stdout + out.stderr
+    for prefix, says in (("m1a_lock_", "RESULT"), ("scan_timing_", "RESULT Swept fit"),
+                         ("motor_disable_", "RESULT a)")):
+        report = list(tmp_path.glob(prefix + "*.txt"))
+        assert len(report) == 1, (prefix, out.stdout)
+        text = report[0].read_text()
+        assert "exit code: 0" in text and says in text, text
+        report[0].unlink()
+    env["HOME"] = os.environ.get("HOME", str(tmp_path))
     out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_printers.sh")],
                          env=dict(env, ANTARES_NO_FINAL_BOX="1"), capture_output=True, text=True, timeout=120,
                          stdin=subprocess.DEVNULL)

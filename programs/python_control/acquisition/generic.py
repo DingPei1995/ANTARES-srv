@@ -216,8 +216,29 @@ class Plan(object):
         return total
 
 
-def _region_seconds(region):
-    return float((region or {}).get("step_time_ms") or 0) * float((region or {}).get("n_scans") or 1) / 1000.0
+def sweep_steps(region):
+    """The energy steps of one sweep: Swept, |High - Low| / Step + 1 (the analyser's own TotSteps may add the energy
+    width of the detector: compared in the scan log, 'analyser ... (set ...)'); Fixed: 1 (one exposure)."""
+    region = region or {}
+    mode = str(region.get("mode") or "").strip().lower()
+    swept = mode == "swept" or (not mode and region.get("swept"))
+    if not swept:
+        return 1
+    try:
+        low, high, step = float(region["low_energy"]), float(region["high_energy"]), abs(float(region["energy_step"]))
+    except (KeyError, TypeError, ValueError):
+        return 1
+    return int(round(abs(high - low) / step)) + 1 if step > 0 else 1
+
+
+def region_seconds(region):
+    """How long one cut of the region lasts (owner 2026-12-16: Fixed and Swept differ): the step time (Frames, ms)
+    x Nb scans (NoScans) in Fixed; x the energy steps of the sweep in Swept."""
+    region = region or {}
+    return float(region.get("step_time_ms") or 0) * float(region.get("n_scans") or 1) * sweep_steps(region) / 1000.0
+
+
+_region_seconds = region_seconds
 
 
 def grid_of(values):

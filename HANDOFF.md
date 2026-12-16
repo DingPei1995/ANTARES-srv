@@ -10,6 +10,18 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 1. To check on srv11 / srv12
 
+**Three server tests waiting (2026-12-16), one double-click runs them all ("ANTARES server test"):**
+`test_m1a_lock.sh` (WITH beam; without, it only checks that nothing moves), `test_scan_timing.sh` (no beam; ~15 min:
+the analyser Fixed / Swept and the rough motor scans), `test_motor_disable.sh` (no beam; one axis, S-T by default:
+why it goes DISABLE). Upload the three reports; then the swept step count, the per-point times and the DISABLE rule
+go into the code, and the tests to `tools/archive/`.
+
+**Time budget and scan timing (2026-12-16):** try "Time budget" in Map/Cut and a fine SPEM (time typed, Fit: Nb
+scans changed, step time kept; Map/Cut asks the DeflX first); compare the time shown with the real one. Every real
+scan now adds a record to `~/.antares_supervision/scan_timing.jsonl`; after some weeks of rough scans (rough SPEM,
+Focus, Motor scan, Photon Energy) run `cd programs/python_control && python -m acquisition.scan_timing`: when the
+conversion predicts well, add those scans to `time_budget.open` (and their per-point costs to the estimate).
+
 **MEASURE THE GOLD FERMI-EDGE CALIBRATION (2026-12-16, owner's next step):** on gold, with the lens mode and pass
 energy of the photon-energy scans, the kinetic energy of the Fermi edge at several photon energies over their
 range; write them in `programs/python_control/config/acquisition.json` `photon_energy_calibration.points`
