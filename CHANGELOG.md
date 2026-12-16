@@ -12,6 +12,9 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **reports/ emptied (owner):** the 5 reports of the server tests kept in it (2026-12-07 .. 12-16) were removed (the .txt / .json.gz reports
+  of 2026-12-16 had never been committed: .gitignore keeps them out); what they
+  showed is in the entries below and in HANDOFF.md. From now on a report is removed once read (reports/README.md).
 - **Alarm review sent through PANIC (srv12 13:48, reports `alarm_review*_srv12_2026-12-16_134830`; archived).** It
   reached the four receivers, but in plain text: PyAlarm's SendMail cannot send colours (MIMEText plain). So (owner):
   the plain-text alarm email now puts one field per line with its label first (chamber, device, reading now with

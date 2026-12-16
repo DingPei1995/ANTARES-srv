@@ -6,3 +6,7 @@ development step (`tools/server_test.sh`, read only), asks at the end what was s
 Upload files") and tell Claude.
 
 The `.txt` files are ignored by git on the servers, so a `git pull` that brings an uploaded report never stops.
+
+Once a report has been read and acted on, it is removed from the repository (owner, 2026-12-16): what it
+showed is recorded in CHANGELOG.md (and HANDOFF.md while something is still open). Older reports stay in the git
+history.
