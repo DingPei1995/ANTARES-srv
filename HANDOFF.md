@@ -10,8 +10,9 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 1. To check on srv11 / srv12
 
-**Printers (2026-12-16, current: `tools/test_printers.sh`):** run it (Yes for one test page on paper if wanted),
-upload `reports/printers_<server>_<time>.txt` and look at the PDF test page. Printing in Python Control / the
+**Printers (2026-12-16, current: `tools/test_printers.sh`):** first run (15:17) printed nothing because the test
+looked only for a default printer (none: see 3.). Run it again, answer Yes, leave the printer name empty (it takes
+`antares-printer1`), say whether the page came out; upload `reports/printers_<server>_<time>.txt`. Printing in Python Control / the
 Beamtime Assistant: demos shown to the owner (a Print / PDF button in each page, a dialog: picture and / or readings,
 printer and / or PDF, a page header with date, server, user, Tango, access): waiting for the owner's go.
 
@@ -138,6 +139,9 @@ server (its line "waits: a scan runs in another Data acquisition program").
 
 ## 3. Facts about srv11 / srv12
 
+- Printing (srv12, 2026-12-16): CUPS, one queue `antares-printer1` = the HP Color LaserJet Enterprise M554 (lpd,
+  Generic PostScript driver), no system default; the account's `~/.cups/lpoptions` names `antares-printer1-helium`,
+  which does not exist (`lpoptions -d antares-printer1` would fix it; not done by any program).
 - CentOS 7.9, glibc 2.17, 64 cores, 32 GB. Home `/home/experiences/antares/com-antares` on NFS, **shared by srv11
   and srv12** (one installation serves both). `TANGO_HOST=tangodb:20001,tangodb:20002` (srv2).
 - conda: `/usr/Local/miniforge3/bin/conda`, **not on the PATH** of a script; channels from the SOLEIL mirror

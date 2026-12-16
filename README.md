@@ -57,6 +57,10 @@ cd ANTARES-srv
 when `environment.yml` changed (it brings the environment up to date). `./install.sh --icons-only` only
 redoes the icons (e.g. after moving the folder).
 
+The screenshot tool **ANTARES Snip** is a separate program with its own installer: double-click
+`programs/snip/Install_Snip.sh` once (file manager: Run); its icon "ANTARES Snip" then appears on the desktop.
+`install.sh` does not install it.
+
 ## Start
 
 Double-click an icon on the desktop (`/home/experiences/antares/com-antares/Desktop`, the `antares-*` icons), or a launcher in the file manager ("Run"), or from a terminal:

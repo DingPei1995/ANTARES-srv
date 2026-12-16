@@ -77,6 +77,11 @@ def qt(pdf_path, print_to=None, printer_name=None):
     names = list(QPrinterInfo.availablePrinterNames())
     show("  printers: %s" % (", ".join(names) or "NONE"))
     show("  default: %s" % (QPrinterInfo.defaultPrinterName() or "NONE"))
+    mine = lpoptions_default()
+    if mine and mine not in names:
+        show("  NOTE: this account's default printer (~/.cups/lpoptions) is '%s', which does not exist: the programs "
+             "would find no default. 'lpoptions -d %s' (or the printer settings) would set an existing one."
+             % (mine, names[0] if names else "<printer>"))
     for info in QPrinterInfo.availablePrinters():
         sizes = [s.name() for s in info.supportedPageSizes()][:6]
         show("  - %s: %s, state %s, colour %s, pages %s" % (
@@ -115,18 +120,47 @@ def qt(pdf_path, print_to=None, printer_name=None):
     result = "not asked"
     if print_to == "yes":
         print("\n=== 4. ONE test page on paper")
-        name = printer_name or QPrinterInfo.defaultPrinterName()
+        name, why = choose_printer(printer_name, QPrinterInfo.defaultPrinterName(), names)
+        show("  printer: %s (%s)" % (name or "NONE", why))
         if not name:
-            result = "NOT printed: no default printer (give one with --printer)"
+            result = "NOT printed: %s" % why
         else:
             printer = QPrinter(QPrinterInfo.printerInfo(name), QPrinter.HighResolution)
             printer.setOutputFormat(QPrinter.NativeFormat)
             page(printer, "ANTARES print test (paper)")
+            time.sleep(3)
             code, text = run(["lpstat", "-o"])
+            done_code, done = run(["lpstat", "-W", "completed", "-o"])
             result = "sent to %s" % name
-            show("  sent to %s; queue now: %s" % (name, text or "(empty)"))
+            show("  sent to %s; queue now: %s" % (name, text or "(empty: it left this server)"))
+            show("  last finished jobs: %s" % ("; ".join((done or "-").splitlines()[-3:])))
         show("  " + result)
     return names, result
+
+
+def choose_printer(asked, default, names):
+    """(printer, why): the one asked; else the default (Qt's, from CUPS and the user's lpoptions) if it exists; else
+    the only printer. srv12 2026-12-16: one queue (antares-printer1), no system default, and the account's lpoptions
+    named a printer that does not exist (antares-printer1-helium): the page was not printed."""
+    if asked:
+        return (asked, "asked") if asked in names else (None, "%s is not a printer here (%s)" % (asked, ", ".join(names)))
+    if default and default in names:
+        return default, "the default printer"
+    if len(names) == 1:
+        return names[0], "the only printer (no usable default%s)" % (": %s does not exist" % default if default else "")
+    return None, "no default printer and %d printers: give one (the box asks for its name)" % len(names)
+
+
+def lpoptions_default():
+    """The user's own default (~/.cups/lpoptions 'Default ...'), even when it names no printer."""
+    try:
+        with open(os.path.expanduser("~/.cups/lpoptions"), encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if line.startswith("Default "):
+                    return line.split()[1].split("/")[0]
+    except (OSError, IndexError):
+        pass
+    return ""
 
 
 def main(argv=None):

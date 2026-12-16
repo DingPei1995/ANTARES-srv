@@ -12,6 +12,13 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Printer test, first run (srv12 15:17): no page printed, because of the test.** CUPS runs with one queue,
+  `antares-printer1` (the HP Color LaserJet Enterprise M554 of the beamline, owner; lpd, Generic PostScript driver,
+  A4 and colour offered), seen by Qt as well; the PDF test page was written. But there is no system default and this
+  account's own default (~/.cups/lpoptions) names `antares-printer1-helium`, which does not exist: the test then
+  printed nothing. It now takes the default only if it exists, else the only printer, says so, and shows the queue and
+  the last finished jobs after sending. README: where the screenshot tool's own installer is (`install.sh` does
+  not install it).
 - **Saved trends cleaned up, and the chooser for this program's trend window too** (owner). Removed: the exact
   duplicates (M1 PT100s twice, beamline intensity twice), what cannot be read (the Keithley 2450 trends: no attribute
   read; the manipulator lists: no such devices; the valve list and the Stenope State: states, not numbers), the near

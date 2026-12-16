@@ -15,3 +15,12 @@ def test_addresses_masked():
     out = printer_check.mask(line)
     assert "printsrv" not in out and "10.2.3.4" not in out and "pr***" in out and "HP_B1" in out
     assert printer_check.mask("ipp://localhost:631/printers/x") == "ipp://localhost:631/printers/x"
+
+
+def test_printer_chosen_without_a_usable_default():
+    names = ["antares-printer1"]
+    assert printer_check.choose_printer(None, "", names)[0] == "antares-printer1"           # srv12 2026-12-16
+    assert printer_check.choose_printer(None, "antares-printer1-helium", names)[0] == "antares-printer1"
+    assert printer_check.choose_printer("antares-printer1", "", names) == ("antares-printer1", "asked")
+    assert printer_check.choose_printer("x", "", names)[0] is None
+    assert printer_check.choose_printer(None, "", ["a", "b"])[0] is None
