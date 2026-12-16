@@ -131,6 +131,25 @@ class Namer(object):
             return entry[lang]
         return (description or tag).replace("_", " ")
 
+    def chamber(self, device, lang):
+        """Where a device is: "CX1 main chamber", else its section ("C04 monochromator")."""
+        device = device.lower()
+        entry = (self.names.get("chambers") or {}).get(device)
+        if entry and entry.get(lang):
+            return entry[lang]
+        section = self.equipment.get(device, ("", ""))[1]
+        where = ((self.names.get("sections") or {}).get(section) or {}).get(lang)
+        return ("%s %s" % (section, where) if where and where != section else section) or "-"
+
+    def device(self, device, lang):
+        """A device by itself (state rules): its name in config/alarm_names.json, else type and member."""
+        entry = (self.names.get("devices") or {}).get(device.lower())
+        if entry and entry.get(lang):
+            return entry[lang]
+        kind = self.equipment.get(device.lower(), ("", ""))[0]
+        words = ((self.names.get("types") or {}).get(kind) or {}).get(lang) or kind
+        return ("%s %s" % (words, device.split("/")[-1])) if words else device
+
     def attribute(self, name, lang, label=""):
         entry = (self.names.get("attributes") or {}).get(name.lower())
         if entry and entry.get(lang):

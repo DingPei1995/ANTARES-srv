@@ -5,7 +5,7 @@ One repository for the beamline servers srv11 / srv12 and the Windows PC of the 
 - `programs/python_control/`: ANTARES Python Control, **edited here** (its own README; `config/site.json` chooses the
   place: analyser_pc / srv / development). Its tests: `cd programs/python_control && QT_QPA_PLATFORM=offscreen python
   tests/test_ui_panels.py` (also test_acquisition_modes, test_presets_interlock, test_catalog, test_viewer, test_scan_window_fixes,
-  test_goto_and_lock, test_beam_loss, test_stability, test_agent_acquisition).
+  test_goto_and_lock, test_beam_loss, test_stability, test_agent_acquisition, test_alarm_notifier).
 - `programs/beamtime_assistant/`: the Beamtime Assistant, **edited here**; its own `CLAUDE.md` applies inside it (never
   edit its `_vendor/` or `_apps/`). Its digital twin is frozen: its loop tests are not run unless the owner asks
   (see its CLAUDE.md). It uses Python Control where it is (no copy since 2026-12-01: no sync after a
@@ -27,7 +27,7 @@ One repository for the beamline servers srv11 / srv12 and the Windows PC of the 
   (`launchers/Server_test.sh` -> `tools/lib/server_test.sh`, which runs the `.sh` at the top of `tools/`), reports in
   `reports/`. **`tools/` holds only the file of the current test** (owner, 2026-12-07: no mis-click): when a test is
   done, move it (and its .py) to `tools/archive/`; helpers that are still used live in `tools/lib/`. Numbers in the standard format
-  (1234.5), English only in the repository (owner, 2026-12-07: the repository is public; no Chinese summaries); exception (owner, 2026-12-16): the French of messages that are sent in English AND French (the alarm emails: `programs/python_control/runtime/alarms.py`, `config/alarm_names.json`, `tools/alarm_review.py`). See HANDOFF.md.
+  (1234.5), English only in the repository (owner, 2026-12-07: the repository is public; no Chinese summaries); exception (owner, 2026-12-16): the French of messages that are sent in English AND French (the alarm emails: `programs/python_control/runtime/alarms.py`, `runtime/alarm_notifier.py`, `config/alarm_names.json`, `config/alarm_rules.json`, `tools/alarm_review.py`). See HANDOFF.md.
 - **How long the tests take (owner, 2026-12-07: "after 5 min I cannot tell stuck from normal").** Run every suite
   that takes more than a few seconds through `python devtools/timed.py <name> [--cwd DIR] -- <command>`: it prints
   the usual time (median of the last passing runs, kept in `devtools/test_times.json`, committed) and the time after

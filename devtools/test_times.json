@@ -138,6 +138,13 @@
    "seconds": 1.9
   }
  ],
+ "python_control:test_alarm_notifier": [
+  {
+   "date": "2026-12-16 12:42",
+   "host": "vm",
+   "seconds": 0.1
+  }
+ ],
  "python_control:test_beam_loss": [
   {
    "date": "2026-12-14 11:23",
@@ -192,11 +199,6 @@
  ],
  "python_control:test_catalog": [
   {
-   "date": "2026-12-12 09:43",
-   "host": "vm",
-   "seconds": 0.1
-  },
-  {
    "date": "2026-12-14 11:22",
    "host": "vm",
    "seconds": 0.1
@@ -240,6 +242,11 @@
    "date": "2026-12-16 04:24",
    "host": "vm",
    "seconds": 0.1
+  },
+  {
+   "date": "2026-12-16 12:42",
+   "host": "vm",
+   "seconds": 0.2
   }
  ],
  "python_control:test_goto_and_lock": [
@@ -595,11 +602,6 @@
  ],
  "srv:pytest tests": [
   {
-   "date": "2026-12-14 13:38",
-   "host": "vm",
-   "seconds": 88.7
-  },
-  {
    "date": "2026-12-15 13:12",
    "host": "vm",
    "seconds": 83.5
@@ -643,6 +645,11 @@
    "date": "2026-12-16 12:30",
    "host": "vm",
    "seconds": 81.1
+  },
+  {
+   "date": "2026-12-16 12:42",
+   "host": "vm",
+   "seconds": 84.9
   }
  ]
 }

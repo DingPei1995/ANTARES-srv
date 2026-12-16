@@ -733,6 +733,16 @@ BLOCKS = [
           "program. Hard crashes (segmentation faults) are written to `logs/fatal.log` by `faulthandler`. None of this "
           "sends anything to the beamline: the program never sends a command when it stops, whether closed, crashed or killed."),
     ("code", "crash_guard", "runtime/crash_guard.py (shortened)"),
+    ("h2", "Alarm emails (PANIC) and the ANTARES alarm notifier"),
+    ("p", "The beamline's alarm emails come from the Tango PANIC system: PyAlarm devices on srv10 (`I12-M/CA/ALARM.*`) "
+          "evaluate formulas and email the receivers of the PANIC PhoneBook. The mail server accepts mail only from srv10 "
+          "(srv12 is refused: relay denied), so every email of ANTARES-srv goes through PyAlarm's `SendMail` command "
+          "(plain text). `runtime/alarms.py` writes the alarms readably, in English and French (names in "
+          "`config/alarm_names.json`, units from Tango). `runtime/alarm_notifier.py` (NOT started: "
+          "`config/alarm_rules.json` is disabled and its rules are proposals) watches rules with a normal value, a "
+          "warning and an alarm limit and sends one email per category and episode in a fixed format: chamber, device, "
+          "the reading in red or yellow with its distance from normal, the normal value in green (HTML once IT allows "
+          "srv11 / srv12 to send; plain text with markers through PyAlarm until then)."),
     ("h2", "Double-click launchers"),
     ("code", "pyw", "ANTARES.pyw and runtime/launcher.py (shortened)"),
     ("h2", "Installation on the Windows PC of the analyser"),

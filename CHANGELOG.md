@@ -12,6 +12,20 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **The ANTARES alarm notifier, NOT started (`runtime/alarm_notifier.py`, `config/alarm_rules.json`).** Owner: a fixed
+  format, never the same email again and again; the limits are not decided, so it stays off (`enabled: false`, every
+  rule `proposed`; `python -m runtime.alarm_notifier` says so and starts nothing). Seven proposed rules on real devices
+  (beamline vacuum, main and preparation chamber vacuum, turbo backing pressure, M1 temperature, LN2 level, chamber
+  pumps' states), each with normal / warning / alarm and the readings they come from. One rule = one category: one
+  email when an episode starts (3 readings in a row), one if it gets worse, one when back to normal (5 min), a new
+  problem within 30 min continues the episode, at most 6 per rule and day, several rules in one email. Format per
+  abnormal reading: chamber | device | reading (bold, red / yellow, "x26 the normal") | normal (green); HTML when it
+  may be sent as HTML (IT must allow srv11 / srv12), plain text with markers through PyAlarm until then. Tests:
+  `programs/python_control/tests/test_alarm_notifier.py` (25 checks).
+- **The review email gets three sections and a TEST notice:** the alarms proposed (limits, readings now, questions),
+  how often to send (now and proposed), the fixed format with a SIMULATED example (the main chamber gauge at 1.3e-07
+  mbar of the 2026-12-07 email) framed as such; the subject and a banner at the top say in English and French that
+  it is a test, not a real alarm (owner). The .sh also shows the coloured HTML version of the example.
 - **Readable, bilingual alarm messages (`programs/python_control/runtime/alarms.py`, `config/alarm_names.json`).**
   Owner: alarms that a person can read, in English and French, not a row of numbers. The module reads the PANIC
   alarms (formula, receivers, values, Tango units and labels) and writes per alarm: its title, its state, the rule in

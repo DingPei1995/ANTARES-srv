@@ -4,7 +4,8 @@
 # 1. tools/alarm_review.py reads the alarm devices now (read only) and writes the email: how the alarm emails work,
 #    why the same email comes several times (and the settings proposed), the other findings, the alarms now in the
 #    readable bilingual form of programs/python_control/runtime/alarms.py. English first, then French.
-# 2. A window shows the email; a second box asks whether to send it (the default button is No).
+# 2. A window shows the email (it says at the top: a TEST, not a real alarm), then the coloured HTML version of its
+#    simulated example; a box asks whether to send it (the default button is No).
 # 3. Yes: ONE email through PyAlarm's SendMail (srv10, the only sender the mail server accepts) to the receivers of the
 #    vacuum alarm BeamLine_Pressure_Control (%STEPHANE, %PAVEL, %JOSE, %DING). Nothing in the alarms is changed.
 # The email as sent: reports/alarm_review_mail_<server>_<time>.txt; the log: reports/alarm_review_<server>_<time>.txt.
@@ -15,6 +16,7 @@ mkdir -p "$REPORTS"
 STAMP="$(hostname -s)_$(date +%F_%H%M%S)"
 REPORT="$REPORTS/alarm_review_$STAMP.txt"
 MAIL="$REPORTS/alarm_review_mail_$STAMP.txt"
+EXAMPLE="$REPORTS/alarm_example_$STAMP.html"
 PY="${ANTARES_PYTHON:-$HOME/miniforge3/envs/antares/bin/python}"
 run_py() {
     (cd "$REPO" && env -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 \
@@ -29,13 +31,17 @@ send="${ANTARES_ALARM_SEND:-no}"
     if [ ! -x "$PY" ]; then
         echo "MISSING: $PY (run ./install.sh first)"
     else
-        run_py --write "$MAIL"
+        run_py --write "$MAIL" --html "$EXAMPLE"
         echo "exit code (write): $?"
     fi
 } 2>&1 | tee "$REPORT"
 if [ -s "$MAIL" ] && [ -z "$ANTARES_NO_QUESTION" ] && [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; then
     zenity --text-info --title="ANTARES: the email to send through PANIC (preview)" --width=980 --height=760 \
         --filename="$MAIL" 2>/dev/null
+    if [ -s "$EXAMPLE" ]; then                         # the coloured version of the example (not sent: plain text only)
+        zenity --text-info --html --title="ANTARES: future alarm email, coloured version (SIMULATED example)" \
+            --width=1000 --height=700 --filename="$EXAMPLE" 2>/dev/null
+    fi
     to="$(sed -n 's/^To: //p' "$MAIL" | head -1)"
     if zenity --question --title="ANTARES: send through PANIC?" --width=600 --default-cancel \
         --text="Send this email (English and French) through the alarm system (PyAlarm SendMail on srv10) to:
@@ -66,5 +72,6 @@ if [ -z "$ANTARES_NO_FINAL_BOX" ] && [ -n "$DISPLAY" ] && command -v zenity >/de
 
 Upload to GitHub (ANTARES-srv, folder reports/):
 $(basename "$REPORT")
-$(basename "$MAIL")" 2>/dev/null
+$(basename "$MAIL")
+$(basename "$EXAMPLE")" 2>/dev/null
 fi

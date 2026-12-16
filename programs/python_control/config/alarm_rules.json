@@ -1,0 +1,226 @@
+{
+  "_comment": "Rules of the ANTARES alarm notifier (runtime/alarm_notifier.py), 2026-12-16. NOT IN USE: 'enabled' is false and every rule is 'proposed' (owner, 2026-12-16: the limits are not decided yet; the proposals are in the review email of tools/send_alarm_review.sh). A rule is used only when enabled is true AND its status is 'active'. Each rule is one CATEGORY: one email when it starts (after 'confirm_polls' readings in a row), one more only if it gets worse (yellow -> red), one when it is back to normal, never one per reading. Levels: 'normal' (green, shown after the reading), 'warning' (yellow), 'alarm' (red); 'direction' above: a reading above the limit is bad; below: below the limit is bad. 'no_value': what a NaN or unreadable reading is ('warning' or 'ignore'). 'states': device states that are bad (state rules). Numbers in the standard format.",
+  "enabled": false,
+  "send": {
+    "method": "pyalarm",
+    "_method": "pyalarm: plain text through PyAlarm's SendMail (srv10, the only sender the mail server accepts; no colours). smtp: HTML with colours, only once IT lets srv11 / srv12 send through the mail server (2026-12-16: '554 Relay access denied').",
+    "device": "i12-m/ca/alarm.1-antares-60",
+    "receivers": "%STEPHANE,%PAVEL,%JOSE,%DING",
+    "smtp_host": "",
+    "smtp_port": 25,
+    "from": ""
+  },
+  "timing": {
+    "poll_s": 10,
+    "confirm_polls": 3,
+    "clear_polls": 30,
+    "reopen_within_min": 30,
+    "reminder_min": 0,
+    "max_emails_per_day_per_rule": 6,
+    "_comment": "confirm_polls: readings in a row before an episode starts (30 s at 10 s). clear_polls: readings in a row back to normal before it ends (5 min). reopen_within_min: a new problem of the same rule within this time after the end continues the same episode (no new email unless worse). reminder_min: 0 = no reminder while it lasts. max_emails_per_day_per_rule: a cap whatever happens."
+  },
+  "rules": [
+    {
+      "id": "beamline_vacuum",
+      "status": "proposed",
+      "title": {
+        "en": "Beamline vacuum",
+        "fr": "Vide de la ligne"
+      },
+      "quantity": "pressure",
+      "unit": "mbar",
+      "direction": "above",
+      "normal": 1e-08,
+      "warning": 5e-08,
+      "alarm": 1e-07,
+      "no_value": "warning",
+      "attributes": [
+        "i12-m-c01/vi/pi.1/pressure",
+        "i12-m-c02/vi/pi.2/pressure",
+        "i12-m-c03/vi/pi.3/pressure",
+        "i12-m-c04/vi/pi.4/pressure",
+        "i12-m-c04/vi/pi.5/pressure",
+        "i12-m-c05/vi/pi.6/pressure",
+        "i12-m-c06/vi/pi.7/pressure",
+        "i12-m-c08/vi/pi.8/pressure",
+        "i12-m-cx0/vi/pi.1/pressure",
+        "i12-m-cx0/vi/pi.2/pressure"
+      ],
+      "basis": {
+        "en": "the ion pumps of the present PANIC pressure alarm (alarm 1e-7 mbar, as now); read 2026-12-16: 6.3e-10 .. 8.9e-09 mbar",
+        "fr": "les pompes ioniques de l'alarme de pression PANIC actuelle (alarme à 1e-7 mbar, comme maintenant) ; lu le 2026-12-16 : 6.3e-10 .. 8.9e-09 mbar"
+      },
+      "question": {
+        "en": "Is 1e-7 mbar still the right alarm limit, and 5e-8 mbar a useful warning?",
+        "fr": "1e-7 mbar est-il toujours la bonne limite d'alarme, et 5e-8 mbar un avertissement utile ?"
+      }
+    },
+    {
+      "id": "main_chamber_vacuum",
+      "status": "proposed",
+      "title": {
+        "en": "Main chamber vacuum",
+        "fr": "Vide de la chambre principale"
+      },
+      "quantity": "pressure",
+      "unit": "mbar",
+      "direction": "above",
+      "normal": 5e-09,
+      "warning": 1e-08,
+      "alarm": 5e-08,
+      "no_value": "warning",
+      "attributes": [
+        "i12-m-cx1/vi/jpen.2/pressure",
+        "i12-m-cx1/vi/pi.2/pressure"
+      ],
+      "basis": {
+        "en": "no alarm on the main chamber now (ALARM.MAINCHPRESSURE holds none); read 2026-12-07 / 12-16: 7.9e-11 .. 1.8e-09 mbar",
+        "fr": "aucune alarme sur la chambre principale aujourd'hui (ALARM.MAINCHPRESSURE n'en contient aucune) ; lu les 2026-12-07 / 12-16 : 7.9e-11 .. 1.8e-09 mbar"
+      },
+      "question": {
+        "en": "Limits for the main chamber during measurements (and during a bake-out: off?)",
+        "fr": "Limites de la chambre principale pendant les mesures (et pendant un étuvage : désactivée ?)"
+      }
+    },
+    {
+      "id": "prep_chamber_vacuum",
+      "status": "proposed",
+      "title": {
+        "en": "Preparation chamber vacuum",
+        "fr": "Vide de la chambre de préparation"
+      },
+      "quantity": "pressure",
+      "unit": "mbar",
+      "direction": "above",
+      "normal": 5e-08,
+      "warning": 1e-07,
+      "alarm": 1e-06,
+      "no_value": "warning",
+      "attributes": [
+        "i12-m-cx1/vi/jaull.5/pressure"
+      ],
+      "basis": {
+        "en": "gauge labelled 'Prep Ch.' in Tango; read 2026-12-07: 8.0e-09 mbar. The ion pump of the transfer chamber (cx1/vi/pi.1) is in FAULT and the gauges jpen.1 / jba.1 are 'Not used'",
+        "fr": "jauge nommée « Prep Ch. » dans Tango ; lu le 2026-12-07 : 8.0e-09 mbar. La pompe ionique de la chambre de transfert (cx1/vi/pi.1) est en FAULT et les jauges jpen.1 / jba.1 sont « Not used »"
+      },
+      "question": {
+        "en": "Which gauge really watches the preparation chamber, and with which limits (sample transfer, sputtering)?",
+        "fr": "Quelle jauge surveille vraiment la chambre de préparation, et avec quelles limites (transfert d'échantillon, pulvérisation) ?"
+      }
+    },
+    {
+      "id": "turbo_backing",
+      "status": "proposed",
+      "title": {
+        "en": "Backing pressure of the turbo pumps (CX1)",
+        "fr": "Pression de refoulement des pompes turbo (CX1)"
+      },
+      "quantity": "pressure",
+      "unit": "mbar",
+      "direction": "above",
+      "normal": 0.005,
+      "warning": 0.01,
+      "alarm": 0.1,
+      "no_value": "ignore",
+      "attributes": [
+        "i12-m-cx1/vi/jaull.2/pressure",
+        "i12-m-cx1/vi/jaull.3/pressure"
+      ],
+      "basis": {
+        "en": "Pirani gauges after the turbo pumps of the preparation and main chambers; read 2026-12-07: 1.0e-03 .. 1.9e-03 mbar. A rising backing pressure is an early sign of a primary pump problem",
+        "fr": "jauges Pirani après les pompes turbo des chambres de préparation et principale ; lu le 2026-12-07 : 1.0e-03 .. 1.9e-03 mbar. Une pression de refoulement qui monte annonce un problème de pompe primaire"
+      },
+      "question": {
+        "en": "Useful as a warning only (yellow), never red?",
+        "fr": "Utile seulement comme avertissement (jaune), jamais rouge ?"
+      }
+    },
+    {
+      "id": "m1_temperature",
+      "status": "proposed",
+      "title": {
+        "en": "Mirror M1 temperature",
+        "fr": "Température du miroir M1"
+      },
+      "quantity": "temperature",
+      "unit": "K",
+      "direction": "above",
+      "normal": 82,
+      "warning": 85,
+      "alarm": 90,
+      "no_value": "warning",
+      "attributes": [
+        "i12-m-c02/op/t5/temperature",
+        "i12-m-c02/op/t6/temperature"
+      ],
+      "basis": {
+        "en": "the present PANIC alarm (above 90 K, sent to %STEPHANE only); read 2026-12-16: 76.9 .. 80.0 K",
+        "fr": "l'alarme PANIC actuelle (au-dessus de 90 K, envoyée à %STEPHANE seulement) ; lu le 2026-12-16 : 76.9 .. 80.0 K"
+      },
+      "question": {
+        "en": "Warning at 85 K? Send it to all four, or to %STEPHANE only as now?",
+        "fr": "Avertissement à 85 K ? L'envoyer aux quatre, ou à %STEPHANE seulement comme maintenant ?"
+      }
+    },
+    {
+      "id": "ln2_level",
+      "status": "proposed",
+      "title": {
+        "en": "Liquid nitrogen level of the M1 cryo-cooler",
+        "fr": "Niveau d'azote liquide du cryo-refroidisseur de M1"
+      },
+      "quantity": "level",
+      "unit": "%",
+      "direction": "above",
+      "normal": 50,
+      "warning": 55,
+      "alarm": 60,
+      "no_value": "warning",
+      "attributes": [
+        "i12-m-c02/op/lt19/level"
+      ],
+      "basis": {
+        "en": "the present PANIC alarm (above 60 %); read 2026-12-16: 38.9 %",
+        "fr": "l'alarme PANIC actuelle (au-dessus de 60 %) ; lu le 2026-12-16 : 38.9 %"
+      },
+      "question": {
+        "en": "Is a HIGH level the risk (as the present alarm), or also a LOW level (a second rule below some %)?",
+        "fr": "Le risque est-il un niveau HAUT (comme l'alarme actuelle), ou aussi un niveau BAS (une deuxième règle sous un certain %) ?"
+      }
+    },
+    {
+      "id": "chamber_pumps_state",
+      "status": "proposed",
+      "title": {
+        "en": "Pumps of the main and preparation chambers",
+        "fr": "Pompes des chambres principale et de préparation"
+      },
+      "quantity": "state",
+      "states": {
+        "alarm": [
+          "FAULT",
+          "ALARM"
+        ],
+        "warning": [
+          "UNKNOWN",
+          "OFF"
+        ]
+      },
+      "normal_state": "ON",
+      "no_value": "warning",
+      "devices": [
+        "i12-m-cx1/vi/pi.2",
+        "i12-m-cx1/vi/ptur.2",
+        "i12-m-cx1/vi/ptur.3"
+      ],
+      "basis": {
+        "en": "ion pump and turbo pumps of the main and preparation chambers, all ON on 2026-12-07 (the UV lamp turbo ptur.1 and the transfer chamber ion pump pi.1 were in FAULT then, left out)",
+        "fr": "pompe ionique et pompes turbo des chambres principale et de préparation, toutes ON le 2026-12-07 (la turbo de la lampe UV ptur.1 et la pompe ionique de la chambre de transfert pi.1 étaient en FAULT, laissées de côté)"
+      },
+      "question": {
+        "en": "Which pumps must always run? Is OFF a warning or normal (maintenance)?",
+        "fr": "Quelles pompes doivent toujours tourner ? OFF est-il un avertissement ou normal (maintenance) ?"
+      }
+    }
+  ]
+}

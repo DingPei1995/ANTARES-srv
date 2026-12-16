@@ -1,41 +1,208 @@
 {
   "_comment": "Readable names (English / French) for the alarm messages of runtime/alarms.py (owner, 2026-12-16: readable, bilingual alarms instead of a row of numbers). 'alarms': the title of each PANIC alarm tag. 'attributes': the name of a device/attribute read by a formula; a device/attribute not listed here is named from data/interface.json (type and section) and the Tango label. 'types' and 'sections': the words used for that. Sources: the alarm descriptions (AlarmDescriptions), the Tango labels (e.g. jpen.2 'Main Ch.', jaull.4 'Carroussel') and data/interface.json.",
   "alarms": {
-    "BeamLine_Pressure_Control": {"en": "Beamline vacuum: pressure too high", "fr": "Vide de la ligne : pression trop élevée"},
-    "Cryocooler_N2Level": {"en": "M1 cryo-cooler: liquid nitrogen level too high", "fr": "Cryo-refroidisseur de M1 : niveau d'azote liquide trop haut"},
-    "M1Miror_Temperature_Control": {"en": "Mirror M1: temperature too high", "fr": "Miroir M1 : température trop élevée"},
-    "TP_EX2_Beamline": {"en": "Test alarm 2 (TangoTest)", "fr": "Alarme de test 2 (TangoTest)"},
-    "TP_EX3_BEAMLINE": {"en": "Test alarm 3 (TangoTest)", "fr": "Alarme de test 3 (TangoTest)"}
+    "BeamLine_Pressure_Control": {
+      "en": "Beamline vacuum: pressure too high",
+      "fr": "Vide de la ligne : pression trop élevée"
+    },
+    "Cryocooler_N2Level": {
+      "en": "M1 cryo-cooler: liquid nitrogen level too high",
+      "fr": "Cryo-refroidisseur de M1 : niveau d'azote liquide trop haut"
+    },
+    "M1Miror_Temperature_Control": {
+      "en": "Mirror M1: temperature too high",
+      "fr": "Miroir M1 : température trop élevée"
+    },
+    "TP_EX2_Beamline": {
+      "en": "Test alarm 2 (TangoTest)",
+      "fr": "Alarme de test 2 (TangoTest)"
+    },
+    "TP_EX3_BEAMLINE": {
+      "en": "Test alarm 3 (TangoTest)",
+      "fr": "Alarme de test 3 (TangoTest)"
+    }
   },
   "attributes": {
-    "i12-m-cx1/vi/jpen.2/pressure": {"en": "Penning gauge of the main chamber (CX1)", "fr": "Jauge Penning de la chambre principale (CX1)"},
-    "i12-m-cx1/vi/jaull.4/pressure": {"en": "Pirani gauge jaull.4, carousel (CX1)", "fr": "Jauge Pirani jaull.4, carrousel (CX1)"},
-    "i12-m-c02/op/lt19/level": {"en": "Liquid nitrogen level of the M1 cryo-cooler (C02)", "fr": "Niveau d'azote liquide du cryo-refroidisseur de M1 (C02)"},
-    "i12-m-c02/op/t5/temperature": {"en": "Mirror M1, temperature T5 (C02)", "fr": "Miroir M1, température T5 (C02)"},
-    "i12-m-c02/op/t6/temperature": {"en": "Mirror M1, temperature T6 (C02)", "fr": "Miroir M1, température T6 (C02)"}
+    "i12-m-cx1/vi/jpen.2/pressure": {
+      "en": "Penning gauge of the main chamber (CX1)",
+      "fr": "Jauge Penning de la chambre principale (CX1)"
+    },
+    "i12-m-cx1/vi/jaull.4/pressure": {
+      "en": "Pirani gauge jaull.4, carousel (CX1)",
+      "fr": "Jauge Pirani jaull.4, carrousel (CX1)"
+    },
+    "i12-m-c02/op/lt19/level": {
+      "en": "Liquid nitrogen level of the M1 cryo-cooler (C02)",
+      "fr": "Niveau d'azote liquide du cryo-refroidisseur de M1 (C02)"
+    },
+    "i12-m-c02/op/t5/temperature": {
+      "en": "Mirror M1, temperature T5 (C02)",
+      "fr": "Miroir M1, température T5 (C02)"
+    },
+    "i12-m-c02/op/t6/temperature": {
+      "en": "Mirror M1, temperature T6 (C02)",
+      "fr": "Miroir M1, température T6 (C02)"
+    },
+    "i12-m-cx1/vi/pi.2/pressure": {
+      "en": "Ion pump of the main chamber (CX1)",
+      "fr": "Pompe ionique de la chambre principale (CX1)"
+    },
+    "i12-m-cx1/vi/jaull.5/pressure": {
+      "en": "Pirani gauge of the preparation chamber (CX1)",
+      "fr": "Jauge Pirani de la chambre de préparation (CX1)"
+    },
+    "i12-m-cx1/vi/jaull.2/pressure": {
+      "en": "Backing pressure of the preparation chamber turbo pump (CX1)",
+      "fr": "Refoulement de la pompe turbo de la chambre de préparation (CX1)"
+    },
+    "i12-m-cx1/vi/jaull.3/pressure": {
+      "en": "Backing pressure of the main chamber turbo pump (CX1)",
+      "fr": "Refoulement de la pompe turbo de la chambre principale (CX1)"
+    }
   },
   "types": {
-    "Ion pump": {"en": "Ion pump", "fr": "Pompe ionique"},
-    "Penning gauge": {"en": "Penning gauge", "fr": "Jauge Penning"},
-    "Pirani gauge": {"en": "Pirani gauge", "fr": "Jauge Pirani"},
-    "BA gauge": {"en": "Bayard-Alpert gauge", "fr": "Jauge Bayard-Alpert"},
-    "Turbo pump": {"en": "Turbo pump", "fr": "Pompe turbo"},
-    "Ti sublimator": {"en": "Titanium sublimator", "fr": "Sublimateur de titane"},
-    "Cryo-cooler": {"en": "Cryo-cooler", "fr": "Cryo-refroidisseur"},
-    "Valve": {"en": "Valve", "fr": "Vanne"}
+    "Ion pump": {
+      "en": "Ion pump",
+      "fr": "Pompe ionique"
+    },
+    "Penning gauge": {
+      "en": "Penning gauge",
+      "fr": "Jauge Penning"
+    },
+    "Pirani gauge": {
+      "en": "Pirani gauge",
+      "fr": "Jauge Pirani"
+    },
+    "BA gauge": {
+      "en": "Bayard-Alpert gauge",
+      "fr": "Jauge Bayard-Alpert"
+    },
+    "Turbo pump": {
+      "en": "Turbo pump",
+      "fr": "Pompe turbo"
+    },
+    "Ti sublimator": {
+      "en": "Titanium sublimator",
+      "fr": "Sublimateur de titane"
+    },
+    "Cryo-cooler": {
+      "en": "Cryo-cooler",
+      "fr": "Cryo-refroidisseur"
+    },
+    "Valve": {
+      "en": "Valve",
+      "fr": "Vanne"
+    }
   },
   "sections": {
-    "FE": {"en": "front end", "fr": "frontal"},
-    "C00": {"en": "common devices", "fr": "équipements communs"},
-    "C01": {"en": "DiagOn", "fr": "DiagOn"},
-    "C02": {"en": "mirror M1", "fr": "miroir M1"},
-    "C03": {"en": "pinhole diagnostic", "fr": "diagnostic sténopé"},
-    "C04": {"en": "monochromator", "fr": "monochromateur"},
-    "C05": {"en": "diagnostic and slits", "fr": "diagnostic et fentes"},
-    "C06": {"en": "section C06", "fr": "section C06"},
-    "C07": {"en": "section C07", "fr": "section C07"},
-    "C08": {"en": "mirrors M3 and M4", "fr": "miroirs M3 et M4"},
-    "CX0": {"en": "diagnostic CX0", "fr": "diagnostic CX0"},
-    "CX1": {"en": "experimental and preparation chambers", "fr": "chambres d'expérience et de préparation"}
+    "FE": {
+      "en": "front end",
+      "fr": "frontal"
+    },
+    "C00": {
+      "en": "common devices",
+      "fr": "équipements communs"
+    },
+    "C01": {
+      "en": "DiagOn",
+      "fr": "DiagOn"
+    },
+    "C02": {
+      "en": "mirror M1",
+      "fr": "miroir M1"
+    },
+    "C03": {
+      "en": "pinhole diagnostic",
+      "fr": "diagnostic sténopé"
+    },
+    "C04": {
+      "en": "monochromator",
+      "fr": "monochromateur"
+    },
+    "C05": {
+      "en": "diagnostic and slits",
+      "fr": "diagnostic et fentes"
+    },
+    "C06": {
+      "en": "section C06",
+      "fr": "section C06"
+    },
+    "C07": {
+      "en": "section C07",
+      "fr": "section C07"
+    },
+    "C08": {
+      "en": "mirrors M3 and M4",
+      "fr": "miroirs M3 et M4"
+    },
+    "CX0": {
+      "en": "diagnostic CX0",
+      "fr": "diagnostic CX0"
+    },
+    "CX1": {
+      "en": "experimental and preparation chambers",
+      "fr": "chambres d'expérience et de préparation"
+    }
+  },
+  "devices": {
+    "i12-m-cx1/vi/pi.2": {
+      "en": "Ion pump of the main chamber",
+      "fr": "Pompe ionique de la chambre principale"
+    },
+    "i12-m-cx1/vi/ptur.2": {
+      "en": "Turbo pump of the main chamber",
+      "fr": "Pompe turbo de la chambre principale"
+    },
+    "i12-m-cx1/vi/ptur.3": {
+      "en": "Turbo pump of the preparation chamber",
+      "fr": "Pompe turbo de la chambre de préparation"
+    }
+  },
+  "chambers": {
+    "_comment": "The chamber shown first in an alarm email: a device listed here, else its section (data/interface.json).",
+    "i12-m-cx1/vi/jpen.2": {
+      "en": "CX1 main chamber",
+      "fr": "CX1 chambre principale"
+    },
+    "i12-m-cx1/vi/pi.2": {
+      "en": "CX1 main chamber",
+      "fr": "CX1 chambre principale"
+    },
+    "i12-m-cx1/vi/ptur.2": {
+      "en": "CX1 main chamber",
+      "fr": "CX1 chambre principale"
+    },
+    "i12-m-cx1/vi/jaull.3": {
+      "en": "CX1 main chamber",
+      "fr": "CX1 chambre principale"
+    },
+    "i12-m-cx1/vi/jaull.5": {
+      "en": "CX1 preparation chamber",
+      "fr": "CX1 chambre de préparation"
+    },
+    "i12-m-cx1/vi/jaull.2": {
+      "en": "CX1 preparation chamber",
+      "fr": "CX1 chambre de préparation"
+    },
+    "i12-m-cx1/vi/ptur.3": {
+      "en": "CX1 preparation chamber",
+      "fr": "CX1 chambre de préparation"
+    },
+    "i12-m-cx1/vi/jaull.4": {
+      "en": "CX1 carousel",
+      "fr": "CX1 carrousel"
+    },
+    "i12-m-c02/op/t5": {
+      "en": "C02 mirror M1",
+      "fr": "C02 miroir M1"
+    },
+    "i12-m-c02/op/t6": {
+      "en": "C02 mirror M1",
+      "fr": "C02 miroir M1"
+    },
+    "i12-m-c02/op/lt19": {
+      "en": "C02 mirror M1",
+      "fr": "C02 miroir M1"
+    }
   }
 }

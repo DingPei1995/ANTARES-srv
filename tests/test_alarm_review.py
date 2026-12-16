@@ -28,7 +28,9 @@ def fake(monkeypatch):
 def test_review_is_written_in_english_and_french_and_sent_once(tmp_path, monkeypatch, capsys):
     tango = fake(monkeypatch)
     mail = str(tmp_path / "mail.txt")
-    assert alarm_review.main(["--write", mail]) == 0
+    assert alarm_review.main(["--write", mail, "--html", str(tmp_path / "example.html")]) == 0
+    page = (tmp_path / "example.html").read_text()
+    assert '<b style="color:#b00020">1.3e-07 mbar</b>' in page and "Enceinte" in page
     subject, to, text = alarm_review.read_file(mail)
     assert to == "%STEPHANE,%PAVEL,%JOSE,%DING"                       # the receivers of the original alarm email
     assert "ENGLISH" in text and "FRANCAIS" in text and "Bonjour," in text and "Hello," in text
@@ -40,6 +42,17 @@ def test_review_is_written_in_english_and_french_and_sent_once(tmp_path, monkeyp
     assert "AU-DELÀ DE LA LIMITE : Jauge Penning de la chambre principale (CX1) = 1.3e-07" in text
     assert "4 of the 4 devices that hold alarms use AlarmThreshold = 1" not in text          # ALARM.1 counted too
     assert "of the 3 devices that hold alarms use AlarmThreshold = 1" in text
+    assert subject.startswith("[TEST - not a real alarm / pas une vraie alarme]")              # owner: say it is a test
+    assert text.startswith("#" * 78 + "\nTHIS IS A TEST, NOT A REAL ALARM.") and "CECI EST UN TEST" in text[:600]
+    assert "+--- EXAMPLE - SIMULATED, NOT REAL" in text and "+--- EXEMPLE - SIMULE, PAS REEL" in text
+    assert "  | ALARM - Main chamber vacuum" in text and "  | ALARME - Vide de la chambre principale" in text
+    assert "*** 1.3e-07 mbar *** (x26 the normal)" in text and "WARNING - Beamline vacuum" not in text
+    assert "5. Alarms to add or change: proposals to discuss" in text and "is ready but NOT running" in text
+    assert "Mirror M1 temperature [m1_temperature] - C02 mirror M1; 2 device(s)" in text
+    assert "normal 82 K, warning 85 K, alarm 90 K (bad above); now: 1e-09" not in text
+    assert "6. How often an email is sent: discussion" in text and "after 3 readings in a row out of limits (30 s)" in text
+    assert "6. Fréquence des courriels : discussion" in text and "au plus 6 courriels par catégorie et par jour" in text
+    assert "7. The fixed format of the future alarm emails" in text and "8. Next" in text and "8. Suite" in text
     assert not [c for c in tango.sent if c[1] == "SendMail"]                                 # nothing sent yet
     capsys.readouterr()
     assert alarm_review.main(["--send", mail]) == 0

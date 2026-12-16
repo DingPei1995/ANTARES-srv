@@ -27,6 +27,7 @@ from runtime import alarms                                               # noqa:
 DEVICE = "i12-m/ca/alarm.1-antares-60"                                   # the test device: sends, watches nothing real
 SOURCE_TAG = "BeamLine_Pressure_Control"                                 # its receivers = the original email's
 DEFAULT_TO = "%STEPHANE,%PAVEL,%JOSE,%DING"
+SIMULATED = "i12-m-cx1/vi/jpen.2/pressure"                              # the example: as in the email of 2026-12-07
 DEFAULTS = {"AlarmThreshold": "3", "AlertOnRecovery": "false", "MaxMessagesPerAlarm": "0", "PollingPeriod": "15"}
 EMAIL = re.compile(r"\b([\w.+\-])[\w.+\-]*@([\w\-]+(?:\.[\w\-]+)+)\b")
 IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
@@ -109,8 +110,44 @@ TEXT = {
                 "they have been active since %s.",
         "past": "The alarm \"%s\" fired %d times since the device started, the last on %s.",
         "h4": "4. The alarms now, in the readable form proposed for the alarm emails",
-        "h5": "5. Next",
+        "h5": "5. Alarms to add or change: proposals to discuss",
+        "rules_intro": "A new alarm notifier in ANTARES-srv is ready but NOT running: it starts only once the limits "
+                       "below are decided. For each proposed alarm: where, what, normal (green) / warning (yellow) / "
+                       "alarm (red), the reading now, the basis of the proposal and the question.",
+        "rule_value": "normal %s, warning %s, alarm %s (%s)",
+        "rule_state": "normal state %s; yellow %s; red %s",
+        "above": "bad above", "below": "bad below",
+        "now": "now", "basis": "basis", "question": "question",
+        "h6": "6. How often an email is sent: discussion",
+        "freq_now": "Now (PyAlarm): one email per alarm, then one RECOVERED email at every return below the limit, "
+                    "with no cap: hence the bursts.",
+        "freq_new": "Proposed for the new notifier, per category (one category = one alarm rule above):",
+        "freq": ["an episode starts only after %d readings in a row out of limits (%s s): ONE email;",
+                 "while it lasts: no more email, even when the value goes back and forth across the limit;",
+                 "ONE more email only if it gets worse (yellow -> red);",
+                 "ONE email when it has been back to normal for %s min: how long it lasted, the worst reading, how "
+                 "many returns across the limit were not sent;",
+                 "a new problem within %s min after the end continues the same episode (no email unless worse);",
+                 "at most %s emails per category and per day, whatever happens;",
+                 "several categories at the same time: ONE email."],
+        "freq_q": "Questions: a reminder while it lasts (none now; every 4 h?)? The 'back to normal' email: wanted? "
+                  "Who receives which category (e.g. the M1 temperature to %STEPHANE only, as now)? Nights and "
+                  "weekends: the same?",
+        "h7": "7. The fixed format of the future alarm emails",
+        "fmt": ["Subject: [ANTARES] RED or YELLOW | the alarm (English / French) | chamber: device and reading.",
+                "One line per abnormal reading: chamber | device | the reading now in bold, RED beyond the alarm "
+                "limit, YELLOW beyond the warning limit or without value, with how far it is from normal (e.g. x26 "
+                "the normal) | the normal value in GREEN. English, then French.",
+                "Colours need an HTML email. The mail server accepts mail only from srv10, and PyAlarm sends plain "
+                "text: until IT lets srv11 / srv12 send (or gives an account), the same lines go as plain text with "
+                "the marks *** RED ***, * YELLOW *, [OK]. The coloured version of the example below is saved on srv12 "
+                "(reports/alarm_example_*.html of ANTARES-srv) and can be shown on request."],
+        "example": "Example (SIMULATED: the main chamber gauge at 1.3e-07 mbar, as in the alarm email of "
+                   "2026-12-07; the other readings are those of now), as it would be sent today:",
+        "h8": "8. Next",
         "next": ["The alarm configuration was saved on 2026-12-16 before any change (srv12, ~/.antares_backups/).",
+                 "The new notifier starts only after the limits and the frequency are decided "
+                 "(programs/python_control/config/alarm_rules.json) and one test email.",
                  "ANTARES-srv can send the alarms in this readable, bilingual form (through PyAlarm, the only "
                  "allowed sender). The raw PyAlarm emails could then go to one receiver only. To be discussed."],
         "sign": "Sent from %s by ANTARES-srv (tools/send_alarm_review.sh), at the request of %s, %s.",
@@ -152,9 +189,49 @@ TEXT = {
                 "sur srv5 : elles sont actives depuis le %s.",
         "past": "L'alarme « %s » s'est déclenchée %d fois depuis le démarrage du device, la dernière le %s.",
         "h4": "4. Les alarmes maintenant, sous la forme lisible proposée pour les courriels d'alarme",
-        "h5": "5. Suite",
+        "h5": "5. Alarmes à ajouter ou modifier : propositions à discuter",
+        "rules_intro": "Un nouveau programme d'alarme dans ANTARES-srv est prêt mais N'EST PAS lancé : il ne démarrera "
+                       "qu'une fois les limites ci-dessous décidées. Pour chaque alarme proposée : où, quoi, normal "
+                       "(vert) / avertissement (jaune) / alarme (rouge), la lecture actuelle, la base de la "
+                       "proposition et la question.",
+        "rule_value": "normal %s, avertissement %s, alarme %s (%s)",
+        "rule_state": "état normal %s ; jaune %s ; rouge %s",
+        "above": "mauvais au-dessus", "below": "mauvais en dessous",
+        "now": "maintenant", "basis": "base", "question": "question",
+        "h6": "6. Fréquence des courriels : discussion",
+        "freq_now": "Aujourd'hui (PyAlarm) : un courriel par alarme, puis un courriel RECOVERED à chaque retour sous "
+                    "la limite, sans plafond : d'où les rafales.",
+        "freq_new": "Proposé pour le nouveau programme, par catégorie (une catégorie = une règle d'alarme ci-dessus) :",
+        "freq": ["un épisode ne commence qu'après %d lectures de suite hors limites (%s s) : UN courriel ;",
+                 "tant qu'il dure : plus aucun courriel, même si la valeur oscille autour de la limite ;",
+                 "UN courriel de plus seulement en cas d'aggravation (jaune -> rouge) ;",
+                 "UN courriel après %s min de retour à la normale : durée, pire lecture, nombre de retours au-delà de "
+                 "la limite non envoyés ;",
+                 "un nouveau problème dans les %s min après la fin prolonge le même épisode (pas de courriel sauf "
+                 "aggravation) ;",
+                 "au plus %s courriels par catégorie et par jour, quoi qu'il arrive ;",
+                 "plusieurs catégories en même temps : UN seul courriel."],
+        "freq_q": "Questions : un rappel tant que cela dure (aucun pour l'instant ; toutes les 4 h ?) ? Le courriel "
+                  "de retour à la normale : souhaité ? Qui reçoit quelle catégorie (par ex. la température de M1 à "
+                  "%STEPHANE seulement, comme aujourd'hui) ? Nuits et week-ends : pareil ?",
+        "h7": "7. Le format fixe des futurs courriels d'alarme",
+        "fmt": ["Objet : [ANTARES] RED ou YELLOW | l'alarme (anglais / français) | enceinte : appareil et lecture.",
+                "Une ligne par lecture anormale : enceinte | appareil | la lecture actuelle en gras, ROUGE au-delà de "
+                "la limite d'alarme, JAUNE au-delà de l'avertissement ou sans valeur, avec l'écart à la normale (par "
+                "ex. x26 la normale) | la valeur normale en VERT. Anglais, puis français.",
+                "Les couleurs demandent un courriel HTML. Le serveur de messagerie n'accepte que srv10, et PyAlarm "
+                "envoie du texte brut : tant que l'informatique n'autorise pas srv11 / srv12 (ou ne fournit pas de "
+                "compte), les mêmes lignes partent en texte brut avec les marques *** ROUGE ***, * JAUNE *, [OK]. "
+                "La version en couleurs de l'exemple ci-dessous est enregistrée sur srv12 (reports/alarm_example_*.html "
+                "d'ANTARES-srv) et peut être montrée sur demande."],
+        "example": "Exemple (SIMULÉ : la jauge de la chambre principale à 1.3e-07 mbar, comme dans le courriel "
+                   "d'alarme du 2026-12-07 ; les autres lectures sont les actuelles), tel qu'il serait envoyé "
+                   "aujourd'hui :",
+        "h8": "8. Suite",
         "next": ["La configuration des alarmes a été sauvegardée le 2026-12-16 avant toute modification (srv12, "
                  "~/.antares_backups/).",
+                 "Le nouveau programme ne démarrera qu'une fois les limites et la fréquence décidées "
+                 "(programs/python_control/config/alarm_rules.json) et après un courriel de test.",
                  "ANTARES-srv peut envoyer les alarmes sous cette forme lisible et bilingue (par PyAlarm, le seul "
                  "expéditeur autorisé). Les courriels bruts de PyAlarm pourraient alors n'aller qu'à un seul "
                  "destinataire. À discuter."],
@@ -168,7 +245,73 @@ def bullet(text):
     return "  - " + text
 
 
-def section(lang, devices, alarm_list, receivers, by, host, stamp):
+def future(lang, t, namer, extra):
+    """Sections 5 to 7: the proposed alarms with the readings now, the frequency, the fixed format and its example."""
+    from runtime import alarm_notifier as an
+    extra = extra or {}
+    readings, config = extra.get("readings") or {}, extra.get("config") or an.load_config()
+    timing = dict(config.get("timing") or {})
+    lines = [t["h5"], t["rules_intro"], ""]
+    for rule in an.rules_of(config, include_proposed=True):
+        keys = rule.keys
+        where = sorted({namer.chamber(k if rule.kind == "state" else k.rsplit("/", 1)[0], lang) for k in keys})
+        if rule.kind == "state":
+            states = rule.spec.get("states") or {}
+            limits = t["rule_state"] % (rule.spec.get("normal_state", "ON"), "/".join(states.get("warning", [])),
+                                        "/".join(states.get("alarm", [])))
+            now = ", ".join("%s %s" % (k.split("/")[-1], readings.get(k, "-")) for k in keys)
+        else:
+            limits = t["rule_value"] % (alarms.fmt(rule.spec.get("normal"), rule.unit),
+                                        alarms.fmt(rule.spec.get("warning"), rule.unit),
+                                        alarms.fmt(rule.spec.get("alarm"), rule.unit),
+                                        t["above"] if rule.direction == "above" else t["below"])
+            values = []
+            for k in keys:
+                try:
+                    values.append(float(readings.get(k)))
+                except (TypeError, ValueError):
+                    pass
+            values = [v for v in values if v == v]
+            now = ("%s .. %s" % (alarms.fmt(min(values)), alarms.fmt(max(values), rule.unit)) if len(values) > 1
+                   else alarms.fmt(values[0], rule.unit) if values else "-")
+            missing = len(keys) - len(values)
+            if missing:
+                now += " (%d %s)" % (missing, "NaN / ?")
+        lines.append(bullet("%s [%s] - %s; %d %s" % (rule.title[lang], rule.id, ", ".join(where), len(keys),
+                                                     "device(s)" if lang == "en" else "appareil(s)")))
+        lines.append("      %s; %s: %s" % (limits, t["now"], now))
+        basis = rule.spec.get("basis") or {}
+        lines.append("      %s: %s" % (t["basis"], basis.get(lang, basis) if isinstance(basis, dict) else basis))
+        lines.append("      %s: %s" % (t["question"], (rule.spec.get("question") or {}).get(lang, "-")))
+    poll = float(timing.get("poll_s", 10))
+    confirm, clear = int(timing.get("confirm_polls", 3)), int(timing.get("clear_polls", 30))
+    numbers = [(confirm, "%g" % (confirm * poll)), (), (), ("%g" % (clear * poll / 60),),
+               (timing.get("reopen_within_min", 30),), (timing.get("max_emails_per_day_per_rule", 6),), ()]
+    lines += ["", t["h6"], bullet(t["freq_now"]), bullet(t["freq_new"])]
+    lines += ["      " + (f % n if n else f) for f, n in zip(t["freq"], numbers)]
+    lines += [bullet(t["freq_q"]), "", t["h7"]] + [bullet(f) for f in t["fmt"]]
+    if extra.get("example_events"):
+        frame = "  +--- %s " % ("EXAMPLE - SIMULATED, NOT REAL" if lang == "en" else "EXEMPLE - SIMULE, PAS REEL")
+        lines += ["", t["example"], "", frame + "-" * max(4, 76 - len(frame))]
+        lines += ["  | " + line for line in an.text_of(extra["example_events"], extra["example_readings"], namer,
+                                                       (lang,), banner=False).strip("\n").splitlines()]
+        lines += ["  +" + "-" * 74]
+    return lines + [""]
+
+
+def example(readings, config=None):
+    """The events of the simulated example: the main chamber gauge at 1.3e-07 mbar (the email of 2026-12-07)."""
+    from runtime import alarm_notifier as an
+    config = config or an.load_config()
+    config = dict(config, timing=dict(config.get("timing") or {}, confirm_polls=1))
+    simulated = dict(readings, **{SIMULATED: 1.3e-7})
+    rules = [r for r in an.rules_of(config, include_proposed=True) if SIMULATED in r.keys]   # only the simulated one
+    events = an.Notifier(config, rules, {}).step(simulated, time.mktime((2026, 12, 7, 13, 58, 37, 0, 0, -1)))
+    events = sorted(events, key=lambda ev: -max(an.RANK[l] for l in ev["levels"].values()))
+    return events, simulated
+
+
+def section(lang, devices, alarm_list, receivers, by, host, stamp, extra=None):
     t, namer = TEXT[lang], alarms.Namer()
     holding = [d for d in devices if d["alarms"]]
     lines = [t["hello"], "", t["intro"] % receivers.replace(",", ", "), "", t["h1"]]
@@ -207,7 +350,8 @@ def section(lang, devices, alarm_list, receivers, by, host, stamp):
         lines += alarms.describe(alarm["tag"], alarm["formula"], alarm["values"], lang, namer, alarm["units"],
                                  alarm["labels"], alarm["period"], alarm["active"], alarm["description"],
                                  alarm["receivers"]) + [""]
-    lines += [t["h5"]] + [bullet(n) for n in t["next"]] + ["", t["sign"] % (host, by, stamp)]
+    lines += future(lang, t, namer, extra)
+    lines += [t["h8"]] + [bullet(n) for n in t["next"]] + ["", t["sign"] % (host, by, stamp)]
     return lines
 
 
@@ -216,18 +360,28 @@ def alarms_test_device():
     return DEVICE
 
 
-def build(devices, alarm_list, receivers, by="%DING", host=None, stamp=None):
+#: at the top of the email (owner, 2026-12-16: tell the colleagues it is a test, not a real situation)
+NOTICE = ["THIS IS A TEST, NOT A REAL ALARM. Nothing is wrong on the beamline because of this email: it presents the",
+          "alarm system, proposals to discuss, and an EXAMPLE of the future alarm emails with SIMULATED values.",
+          "",
+          "CECI EST UN TEST, PAS UNE VRAIE ALARME. Ce courriel ne signale aucun probleme sur la ligne : il presente le",
+          "systeme d'alarme, des propositions a discuter, et un EXEMPLE des futurs courriels d'alarme avec des valeurs",
+          "SIMULEES."]
+
+
+def build(devices, alarm_list, receivers, by="%DING", host=None, stamp=None, extra=None):
     """(subject, text) of the review: English, then French."""
     host = host or socket.gethostname().split(".")[0]
     stamp = stamp or time.strftime("%Y-%m-%d %H:%M")
-    subject = ("ANTARES alarm system (PANIC): review and proposals / Systeme d'alarme ANTARES (PANIC) : bilan et "
-               "propositions")
+    subject = ("[TEST - not a real alarm / pas une vraie alarme] ANTARES alarm system (PANIC): review and proposals "
+               "/ Systeme d'alarme ANTARES (PANIC) : bilan et propositions")
     rule = "=" * 78
-    text = ["(English first, French below / Version francaise plus bas)", TEXT["en"]["ascii"], "", rule, "ENGLISH",
+    text = ["#" * 78] + NOTICE + ["#" * 78, "",
+            "(English first, French below / Version francaise plus bas)", TEXT["en"]["ascii"], "", rule, "ENGLISH",
             rule, ""]
-    text += section("en", devices, alarm_list, receivers, by, host, stamp)
+    text += section("en", devices, alarm_list, receivers, by, host, stamp, extra)
     text += ["", rule, "FRANCAIS", rule, ""]
-    text += section("fr", devices, alarm_list, receivers, by, host, stamp)
+    text += section("fr", devices, alarm_list, receivers, by, host, stamp, extra)
     return subject, "\n".join(text) + "\n"
 
 
@@ -253,6 +407,7 @@ def main(argv=None):
     parser.add_argument("--write")
     parser.add_argument("--send")
     parser.add_argument("--by", default="%DING", help="who asked for it (an alias)")
+    parser.add_argument("--html", help="with --write: the coloured example (HTML) of the future alarm emails")
     parser.add_argument("--accents", action="store_true", help="keep the French accents (PyAlarm on Python 3)")
     args = parser.parse_args(argv)
     try:
@@ -264,8 +419,16 @@ def main(argv=None):
         alarm_list, _ = alarms.read_alarms(tango)
         devices = read_devices(tango)
         receivers = receivers_of(alarm_list)
-        subject, text = build(devices, alarm_list, receivers, args.by)
+        from runtime import alarm_notifier as an
+        config = an.load_config()
+        readings = an.read_all(tango, an.rules_of(config, include_proposed=True))
+        events, simulated = example(readings, config)
+        extra = {"readings": readings, "config": config, "example_events": events, "example_readings": simulated}
+        subject, text = build(devices, alarm_list, receivers, args.by, extra=extra)
         write_file(args.write, subject, receivers, text)
+        if args.html and events:
+            with open(args.html, "w", encoding="utf-8") as fh:
+                fh.write(an.html_of(events, simulated))
         print(mask("Subject: %s\nTo: %s\n\n%s" % (subject, receivers, text)))
         return 0
     if args.send:

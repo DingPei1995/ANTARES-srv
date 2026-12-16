@@ -61,6 +61,9 @@ class FakeTango(object):
             def ping(self):
                 return 100
 
+            def set_timeout_millis(self, ms):
+                pass
+
             def state(self):
                 return self.dev["state"]
 
