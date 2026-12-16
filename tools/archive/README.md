@@ -6,6 +6,7 @@ Server tests whose reports were read and acted on (see CHANGELOG.md and `reports
 
 | file | what it read | done |
 |---|---|---|
+| `send_alarm_review.sh` (`alarm_review.py`) | the alarm review sent THROUGH PANIC to %STEPHANE, %PAVEL, %JOSE, %DING (English / French, TEST notice; plain text: PyAlarm shows no colours) | srv12 2026-12-16 |
 | `test_alarms.sh` (`alarm_check.py`) | the PANIC alarm devices (formulas, receivers, cycle settings, what they send), the PhoneBook, every formula's values; a test email to %DING through PyAlarm (A) and directly (B) | srv12 2026-12-16 |
 | `test_servers.sh` (uses `../lib/server_survey.py`) | every host of the Tango database (servers, Starter, ping, ssh), this server's tools and Python environments; a private backup in `~/.antares_backups/` with the whole PANIC alarm configuration (run again for a new backup; `python tools/lib/server_survey.py --show <file> [host]`) | srv12 2026-12-16 |
 | `test_recording_config.sh` (`recording_config_test.py`) | RecordingManager's recording lists and the TangoRecorder's schemas (-> `tools/lib/coox_recording.py`, Data format's "COOX's list"), the whole database as a Tango library | srv12 2026-12-07 |

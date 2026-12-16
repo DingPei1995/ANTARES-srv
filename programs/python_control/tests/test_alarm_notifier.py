@@ -116,12 +116,13 @@ def main():
     check("a state rule: FAULT is red, OFF yellow", state["levels"]["i12-m-cx1/vi/pi.2"] == "alarm"
           and state["levels"]["i12-m-cx1/vi/ptur.3"] == "warning", state["levels"])
     text, page = an.text_of(events, readings), an.html_of(events, readings)
-    check("plain text: chamber | device, the reading marked RED with how far from normal, the normal [OK]",
-          "[RED] CX1 main chamber | Penning gauge of the main chamber [jpen.2]" in text
-          and "*** 1.3e-07 mbar *** (x26 the normal)" in text and "Normal: [OK] below 5.0e-09 mbar" in text, text)
-    check("French too: ROUGE, Enceinte / chambre principale, la normale",
-          "[ROUGE] CX1 chambre principale | Jauge Penning de la chambre principale [jpen.2]" in text
-          and "(x26 la normale)" in text, text)
+    check("plain text, one field per line (PyAlarm: no colours, proportional font): chamber, device, the reading "
+          "marked RED with how far from normal, the normal",
+          "  [RED]\n    Chamber: CX1 main chamber\n    Device: Penning gauge of the main chamber [jpen.2]\n"
+          "    Reading now: *** 1.3e-07 mbar ***   (x26 the normal)\n    Normal: below 5.0e-09 mbar" in text, text)
+    check("French too: ROUGE, Enceinte : chambre principale, la normale",
+          "  [ROUGE]\n    Enceinte : CX1 chambre principale\n    Appareil : Jauge Penning de la chambre principale "
+          "[jpen.2]" in text and "(x26 la normale)" in text and "  Limites : avertissement" in text, text)
     check("HTML: the reading bold red on pink, the normal bold green, yellow for OFF",
           '<b style="color:#b00020">1.3e-07 mbar</b>' in page and "color:#1e7e34;font-weight:bold" in page
           and '<b style="color:#8a5a00">state OFF</b>' in page and "Enceinte" in page, page[:400])
@@ -168,6 +169,22 @@ def main():
     check("sending: PyAlarm SendMail [message, subject, receivers], the four addresses, ascii",
           mail[1] == "SendMail" and mail[2][2] == "s@x.org,p@x.org,j@x.org,d@x.org" and mail[2][1].isascii()
           and mail[2][0] == "Lecture : elevee" and "4 address" in done, (mail, done))
+    import tempfile
+    folder = tempfile.mkdtemp(prefix="antares_sendmail_")
+    program = os.path.join(folder, "sendmail")
+    with open(program, "w") as fh:                       # a stand-in for /usr/sbin/sendmail: keeps what it gets
+        fh.write("#!/bin/sh\necho \"$@\" > %s/args\ncat > %s/mail\n" % (folder, folder))
+    os.chmod(program, 0o755)
+    config = dict(CONFIG, send=dict(CONFIG["send"], method="sendmail", sendmail=program, receivers="%DING"))
+    done = an.send(config, "[ANTARES] RED | Vide", "texte", "<b style=\"color:#b00020\">1.3e-07 mbar</b>",
+                   FakeTango())
+    with open(os.path.join(folder, "mail"), encoding="utf-8") as fh:
+        mail = fh.read()
+    with open(os.path.join(folder, "args")) as fh:
+        args = fh.read()
+    check("sending with this computer's mail program: an HTML email (with its plain text), to %DING only",
+          "handed to" in done and "text/html" in mail and "text/plain" in mail and args.strip().endswith("-- d@x.org"),
+          (done, args, mail[:300]))
     path = os.path.join(os.path.dirname(an.RULES_FILE), "alarm_rules.json")
     with open(path, encoding="utf-8") as fh:
         content = json.load(fh)

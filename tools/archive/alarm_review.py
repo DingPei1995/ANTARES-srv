@@ -1,5 +1,5 @@
 """The review of the alarm system (PANIC), sent THROUGH PANIC to the receivers of the vacuum alarm, in English and
-French (owner, 2026-12-16). Run by tools/send_alarm_review.sh (double-click).
+French (owner, 2026-12-16). Run by tools/archive/send_alarm_review.sh (sent on srv12 2026-12-16 13:48; archived).
 
     --write FILE   read the alarm devices now (read only) and write the email: "Subject:", "To:" (aliases), then the
                    text (English, then French). The .sh shows it before anything is sent.

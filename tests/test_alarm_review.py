@@ -46,7 +46,7 @@ def test_review_is_written_in_english_and_french_and_sent_once(tmp_path, monkeyp
     assert text.startswith("#" * 78 + "\nTHIS IS A TEST, NOT A REAL ALARM.") and "CECI EST UN TEST" in text[:600]
     assert "+--- EXAMPLE - SIMULATED, NOT REAL" in text and "+--- EXEMPLE - SIMULE, PAS REEL" in text
     assert "  | ALARM - Main chamber vacuum" in text and "  | ALARME - Vide de la chambre principale" in text
-    assert "*** 1.3e-07 mbar *** (x26 the normal)" in text and "WARNING - Beamline vacuum" not in text
+    assert "*** 1.3e-07 mbar ***   (x26 the normal)" in text and "WARNING - Beamline vacuum" not in text
     assert "5. Alarms to add or change: proposals to discuss" in text and "is ready but NOT running" in text
     assert "Mirror M1 temperature [m1_temperature] - C02 mirror M1; 2 device(s)" in text
     assert "normal 82 K, warning 85 K, alarm 90 K (bad above); now: 1e-09" not in text

@@ -57,7 +57,7 @@ WORDS = {
            "start": "ALARM", "start_warning": "WARNING", "worse": "WORSE", "recovered": "BACK TO NORMAL", "reminder": "STILL ACTIVE",
            "red": "RED", "yellow": "YELLOW", "no_value": "no value", "unreadable": "cannot be read",
            "times": "x%s the normal", "below_normal": "below %s", "above_normal": "above %s",
-           "limits": "warning %s, alarm %s", "since": "since %s", "lasted": "Back to normal after %s; worst reading "
+           "limits": "warning %s, alarm %s", "limits_label": "Limits", "since": "since %s", "lasted": "Back to normal after %s; worst reading "
            "%s; %d return(s) across the limit were not sent.", "others": "Other readings of this rule: all normal.",
            "next": "No other email for this rule unless it gets worse or is back to normal.",
            "cap": "Daily limit reached for this rule: no more email today.",
@@ -66,7 +66,7 @@ WORDS = {
            "start": "ALARME", "start_warning": "AVERTISSEMENT", "worse": "AGGRAVATION", "recovered": "RETOUR À LA NORMALE", "reminder": "TOUJOURS ACTIVE",
            "red": "ROUGE", "yellow": "JAUNE", "no_value": "aucune valeur", "unreadable": "illisible",
            "times": "x%s la normale", "below_normal": "en dessous de %s", "above_normal": "au-dessus de %s",
-           "limits": "avertissement %s, alarme %s", "since": "depuis %s", "lasted": "Retour à la normale après %s ; "
+           "limits": "avertissement %s, alarme %s", "limits_label": "Limites", "since": "depuis %s", "lasted": "Retour à la normale après %s ; "
            "pire lecture %s ; %d retour(s) au-delà de la limite non envoyé(s).",
            "others": "Autres lectures de cette règle : toutes normales.",
            "next": "Plus aucun courriel pour cette règle, sauf aggravation ou retour à la normale.",
@@ -281,6 +281,7 @@ def text_of(events, readings, namer=None, langs=("en", "fr"), banner=True):
     out = []
     for lang in langs:
         w = WORDS[lang]
+        c = " : " if lang == "fr" else ": "              # French puts a space before the colon
         if banner:
             out += ["=" * 78, "ENGLISH" if lang == "en" else "FRANCAIS", "=" * 78]
         for event in events:
@@ -289,14 +290,20 @@ def text_of(events, readings, namer=None, langs=("en", "fr"), banner=True):
             out.append("%s - %s (%s)" % (_heading(event, lang), rule.title[lang],
                                          w["since"] % time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ep["since"]))))
             for level, chamber, device, reading, deviation, normal in rows_of(event, readings, namer, lang):
+                # one field per line, the label first (owner, 2026-12-16): PyAlarm sends plain text, shown in a
+                # proportional font, where columns made of spaces never line up
                 tag = {"alarm": w["red"], "warning": w["yellow"], "no_value": w["yellow"]}.get(level, "OK")
                 mark = ("*** %s ***" if level == "alarm" else "* %s *" if level != "ok" else "%s") % reading
-                out.append("  [%s] %s | %s" % (tag, chamber, device))
-                out.append("      %s: %s%s   |   %s: [OK] %s" % (w["now"], mark, (" (%s)" % deviation) if deviation
-                                                                  else "", w["normal"], normal))
+                out.append("")
+                out.append("  [%s]" % tag)
+                out.append("    %s%s%s" % (w["chamber"], c, chamber))
+                out.append("    %s%s%s" % (w["device"], c, device))
+                out.append("    %s%s%s%s" % (w["now"], c, mark, ("   (%s)" % deviation) if deviation else ""))
+                out.append("    %s%s%s" % (w["normal"], c, normal))
+            out.append("")
             if rule.kind == "value":
-                out.append("  (%s)" % (w["limits"] % (alarms.fmt(rule.spec.get("warning"), rule.unit),
-                                                       alarms.fmt(rule.spec.get("alarm"), rule.unit))))
+                out.append("  %s%s%s" % (w["limits_label"], c, w["limits"] % (alarms.fmt(rule.spec.get("warning"), rule.unit),
+                                                                          alarms.fmt(rule.spec.get("alarm"), rule.unit))))
             if event["kind"] == "recovered":
                 out.append("  " + _lasted(event, lang))
             else:
@@ -387,21 +394,53 @@ def read_all(tango, rules, timeout_ms=3000):
     return out
 
 
+SENDMAIL = "/usr/sbin/sendmail"
+
+
+def mime_message(subject, text, body_html, to, sender=None):
+    """An email with the plain text and the HTML (the mail program shows the HTML: the colours)."""
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+    message = MIMEMultipart("alternative")
+    message["Subject"], message["To"] = subject, ", ".join(to)
+    if sender:
+        message["From"] = sender
+    message.attach(MIMEText(text, "plain", "utf-8"))
+    message.attach(MIMEText(body_html, "html", "utf-8"))
+    return message
+
+
+def sendmail(message, to, sender=None, program=SENDMAIL, timeout=60):
+    """Hand an email to this computer's own mail program (sendmail / postfix), which forwards it the way IT set it
+    up (2026-12-16: whether that reaches the inboxes from srv12 is tested by tools/test_html_mail.sh)."""
+    import subprocess
+    args = [program, "-oi"] + (["-f", sender] if sender else []) + ["--"] + list(to)
+    done = subprocess.run(args, input=message.as_bytes(), capture_output=True, timeout=timeout)
+    if done.returncode != 0:
+        raise RuntimeError("%s answered %s: %s" % (program, done.returncode,
+                                                   (done.stderr or done.stdout).decode("utf-8", "replace").strip()))
+    return "handed to %s" % program
+
+
 def send(config, subject, text, body_html, tango=None):
-    """Send one email the way config["send"] says. Returns a short text of what was done."""
+    """Send one email the way config["send"] says. Returns a short text of what was done. Methods: "pyalarm" (plain
+    text through PyAlarm's SendMail: works now), "sendmail" (HTML through this computer's mail program), "smtp"
+    (HTML directly to smtp_host: refused from srv12 on 2026-12-16)."""
     spec = config.get("send") or {}
-    if spec.get("method", "pyalarm") == "smtp":
-        import smtplib
-        from email.mime.multipart import MIMEMultipart
-        from email.mime.text import MIMEText
-        if not spec.get("smtp_host") or not spec.get("from"):
-            raise ValueError("send.method smtp needs smtp_host and from")
+    method = spec.get("method", "pyalarm")
+    if method in ("smtp", "sendmail"):
         to = alarms.resolve(spec.get("receivers", ""), alarms.read_alarms(tango)[1]) if tango is not None else \
             [a.strip() for a in spec.get("addresses", "").split(",") if a.strip()]
-        message = MIMEMultipart("alternative")
-        message["Subject"], message["From"], message["To"] = subject, spec["from"], ", ".join(to)
-        message.attach(MIMEText(text, "plain", "utf-8"))
-        message.attach(MIMEText(body_html, "html", "utf-8"))
+        if not to:
+            raise ValueError("no receiver address")
+        if method == "sendmail":
+            message = mime_message(subject, text, body_html, to, spec.get("from") or None)
+            return "%s (HTML) to %d address(es)" % (sendmail(message, to, spec.get("from") or None,
+                                                             spec.get("sendmail") or SENDMAIL), len(to))
+        import smtplib
+        if not spec.get("smtp_host") or not spec.get("from"):
+            raise ValueError("send.method smtp needs smtp_host and from")
+        message = mime_message(subject, text, body_html, to, spec["from"])
         server = smtplib.SMTP(spec["smtp_host"], int(spec.get("smtp_port", 25)), timeout=20)
         try:
             server.sendmail(spec["from"], to, message.as_string())

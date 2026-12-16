@@ -12,6 +12,15 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Alarm review sent through PANIC (srv12 13:48, reports `alarm_review*_srv12_2026-12-16_134830`; archived).** It
+  reached the four receivers, but in plain text: PyAlarm's SendMail cannot send colours (MIMEText plain). So (owner):
+  the plain-text alarm email now puts one field per line with its label first (chamber, device, reading now with
+  how far from normal, normal, limits): mail programs show plain text in a proportional font, where columns made of
+  spaces never line up. PANIC stays the way the alarms are sent.
+- **Colour test, to %DING only (`tools/test_html_mail.sh`, `tools/html_mail_check.py`).** Whether srv12's own mail
+  program (sendmail / postfix) can deliver an HTML email: it shows where the program forwards, then, after a Yes,
+  sends two coloured test emails to %DING only (sender of the alarm system / of the account), with a TEST banner and
+  simulated values, and reads the queue. The notifier gets `send.method "sendmail"` for that case.
 - **The ANTARES alarm notifier, NOT started (`runtime/alarm_notifier.py`, `config/alarm_rules.json`).** Owner: a fixed
   format, never the same email again and again; the limits are not decided, so it stays off (`enabled: false`, every
   rule `proposed`; `python -m runtime.alarm_notifier` says so and starts nothing). Seven proposed rules on real devices

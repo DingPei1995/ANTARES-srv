@@ -16,13 +16,12 @@ edit is `~/.antares_backups/alarm_config_2026-12-16_125936.json` on the shared h
 alarms of ALARM.1 then stay active), the other stopped servers (srv5, srv7, b1302-pci1h) and the hosts that do not
 answer (antares-pc1-3, b1303-srv2): known to the staff, or to look at?
 
-**Alarm review through PANIC (2026-12-16, current: `tools/send_alarm_review.sh`, the double-click):** read the
-preview, answer Yes to send it to %STEPHANE, %PAVEL, %JOSE, %DING; upload `reports/alarm_review_<server>_<time>.txt`
-and `reports/alarm_review_mail_<server>_<time>.txt`; say whether the accents-free French is fine (with PyAlarm on
-Python 3, `--accents` would keep them). The email now also proposes the alarms to add (limits) and the frequency, and
-says at the top that it is a TEST. The notifier (`runtime/alarm_notifier.py`) is written but OFF: to start it, decide
-the limits and the frequency with the team, set the rules to "active" and `enabled` to true in
-`config/alarm_rules.json`, send one test, then start it on one server (a launcher / service is still to be made).
+**Colour email test (2026-12-16, current: `tools/test_html_mail.sh`):** answer Yes (two emails to %DING only),
+say in the last box which arrived and whether the colours show; upload `reports/html_mail_<server>_<time>.txt`. If
+one arrives in colour: `send.method "sendmail"` in `config/alarm_rules.json` for the notifier. If none: the alarms
+stay with PANIC (plain text, one field per line), as the owner prefers; IT could still allow srv11 / srv12 later.
+The review (sent 2026-12-16 13:48 to the four, archived): wait for the colleagues to confirm they received it.
+Idea (owner): the same sending can tell a user that a scan has finished (Data acquisition), once the path is known.
 
 **Alarm system (test done 2026-12-16, archived):** the PyAlarm path reaches %DING; srv12 may not relay mail.
 To decide with Stephane (owner of the alarm devices), then edit in Jive and Init (backup:

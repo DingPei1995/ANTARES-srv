@@ -1,5 +1,7 @@
 #!/bin/bash -l
 # Send the review of the alarm system (PANIC) THROUGH PANIC, in English and French (owner, 2026-12-16).
+# Done (srv12 2026-12-16 13:48: sent to the four, plain text: PyAlarm shows no colours; archived). It sends to the
+# receivers of BeamLine_Pressure_Control: next tests go to %DING only (tools/test_html_mail.sh).
 # Double-click this file, or the desktop icon "ANTARES server test" (tools/lib/server_test.sh) runs it.
 # 1. tools/alarm_review.py reads the alarm devices now (read only) and writes the email: how the alarm emails work,
 #    why the same email comes several times (and the settings proposed), the other findings, the alarms now in the
@@ -9,7 +11,7 @@
 # 3. Yes: ONE email through PyAlarm's SendMail (srv10, the only sender the mail server accepts) to the receivers of the
 #    vacuum alarm BeamLine_Pressure_Control (%STEPHANE, %PAVEL, %JOSE, %DING). Nothing in the alarms is changed.
 # The email as sent: reports/alarm_review_mail_<server>_<time>.txt; the log: reports/alarm_review_<server>_<time>.txt.
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 HERE="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"

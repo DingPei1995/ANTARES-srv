@@ -3,7 +3,7 @@
   "enabled": false,
   "send": {
     "method": "pyalarm",
-    "_method": "pyalarm: plain text through PyAlarm's SendMail (srv10, the only sender the mail server accepts; no colours). smtp: HTML with colours, only once IT lets srv11 / srv12 send through the mail server (2026-12-16: '554 Relay access denied').",
+    "_method": "pyalarm: plain text through PyAlarm's SendMail (srv10, the only sender the mail server accepts; NO colours: checked 2026-12-16). sendmail: HTML with colours through this computer's own mail program (tested by tools/test_html_mail.sh). smtp: HTML directly to smtp_host (srv12 refused on 2026-12-16: '554 Relay access denied').",
     "device": "i12-m/ca/alarm.1-antares-60",
     "receivers": "%STEPHANE,%PAVEL,%JOSE,%DING",
     "smtp_host": "",
