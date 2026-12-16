@@ -10,6 +10,13 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-16
+
+- **Python Control, tab layout: Trend / Jive / Astor entries stayed blue.** Their entries in the left list open
+  another window or program (no page in the list), so they were never unchecked once clicked. They are no longer
+  checkable: a click opens the tool and the entry keeps its normal colour (`ui/shell.py` `add_card`; check in
+  `tests/test_tab_layout.py`).
+
 ## 2026-12-15
 
 **Beamtime Assistant: the AI assistant and the digital twin updated again, still hidden (owner: "update the AI

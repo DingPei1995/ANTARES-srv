@@ -188,6 +188,16 @@ def main():
     pump(0.4)
     check("a trend (simulation) is a page with its own entry", trend is not None and trend in shell.windows
           and id(trend) in shell.child_rows)
+    from PyQt5.QtWidgets import QPushButton
+    external = [e for e in shell.findChildren(QPushButton, "navItem")
+                if e is not shell.home_entry and e not in shell.fixed.values()
+                and all(e is not r[1] for r in shell.child_rows.values())]
+    for entry in external:
+        entry.click()
+        pump(0.1)
+    check("Trend, Jive, Astor entries (another window or program) never stay blue: not checkable, not checked",
+          len(external) >= 3 and all(not e.isCheckable() and not e.isChecked() for e in external),
+          [e.text() for e in external])
     shell.show_home()
     pump(0.4)
     check("Overview: only the beamline map reads", poller.counts()[0] == base, (poller.counts()[0], base))

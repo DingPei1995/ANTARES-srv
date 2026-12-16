@@ -129,6 +129,9 @@ class Shell(QWidget):
     def add_card(self, text, card, button, key=None, tooltip=""):
         """An entry that presses the button of a card of the overview (same questions, same locks)."""
         entry = self.add_entry(text, key, tooltip)
+        if key is None:
+            # no page here (Trend, Jive, Astor: a separate window or program): never checked, so never left blue
+            entry.setCheckable(False)
         entry.clicked.connect(lambda _=False: (self._checked(), button.click()))
         entry._follow = _Follow(card, button, entry, tooltip)
         return entry
