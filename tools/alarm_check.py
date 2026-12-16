@@ -1,0 +1,286 @@
+"""Server test (2026-12-16): the beamline's alarm system (PANIC / PyAlarm), and ONE test email to %DING.
+Run by tools/test_alarms.sh.
+
+The alarm emails (e.g. "TAG: BeamLine_Pressure_Control ... Alarm receivers are: %STEPHANE,%PAVEL,%JOSE,%DING") are
+sent by Tango devices of class PyAlarm (I12-M/CA/ALARM.*, device servers PyAlarm/* on srv10), not by COOX and not by
+Python Control. Each device evaluates its formulas every PollingPeriod seconds; an alarm true for AlarmThreshold
+cycles is sent to its receivers (%NAME = an entry of the PhoneBook) by the MailMethod of the class (smtp:<host>:25,
+from FromAddress). All of it is configuration in the Tango database (device and class properties): it can be
+edited with Jive or the PANIC GUI, then Init of the device.
+
+1. READ ONLY: every PyAlarm device of the beamline: state, status, its alarms (formula, receivers, severity,
+   description), the settings (PollingPeriod, AlarmThreshold, AlertOnRecovery...), active / failed / disabled
+   alarms, the last emails sent; the class's mail settings; the PhoneBook (addresses masked); every attribute of
+   every formula read now (a value that is NaN or cannot be read makes a comparison false: that alarm cannot fire);
+   the formula evaluated by the device itself (EvaluateFormula: evaluates, changes nothing).
+2. Only with --send yes (the box of test_alarms.sh): ONE email to the receiver (%DING) through the PyAlarm command
+   SendMail of the test device (ALARM.1, the one with the TangoTest alarms), the same path as a real alarm: device on
+   srv10 -> SMTP -> inbox. No alarm, property or receiver is changed. Then SentEmails is read again.
+
+The report goes to the public repository: email addresses and IP addresses are masked.
+"""
+import argparse
+import math
+import re
+import socket
+import time
+
+ATTRIBUTE = re.compile(r"\b[\w.\-]+/[\w.\-]+/[\w.\-]+/[\w.\-]+\b")
+EMAIL = re.compile(r"\b([\w.+\-])[\w.+\-]*@([\w\-]+(?:\.[\w\-]+)+)\b")
+IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
+PATTERN = "i12-m/ca/alarm*"
+TEST_DEVICE = "i12-m/ca/alarm.1-antares-60"        # the test alarms on tango/tangotest/* (TP_EX2, TP_EX3)
+SETTINGS = ("PollingPeriod", "AlarmThreshold", "AlertOnRecovery", "Reminder", "AutoReset", "RethrowAttribute",
+            "Enabled", "StartupDelay", "EvalTimeout", "UseProcess", "MaxMessagesPerAlarm", "MailMethod",
+            "FromAddress")
+LISTS = ("ActiveAlarms", "FailedAlarms", "DisabledAlarms", "AcknowledgedAlarms", "LastAlarm")
+
+
+def mask(text):
+    """Email and IP addresses masked (the report is public)."""
+    text = EMAIL.sub(lambda m: "%s***@%s" % (m.group(1), m.group(2)), str(text))
+    return IP.sub("x.x.x.x", text)
+
+
+def show(text):
+    print(mask(text))
+
+
+def section(title):
+    print("\n=== %s" % title)
+
+
+def tagged(lines):
+    """{"TAG": "value"} of a property such as AlarmList ["TAG:formula", ...]."""
+    out = {}
+    for line in lines or []:
+        if ":" in line:
+            tag, value = line.split(":", 1)
+            out[tag.strip()] = value.strip()
+    return out
+
+
+def attributes_of(formula):
+    return sorted(set(ATTRIBUTE.findall(formula or "")))
+
+
+def phonebook(lines):
+    """{"%NAME": "addresses"} of the PhoneBook (attribute or free property PANIC.PhoneBook)."""
+    out = {}
+    for line in lines or []:
+        if ":" in str(line):
+            name, value = str(line).split(":", 1)
+            out[name.strip().upper()] = value.strip()
+    return out
+
+
+def resolve(receiver, book):
+    """'%DING' -> its addresses (a receiver that is an address stays as it is); None when unknown."""
+    receiver = receiver.strip()
+    if not receiver.startswith("%"):
+        return receiver
+    value = book.get(receiver.upper())
+    if value and "%" in value:                          # an alias of aliases
+        value = ",".join(filter(None, (resolve(v, book) for v in value.split(","))))
+    return value
+
+
+def sendmail_argin(description, subject, text, receivers):
+    """The argument of PyAlarm's SendMail from its description: [subject, message, receivers] when it names a
+    subject or title, else [message, receivers]."""
+    if re.search(r"subject|title", description or "", re.I):
+        return [subject, text, receivers]
+    return ["%s\n\n%s" % (subject, text), receivers]
+
+
+def value_of(tango, name):
+    """(value, problem) of device/attribute read now."""
+    device, attribute = name.rsplit("/", 1)
+    try:
+        value = tango.DeviceProxy(device).read_attribute(attribute).value
+    except Exception as exc:                            # noqa: BLE001
+        return None, "NOT READABLE (%s)" % first_line(exc)
+    try:
+        if value is None or math.isnan(float(value)):
+            return value, "NaN: a comparison with it is always false"
+    except (TypeError, ValueError):
+        pass
+    return value, None
+
+
+def first_line(exc):
+    args = getattr(exc, "args", ())
+    if args and hasattr(args[0], "desc"):
+        return str(args[0].desc).strip().splitlines()[0]
+    return (str(exc).strip().splitlines() or [type(exc).__name__])[0]
+
+
+def devices(tango, db):
+    names = []
+    try:
+        names = [n for n in db.get_device_exported_for_class("PyAlarm")]
+    except Exception:                                   # noqa: BLE001
+        pass
+    if not names:
+        names = list(db.get_device_exported(PATTERN))
+    return sorted({n for n in names if n.lower().startswith("i12-m/ca/alarm")}, key=str.lower)
+
+
+def read(proxy, name, default=None):
+    try:
+        return proxy.read_attribute(name).value
+    except Exception as exc:                            # noqa: BLE001
+        return default if default is not None else "(not readable: %s)" % first_line(exc)
+
+
+def check(tango, receiver="%DING"):
+    """Part 1, read only. Returns (devices, phonebook, findings)."""
+    db = tango.Database()
+    findings = []
+    section("1. The mail settings of the class PyAlarm (Tango database)")
+    klass = db.get_class_property("PyAlarm", list(SETTINGS) + ["SMSMethod", "PhoneBook"])
+    for key in sorted(klass):
+        if list(klass[key]):
+            show("  %s = %s" % (key, list(klass[key])))
+    method = " ".join(klass.get("MailMethod", []) or [])
+    section("2. The PhoneBook (free property PANIC.PhoneBook, and the devices' PhoneBook attribute)")
+    book = {}
+    try:
+        book.update(phonebook(db.get_property("PANIC", ["PhoneBook"]).get("PhoneBook", [])))
+    except Exception as exc:                            # noqa: BLE001
+        print("  free property PANIC.PhoneBook not read: %s" % first_line(exc))
+    names = devices(tango, db)
+    for name in names[:1]:
+        book.update(phonebook(read(tango.DeviceProxy(name), "PhoneBook", default=[]) or []))
+    for alias in sorted(book):
+        show("  %-16s %s" % (alias, book[alias]))
+    target = resolve(receiver, book)
+    show("  %s -> %s" % (receiver, target or "NOT IN THE PHONEBOOK"))
+    if not target:
+        findings.append("%s is not in the PhoneBook: alarms sent to it reach nobody" % receiver)
+    section("3. The alarm devices (%d)" % len(names))
+    for name in names:
+        proxy = tango.DeviceProxy(name)
+        print("\n--- %s" % name)
+        try:
+            proxy.ping()
+            info = db.get_device_info(name) if hasattr(db, "get_device_info") else None
+            print("  server %s on %s" % (getattr(info, "ds_full_name", "?"), getattr(info, "host", "?")))
+            print("  state %s | %s" % (proxy.state(), " / ".join(str(proxy.status()).splitlines())))
+        except Exception as exc:                        # noqa: BLE001
+            print("  NOT RUNNING: %s" % first_line(exc))
+            findings.append("%s does not answer: its alarms are not evaluated" % name)
+            continue
+        props = proxy.get_property(["AlarmList", "AlarmReceivers", "AlarmSeverities", "AlarmDescriptions"]
+                                   + list(SETTINGS))
+        settings = ", ".join("%s=%s" % (k, list(props[k])[0]) for k in SETTINGS if list(props.get(k, [])))
+        print("  settings: %s" % (settings or "(defaults)"))
+        for key in ("AlertOnRecovery", "RethrowAttribute"):
+            value = (list(props.get(key, [])) or [""])[0]
+            if value and value.lower() not in ("true", "false", "1", "0", "yes", "no"):
+                findings.append("%s: %s = %r is not true / false (typing error?)" % (name, key, value))
+        alarms = tagged(props.get("AlarmList"))
+        receivers, severities, texts = (tagged(props.get(k)) for k in
+                                        ("AlarmReceivers", "AlarmSeverities", "AlarmDescriptions"))
+        if not alarms:
+            print("  NO ALARM DEFINED (AlarmList empty)")
+            findings.append("%s has no alarm defined: it watches nothing" % name)
+        for tag, formula in alarms.items():
+            print("  [%s] %s, receivers %s" % (tag, severities.get(tag, "?"), receivers.get(tag, "(none)")))
+            print("     description: %s" % texts.get(tag, "-"))
+            print("     formula: %s" % formula)
+            print("     now: %s" % read(proxy, tag))
+            for attribute in attributes_of(formula):
+                value, problem = value_of(tango, attribute)
+                print("       %-45s %s%s" % (attribute, value, ("   <- " + problem) if problem else ""))
+                if problem:
+                    findings.append("[%s] %s: %s" % (tag, attribute, problem))
+            try:
+                print("     EvaluateFormula (by the device, changes nothing): %s"
+                      % proxy.command_inout("EvaluateFormula", formula))
+            except Exception as exc:                    # noqa: BLE001
+                print("     EvaluateFormula: %s" % first_line(exc))
+            if receiver.upper() not in receivers.get(tag, "").upper():
+                findings.append("[%s] does not go to %s" % (tag, receiver))
+        for item in LISTS:
+            value = read(proxy, item, default=[])
+            if value not in ([], (), None, ""):
+                show("  %s: %s" % (item, list(value) if not isinstance(value, str) else value))
+        sent = read(proxy, "SentEmails", default=[])
+        if sent not in ([], (), None, ""):
+            show("  SentEmails (last 3): %s" % [list(s) if not isinstance(s, str) else s for s in list(sent)[-3:]])
+    section("4. Can THIS server reach the mail server (TCP connect only, nothing sent)?")
+    found = re.search(r"smtp:([^:\s]+)(?::(\d+))?", method)
+    if found:
+        host, port = found.group(1), int(found.group(2) or 25)
+        start = time.time()
+        try:
+            socket.create_connection((host, port), timeout=5).close()
+            show("  %s:%d reachable from %s (%.0f ms): Python Control could send its own emails from here"
+                 % (host, port, socket.gethostname(), 1000 * (time.time() - start)))
+        except OSError as exc:
+            show("  %s:%d NOT reachable from %s (%s): only srv10's PyAlarm sends the emails"
+                 % (host, port, socket.gethostname(), exc))
+    else:
+        show("  MailMethod %r: not an smtp:<host>:<port> method" % method)
+    return names, book, findings
+
+
+def send(tango, names, book, receiver="%DING"):
+    """Part 2: ONE email to `receiver` through SendMail of the test device. True when the device accepted it."""
+    section("5. ONE test email to %s through the alarm system (PyAlarm SendMail)" % receiver)
+    device = next((n for n in names if n.lower() == TEST_DEVICE), names[0] if names else None)
+    address = resolve(receiver, book)
+    if device is None or not address:
+        print("  NOT SENT: %s" % ("no alarm device" if device is None else "%s is not in the PhoneBook" % receiver))
+        return False
+    proxy = tango.DeviceProxy(device)
+    try:
+        description = str(proxy.command_query("SendMail").in_type_desc)
+    except Exception as exc:                            # noqa: BLE001
+        description = ""
+        print("  SendMail not described: %s" % first_line(exc))
+    print("  device %s, SendMail argument: %s" % (device, description or "?"))
+    before = len(list(read(proxy, "SentEmails", default=[]) or []))
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    subject = "ANTARES alarm system test %s" % stamp
+    text = ("Test of the ANTARES alarm emails (tools/test_alarms.sh of ANTARES-srv), sent from %s at %s through "
+            "the PyAlarm device %s, as a real alarm. No alarm was changed. If you read this, the path "
+            "PyAlarm -> mail server -> your inbox works." % (socket.gethostname(), stamp, device))
+    argin = sendmail_argin(description, subject, text, address)
+    show("  argument sent: %s" % ["%s..." % a[:40] if len(a) > 40 else a for a in argin])
+    try:
+        reply = proxy.command_inout("SendMail", argin)
+    except Exception as exc:                            # noqa: BLE001
+        print("  REFUSED by the device: %s" % first_line(exc))
+        return False
+    show("  device answer: %s" % (reply,))
+    time.sleep(3)
+    after = list(read(proxy, "SentEmails", default=[]) or [])
+    show("  SentEmails: %d before, %d now%s" % (before, len(after), ("; last: %s" % (after[-1],)) if after else ""))
+    print("  -> look for the email '%s' (from the alarm system) in the inbox of %s within a few minutes; say in the "
+          "box whether it arrived." % (subject, receiver))
+    return True
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--send", default="no", help="yes: send ONE test email to the receiver")
+    parser.add_argument("--to", default="%DING", help="the receiver (a PhoneBook alias), default %%DING")
+    args = parser.parse_args(argv)
+    try:
+        import tango
+    except ImportError as exc:
+        print("PyTango is not available here (%s): run this on srv11 / srv12 (tools/test_alarms.sh)." % exc)
+        return 0
+    names, book, findings = check(tango, args.to)
+    sent = send(tango, names, book, args.to) if args.send.strip().lower() == "yes" else None
+    section("Findings")
+    for line in findings or ["nothing wrong found"]:
+        show("  - %s" % line)
+    print("\ntest email: %s" % ("not asked" if sent is None else "accepted by the device" if sent else "NOT sent"))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -12,6 +12,17 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Server test: the alarm system (`tools/test_alarms.sh`, `tools/alarm_check.py`).** The alarm emails ("TAG:
+  BeamLine_Pressure_Control ... Alarm receivers are: %STEPHANE,%PAVEL,%JOSE,%DING") come from the Tango PANIC
+  devices of class PyAlarm (`I12-M/CA/ALARM.*`, servers `PyAlarm/*` on srv10), not from COOX: formulas, receivers
+  and settings are properties in the Tango database, the mail goes out by `smtp:<host>:25` (class property
+  `MailMethod`). The test reads all of it (addresses masked: public repository), reads every attribute of every
+  formula now, and, only after a Yes in its box, sends ONE email to %DING through SendMail of the test device
+  ALARM.1 (nothing changed in the alarm configuration). The Tango library of 2026-12-07 already shows: three of the
+  six devices have no alarm defined (MAINCHPRESSURE, TEMPCONTROL.1 / .2), `AlertOnRecovery = Thrue` on MAINCHPRESSURE,
+  and the gauge `i12-m-cx1/vi/jaull.4` reading NaN (a NaN gauge can never raise the pressure alarm). Tested on a
+  fake Tango built from that library (`tests/test_alarm_check.py`).
+
 - **Python Control, agents: a value written through the API or MCP is checked as in the windows.** `write_attribute`
   went straight to the device: no staff motor limits (the panels' fields check them), no axis limits, no
   anti-collision (only scans had it). Now: the staff's motor limits, the limits of a scan axis and, for the axes of

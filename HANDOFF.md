@@ -10,6 +10,12 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 1. To check on srv11 / srv12
 
+**Alarm system test (2026-12-16, current: `tools/test_alarms.sh`, the double-click "ANTARES server test"):** answer
+Yes in the first box to send the one test email to %DING; after a few minutes say in the last box whether it arrived
+(look in the spam folder too). Upload `reports/alarms_<server>_<time>.txt`. Then decide with Stephane (owner of the
+alarm devices) what to change: alarms for the empty devices (main chamber pressure, temperatures), the gauges that
+read NaN, `AlertOnRecovery = Thrue`; and whether Python Control shows the active alarms (read only).
+
 **Stability check (2026-12-15; server test done on srv12, archived):**
 - The next time the PREVAC stage stops by itself while COOX moves it: note the time and read the axis's Status in ATK
   at once (limit switch, motor off, controller error); `operation_logs/` of that day shows whether a program of this
