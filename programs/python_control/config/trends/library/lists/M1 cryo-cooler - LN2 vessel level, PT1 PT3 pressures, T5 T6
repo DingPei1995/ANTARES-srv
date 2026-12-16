@@ -1,0 +1,11 @@
+# M1 cryo-cooler - LN2 vessel level, PT1 PT3 pressures, T5 T6
+# Pressure C01-C02-C03
+#
+i12-m-c02/op/lt23/level
+i12-m-c02/op/pt3/pressure
+i12-m-c02/op/pt1/pressure
+i12-m-c02/op/t5/temperature
+i12-m-c02/op/t6/temperature
+
+
+

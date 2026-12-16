@@ -1,6 +1,7 @@
+# Photon energy - mono energy, HU60 gap, HU256 current
 # Energy Mono
 i12-m-c04/op/mono1/energy
-# Gap HU60 
+# Gap HU60
 ans-c12/ei/m-hu60.1/gap
 # IBZP HU256
 ans-c12/ei/m-hu256.2/currentBZP

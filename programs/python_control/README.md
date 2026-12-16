@@ -163,7 +163,8 @@ its own buttons add attributes, choose Y1 / Y2, log scale, and load / save confi
 (2026-11-30). `"trend_tool": "python"` in `config/settings.json` keeps this program's trend window below; it also
 opens in simulation and when the ATK Trend cannot start (a box says why).
 
-**What to read is chosen first** (2026-12-16; `ui/trend_chooser.py`, `runtime/trend_library.py`): on Tango a window
+**What to read is chosen first** (2026-12-16; `ui/trend_chooser.py`, `runtime/trend_library.py`): before the ATK Trend
+and before this program's trend window, a window
 lists the saved trends of `config/trends/library/` - the ATK Trend's own files (`atk/`, the beamline's Config_Trends:
 pressures of CX1 / CX0, M1 PT100s and cooling, cryostat, Keithleys, beamline intensity, UHRx...) and the attribute
 lists (`lists/`, the ATK Tuning files of ConfigTuning: a trend is made of them, pressures on the left in log scale) -

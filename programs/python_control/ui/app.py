@@ -114,10 +114,15 @@ class AppContext(object):
                 return None
         if panel["kind"] == "trend":
             from .trend import TrendWindow
-            note = self._open_atk_trend(parent_window)
+            entry = None
+            if self.settings.get("trend_chooser", True):     # owner 2026-12-16: choose what to read first, for the
+                from .trend_chooser import choose            # ATK Trend and for this program's trend window alike
+                choice, entry = choose(parent_window)
+                if choice is None:
+                    return None                                 # Cancel: nothing opens
+            note = self._open_atk_trend(parent_window, entry)
             if note is True:
-                return None                                     # the ATK Trend is open (or Cancel): nothing more here
-            entry, self._trend_entry = getattr(self, "_trend_entry", None), None
+                return None                                     # the ATK Trend is open: nothing more here
             window = self.open_window("trend", lambda parent: TrendWindow(self, parent, standalone=standalone,
                                                                           entry=entry),
                                       parent_window, unique=False)
@@ -137,23 +142,15 @@ class AppContext(object):
             self, "Motor limits (staff only)", lambda w: MotorLimitsPage(self, w), parent, emergency=False),
             parent_window)
 
-    def _open_atk_trend(self, parent_window):
-        """The Trend on Tango is the ATK Trend (settings "trend_tool": "atk", runtime/atk_trend.py).
+    def _open_atk_trend(self, parent_window, entry=None):
+        """The Trend on Tango is the ATK Trend (settings "trend_tool": "atk", runtime/atk_trend.py), with the saved
+        trend chosen in the "what to read?" window (entry; None: empty or default.txt).
         True: it started. Otherwise the Python trend opens: None, or the reason why ATK could not start."""
         if self.settings.get("trend_tool", "atk") != "atk" or self.gateway.backend.name != "tango":
             return None
         from runtime import atk, atk_trend, trend_library
         default = os.path.join(atk_trend.FOLDER, "default.txt")
-        settings_file = default if os.path.isfile(default) else None
-        self._trend_entry = None
-        if self.settings.get("trend_chooser", True):     # owner 2026-12-16: choose what to read, no folder to find
-            from .trend_chooser import choose
-            choice, entry = choose(parent_window)
-            if choice is None:
-                return True                                     # Cancel: nothing opens
-            if choice == "open":
-                self._trend_entry = entry                       # for this program's trend if ATK cannot start
-                settings_file = trend_library.settings_file(entry)
+        settings_file = trend_library.settings_file(entry) if entry else (default if os.path.isfile(default) else None)
         try:
             text = atk_trend.start(self.gateway, self.settings, settings_file)
         except (atk.AtkError, OSError) as exc:

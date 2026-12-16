@@ -100,6 +100,14 @@ def main():
     check("Quick save: into the screenshots folder, named by the date", len(saved) == 1
           and saved[0].startswith("snip_") and saved[0].endswith(".png"), saved)
     check("still open after saving, ready for the next one", window.isVisible())
+    from PyQt5.QtPrintSupport import QPrinter
+    printer = QPrinter(QPrinter.HighResolution)
+    printer.setOutputFormat(QPrinter.PdfFormat)
+    pdf = os.path.join(TMP, "out", "print.pdf")
+    printer.setOutputFileName(pdf)
+    check("Print: the capture with its marks on one page (here to PDF), landscape for a wide capture",
+          window.print_action.isEnabled() and window.print_to(printer) and os.path.getsize(pdf) > 2000
+          and printer.orientation() == QPrinter.Landscape, os.path.exists(pdf) and os.path.getsize(pdf))
     canvas.fit = True
     canvas.update_scale(window.scroll.viewport().size().__class__(200, 150))
     check("Fit: the capture shown smaller, the marks follow (saved full size)", abs(canvas.scale - 0.5) < 1e-6

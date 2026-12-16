@@ -12,6 +12,20 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Saved trends cleaned up, and the chooser for this program's trend window too** (owner). Removed: the exact
+  duplicates (M1 PT100s twice, beamline intensity twice), what cannot be read (the Keithley 2450 trends: no attribute
+  read; the manipulator lists: no such devices; the valve list and the Stenope State: states, not numbers), the near
+  duplicates and subsets (CX1 thermocouples / pressures, PinXZ, tempHUCH, Test, the UHRx trends: all NaN, FAULT), and
+  inside the others the curves of gauges "Not used" or in FAULT (jba.1, jpen.1, jaull.4, cx1 pi.1, mir1-pt100.3,
+  tc.4). Left: 6 ATK trends and 9 lists, every curve in the Tango library, named by what they measure (e.g. "CX1
+  degas - chamber pressures and sample thermocouples", "M1 cryo-cooler - LN2 vessel level, PT1 PT3 pressures, T5
+  T6"). The "what to read?" window now opens before either trend (the ATK Trend on Tango, this program's trend window
+  in simulation or as the fallback), Cancel opens nothing.
+- **Printer test (`tools/test_printers.sh`, read only).** CUPS (running, server, printers, default), the printers Qt
+  sees (the programs' print dialog), a PDF test page; one page on paper only after a Yes. Printing in the programs
+  waits for the owner's confirmation of the demos.
+- **ANTARES Snip: Print** (owner): Print... (Ctrl+P) puts the capture with its marks on one page, fitted, landscape
+  when wide; the dialog's "Print to File" gives a PDF.
 - **ANTARES Snip (`programs/snip/`), a standalone screenshot tool** (owner: the servers' tool closes after each
   capture). Double-click `Install_Snip.sh` once for the desktop icon. Region or full screen (with a delay), the
   window stays open; pen, highlighter, rectangle, arrow, text in six colours and four widths, undo / redo; save (PNG,

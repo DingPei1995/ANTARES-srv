@@ -82,6 +82,8 @@ def main():
     poller = Poller(gw, 0.25, 8, 20, 1)
     scans = ScanManager(gw)
     ctx = app_module.AppContext(settings, data, gw, poller, scans)
+    import ui.trend_chooser as trend_chooser_module      # the Trend's "what to read?" window (tested in
+    trend_chooser_module.choose = lambda parent=None: ("empty", None)   # tests/test_trend_library.py): "Empty trend"
     ctx.bind_viewer = False                              # the tests do not start the Data viewer program
     ctx.staff_ok = True
     from ui.windows import MainPanel

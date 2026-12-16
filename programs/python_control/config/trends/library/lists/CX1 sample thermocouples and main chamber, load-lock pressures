@@ -1,11 +1,8 @@
+# CX1 sample thermocouples and main chamber, load-lock pressures
 # Temperature
 i12-m-cx1/ex/tc.2/temperature
 i12-m-cx1/ex/tc.3/temperature
-i12-m-cx1/ex/tc.4/temperature
 //
-#Pressure 
+#Pressure
 i12-m-cx1/vi/jba.2/pressure
-i12-m-cx1/vi/pi.1/pressure
-i12-m-cx1/vi/jaull.4/pressure
-i12-m-cx1/vi/jba.1/pressure
 i12-m-cx1/vi/jaull.1/pressure

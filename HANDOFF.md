@@ -10,6 +10,11 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 1. To check on srv11 / srv12
 
+**Printers (2026-12-16, current: `tools/test_printers.sh`):** run it (Yes for one test page on paper if wanted),
+upload `reports/printers_<server>_<time>.txt` and look at the PDF test page. Printing in Python Control / the
+Beamtime Assistant: demos shown to the owner (a Print / PDF button in each page, a dialog: picture and / or readings,
+printer and / or PDF, a page header with date, server, user, Tango, access): waiting for the owner's go.
+
 **Trend chooser (2026-12-16):** open Trend from Python Control on srv11 / srv12: the "what to read?" window, then the
 ATK Trend with the chosen file (the Keithley trends: their devices were not in the Tango library on 2026-12-07).
 

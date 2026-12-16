@@ -11,6 +11,7 @@ own tool closes after each capture and must be opened again).
     Save (Ctrl+S)        PNG or JPG, by default ~/Pictures/Screenshots/snip_<date>_<time>.png
     Quick save           straight into that folder, no question
     Copy (Ctrl+C)        to the clipboard, to paste into an email or a logbook (the window must stay open for it)
+    Print (Ctrl+P)       on a printer, or to a PDF file ("Print to File" in the print dialog); fitted to the page
     Zoom                 Fit to the window, or 100 %
 
 A standalone program (owner, 2026-12-16): only PyQt5, nothing shared with the other ANTARES programs. Start:
@@ -321,6 +322,8 @@ class SnipWindow(QMainWindow):
                                          "Ctrl+Shift+S")
         self.copy_action = self._button(bar, "Copy", self.copy, "To the clipboard (paste in an email or a logbook)",
                                         "Ctrl+C")
+        self.print_action = self._button(bar, "Print...", self.print_dialog,
+                                         "On a printer (or to a PDF file: 'Print to File' in the dialog)", "Ctrl+P")
         bar.addSeparator()
         self.fit_action = self._button(bar, "Fit", self.toggle_fit, "Fit to the window / 100 %")
         self.fit_action.setCheckable(True)
@@ -404,7 +407,7 @@ class SnipWindow(QMainWindow):
 
     def _show_state(self):
         has = self.canvas.image is not None
-        for action in (self.save_action, self.quick_action, self.copy_action):
+        for action in (self.save_action, self.quick_action, self.copy_action, self.print_action):
             action.setEnabled(has)
         if has:
             self.hint.setText("%d x %d px, %d mark(s)%s" % (
@@ -473,6 +476,41 @@ class SnipWindow(QMainWindow):
         path = self.default_name()
         if not self.save_to(path):
             QMessageBox.warning(self, TITLE, "Not saved: %s" % path)
+
+    def print_to(self, printer):
+        """The capture with its marks on one page of `printer`, as large as it fits, centred, landscape when wide."""
+        image = self.canvas.result()
+        if image is None:
+            return False
+        from PyQt5.QtPrintSupport import QPrinter
+        if image.width() > image.height():
+            printer.setOrientation(QPrinter.Landscape)
+        painter = QPainter()
+        if not painter.begin(printer):
+            return False
+        area = painter.viewport()
+        size = image.size()
+        size.scale(area.size(), Qt.KeepAspectRatio)
+        painter.setViewport(area.x() + (area.width() - size.width()) // 2,
+                            area.y() + (area.height() - size.height()) // 2, size.width(), size.height())
+        painter.setWindow(image.rect())
+        painter.drawImage(0, 0, image)
+        painter.end()
+        return True
+
+    def print_dialog(self):
+        if self.canvas.image is None:
+            return
+        from PyQt5.QtPrintSupport import QPrintDialog, QPrinter
+        printer = QPrinter(QPrinter.HighResolution)
+        printer.setDocName("ANTARES Snip %s" % time.strftime("%Y-%m-%d %H:%M"))
+        dialog = QPrintDialog(printer, self)
+        dialog.setWindowTitle("Print the screenshot")
+        if dialog.exec_() == QPrintDialog.Accepted:
+            if self.print_to(printer):
+                self.statusBar().showMessage("Sent to %s" % (printer.outputFileName() or printer.printerName()), 6000)
+            else:
+                QMessageBox.warning(self, TITLE, "Not printed: the printer could not be opened.")
 
     def copy(self, quiet=False):
         image = self.canvas.result()

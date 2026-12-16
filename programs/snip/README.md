@@ -13,7 +13,8 @@ desktop (and in the applications menu); if the desktop asks, answer "Trust and l
 - Marks: **Pen**, **Highlighter**, **Rectangle**, **Arrow**, **Text**; six colours and **Other...**; width 2 / 4 / 8
   / 14 px; **Undo** (Ctrl+Z), **Redo** (Ctrl+Y), **Clear marks** (Undo brings them back).
 - **Save...** (Ctrl+S, PNG or JPG), **Quick save** (Ctrl+Shift+S: `~/Pictures/Screenshots/snip_<date>_<time>.png`),
-  **Copy** (Ctrl+C, with the marks). **Fit**: the capture fitted to the window or at 100 %.
+  **Copy** (Ctrl+C, with the marks), **Print...** (Ctrl+P: a printer, or "Print to File" for a PDF; fitted to the
+  page). **Fit**: the capture fitted to the window or at 100 %.
 
 Python: `$SNIP_PYTHON`, else `~/miniforge3/envs/antares/bin/python`, else `/usr/bin/python3` (the first with PyQt5).
 Messages: `snip.log` here. Test: `QT_QPA_PLATFORM=offscreen python test_snip.py`.
