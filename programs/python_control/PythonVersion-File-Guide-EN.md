@@ -166,7 +166,7 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 |---|---|---|---|
 | `api/service.py` | Everything an agent may ask, with the agent rules | Important | Yes |
 | `api/http_server.py` | Local JSON API (`127.0.0.1:8765` main panel, `8766` Data acquisition) | Important | Yes (simulation) |
-| `mcp_server/server.py`, `mcp_server/__main__.py` | MCP server over stdio (`python -m mcp_server`), 54 tools (`get_scan_cut`: EDC / MDC of a cut; everything of Data acquisition, sent to the running Data acquisition program), `ACTING` = the 18 tools that act | Important | stdio, `tests/test_catalog.py`, `tests/test_agent_acquisition.py` |
+| `mcp_server/server.py`, `mcp_server/__main__.py` | MCP server over stdio (`python -m mcp_server`), 55 tools (`get_scan_cut`: EDC / MDC of a cut; everything of Data acquisition, sent to the running Data acquisition program), `ACTING` = the 18 tools that act | Important | stdio, `tests/test_catalog.py`, `tests/test_agent_acquisition.py` |
 | `mcp_server/intent.py` | `interpret_request`: the person's words (English) -> the call, or numbered options when not sure (for small local models) | Important | `tests/test_agent_acquisition.py` |
 | `mcp_server/local_chat.py` | `python -m mcp_server.local_chat`: a local model (llama.cpp, OpenAI-compatible) in a terminal chat; two tools; the person says `[y/N]` before every call that acts | Optional | `tests/test_agent_acquisition.py` (fake model server) |
 | `mcp_server/protocol.py` | The MCP protocol: the same file as ARPES viewer's `agent/protocol.py` (keep identical) | Critical | `tests/test_catalog.py` |
@@ -178,6 +178,7 @@ Needed only to rebuild the data: `python -m extract.build_model D:\AntaresSuperv
 | `runtime/alarm_notifier.py`, `config/alarm_rules.json` | The alarm notifier: rules with normal / warning / alarm limits, one email per category and episode, fixed format (chamber, device, reading in red / yellow, normal in green). NOT started: disabled, rules proposed | Important | `tests/test_alarm_notifier.py` |
 | `runtime/atk.py` | Starts ATKPanel for a device; finds TangoRoot and Java (`tango_root`, `java` settings) | Important | Not on the operation PC |
 | `runtime/trend_library.py`, `ui/trend_chooser.py`, `config/trends/library/` | The saved trends offered when the Trend opens (ATK files and attribute lists from the beamline's Config_Trends / ConfigTuning), the "what to read?" window | Important | `tests/test_trend_library.py` |
+| `widgets/printing.py` | Print / PDF of a page: what it shows (picture, readings, tables, logs), A4 pages with a header line, printer or PDF, the dialog; `attach()` for windows that are not Python Control's | Important | `tests/test_printing.py` |
 | `runtime/atk_trend.py` | The Trend on Tango: ATK's Trends window (TangoRoot `bin/linux/atktrend`, or java with the Trend class); writes ATK settings files from trend curves (`config/trends/atk/`) | Important | srv11 (2026-11-30) |
 | `runtime/tango_tools.py` | Starts Jive / Astor (cards of the main panel), read-only while the program is; `availability()` for the API and the ATK test | Important | Not on the operation PC |
 | `runtime/crash_guard.py`, `runtime/launcher.py` | Logs and hooks that keep the program alive; used by the `.pyw` files | Critical / Supporting | Yes |

@@ -114,6 +114,7 @@ class ValveMark(QLabel):
         scope.watch_state(equipment["device"], self.on_state)
 
     def _paint(self, colors, state):
+        self.state_text = state                         # printed in the readings (widgets/printing.py)
         self.setStyleSheet("background:%s; color:%s; border:1px solid %s; border-radius:4px;"
                            "font-size:8pt; font-weight:700;" % colors)
         self.setToolTip("%s  (%s)\nValve %s\nState: %s\nClick to open or close it" % (

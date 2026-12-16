@@ -12,6 +12,15 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Print / PDF in the programs** (owner, after the demos). Python Control: Print / PDF... (Ctrl+P) in every window's
+  title bar (tab layout: the program's, for the page shown or the overview); prints or saves as PDF the picture of the
+  page, every value / state / valve it shows (where, unit, colour of its level), its tables and logs; the trend adds
+  its curves, a scan page its parameters; the Data viewer has the button too. Beamtime Assistant: the main panel, and
+  Targets & positions (QuickAlignment's window: the button is attached from the Assistant, `_vendor/` unchanged).
+  A4 pages with a header line, several pages when needed, a dialog (what, printer and / or PDF, orientation, black
+  and white, preview). API `POST /api/panels/<id>/pdf`, MCP `save_panel_pdf` (55 tools). `widgets/printing.py`;
+  tests: `programs/python_control/tests/test_printing.py`, the Assistant's `test_ui_apps.py`.
+- **Printer test done (srv12 15:26; archived):** the test page came out in colour on A4 from `antares-printer1`.
 - **Printer test, first run (srv12 15:17): no page printed, because of the test.** CUPS runs with one queue,
   `antares-printer1` (the HP Color LaserJet Enterprise M554 of the beamline, owner; lpd, Generic PostScript driver,
   A4 and colour offered), seen by Qt as well; the PDF test page was written. But there is no system default and this

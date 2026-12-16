@@ -1,10 +1,11 @@
 #!/bin/bash -l
 # Server test (2026-12-16): the printers this server can use, and printing to PDF - READ ONLY, except ONE test page
 # on paper if you answer Yes in the first box (the default button is No).
+# Done (srv12 2026-12-16 15:26: antares-printer1 printed the page in colour on A4; archived).
 # Double-click this file, or the desktop icon "ANTARES server test" (tools/lib/server_test.sh) runs it.
-# tools/printer_check.py: CUPS (running? which server, printers, default), the printers Qt sees (the programs' print
+# tools/archive/printer_check.py: CUPS (running? which server, printers, default), the printers Qt sees (the programs' print
 # dialog), a test page written to PDF (reports/print_test_<server>_<time>.pdf). Report: reports/printers_<server>_<time>.txt.
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 HERE="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"

@@ -153,6 +153,18 @@ an OFF axis switched on (`acquisition/motion.py`). Go → a box lists every move
 - One-key homing (Homing page, staff): the steps of the written COOX procedures (`config/homing.json`,
   `acquisition/homing.py`), the same DISABLE / OFF handling.
 
+## Print / PDF
+
+Every window has **Print / PDF...** (Ctrl+P) in its title bar (in the tab layout: the one of the program's title bar,
+for the page shown, or the overview). It prints, or saves as PDF (`~/Prints/<page>_<date>_<time>.pdf`), the picture
+of the page and what it shows: every value, state and valve (with where the device is, the unit, green / yellow /
+red as on the page), its tables and its logs; the trend adds its curves (last, lowest, highest), a scan page its
+parameters. Each sheet starts with the page's name, date and time, server, user, Tango or simulation and the access.
+The dialog chooses picture and readings / picture only / readings only, a printer (srv12: `antares-printer1`, the HP
+Color LaserJet M554, checked 2026-12-16) or a PDF file or both, the orientation and black and white
+(`widgets/printing.py`). The Data viewer and the Beamtime Assistant's main panel and Targets & positions have the same
+button. API `POST /api/panels/<id>/pdf`, MCP `save_panel_pdf`: a panel's readings as PDF.
+
 ## Trend
 
 **On the real Tango system the Trend is the ATK Trend**, the Trends window of the Tango Java tools
@@ -567,7 +579,7 @@ bridge of ARPES viewer; `api/bridge.py`, from Python `bridge.request("scans/stat
 MCP client; no extra package. The protocol is `mcp_server/protocol.py`, the same file as ARPES viewer's
 `agent/protocol.py`: `readOnlyHint` on every tool (false for the 18 that act), an error inside a tool comes
 back as a tool error with its text, a missing argument says what the tool takes, batches. `--list-tools`
-marks the acting tools. 54 tools: the beamline (panels, equipment, vacuum, presets, emergency, set-points,
+marks the acting tools. 55 tools: the beamline (panels, equipment, vacuum, presets, emergency, set-points,
 commands) and everything of Data acquisition (scans, scan lists, setup, restart after a beam loss, data
 connection, data format). The tools of Data acquisition go to the running Data acquisition program (its HTTP
 API), so they act on that program and show in its window; when it does not run, they run in the MCP process and

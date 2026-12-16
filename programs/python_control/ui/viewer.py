@@ -120,6 +120,12 @@ def guess_view(points):
 
 
 class ViewerWindow(QMainWindow):
+    def print_page(self):
+        """Print / PDF of what the viewer shows (widgets/printing.py), titled with the scan or file shown."""
+        from widgets import printing
+        shown = (self.header.text() if hasattr(self, "header") and hasattr(self.header, "text") else "") or "Data viewer"
+        return printing.print_window(self, None, "Data viewer - %s" % shown.split("\n")[0][:80], "Data viewer")
+
     def __init__(self):
         super(ViewerWindow, self).__init__()
         self.setWindowTitle("ANTARES - Data viewer")
@@ -153,6 +159,14 @@ class ViewerWindow(QMainWindow):
         open_file = QPushButton("Open a saved result...")
         open_file.clicked.connect(self._open)
         row.addWidget(open_file)
+        print_button = QPushButton("Print / PDF...")       # owner 2026-12-16 (widgets/printing.py)
+        print_button.setToolTip("Print the image and the curves shown, with the scan's information and log, or save "
+                                "them as PDF  (Ctrl+P)")
+        print_button.clicked.connect(self.print_page)
+        row.addWidget(print_button)
+        from PyQt5.QtGui import QKeySequence
+        from PyQt5.QtWidgets import QShortcut
+        QShortcut(QKeySequence.Print, self, activated=self.print_page)
         row.addSpacing(16)
         row.addWidget(QLabel("Colours"))
         self.table = QComboBox()

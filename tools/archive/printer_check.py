@@ -1,5 +1,5 @@
 """Server test (2026-12-16): the printers this server can use, and printing to PDF - read only (one test page on
-paper only after a Yes). Run by tools/test_printers.sh.
+paper only after a Yes). Run by tools/archive/test_printers.sh (done on srv12 2026-12-16; archived).
 
 Why (owner): COOX could print the screen (readings, data images); Python Control and the Beamtime Assistant are to
 print too, on paper and to PDF. Before that: which printers srv11 / srv12 see.

@@ -749,6 +749,19 @@ class TrendWindow(BaseWindow):
             self.saved.setCurrentIndex(index)
         self.statusBar().showMessage("Saved trend: %s (%d curves)" % (entry["title"], len(entry["curves"])), 8000)
 
+    def print_extra(self):
+        """Printed with the picture (widgets/printing.py): each curve, its axis, its last, lowest and highest value."""
+        rows = []
+        for c in self.curves:
+            values = [v for v in c.values if v is not None]
+            fmt = (lambda v: "%.3g" % v) if any(abs(v) < 1e-3 or abs(v) >= 1e5 for v in values if v) else \
+                (lambda v: "%.4g" % v)
+            rows.append([c.label, "%s/%s" % (c.device, c.attribute), {"y1": "left", "y2": "right"}.get(c.axis, c.axis),
+                         fmt(values[-1]) if values else "-", fmt(min(values)) if values else "-",
+                         fmt(max(values)) if values else "-", c.unit or "", str(len(values))])
+        return [{"title": "Curves", "columns": ["Curve", "Attribute", "Axis", "Last", "Lowest", "Highest", "Unit",
+                                                "Points"], "rows": rows, "colours": {}}] if rows else []
+
     def config(self):
         return {"type": "antares-trend", "version": 1, "saved": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "interval_s": self.interval.value(), "span_min": self.span.value(),

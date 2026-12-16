@@ -674,6 +674,57 @@ class Service(object):
             json.dump({"type": "antares-scan-list", "steps": steps}, fh, indent=1)
         return {"file": path, "saved": len(steps)}
 
+    # ---- print a panel's readings as PDF (widgets/printing.py) ---------------------------------------------------
+    def save_panel_pdf(self, panel, path=None):
+        """The readings of a panel as a PDF, as its "Print / PDF..." prints them: the state and every readable
+        attribute of its devices, read now, with the date, server, user, Tango and access on each page. Nothing is
+        sent to the beamline; only the PDF file is written (default ~/Prints/<panel>_<date>_<time>.pdf)."""
+        import math
+        if path and not str(path).lower().endswith(".pdf"):
+            raise ApiError("the file must end with .pdf", 400)
+        found = self.panel(panel)
+        rows, colours = [], {}
+
+        def walk(groups, where):
+            for group in groups:
+                here = " / ".join(t for t in (where, group.get("title") or "") if t)
+                for entry in group.get("devices") or []:
+                    device = entry["device"]
+                    try:
+                        state = self.read_state(device).get("state")
+                    except ApiError as exc:
+                        state = "no answer (%s)" % str(exc)[:40]
+                    rows.append([here, "%s  [%s]" % (entry.get("label") or "", device), "state", state, ""])
+                    for attribute in entry.get("attributes") or []:
+                        try:
+                            payload = self.read_attribute(device, attribute)
+                            value = payload.get("value")
+                            text = ("%.4g" % value) if isinstance(value, float) and not math.isnan(value) else str(value)
+                            unit = payload.get("unit") or ""
+                        except ApiError as exc:
+                            text, unit = "no value (%s)" % str(exc)[:40], ""
+                        rows.append([here, "%s  [%s]" % (entry.get("label") or "", device), attribute, text, unit])
+                walk(group.get("groups") or [], here)
+        walk(found["groups"], "")
+        if found.get("kind") == "vacuum":                # the Vacuum panel: built from the equipment, not from groups
+            levels = {"good": "#1e7e34", "warning": "#8a5a00", "bad": "#b00020"}
+            for e in self.vacuum():
+                pressure = e.get("pressure")
+                text = "-" if pressure is None or (isinstance(pressure, float) and math.isnan(pressure)) \
+                    else "%.2e" % pressure
+                rows.append([e["section"], "%s  [%s]" % (e["name"], e["device"]), e["type"], e.get("state") or "-",
+                             text, e.get("pressure_unit") or ""])
+                colours[(len(rows) - 1, 4)] = levels.get(e.get("pressure_level"), "#555555")
+        from widgets import printing
+        _qt_application()
+        columns = ["Section", "Equipment", "Type", "State", "Pressure", "Unit"] if found.get("kind") == "vacuum" \
+            else printing.READINGS
+        job = {"title": found["title"], "picture": None,
+               "tables": [{"title": "Readings", "columns": columns, "rows": rows, "colours": colours}]}
+        path = path or printing.default_path(job)
+        printing.save_pdf(job, path, printing.header_line(self, "Python Control (API)"), "readings")
+        return {"path": path, "panel": found["panel"], "readings": len(rows)}
+
     # ---- the saved trends (config/trends/library/, runtime/trend_library.py) ----------------------------------
     def saved_trends(self):
         """The saved trends offered when the Trend opens: the ATK Trend's own files and the attribute lists, with
@@ -795,6 +846,16 @@ class Service(object):
     @staticmethod
     def _main(e):
         return next((d for d in e["devices"] if d["device"].lower() == e["device"].lower()), e["devices"][0])
+
+
+def _qt_application():
+    """Qt for the PDF (fonts, painter): the program's own, or a window-less one in the MCP server's process."""
+    from PyQt5.QtWidgets import QApplication
+    if QApplication.instance() is None:
+        if not os.environ.get("DISPLAY") and not os.environ.get("QT_QPA_PLATFORM"):
+            os.environ["QT_QPA_PLATFORM"] = "offscreen"
+        _qt_application.app = QApplication([])
+    return QApplication.instance()
 
 
 def _choice(value, known, what):

@@ -23,7 +23,7 @@ commands and set-points the interface offers can be used.
 Working rules: call `get_status` first; run `scan_dry_run` before `start_scan`; an error says what
 was wrong -- read it rather than retrying; never go around the read-only switch.
 
-## 1. MCP tools (54)
+## 1. MCP tools (55)
 
 `*` = required. **acts**: changes something (beamline, interface state, a scan); the others only read.
 
@@ -67,6 +67,7 @@ was wrong -- read it rather than retrying; never go around the read-only switch.
 | `control_scan` | **acts** | `action*` (pause / resume / stop) | Pause, resume or stop the running scan. Stopping does not move axes back. |
 | `send_command` | **acts** | `device*` (string), `command*` (string), `argument` | ACTS ON THE BEAMLINE: send a command (e.g. Open, Close) to a device. Refused in read-only mode or when agent control is disabled. Only commands offered by the interface are accepted. |
 | `write_attribute` | **acts** | `device*` (string), `attribute*` (string), `value*` | ACTS ON THE BEAMLINE: write a set-point. Refused in read-only mode or when agent control is disabled. Only set-points of the interface are accepted. Checked first as in the windows: the staff's motor limits, the limits of a scan axis and, for the sample stage, piezo, ZP S and CAP S, the anti-collision model on the positions read now; a refusal sends nothing. |
+| `save_panel_pdf` | reads | `panel*` (string), `path` (string) | The readings of a panel (state and every readable attribute of its devices, read now) as a PDF, as its Print / PDF button prints them. Writes the PDF file only (default ~/Prints/); nothing is sent to the beamline. |
 | `list_saved_trends` | reads | - | The saved trends offered when the Trend opens (the ATK Trend's own files and attribute lists of config/trends/library/): their curves, and those not in the Tango library. Reads only. |
 | `interpret_request` | reads | `text*` (string) | Turn the person's request (in English words) into the tool to call. Answer 'clear': call its next_call. 'unclear': show the person the numbered options and ask which one is meant; never pick one yourself. Reads only. |
 | `get_acquisition_state` | reads | - | Data acquisition now: setup (normal / beam_no_optic / no_beam_no_optic), restart after a beam loss on or off, the data connection, the data format, the scan running and whether the inputs are locked by a scan. Reads only. |
@@ -117,6 +118,7 @@ POST /api/acquisition/format        body: {"snapshot": [...], "per_point": [...]
 POST /api/acquisition/format/reset                                                                   ACTS
 POST /api/scans/list/check          body: {"steps": [...]}    points and warnings of a scan list, sends nothing
 POST /api/interpret                 body: {"text": "..."}     a request in words -> the tool, or options to ask
+POST /api/panels/<id>/pdf        body: {"path": ...}     the panel's readings as a PDF (writes the file only)
 GET  /api/trends                                        the saved trends offered when the Trend opens
 GET  /api/tools                                         every MCP tool (name, acts, arguments)
 POST /api/tools/<tool>              body: {"arguments": {...}}   any MCP tool, same rules (the MCP server uses it)
@@ -165,6 +167,7 @@ POST /api/devices/<domain>/<family>/<member>/attributes/<attribute>  body: {"val
 | `read_equipment(name)` | State and every attribute the interface shows for one equipment (by name or device). |
 | `read_errors()` | Reads that fail right now in this process (same content as logs/tango_read_errors.log). |
 | `read_state(device)` | - |
+| `save_panel_pdf(panel, path=None)` | The readings of a panel as a PDF, as its "Print / PDF..." prints them: the state and every readable attribute of its devices, read now, with the date, server, user, Tango and access on each page. Nothing is sent to the beamline; only the PDF file is written (default ~/Prints/<panel>_<date>_<time>.pdf). |
 | `saved_trends()` | The saved trends offered when the Trend opens: the ATK Trend's own files and the attribute lists, with their curves and the curves not in the Tango library. Read only (a trend only reads). |
 | `scan_control(action)` | - |
 | `scan_cut(point=None, energy=None, width=0.05)` | The 2D analyser cut of one point of the current or last scan (default: the last point with a cut), reduced to numbers an agent can use: shape, axes, the spectrum summed over the angles (EDC) and, if `energy` (kinetic, eV) is given, the angular profile there, integrated over `width` (MDC). The cut itself is the binned copy that the Data viewer shows (scan_results/_live/cut_<n>.npy). |

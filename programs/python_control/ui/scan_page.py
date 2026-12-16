@@ -1051,6 +1051,21 @@ class AnalyserStrip(QFrame):
 
 
 class ScanPage(QWidget):
+    def print_extra(self):
+        """Printed with the picture (widgets/printing.py): the parameters of the form as typed (its tables are
+        printed as tables, its log as the log)."""
+        rows = []
+        for key, (field, widget) in self.form.inputs.items():
+            if field["type"] == "bool":
+                value = "yes" if widget.isChecked() else "no"
+            elif field["type"] in ("choice", "option"):
+                value = widget.currentText().strip()
+            else:
+                value = widget.text().strip()
+            rows.append([field.get("group") or "", field.get("label") or key, value])
+        return [{"title": "Parameters: %s" % self.schema.get("title", ""), "columns": ["Group", "Parameter", "Value"],
+                 "rows": rows, "colours": {}}] if rows else []
+
     def __init__(self, schema, ctx, navigator, on_add=None, open_analyser=None):
         """on_add(scan id, values): called by the button "Add to the scan sequence".
         open_analyser(): opens the Analyser page (button of the analyser line)."""

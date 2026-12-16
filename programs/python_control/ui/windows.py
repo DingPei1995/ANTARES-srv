@@ -100,6 +100,16 @@ class Header(QWidget):
         self.source = source
         for widget in (source, self.mode, self.staff):
             row.addWidget(widget)
+        # owner 2026-12-16: print the page shown, or save it as PDF (widgets/printing.py), as COOX printed its screens
+        self.print_button = QPushButton("Print / PDF...")
+        self.print_button.setToolTip("Print what this window shows (the picture and its readings / tables), or save "
+                                     "it as PDF  (Ctrl+P)")
+        self.print_button.setProperty("scan_safe", True)  # printing only reads: never greyed out by a scan
+        self.print_button.clicked.connect(self.print_page)
+        row.addWidget(self.print_button)
+        from PyQt5.QtGui import QKeySequence
+        from PyQt5.QtWidgets import QShortcut
+        self.print_key = QShortcut(QKeySequence.Print, window, activated=self.print_page)
         row.addSpacing(8)
         self.stop_all = QPushButton("STOP ALL MOTORS")
         self.stop_all.setObjectName("emergencyStop")
@@ -119,12 +129,33 @@ class Header(QWidget):
     def embedded(self):
         """A page of the tab layout (ui/shell.py): only its title (and what is beside it) stays; the data source, the
         mode, Staff mode and the emergency buttons are in the title bar of the program."""
-        for widget in (self.source, self.mode, self.staff, self.stop_all, self.front_end):
-            widget.hide()
+        for widget in (self.source, self.mode, self.staff, self.stop_all, self.front_end, self.print_button):
+            widget.hide()                               # Print / PDF of the program's title bar prints this page
+        self.print_key.setEnabled(False)
         self.setObjectName("pageTitleBar")
         self.row.setContentsMargins(14, 12, 14, 6)    # lower: the Back button away from the emergency buttons
         self.style().unpolish(self)
         self.style().polish(self)
+
+    def print_page(self):
+        """Print / PDF: this window, or in the tab layout (ui/shell.py) the page it shows (the overview when none)."""
+        from widgets import printing
+        window, title = self.window_, None
+        shell = getattr(window, "shell", None)
+        if shell is not None:
+            current = getattr(shell, "current", None)
+            if current is not None:
+                window, title = current, current.windowTitle()
+            else:
+                window, title = shell.home, "%s - overview" % self.title_label.text()
+        title = title or self.title_label.text() or window.windowTitle()
+        text = printing.print_window(window, self.ctx, title, status_window=self.window_)
+        if text:
+            try:
+                self.ctx.gateway.log_action("PRINT %s: %s" % (title, text))
+            except Exception:                           # noqa: BLE001
+                pass
+        return text
 
     def add_beside_title(self, widget):
         """A widget right after the title (e.g. the stage drawing of Main Chamber Positions)."""

@@ -10,11 +10,9 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 1. To check on srv11 / srv12
 
-**Printers (2026-12-16, current: `tools/test_printers.sh`):** first run (15:17) printed nothing because the test
-looked only for a default printer (none: see 3.). Run it again, answer Yes, leave the printer name empty (it takes
-`antares-printer1`), say whether the page came out; upload `reports/printers_<server>_<time>.txt`. Printing in Python Control / the
-Beamtime Assistant: demos shown to the owner (a Print / PDF button in each page, a dialog: picture and / or readings,
-printer and / or PDF, a page header with date, server, user, Tango, access): waiting for the owner's go.
+**Print / PDF (2026-12-16):** printing works from srv12 (`antares-printer1`, colour A4, test page 15:26). In the
+programs: try Print / PDF... on Vacuum, Main Chamber Positions, a scan page, the trend, the Data viewer and the
+Beamtime Assistant's main panel; say what to change in the printed pages.
 
 **Trend chooser (2026-12-16):** open Trend from Python Control on srv11 / srv12: the "what to read?" window, then the
 ATK Trend with the chosen file (the Keithley trends: their devices were not in the Tango library on 2026-12-07).

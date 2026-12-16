@@ -35,6 +35,7 @@ applies here. By default it listens on 127.0.0.1 only.
     POST /api/acquisition/format/reset                                                                   ACTS
     POST /api/scans/list/check          body: {"steps": [...]}    points and warnings of a scan list, sends nothing
     POST /api/interpret                 body: {"text": "..."}     a request in words -> the tool, or options to ask
+    POST /api/panels/<id>/pdf        body: {"path": ...}     the panel's readings as a PDF (writes the file only)
     GET  /api/trends                                        the saved trends offered when the Trend opens
     GET  /api/tools                                         every MCP tool (name, acts, arguments)
     POST /api/tools/<tool>              body: {"arguments": {...}}   any MCP tool, same rules (the MCP server uses it)
@@ -192,6 +193,8 @@ def _make_handler(service, token):
                                                    body.get("remove"))
                 if p == ["acquisition", "format", "reset"]:
                     return service.data_format_reset()
+            if method == "POST" and len(p) == 3 and p[0] == "panels" and p[2] == "pdf":
+                return service.save_panel_pdf(p[1], body.get("path"))
             if method == "POST" and p == ["scans", "list", "check"]:
                 return service.scan_list_check(body.get("steps"))
             if method == "POST" and p == ["interpret"]:

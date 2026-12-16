@@ -39,7 +39,7 @@ from __future__ import annotations
 import os
 import threading
 
-from ._qt import QtCore, QtWidgets, Signal
+from ._qt import QtCore, QtGui, QtWidgets, Signal
 from . import single_instance
 from .workbench import ask_setup, choose_sample_config, heights_question, samples_window
 
@@ -203,7 +203,15 @@ class MainPanel(QtWidgets.QMainWindow):
         body = QtWidgets.QVBoxLayout(page)
         body.setContentsMargins(18, 14, 18, 14)
         body.setSpacing(12)
-        body.addWidget(label("ANTARES Beamtime Assistant", "pageTitle"))
+        title_row = QtWidgets.QHBoxLayout()
+        title_row.addWidget(label("ANTARES Beamtime Assistant", "pageTitle"))
+        title_row.addStretch(1)
+        print_button = QtWidgets.QPushButton("Print / PDF...")      # owner 2026-12-16 (Python Control's printing)
+        print_button.setToolTip("Print this panel (its picture and what its cards show), or save it as PDF  (Ctrl+P)")
+        print_button.clicked.connect(self.print_page)
+        title_row.addWidget(print_button)
+        QtWidgets.QShortcut(QtGui.QKeySequence.Print, self, activated=self.print_page)
+        body.addLayout(title_row)
         sub = label(f"Backend {self.a.settings['backend']} · autonomy {self.a.settings['autonomy']} · "
                     "a window per card; closing this window closes them all.", "muted")
         body.addWidget(sub)
@@ -643,8 +651,22 @@ class MainPanel(QtWidgets.QMainWindow):
             motors = None
         self.targets = targets_window(self.a, qa_optic(self.optic), motors, self.move_measure,
                                       quick=quick, found=self.save_found_sample)
+        try:                                                # Print / PDF..., attached from here (_vendor unchanged)
+            from widgets import printing
+            printing.attach(self.targets, "Targets & positions", program=self._print_program())
+        except Exception:                                   # noqa: BLE001 (printing is a convenience)
+            pass
         self.targets.no_optic = self.optic == optics_module().MACRO_MIRROR
         return self.targets
+
+    def _print_program(self):
+        return "Beamtime Assistant (backend %s)" % self.a.settings.get("backend", "?")
+
+    def print_page(self):
+        """Print / PDF of the main panel (widgets/printing.py of Python Control): its picture, and the readings and
+        tables its cards show."""
+        from widgets import printing
+        return printing.print_window(self, None, "Beamtime Assistant - main panel", self._print_program())
 
     def _reveal_positions(self):
         """ARPES viewer's request answered (PositionsWindow.handle): into Targets & positions."""

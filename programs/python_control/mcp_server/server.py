@@ -146,6 +146,11 @@ TOOLS = [
           "the staff's motor limits, the limits of a scan axis and, for the sample stage, piezo, ZP S and CAP S, "
           "the anti-collision model on the positions read now; a refusal sends nothing.",
           {"device": DEVICE, "attribute": {"type": "string"}, "value": {}}, ["device", "attribute", "value"]),
+    _tool("save_panel_pdf", "The readings of a panel (state and every readable attribute of its devices, read now) "
+          "as a PDF, as its Print / PDF button prints them. Writes the PDF file only (default ~/Prints/); nothing is "
+          "sent to the beamline.",
+          {"panel": {"type": "string", "description": "vacuum, prep, source, optics, chamber, homing"},
+           "path": {"type": "string", "description": "the .pdf file (default ~/Prints/<panel>_<time>.pdf)"}}, ["panel"]),
     _tool("list_saved_trends", "The saved trends offered when the Trend opens (the ATK Trend's own files and "
           "attribute lists of config/trends/library/): their curves, and those not in the Tango library. Reads only."),
     # ---- Data acquisition, besides the scans (2026-12-16) ----
@@ -254,6 +259,8 @@ def call_tool(service, name, a, forward=True):
 
 
 def _call(service, name, a):
+    if name == "save_panel_pdf":
+        return service.save_panel_pdf(a["panel"], a.get("path"))
     if name == "list_saved_trends":
         return service.saved_trends()
     if name == "interpret_request":

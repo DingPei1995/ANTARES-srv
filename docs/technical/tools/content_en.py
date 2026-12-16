@@ -709,7 +709,7 @@ BLOCKS = [
         "The HTTP API listens on `127.0.0.1` only (8765 main panel, 8766 Data acquisition). Each start writes a random "
         "token to `~/.antares_supervision/agent_bridge_<program>.json`, readable by the user only; every request must "
         "carry it in `X-API-Token`.",
-        "The MCP server (`python -m mcp_server`) is a separate process over stdio with 54 tools; the 18 that act are "
+        "The MCP server (`python -m mcp_server`) is a separate process over stdio with 55 tools; the 18 that act are "
         "marked `readOnlyHint: false`. The tools of Data acquisition (scans, scan lists, setup, restart after a beam "
         "loss, data connection, data format) are sent to the running Data acquisition program (`POST "
         "/api/tools/<tool>` of its API), so that they act on that program and show in its window.",
@@ -733,6 +733,12 @@ BLOCKS = [
           "program. Hard crashes (segmentation faults) are written to `logs/fatal.log` by `faulthandler`. None of this "
           "sends anything to the beamline: the program never sends a command when it stops, whether closed, crashed or killed."),
     ("code", "crash_guard", "runtime/crash_guard.py (shortened)"),
+    ("h2", "Print / PDF"),
+    ("p", "As COOX printed its screens, every page has Print / PDF... (`widgets/printing.py`): the picture of the page "
+          "and what it shows, read from its widgets (values, states, valves, tables, logs), laid out on A4 pages with a "
+          "header line (date, server, user, Tango, access) and sent to a printer (CUPS on the servers: one queue, the "
+          "beamline's colour laser printer) or written as PDF. The Beamtime Assistant uses the same module; the API "
+          "writes a panel's readings as PDF without a window."),
     ("h2", "Alarm emails (PANIC) and the ANTARES alarm notifier"),
     ("p", "The beamline's alarm emails come from the Tango PANIC system: PyAlarm devices on srv10 (`I12-M/CA/ALARM.*`) "
           "evaluate formulas and email the receivers of the PANIC PhoneBook. The mail server accepts mail only from srv10 "

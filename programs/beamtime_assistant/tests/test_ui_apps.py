@@ -502,7 +502,7 @@ def test_samples_done_fills_the_targets_of_the_positions_window(make_assistant):
     assert not t.stage.optic_type.isEnabled()            # the optic is Current optics'
     tools = [bar.widgetForAction(act).text() for bar in t.findChildren(qt.QtWidgets.QToolBar) for act in bar.actions()
              if act.isVisible() and isinstance(bar.widgetForAction(act), qt.QtWidgets.QToolButton)]
-    assert tools == ["Configuration…"], tools
+    assert tools == ["Configuration…", "Print / PDF"], tools      # + Print / PDF (2026-12-16, attached from here)
     panel.close()
 
 
@@ -908,3 +908,27 @@ def test_targets_and_positions_follow_the_global_optic_and_ask_the_plate(make_as
     assert quick is not None and quick.stage.record.optic_name == "zone plate"
     assert quick.editor.layout_model.plate.name == gating.name and a.stage.session.layout.plate is gating
     panel.shutdown()
+
+
+def test_print_or_pdf_on_the_main_panel_and_targets_and_positions(make_assistant, tmp_path, monkeypatch):
+    """Print / PDF... (owner 2026-12-16, Python Control's widgets/printing.py): the main panel prints its picture and
+    what its cards show; Targets & positions (QuickAlignment's window, not edited) gets the button from here."""
+    from beamtime_assistant.ui.main_panel import MainPanel
+    from widgets import printing
+    q = app()
+    asked = []
+    monkeypatch.setattr(printing, "ask", lambda window, job, ctx=None, program="": asked.append((job, program)) or "ok")
+    panel = MainPanel(make_assistant(), confirm=False, guard=None)
+    panel.show()
+    q.processEvents()
+    assert panel.print_page() == "ok"
+    job, program = asked[-1]
+    assert job["title"] == "Beamtime Assistant - main panel" and not job["picture"].isNull()
+    assert program.startswith("Beamtime Assistant (backend ")
+    pdf = printing.save_pdf(job, str(tmp_path / "main.pdf"), printing.header_line(None, program))
+    assert os.path.getsize(pdf) > 10000
+    window = panel._positions_window()
+    assert callable(getattr(window, "_antares_print", None))
+    window._antares_print()
+    assert asked[-1][0]["title"] == "Targets & positions"
+    panel.close()
