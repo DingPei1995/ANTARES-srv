@@ -217,14 +217,46 @@ class QueuePage(QWidget):
         dialog = QDialog(self)
         dialog.setWindowTitle("Photon energy / polarisation")
         form = QFormLayout(dialog)
-        energy, polarisation = QLineEdit(), QLineEdit()
+        from PyQt5.QtWidgets import QComboBox
+        energy, polarisation = QLineEdit(), QComboBox()
         form.addRow("Photon energy (eV, empty = unchanged)", energy)
         spec = self.manager.config.get("polarisation", {})
-        accepted = ";  ".join("%s (%s): %s" % (und, u.get("device"), ", ".join("%s %d" % kv for kv in u.get("values", {}).items()))
-                              for und, u in spec.get("undulators", {}).items())
-        form.addRow("Polarisation (name or number, empty = unchanged)", polarisation)
+        undulators = spec.get("undulators", {})
+        interlock = getattr(self.manager.gateway, "interlock", None)
+        chosen = interlock.selected(spec.get("group", "undulator")) if interlock is not None else None
+        names = list(undulators[chosen]["values"]) if chosen in undulators else \
+            [n for u in undulators.values() for n in u.get("values", {})]
+        names = list(dict.fromkeys(names))              # one each, in the order of the undulator
+        polarisation.addItem("(unchanged)", "")
+        for name in names:
+            polarisation.addItem(name, name)
+        polarisation.setToolTip("The polarisations of the undulator in use (%s); greyed: no flux at the photon "
+                                "energy typed above (the flux curves, polarisation.energy_ranges)" % (chosen or
+                                                                                                    "none selected"))
+
+        def grey(_text=None):
+            """The polarisations without flux at the energy typed: greyed out, '(no flux at ... eV)' added."""
+            try:
+                hv = float(energy.text().strip())
+            except ValueError:
+                hv = None
+            model = polarisation.model()
+            for row in range(1, polarisation.count()):
+                name = polarisation.itemData(row)
+                ranges = (undulators.get(chosen) or {}).get("energy_ranges", {})
+                limits = ranges.get(name)
+                off = hv is not None and chosen in undulators and limits is not None and \
+                    not float(min(limits)) <= hv <= float(max(limits))
+                polarisation.setItemText(row, "%s  (no flux at %g eV)" % (name, hv) if off else name)
+                model.item(row).setEnabled(not off)
+            if not model.item(polarisation.currentIndex()).isEnabled():
+                polarisation.setCurrentIndex(0)
+        energy.textChanged.connect(grey)
+        form.addRow("Polarisation", polarisation)
+        self.beam_dialog = (dialog, energy, polarisation)     # the tests reach the widgets here
+        accepted = "undulator in use: %s" % (chosen or "NONE SELECTED (Beamline window): all names listed")
         note = QLabel("Energy: %s/%s.\nPolarisation: attribute '%s' of the undulator in use (selected in the Beamline "
-                      "window). %s.\nWriting it has NOT been tried from this program yet." % (
+                      "window); %s.\nWriting it has NOT been tried from this program yet." % (
                           self.manager.config["photon_energy"]["device"], self.manager.config["photon_energy"]["attribute"],
                           spec.get("attribute"), accepted))
         note.setObjectName("note")
@@ -236,7 +268,7 @@ class QueuePage(QWidget):
         form.addRow(buttons)
         if dialog.exec_() == QDialog.Accepted:
             item = {"scan": "set_beam", "parameters": {"energy": energy.text().strip(),
-                                                       "polarisation": polarisation.text().strip()}}
+                                                       "polarisation": polarisation.currentData() or ""}}
             _points, problem = self._check(item)
             if problem:
                 QMessageBox.warning(self, "Photon energy / polarisation", problem)
@@ -1540,6 +1572,37 @@ class AcquisitionWindow(BaseWindow):
             except ValueError:
                 return
             self.goto_request(request)
+        elif text.startswith("range:"):
+            try:
+                request = json.loads(text[6:])
+            except ValueError:
+                return
+            self.range_request(request)
+
+    def range_request(self, request):
+        """A range drawn on the Data viewer's image: {"kind": "spem" | "focus", "values": {...}, "origin"}. The form
+        of that window is filled (opened if needed); nothing moves, nothing starts."""
+        key = request.get("kind")
+        values = request.get("values") or {}
+        if key not in ("spem", "focus") or not values:
+            return None
+        if self.ctx.scans.is_busy():
+            self.statusBar().showMessage("A scan is running: the range from the Data viewer is NOT put in the %s "
+                                         "window (draw it again after the scan)" % self.titles_by_key.get(key, key),
+                                         15000)
+            return None
+        page = self.ensure_page(key)
+        if page is None:
+            return None
+        page.form.set_values(values)
+        text = ", ".join("%s %s" % (k, v) for k, v in values.items())
+        self.statusBar().showMessage("%s: filled from %s (%s). Check it, then Start." % (
+            self.titles_by_key.get(key, key), request.get("origin") or "the Data viewer", text), 20000)
+        try:
+            self.ctx.gateway.log_action("%s: range from the Data viewer: %s" % (key, text))
+        except Exception:                               # noqa: BLE001
+            pass
+        return page
 
     def goto_request(self, request):
         """Go to the position of the Data viewer's cursor: {"moves": [[axis, value], ...], "origin": text}. Asked

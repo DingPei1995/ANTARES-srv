@@ -1484,6 +1484,14 @@ def _empty_antares_entries(f: h5py.File) -> "list[str]":
 #:     /Phd_0002/MBS_0_0/Xscale_Min_1, Xscale_Mult_1, Xscale_Max_1
 #:     /Phd_0002/MBS_0_0/hv, Theta, Phi, PI-X, PI-Y, PI-Z
 #:
+#: Files of ANTARES Python Control from 2026-12-16 may add, per frame,
+#: ``Energy_shift_eV`` (how far the energy window was moved with hv from the
+#: window of the first photon energy) and, when the window followed a gold
+#: Fermi-edge calibration, ``Fermi_level_KE``: the kinetic energy of the
+#: Fermi edge at that hv. When every frame has ``Fermi_level_KE`` the frames
+#: are referred to it instead of to an assumed work function; files without
+#: it (all older ones) are read as before.
+#:
 #: The first entry of a real file (``Phd_0001``) holds only the beamline
 #: state and no frame, so "is this a PhD entry" is decided by the frame
 #: being there, not by the name. The browser lists the frames of a file as
@@ -1580,6 +1588,19 @@ def _phd_frame_axes(f: h5py.File, mbs: str):
     return dataset, perm, angle, energy
 
 
+def _phd_fermi_level(f: h5py.File, mbs: str) -> Optional[float]:
+    """The Fermi edge's kinetic energy recorded with one frame
+    (``Fermi_level_KE``, Python Control from 2026-12-16), or None."""
+    path = f"{mbs}/Fermi_level_KE"
+    if path not in f:
+        return None
+    try:
+        value = scalar0(f[path][()], path)
+    except (ValueError, TypeError):
+        return None
+    return value if np.isfinite(value) else None
+
+
 def _resample_energy(frame: np.ndarray, source: np.ndarray,
                      target: np.ndarray) -> np.ndarray:
     """Linear resampling of ``frame`` (angle, energy) from the evenly
@@ -1620,6 +1641,7 @@ def _parse_phd(f: h5py.File, names: "list[str]", progress=None) -> NxsScan:
             "hv": _phd_hv(f, g, mbs),
             "theta": _read_opt(f, f"{mbs}/Theta"),
             "phi": _read_opt(f, f"{mbs}/Phi"),
+            "fermi": _phd_fermi_level(f, mbs),
         })
 
     shapes = {item["frame"].shape for item in frames}
@@ -1634,7 +1656,21 @@ def _parse_phd(f: h5py.File, names: "list[str]", progress=None) -> NxsScan:
     notes = {}
     kinetic = bool(np.all(np.isfinite(hv))) and all(
         np.median(item["energy"]) > 0.5 * item["hv"] for item in frames)
-    if kinetic:
+    measured = kinetic and all(item["fermi"] is not None for item in frames)
+    if measured:
+        # the Fermi edge measured on gold at each hv (Python Control's
+        # calibration): each frame referred to its own Fermi level
+        referred = [item["energy"] - item["fermi"] for item in frames]
+        energy_label = f"E - E_F ({ENERGY_UNIT})"
+        effective = float(np.mean([item["hv"] - item["fermi"]
+                                   for item in frames]))
+        notes["work_function_eV"] = round(effective, 6)
+        notes["antares.energy_reference"] = (
+            "each frame referred to its measured Fermi level "
+            "(Fermi_level_KE, gold calibration); work function taken as "
+            f"the mean hv - E_F = {effective:.4g} eV")
+        notes["antares.fermi_level_ke"] = [item["fermi"] for item in frames]
+    elif kinetic:
         referred = [item["energy"] - item["hv"] + PHD_WORK_FUNCTION_EV
                     for item in frames]
         energy_label = f"E - E_F ({ENERGY_UNIT})"

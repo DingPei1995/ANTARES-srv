@@ -154,7 +154,7 @@ class Plan(object):
                  region_loop="inside", outer=None, before=None, deflx=None, tracking=None, optic=None,
                  recording="standard", warn_energies=None, says=(), mcp=None, roi=None, attributes=None,
                  dwell_s=None, acquire_xy=False, post=None, size_regions=None, saved_slices=None,
-                 follow_energy=False, extras=None):
+                 follow_energy=False, extras=None, region_at=None):
         self.scan_id, self.axes, self.sensor = scan_id, list(axes), sensor
         self.regions = list(regions)            # [(region number, region dict), ...]
         self.keep, self.detector, self.region_loop = keep, detector, region_loop
@@ -168,6 +168,9 @@ class Plan(object):
         self.saved_slices = saved_slices        # the slices of each cut combined to this many before saving
         self.follow_energy = follow_energy      # an energy-dependent scan: the exit slit aperture follows hv (exit_slit_for)
         self.extras = extras                    # read at every point besides the sensor (Beamline scan)
+        # region_at(region, x) -> (the region at the value x of the first axis, {fields for the point record}):
+        # Photon Energy, the energy window following hv (scans.PhotonEnergyScan). None: the regions as given
+        self.region_at = region_at
 
     @property
     def uses_mcp(self):
@@ -508,8 +511,17 @@ class _Runner(object):
         if self.plan.axes:
             self.set_axis(self.plan.axes[0], x)
         for number, region in regions:
+            extra = {}
+            if self.plan.region_at is not None:         # the window moved for this hv: set at every point
+                region, extra = self.plan.region_at(region, x)
+                last = getattr(self, "_moved_regions", {})
+                if last.get(number) != region:          # a new window: the analyser is set again
+                    self.configured = None
+                last[number] = dict(region)
+                self._moved_regions = last
             self.start_region(number, region, always=False)
             record = self.base_record(item, ix, iy, x, y, number)
+            record.update(extra)
             self.measure(region, ix, iy, x, y, record)
 
     def loop(self, item, number, region):

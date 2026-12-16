@@ -10,6 +10,16 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 1. To check on srv11 / srv12
 
+**MEASURE THE GOLD FERMI-EDGE CALIBRATION (2026-12-16, owner's next step):** on gold, with the lens mode and pass
+energy of the photon-energy scans, the kinetic energy of the Fermi edge at several photon energies over their
+range; write them in `programs/python_control/config/acquisition.json` `photon_energy_calibration.points`
+([[hv, E_F kinetic], ...]). Until then the box "Use the gold Fermi-edge calibration" of the Photon Energy scan is
+refused; the window follows hv - hv initial. Also check on a first Photon Energy scan that the window moving with hv
+keeps the Fermi edge in view.
+
+**Scan range from the Data viewer (2026-12-16):** on a SPEM in the Data viewer, drag a rectangle: the SPEM / Focus
+window of Data acquisition must be filled with it (nothing moves).
+
 **Focus scan, recommended focus (2026-12-16):** after a real Focus scan across an edge, the Data viewer puts the
 cursor on the recommended optic position: does it agree with the eye / a SPEM there? (Profiles that are neither an
 edge nor one small feature may fool it: the edge widths of every step are in the viewer's log.)

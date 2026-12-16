@@ -374,6 +374,13 @@ when a check fails** (`acquisition/preflight.py`):
   fitted by a parabola, whose minimum is the focus, between the steps. The cursor goes there (the nearest point, at
   the edge), a line under the image says it (warnings: at an end of the range, the width hardly changing), and
   "Go to" moves the optic to the fitted value.
+- **Scan ranges from the Data viewer** (a drag on a SPEM image): a SPEM over the rectangle, or a Focus scan along
+  its longer side (the other piezo axis fixed at its middle), filled in that window of Data acquisition; nothing
+  moves.
+- **Photon Energy scan: the energy window follows hv** (box, on by default: the regions are set for hv initial and
+  move by hv - hv initial; with the box "Use the gold Fermi-edge calibration", by E_F(hv) - E_F(hv initial) from
+  `photon_energy_calibration.points`, refused while not measured). The NeXus frames record `Energy_shift_eV` and,
+  with the calibration, `Fermi_level_KE` (ARPES viewer refers each frame to it).
 - **Sample position from the Data viewer's cursor** (Map/Cut, button "Add the Data viewer's cursor (SPEM)" by "Add
   the current position to the table"): the viewer writes the point its cursor is on (`scan_results/viewer_cursor.json`,
   `livedata.write_cursor`); a fine SPEM gives PI X / PI Y (Rough off), a rough SPEM S-T / S-Z (Rough on, PI at 150).

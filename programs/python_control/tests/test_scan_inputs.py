@@ -1,0 +1,287 @@
+"""
+Fewer typed inputs in Data acquisition (owner, 2026-12-16):
+
+1. a rectangle drawn on the Data viewer's SPEM image fills a scan window (nothing moves): the SPEM of the same image
+   type (fine: PI X x PI Y; rough: S-T x S-Z) over it, or a Focus scan along its longer side (the other piezo axis
+   fixed at its middle); the image widget's drag (a short click stays a click);
+5. the polarisation of "Add photon energy / polarisation..." is a drop-down of the undulator in use, the
+   polarisations without flux at the energy typed greyed out;
+and the Photon Energy scan: its energy window follows hv (moved by hv - hv initial, the default), or with the gold
+Fermi-edge calibration by E_F(hv) - E_F(hv initial) (refused while not measured); each NeXus frame records
+Energy_shift_eV and, with the calibration, Fermi_level_KE; not following hv: the same window at every hv.
+
+    QT_QPA_PLATFORM=offscreen python tests/test_scan_inputs.py
+"""
+import json
+import os
+import sys
+import tempfile
+import time
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["ANTARES_SIM_SNAPSHOT"] = "off"
+TMP = tempfile.mkdtemp(prefix="antares_inputs_")
+os.environ["ANTARES_OPTICS_FILE"] = os.path.join(TMP, "optics_unset.json")
+os.environ["ANTARES_NEXUS_DIR"] = os.path.join(TMP, "nexus")
+os.environ["ANTARES_SCAN_PARAMETERS_FILE"] = os.path.join(TMP, "p.json")
+os.environ["ANTARES_LIVE_DIR"] = os.path.join(TMP, "_live")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+os.chdir(ROOT)
+
+import h5py                                                             # noqa: E402
+
+from acquisition import engine, modes                                   # noqa: E402
+from tango_access import gateway as gateway_module                      # noqa: E402
+from tango_access.backend_sim import SimBackend                         # noqa: E402
+
+CHECKS = []
+REGION = {"enabled": True, "mode": "Swept", "lens_mode": "L4Ang0d8", "pass_energy": "PE050", "low_energy": 90.0,
+          "high_energy": 92.0, "energy_step": 0.5, "fix_energy": 91.0, "step_time_ms": 10, "n_scans": 1}
+
+
+def check(name, ok, detail=""):
+    CHECKS.append(bool(ok))
+    print("%s %s%s" % ("ok  " if ok else "FAIL", name, "" if ok else "   -> %s" % (detail,)))
+
+
+def config(points=None):
+    with open(os.path.join(ROOT, "config", "acquisition.json"), encoding="utf-8") as fh:
+        cfg = json.load(fh)
+    cfg["acquisition_mode"] = "tango"
+    cfg["local_storage"]["folder"] = os.path.join(TMP, "local_data")
+    cfg["a1soft"]["folder"] = os.path.join(TMP, "A1Soft")
+    cfg["analyser"].update(write_settle_s=0.0, mode_switch_settle_s=0.0, poll_s=0.02, live_image_period_s=0.05,
+                           start_grace_s=0.5)
+    cfg["photon_energy_calibration"] = {"points": points or []}
+    return modes.apply_mode(cfg)
+
+
+class Backend(SimBackend):
+    def write_attribute(self, device, attribute, value):
+        SimBackend.write_attribute(self, device, attribute, value)
+        with self._lock:
+            self._moving.pop(device.lower(), None)
+
+
+def run_phd(params, points=None):
+    """A Photon Energy scan in simulation; (status, manager, the regions sent to the analyser)."""
+    backend = Backend(None, snapshot=False)
+    gw = gateway_module.Gateway(backend, read_only=False, allow_unlock=True, log_read_errors=False)
+    manager = engine.ScanManager(gw, config(points))
+    engine.LIVE_DIR = os.path.join(TMP, "_live")
+    engine.RESULTS = os.path.join(TMP, "results")
+    from acquisition import analyser
+    sent = []
+    original = analyser.SimulatedAnalyser.configure
+
+    def configure(self, region, detector=None):
+        sent.append(dict(region))
+        return original(self, region, detector)
+    analyser.SimulatedAnalyser.configure = configure
+    try:
+        manager.start("photon_energy", dict({"hv_start": 100.0, "hv_end": 104.0, "hv_step": 2.0, "optic": "None",
+                                             "regions": [dict(REGION)]}, **params))
+        end = time.time() + 120
+        while manager.is_busy() and time.time() < end:
+            time.sleep(0.05)
+    finally:
+        analyser.SimulatedAnalyser.configure = original
+    return manager.status(), manager, sent
+
+
+def newest_nexus():
+    folder = os.environ["ANTARES_NEXUS_DIR"]
+    files = sorted(os.listdir(folder), key=lambda n: os.path.getmtime(os.path.join(folder, n)))
+    return os.path.join(folder, files[-1])
+
+
+def frames(path):
+    out = []
+    with h5py.File(path, "r") as fh:
+        for name in fh:
+            mbs = fh[name].get("MBS_0_0")
+            if mbs is not None:
+                out.append({k: float(mbs[k][()]) for k in ("hv", "Escale_Min_1", "Energy_shift_eV", "Fermi_level_KE")
+                            if k in mbs})
+    return sorted(out, key=lambda f: f["hv"])
+
+
+def photon_energy_tests():
+    status, manager, sent = run_phd({})
+    lows = [r["low_energy"] for r in sent]
+    check("Photon Energy, default: the window follows hv (low 90, 92, 94 at hv 100, 102, 104)",
+          status["state"] == "finished" and lows == [90.0, 92.0, 94.0], (status, lows))
+    check("the scan log says how the window moves", "moved at each hv by hv - hv initial" in
+          "\n".join(manager._status["log"]))
+    got = frames(newest_nexus())
+    check("NeXus: each frame records Energy_shift_eV (0, 2, 4), no Fermi_level_KE without the calibration",
+          [f.get("Energy_shift_eV") for f in got] == [0.0, 2.0, 4.0] and not any("Fermi_level_KE" in f for f in got),
+          got)
+    status, manager, sent = run_phd({"follow_hv": False})
+    check("not following hv: the same window at every hv (as before)", status["state"] == "finished"
+          and {r["low_energy"] for r in sent} == {90.0}, [r["low_energy"] for r in sent])
+    try:
+        run_phd({"fermi_calibration": True})
+        refused = ""
+    except engine.ScanError as exc:
+        refused = str(exc)
+    check("the gold calibration ticked but not measured: refused, saying to measure it", "not measured yet" in refused
+          and "Measure it first" in refused, refused)
+    # the gold Fermi edge: E_F(hv) = hv - 4.3 at 100 eV, a monochromator 2 % off (+0.02 per eV)
+    points = [[90.0, 85.5], [110.0, 106.1]]
+    status, manager, sent = run_phd({"fermi_calibration": True}, points)
+    expect = [90.0 + (85.5 + 1.03 * (hv - 90.0)) - (85.5 + 1.03 * 10.0) for hv in (100.0, 102.0, 104.0)]
+    lows = [r["low_energy"] for r in sent]
+    check("with the calibration: the window moves by E_F(hv) - E_F(hv initial) (2.06 per 2 eV)",
+          status["state"] == "finished" and all(abs(a - b) < 1e-6 for a, b in zip(lows, expect)), (lows, expect))
+    got = frames(newest_nexus())
+    check("NeXus: each frame records Fermi_level_KE (the calibration at its hv)",
+          all(abs(f["Fermi_level_KE"] - (85.5 + 1.03 * (f["hv"] - 90.0))) < 1e-6 for f in got), got)
+    # ARPES viewer's reader (the copy of the Beamtime Assistant): the frames referred to the measured Fermi level
+    sys.path.insert(0, os.path.join(ROOT, "..", "beamtime_assistant", "src"))
+    try:
+        from beamtime_assistant._vendor.arpes_viewer.loader.beamlines import antares as reader
+    except ImportError as exc:
+        check("ARPES viewer's reader importable", False, exc)
+        return
+    scan = reader.load_soleil_nxs(newest_nexus(), "Phd_*")
+    check("ARPES viewer reads the new file as a kz map", scan.kind == "kz_map" and scan.value.shape[0] == 3,
+          (scan.kind, getattr(scan.value, "shape", None)))
+    if hasattr(reader, "_phd_fermi_level"):
+        check("ARPES viewer: referred to the measured Fermi level", "measured Fermi level" in
+              scan.info.get("antares.energy_reference", ""), scan.info.get("antares.energy_reference"))
+
+
+def ui_tests():
+    from PyQt5.QtCore import QPoint, Qt
+    from PyQt5.QtWidgets import QApplication, QDialog
+    from config import settings as settings_module
+    from tango_access import interlock
+    from tango_access.poller import Poller
+    from ui import acquisition as acquisition_module
+    from ui import app as app_module
+    from ui import viewer as viewer_module
+    from ui.imageview import ImageView
+    app = QApplication.instance() or QApplication([])
+    import numpy as np
+
+    # ---- the image widget: a drag gives the rectangle, a click stays a click
+    view = ImageView()
+    view.drag_enabled = True
+    view.resize(400, 300)
+    view.set_data(np.arange(100.0).reshape(10, 10), [0.0, 1.0, 10], [0.0, 1.0, 10], "PI X", "PI Y")
+    view.show()
+    got, clicks = [], []
+    view.dragged.connect(lambda *a: got.append(a))
+    view.clicked.connect(lambda x, y: clicks.append((x, y)))
+    area = view._area()
+    a = QPoint(int(area.left() + 0.2 * area.width()), int(area.bottom() - 0.2 * area.height()))
+    b = QPoint(int(area.left() + 0.7 * area.width()), int(area.bottom() - 0.6 * area.height()))
+    from PyQt5.QtCore import QEvent
+    from PyQt5.QtGui import QMouseEvent
+
+    def send(kind, pos, buttons):
+        QApplication.sendEvent(view, QMouseEvent(kind, pos, Qt.LeftButton, buttons, Qt.NoModifier))
+    send(QEvent.MouseButtonPress, a, Qt.LeftButton)
+    send(QEvent.MouseMove, b, Qt.LeftButton)
+    send(QEvent.MouseButtonRelease, b, Qt.NoButton)
+    # the picture spans -0.5 .. 9.5 (half a pixel beyond the centres): 20 % -> 1.5, 70 % -> 6.5, 60 % -> 5.5
+    check("image: a drag gives its corners in axis units", len(got) == 1 and abs(got[0][0] - 1.5) < 0.1
+          and abs(got[0][2] - 6.5) < 0.1 and abs(got[0][1] - 1.5) < 0.1 and abs(got[0][3] - 5.5) < 0.1, got)
+    send(QEvent.MouseButtonPress, a, Qt.LeftButton)
+    send(QEvent.MouseButtonRelease, a, Qt.NoButton)
+    check("image: a click stays a click (no rectangle)", len(got) == 1 and len(clicks) == 2, (got, clicks))
+    view.close()
+
+    # ---- what a rectangle gives
+    fine = viewer_module.drag_requests("PI X", "PI Y", (140.0, 160.0), (150.0, 154.0))
+    check("fine SPEM rectangle: a fine SPEM over it, and a Focus scan along PI X (the longer side), PI Y fixed at 157",
+          fine[0][1] == {"kind": "spem", "values": {"mode": "fine", "x_from": 140.0, "x_to": 150.0, "y_from": 154.0,
+                                                    "y_to": 160.0}}
+          and fine[1][1] == {"kind": "focus", "values": {"y_axis": "PI X", "y_from": 140.0, "y_to": 150.0,
+                                                         "piy_fixed": 157.0}}, fine)
+    rough = viewer_module.drag_requests("S-T", "S-Z", (1.0, -0.5), (1.2, 0.5))
+    check("rough SPEM rectangle: a rough SPEM over it; Focus along S-Z (S-T stays)",
+          rough[0][1]["values"] == {"mode": "rough", "x_from": 1.0, "x_to": 1.2, "y_from": -0.5, "y_to": 0.5}
+          and rough[1][1]["values"] == {"y_axis": "S-Z", "y_from": -0.5, "y_to": 0.5} and "S-T stays" in rough[1][0],
+          rough)
+
+    # ---- Data acquisition fills the window
+    os.makedirs(os.path.join(TMP, "logs"), exist_ok=True)
+    gateway_module.ROOT = TMP
+    interlock.STATE_FILE = os.path.join(TMP, "state.json")
+    settings = settings_module.load(["--simulate"])
+    settings.update(confirm_on_close=False, api_enabled=False, read_only=False)
+    data = app_module._load_data()
+    gw = gateway_module.make_gateway(settings, data)
+    poller = Poller(gw, 0.25, 4, 20, 1)
+    scans = engine.ScanManager(gw)
+    ctx = app_module.AppContext(settings, data, gw, poller, scans)
+    ctx.bind_viewer = False
+    win = acquisition_module.AcquisitionWindow(ctx)
+    ctx.main = win
+    def number(value):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return value
+    page = win.range_request(fine[0][1])
+    values = {k: number(v) for k, v in (page.form.values() if page is not None else {}).items()}
+    check("Data acquisition: the SPEM window filled (fine, 140..150 x 154..160)", values.get("mode") == "fine"
+          and values.get("x_from") == 140.0 and values.get("x_to") == 150.0 and values.get("y_from") == 154.0
+          and values.get("y_to") == 160.0, {k: values.get(k) for k in ("mode", "x_from", "x_to", "y_from", "y_to")})
+    page = win.range_request(fine[1][1])
+    values = {k: number(v) for k, v in (page.form.values() if page is not None else {}).items()}
+    check("Data acquisition: the Focus window filled (fast axis PI X 140..150, PI Y fixed 157)",
+          values.get("y_axis") == "PI X" and values.get("y_from") == 140.0 and values.get("y_to") == 150.0
+          and values.get("piy_fixed") == 157.0, {k: values.get(k) for k in ("y_axis", "y_from", "y_to", "piy_fixed")})
+
+    # ---- the polarisation drop-down
+    queue = win.ensure_page("@custom")
+    interlock_obj = getattr(gw, "interlock", None)
+    seen = {}
+
+    def exec_(dialog):
+        _dialog, energy, combo = queue.beam_dialog
+        seen["names"] = [combo.itemData(i) for i in range(combo.count())]
+        energy.setText("50")
+        seen["enabled"] = {combo.itemData(i): combo.model().item(i).isEnabled() for i in range(combo.count())}
+        combo.setCurrentIndex(combo.findData("CR"))
+        return QDialog.Accepted
+    original = acquisition_module.QDialog.exec_
+    acquisition_module.QDialog.exec_ = exec_
+    warning = acquisition_module.QMessageBox.warning
+    acquisition_module.QMessageBox.warning = staticmethod(lambda *a, **k: acquisition_module.QMessageBox.Yes)
+    try:
+        if interlock_obj is not None:                   # HU60 in use, without writing the state file
+            interlock_obj.selected = lambda group: "HU60" if group == "undulator" else None
+        queue.add_beam()
+    finally:
+        acquisition_module.QDialog.exec_ = original
+        acquisition_module.QMessageBox.warning = warning
+    chosen = interlock_obj.selected("undulator") if interlock_obj is not None else None
+    check("polarisation: a drop-down of the undulator in use ('(unchanged)' first)", seen.get("names")
+          and seen["names"][0] == "" and "CR" in seen["names"] and "LH" in seen["names"], (chosen, seen.get("names")))
+    if chosen == "HU60":
+        check("polarisation: no flux at 50 eV on HU60 -> greyed out", seen["enabled"].get("LH") is False
+              and seen["enabled"].get("") is True, seen.get("enabled"))
+    added = queue.items[-1]["parameters"] if queue.items else {}
+    check("polarisation: the chosen one goes into the step (CR at 50 eV, or unchanged when greyed)",
+          added.get("energy") == "50" and added.get("polarisation") in ("CR", ""), added)
+    win.force_close = True
+    win.close()
+    poller.stop()
+    app.processEvents()
+
+
+def main():
+    photon_energy_tests()
+    ui_tests()
+    failed = CHECKS.count(False)
+    print("\n%d checks, %d failed" % (len(CHECKS), failed))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

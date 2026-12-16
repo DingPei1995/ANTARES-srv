@@ -44,6 +44,8 @@ The layout of an entry follows what the scan measures (the loader's case numbers
       scan_data/data_04..09   the scales at every point;  data_11  [point][angle][energy]
   Photon energy scan                                                  "Phd_0001", "Phd_0002"... case 6, one per hv
       <entry>/MBS_0_0/Image32_1 [angle][energy], Escale_Min_1, _Mult_1, _Max_1, Xscale_..., hv
+      (since 2026-12-16 also Energy_shift_eV: the window moved with hv from the one of hv initial; and, with the
+      gold Fermi-edge calibration, Fermi_level_KE: the Fermi edge's kinetic energy at this hv)
   Scans without a cut (Total intensity, EDC, MCP, photodiodes)       case 7
       scan_data/actuator_1_1 (fast / only axis), actuator_2_1 (slow); data_01, data_02... one number per point
       (attribute long_name: total, mcp_intensity, a diode...); [slow][fast] for 2D scans
@@ -82,7 +84,7 @@ log = logging.getLogger("antares.nexus")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # numbers of a point record that are not sensors (positions, indices, the outer loop)
 BOOKKEEPING = {"ix", "iy", "x", "y", "nx", "ny", "region", "position", "hv", "photon_energy", "exposure_ms",
-               "S-T", "S-N", "S-Z", "x_read", "y_read"}           # x_read / y_read: the positions read back
+               "S-T", "S-N", "S-Z", "x_read", "y_read", "energy_shift", "fermi_level_ke"}           # x_read / y_read: the positions read back
 ARRAYS = ("image", "spectrum", "axis", "energies", "angles", "series", "cut", "positions")
 PREFIX = {"map_cut": "MapCut", "photon_energy": "Phd", "spem": "SPEM", "focus": "Focus", "motor_scan": "MotorScan",
           "rotation": "Rotation", "beamline_alignment": "Alignment", "sigray_mcp": "SigRay",
@@ -840,6 +842,13 @@ class NexusFile(object):
             if "energy" in mono:
                 del mono["energy"]
             mono.create_dataset("energy", data=float(hv))
+        # Photon Energy: the energy window moved with hv (owner 2026-12-16). Energy_shift_eV: how far from the window
+        # of hv initial; Fermi_level_KE: the gold Fermi edge's kinetic energy at this hv (the calibration), which
+        # ARPES viewer takes as the frame's Fermi level (without it: E_kin - hv + its work function, as before)
+        if record.get("energy_shift") is not None:
+            mbs.create_dataset("Energy_shift_eV", data=float(record["energy_shift"]))
+        if record.get("fermi_level_ke") is not None:
+            mbs.create_dataset("Fermi_level_KE", data=float(record["fermi_level_ke"]))
 
     # case 7: one number per point and sensor
     def _sensor_point(self, g, entry, record):

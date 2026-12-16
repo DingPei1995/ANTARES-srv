@@ -10,6 +10,9 @@ analyser cut (angle x energy), the constant-energy map (angle x scanned value) a
     view.set_inverted(x, y)             draw an axis reversed (x: large values on the left; y: large values at
                                         the bottom), as ARPES viewer draws ANTARES spatial scans (display only)
     view.clicked(x, y)                  signal, in axis units, when the image is clicked
+    view.drag_enabled = True            a drag of the mouse (more than 6 pixels) draws a rectangle and, on release,
+    view.dragged(x0, y0, x1, y1)        emits its corners in axis units (start, end; inside the image); a short
+                                        click stays a click
 
 Pixels without a value (NaN: point not measured yet, energy outside that cut) are light grey.
 
@@ -113,6 +116,7 @@ SAMPLE = 200000                                         # values used for the pe
 
 class ImageView(QWidget):
     clicked = pyqtSignal(float, float)
+    dragged = pyqtSignal(float, float, float, float)    # a rectangle drawn with the mouse: start x, y, end x, y
     levelsChanged = pyqtSignal(float, float)            # the colour window, in data units
 
     def __init__(self, empty_text="No data yet"):
@@ -319,7 +323,19 @@ class ImageView(QWidget):
         return None if pixel is None else float(self.data[pixel[1], pixel[0]])
 
     # ---- events --------------------------------------------------------------
+    def _clamped(self, pos):
+        """The axis values of a screen position, held inside the image."""
+        area = self._area()
+        x = min(max(pos.x(), area.left()), area.right())
+        y = min(max(pos.y(), area.top()), area.bottom())
+        return self._to_axis(QPointF(x, y).toPoint()) or self._to_axis(QPointF(area.center()).toPoint())
+
     def mouseMoveEvent(self, event):
+        start = getattr(self, "_drag_start", None)
+        if start is not None and getattr(self, "drag_enabled", False):
+            if (event.pos() - start).manhattanLength() > 6:
+                self._drag_rect = QRectF(QPointF(start), QPointF(event.pos())).normalized()
+                self.update()
         got = self._to_axis(event.pos())
         pixel = None if got is None else self.pixel_of(*got)
         if got is None:
@@ -345,7 +361,18 @@ class ImageView(QWidget):
     def mousePressEvent(self, event):
         got = self._to_axis(event.pos())
         if got is not None and event.button() == Qt.LeftButton:
+            self._drag_start, self._drag_rect = event.pos(), None
             self.clicked.emit(got[0], got[1])
+
+    def mouseReleaseEvent(self, event):
+        start, rect = getattr(self, "_drag_start", None), getattr(self, "_drag_rect", None)
+        self._drag_start, self._drag_rect = None, None
+        if start is None or rect is None or not getattr(self, "drag_enabled", False):
+            return
+        self.update()
+        a, b = self._clamped(start), self._clamped(event.pos())
+        if a is not None and b is not None:
+            self.dragged.emit(a[0], a[1], b[0], b[1])
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -397,6 +424,9 @@ class ImageView(QWidget):
         if self.markers.get("x") is not None and x0 <= self.markers["x"] <= x1:
             px = self._px(area, self.markers["x"], x0, x1)
             p.drawLine(QPointF(px, area.top()), QPointF(px, area.bottom()))
+        if getattr(self, "_drag_rect", None) is not None:
+            p.setPen(QPen(QColor("#ffffff"), 1.5, Qt.DashLine))
+            p.drawRect(self._drag_rect.intersected(area))
         if self.hover:
             p.setPen(QColor(style.TEXT))
             box = QRectF(area.left() + 4, area.top() + 4, fm.horizontalAdvance(self.hover) + 10, fm.height() + 4)

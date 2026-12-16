@@ -12,6 +12,24 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Photon Energy scan: the energy window follows hv** (owner). New box "Energy window follows hv", on by default:
+  the regions are set for hv initial and moved at each hv by hv - hv initial (before: the same kinetic energies at
+  every hv, so the Fermi edge walked out of a narrow window); off: as before. Box "Use the gold Fermi-edge
+  calibration": the window moves by E_F(hv) - E_F(hv initial) from `photon_energy_calibration.points` (hv, kinetic
+  energy of the gold Fermi edge), so the Fermi edge stays at the same place on the analyser's energy axis; refused at
+  Start while not measured. Data format: each frame `Phd_xxxx/MBS_0_0` adds `Energy_shift_eV` and, with the
+  calibration, `Fermi_level_KE`; nothing else changes, old readers read the new files. ARPES viewer (upstream
+  556fde3, copied with `devtools/sync_upstream.py`): when every frame has `Fermi_level_KE` the frames are referred
+  to it (no assumed work function); files without it, all the older ones, are read exactly as before. Its windows
+  that now move with hv are stacked without resampling. Python Control's Data viewer: "E kinetic - hv" becomes
+  E - E_F with the calibration.
+- **Scan ranges drawn on the Data viewer's SPEM image** (owner). A drag on the SPEM image (a click stays a click)
+  opens a menu: a SPEM of the same type over the rectangle, or a Focus scan along its longer side (fast axis and
+  range; the other piezo axis fixed at its middle); the choice fills that window in Data acquisition ("range:"
+  message, as "Go to"); nothing moves, nothing starts. `ImageView.drag_enabled` / `dragged`.
+- **Polarisation chosen from a list** ("Add photon energy / polarisation..."): the polarisations of the undulator in
+  use; those without flux at the energy typed are greyed out (`polarisation.energy_ranges`). Test of the three:
+  `test_scan_inputs.py` (18 checks).
 - **Focus scan: the recommended focus** (owner: "the eye cannot always tell the best focus from the colour map").
   `acquisition/focus_finder.py`: each optic step's profile across the beam is fitted around its steepest point (an
   edge: error function; a small feature: Gaussian) and gives the spot's FWHM (between the Y steps, brightness not

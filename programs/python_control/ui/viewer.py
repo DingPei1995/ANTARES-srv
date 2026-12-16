@@ -97,6 +97,50 @@ GOTO_TIP = ("Move the motors to the point chosen on the image (click a pixel; e.
             "anti-collision; this viewer moves nothing itself. Not while a scan runs.")
 
 
+def _scan_config():
+    try:
+        with open(os.path.join(ROOT, "config", "acquisition.json"), "r", encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def drag_requests(x_label, y_label, a, b, config=None):
+    """What a rectangle drawn on a SPEM image can fill in a scan window (owner, 2026-12-16): [(menu text, request)].
+    a, b: the corners (scan x, scan y). request {"kind": "spem", "values": {...}} - the SPEM of the same image type
+    (fine: PI X x PI Y, rough: S-T x S-Z) over the rectangle; {"kind": "focus", "values": {...}} - a Focus scan along
+    the longer side of the drag (its fast axis, a Focus 'Fast axis' choice), the other piezo axis fixed at the middle.
+    Nothing moves: Data acquisition fills its form."""
+    config = config if config is not None else _scan_config()
+    out = []
+    span = {x_label: sorted((float(a[0]), float(b[0]))), y_label: sorted((float(a[1]), float(b[1])))}
+    modes = config.get("spem") or {"rough": {"x": "S-T", "y": "S-Z"}, "fine": {"x": "PI X", "y": "PI Y"}}
+    for mode, spec in modes.items():
+        if {spec.get("x"), spec.get("y")} == {x_label, y_label}:
+            values = {"mode": mode}
+            for key in ("x", "y"):
+                values[key + "_from"] = float("%.6g" % span[spec[key]][0])
+                values[key + "_to"] = float("%.6g" % span[spec[key]][1])
+            out.append(("SPEM (%s) over this rectangle: %s %.6g .. %.6g, %s %.6g .. %.6g" % (
+                mode, spec["x"], values["x_from"], values["x_to"], spec["y"], values["y_from"], values["y_to"]),
+                {"kind": "spem", "values": values}))
+    axes = list(config.get("focus_y_axes") or ["S-Z", "PI X", "PI Y"])
+    order = sorted((x_label, y_label), key=lambda n: -(span[n][1] - span[n][0]))   # the longer side first
+    line = next((n for n in order if n in axes), None)
+    if line is not None:
+        other = y_label if line == x_label else x_label
+        values = {"y_axis": line, "y_from": float("%.6g" % span[line][0]), "y_to": float("%.6g" % span[line][1])}
+        text = "Focus scan along %s %.6g .. %.6g" % (line, values["y_from"], values["y_to"])
+        fixed = {"PI X": "pix_fixed", "PI Y": "piy_fixed"}.get(other)
+        if fixed:
+            values[fixed] = float("%.6g" % ((span[other][0] + span[other][1]) / 2.0))
+            text += " (%s fixed at %.6g)" % (other, values[fixed])
+        else:
+            text += " (%s stays where it is)" % other
+        out.append((text, {"kind": "focus", "values": values}))
+    return out
+
+
 def _motor_axes():
     """The motors of config/acquisition.json (read once): the axes a "Go to" may name."""
     global _MOTORS
@@ -320,6 +364,8 @@ class ViewerWindow(QMainWindow):
         raster_box.setContentsMargins(0, 0, 0, 0)
         self.raster = ImageView("The image appears when the first points arrive.")
         self.raster.clicked.connect(self._raster_clicked)
+        self.raster.drag_enabled = True                 # a rectangle: the range of a SPEM / a Focus scan
+        self.raster.dragged.connect(self._raster_dragged)
         raster_box.addWidget(self.raster, 1)
         raster_row = QHBoxLayout()
         self.image_of = QComboBox()                     # Beamline scan: which detector is drawn
@@ -753,6 +799,8 @@ class ViewerWindow(QMainWindow):
     def _shift(self, record):
         """Energy offset of the map scale for this point: E shown = E kinetic + shift."""
         if getattr(self, "_hv", False) and self.scale.currentIndex() == 1 and record.get("x") is not None:
+            if record.get("fermi_level_ke") is not None:     # the gold calibration: E - E_F measured at this hv
+                return -float(record["fermi_level_ke"])
             return -float(record["x"])
         return 0.0
 
@@ -842,7 +890,8 @@ class ViewerWindow(QMainWindow):
         if not rows:
             return
         label = points[-1].get("x_label") or "scanned value"
-        scale = "E - hv" if self._hv and self.scale.currentIndex() == 1 else "E kin"
+        scale = ("E - E_F (gold calibration)" if all(p.get("fermi_level_ke") is not None for p in points) else
+                 "E - hv") if self._hv and self.scale.currentIndex() == 1 else "E kin"
         grid = points[-1].get("x_grid")
         if grid and int(grid[2]) > 1 and float(grid[1]) and all(p.get("x_grid") == grid for p in points):
             # the whole map from the first cut (its final size: it does not rescale with every new cut); every cut
@@ -977,6 +1026,44 @@ class ViewerWindow(QMainWindow):
         self._draw_raster()
         if self.last.isChecked() and self.points:
             self._select(len(self.points), from_live=True)
+
+    def _raster_dragged(self, x0, y0, x1, y1):
+        """A rectangle drawn on the image: a menu - a SPEM over it, or a Focus scan along it; the chosen one fills
+        the form of that window in Data acquisition ("range:" message; nothing moves)."""
+        pts = [p for p in self.points if "ix" in p]
+        if not pts:
+            return
+        if getattr(self, "_raster_swap", False):           # picture axes = (scan y, scan x)
+            x0, y0, x1, y1 = y0, x0, y1, x1
+        choices = drag_requests(pts[-1].get("x_label", ""), pts[-1].get("y_label", ""), (x0, y0), (x1, y1))
+        if not choices:
+            self.note.setText("This image (%s x %s) gives no scan range." % (pts[-1].get("x_label"),
+                                                                             pts[-1].get("y_label")))
+            return
+        from PyQt5.QtGui import QCursor
+        from PyQt5.QtWidgets import QMenu
+        menu = QMenu(self)
+        actions = {menu.addAction(text): request for text, request in choices}
+        menu.addSeparator()
+        menu.addAction("Cancel")
+        chosen = self.choose_drag(menu)
+        if chosen in actions:
+            self.send_range(actions[chosen])
+
+    def choose_drag(self, menu):
+        from PyQt5.QtGui import QCursor
+        return menu.exec_(QCursor.pos())
+
+    def send_range(self, request):
+        """The range to Data acquisition, which fills the form (it asks nothing: nothing moves)."""
+        from runtime import desktop
+        request = dict(request, origin="Data viewer: %s" % (getattr(self, "scan_title", "") or "image"))
+        if single_instance.ask("acquisition", "range:" + json.dumps(request), desktop=desktop.of(self)):
+            self.note.setText("Sent to Data acquisition: the %s window is filled (check it, then Start)."
+                              % ("SPEM" if request["kind"] == "spem" else "Focus scan"))
+        else:
+            QMessageBox.warning(self, "Scan range", "The Data acquisition program is not running: open it, then "
+                                "draw the rectangle again.")
 
     def _raster_clicked(self, x, y):
         pts = [p for p in self.points if "ix" in p]

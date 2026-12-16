@@ -231,6 +231,28 @@ def energy_optic(params):
     return "None" if params.get("_no_optic") else params.get("optic")
 
 
+def fermi_calibration(config):
+    """[(hv, kinetic energy of the gold Fermi edge), ...] sorted by hv: config/acquisition.json
+    photon_energy_calibration.points (measured on gold; owner 2026-12-16)."""
+    points = ((config or {}).get("photon_energy_calibration") or {}).get("points") or []
+    return sorted((float(h), float(e)) for h, e in points)
+
+
+def fermi_level_at(points, hv):
+    """The Fermi edge's kinetic energy at hv: linear between the calibration points, straight lines beyond."""
+    hv = float(hv)
+    if len(points) == 1:
+        return points[0][1] + hv - points[0][0]
+    if hv <= points[0][0]:
+        (h0, e0), (h1, e1) = points[0], points[1]
+    elif hv >= points[-1][0]:
+        (h0, e0), (h1, e1) = points[-2], points[-1]
+    else:
+        k = next(i for i in range(1, len(points)) if hv <= points[i][0])
+        (h0, e0), (h1, e1) = points[k - 1], points[k]
+    return e0 + (e1 - e0) * (hv - h0) / ((h1 - h0) or 1.0)
+
+
 def energy_optic_field(config):
     """The field "optic" of the energy-dependent scans: only the optics whose photon energy dependence is
     calibrated (energy_dependent_scans of config/acquisition.json)."""
@@ -495,6 +517,10 @@ class PhotonEnergyScan(Scan):
          "group": "Energy scan range", "from_monitor": "photon_energy"},
         {"key": "hv_end", "label": "hv final (eV)", "type": "number", "default": 110.0, "group": "Energy scan range"},
         {"key": "hv_step", "label": "hv step (eV)", "type": "number", "default": 1.0, "group": "Energy scan range"},
+        {"key": "follow_hv", "label": "Energy window follows hv (the regions are set for hv initial; at each hv "
+         "they move by hv - hv initial)", "type": "bool", "default": True, "group": "Energy scan range"},
+        {"key": "fermi_calibration", "label": "Use the gold Fermi-edge calibration (the Fermi edge at the same place "
+         "on the analyser's energy axis at every hv)", "type": "bool", "default": False, "group": "Energy scan range"},
         DEFLX_FIXED,
     ]
     tables = [{"key": "regions", "label": "Energy regions", "max_rows": 4, "columns": REGION_COLUMNS,
@@ -517,6 +543,28 @@ class PhotonEnergyScan(Scan):
         self.check_regions(params["regions"])
         if params["hv_start"] is None or params["hv_end"] is None:
             raise ScanError("The initial and final photon energies are needed")
+        if params.get("fermi_calibration"):
+            points = fermi_calibration(config)
+            if len(points) < 2:
+                raise ScanError("Gold Fermi-edge calibration: not measured yet (photon_energy_calibration.points in "
+                                "config/acquisition.json has %d point(s), 2 at least are needed). Measure it first: "
+                                "the kinetic energy of the gold Fermi edge at several photon energies over the range "
+                                "of your scans; or untick 'Use the gold Fermi-edge calibration' (the window then "
+                                "follows hv - hv initial)." % len(points))
+
+    @staticmethod
+    def window_shift(params, config, hv):
+        """(the shift of the energy window at hv, eV; the gold Fermi edge's kinetic energy at hv or None). Not
+        following hv: 0. With the calibration: E_F(hv) - E_F(hv initial), so the Fermi edge stays at the same place
+        on the detector; else hv - hv initial (the work function taken as constant)."""
+        if not params.get("follow_hv", True):
+            return 0.0, None
+        start = float(params["hv_start"])
+        if params.get("fermi_calibration"):
+            points = fermi_calibration(config)
+            fermi = fermi_level_at(points, hv)
+            return fermi - fermi_level_at(points, start), fermi
+        return float(hv) - start, None
 
     def photon_energies(self, params, current):
         return frange(params["hv_start"], params["hv_end"], params["hv_step"])
@@ -529,9 +577,31 @@ class PhotonEnergyScan(Scan):
         """hv x the regions INSIDE (at every energy each region; set once with one region), as PhD.moml."""
         regions = list(enumerate([r for r in params["regions"] if r["enabled"]], 1))
         hv = frange(params["hv_start"], params["hv_end"], params["hv_step"])
+        def region_at(region, x):
+            shift, fermi = self.window_shift(params, config, x)
+            moved = dict(region)
+            for key in ("low_energy", "high_energy", "fix_energy"):
+                if moved.get(key) is not None:
+                    moved[key] = round(float(moved[key]) + shift, 6)
+            extra = {"energy_shift": round(shift, 6)}
+            if fermi is not None:
+                extra["fermi_level_ke"] = round(fermi, 6)
+            return moved, extra
+        says = [generic.exit_slit_says(config, hv)]
+        if params.get("follow_hv", True):
+            points = fermi_calibration(config)
+            says.append("energy window: set for hv initial %g eV, moved at each hv by %s" % (
+                float(params["hv_start"]), "the gold Fermi-edge calibration E_F(hv) - E_F(hv initial) (%d points, "
+                "%g .. %g eV)" % (len(points), points[0][0], points[-1][0]) if params.get("fermi_calibration")
+                else "hv - hv initial"))
+            if params.get("fermi_calibration") and (min(hv) < points[0][0] or max(hv) > points[-1][0]):
+                says.append("WARNING: the scan goes outside the calibrated hv range (%g .. %g eV): the calibration "
+                            "is extended in straight lines there" % (points[0][0], points[-1][0]))
+        else:
+            says.append("energy window: the same kinetic energies at every hv (not following hv)")
         return generic.Plan(self.id, [generic.Axis("hv", hv)], regions=regions, detector=self.detector(params, config),
                             deflx=params["deflx"], warn_energies=hv, follow_energy=True,
-                            says=[generic.exit_slit_says(config, hv)])
+                            says=[s for s in says if s], region_at=region_at if params.get("follow_hv", True) else None)
 
 
 # --------------------------------------------------------------------------
