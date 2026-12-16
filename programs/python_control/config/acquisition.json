@@ -540,7 +540,7 @@
               "noise_fraction": 0.05, "point_overhead_s": 0.15,
               "stage_axes": ["S-T", "S-N", "S-Z", "S-Rn", "S-Rz", "PI Z"], "verified": false}
   },
-  "_mcp":"SigRay vs MCP (capillary alignment, scans.py SigRayMcpScan, as SigRay_hv_MCP.moml): the MCP is seen by the CX0 camera (LimaDetector, screen view_Align_MCP). The camera runs (start_command if it is not in running_states); at every point the scan waits for two new frames (frame_attribute) and sums image_attribute (or the ROI of the scan window). NOT VERIFIED: that 'image' of this Lima device can be read this way; COOX read the MCP through the Salsa configuration KnifeMCP_PIXZ (its sensor is not in the sequence).",
+  "_mcp": "SigRay vs MCP (capillary alignment, scans.py SigRayMcpScan, as SigRay_hv_MCP.moml): the MCP is seen by the CX0 camera (LimaDetector, screen view_Align_MCP). The camera runs (start_command if it is not in running_states); at every point the scan waits for two new frames (frame_attribute) and sums image_attribute (or the ROI of the scan window). NOT VERIFIED: that 'image' of this Lima device can be read this way; COOX read the MCP through the Salsa configuration KnifeMCP_PIXZ (its sensor is not in the sequence).",
   "mcp": {
     "verified": false,
     "camera": "i12-m-cx0/dt/vg.1-lima",
