@@ -62,6 +62,7 @@ def test_review_is_written_in_english_and_french_and_sent_once(tmp_path, monkeyp
     assert receivers.split(",") == ["s.test@example.org", "p.test@example.org", "j.test@example.org",
                                     "ding.test@example.org"]
     assert message.isascii() and sent_subject.isascii() and "AU-DELA DE LA LIMITE" in message
+    assert message.startswith("Sent to / Envoye a : %STEPHANE, %PAVEL, %JOSE, %DING\n")   # PyAlarm's To: first only
     out = capsys.readouterr().out
     assert "4 address(es)" in out and "test@example" not in out
 

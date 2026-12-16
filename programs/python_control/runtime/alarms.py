@@ -361,11 +361,23 @@ def bilingual(alarm, namer=None):
     return blocks
 
 
-def send(tango, device, subject, text, addresses, ascii_only=True):
+SENT_TO = "Sent to / Envoye a : %s\n(the 'To' field of this email shows only the first one / le champ 'A' n'affiche " \
+          "que le premier)\n\n"
+
+
+def send(tango, device, subject, text, addresses, ascii_only=True, receivers=None):
     """ONE email through PyAlarm's SendMail of `device` ([message, subject, receivers]). Returns the device's answer
-    (PyAlarm 7 answers 'FAILED' with smtp even when the mail went out: the inbox tells)."""
+    (PyAlarm 7 answers 'FAILED' with smtp even when the mail went out: the inbox tells).
+
+    PyAlarm writes only the FIRST receiver in the "To" field (msg['To'] = receivers[0]) although every receiver gets
+    the email (srv12 2026-12-16: the colleagues saw only one name): with several receivers the text starts with all
+    of them ("Sent to / Envoye a"), as `receivers` (the aliases, e.g. "%STEPHANE,%PAVEL,%JOSE,%DING") or the
+    addresses."""
     if not addresses:
         raise ValueError("no receiver address")
+    if len(addresses) > 1:
+        names = [r.strip() for r in str(receivers or "").split(",") if r.strip()] or list(addresses)
+        text = SENT_TO % ", ".join(names) + text
     if ascii_only:
         subject, text = ascii_text(subject), ascii_text(text)
     return tango.DeviceProxy(device).command_inout("SendMail", [text, subject, ",".join(addresses)])

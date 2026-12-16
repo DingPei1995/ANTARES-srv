@@ -168,7 +168,9 @@ def main():
     mail = FakeTango.sent[0]
     check("sending: PyAlarm SendMail [message, subject, receivers], the four addresses, ascii",
           mail[1] == "SendMail" and mail[2][2] == "s@x.org,p@x.org,j@x.org,d@x.org" and mail[2][1].isascii()
-          and mail[2][0] == "Lecture : elevee" and "4 address" in done, (mail, done))
+          and mail[2][0].endswith("Lecture : elevee") and "4 address" in done, (mail, done))
+    check("PyAlarm shows only the first receiver in 'To': the text starts with all of them (the aliases)",
+          mail[2][0].startswith("Sent to / Envoye a : %STEPHANE, %PAVEL, %JOSE, %DING\n"), mail[2][0][:120])
     import tempfile
     folder = tempfile.mkdtemp(prefix="antares_sendmail_")
     program = os.path.join(folder, "sendmail")

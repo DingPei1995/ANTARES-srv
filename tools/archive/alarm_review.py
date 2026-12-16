@@ -443,7 +443,8 @@ def main(argv=None):
             print("NOT SENT: no address")
             return 1
         try:
-            reply = alarms.send(tango, DEVICE, subject, text, addresses, ascii_only=not args.accents)
+            reply = alarms.send(tango, DEVICE, subject, text, addresses, ascii_only=not args.accents,
+                                receivers=receivers)
             print("sent through %s (SendMail), answer %r (PyAlarm 7 answers FAILED with smtp even when the mail went "
                   "out: the inboxes tell)" % (DEVICE, reply))
         except Exception as exc:                        # noqa: BLE001

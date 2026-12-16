@@ -309,23 +309,20 @@ def test_trend_launcher_test_without_display(tmp_path):
     assert len(list(tmp_path.glob("trend_launcher_*.txt"))) == 1
 
 
-def test_heason_test_is_current_and_the_colour_email_review_alarm_servers_stability_motor_limits_recording_archived(tmp_path):
-    """tools/ keeps only the current test (owner 2026-12-07): the HEASON anticollision test (2026-12-16, read only;
-    without PyTango here it says so). The colour email test, the alarm review (sent through PANIC), the alarm test and
-    the servers survey (srv12 2026-12-16), the stability check (2026-12-15), the motor limits test (2026-12-11) and
-    the recording test (2026-12-07) were done and archived. The archived tests still run and send nothing without a
-    Yes (no display here)."""
+def test_no_server_test_now_and_the_colour_email_review_alarm_servers_stability_motor_limits_recording_archived(tmp_path):
+    """tools/ keeps only the current test (owner 2026-12-07); none now (the HEASON test was removed, owner 2026-12-16):
+    the colour email test, the alarm review (sent through PANIC), the alarm test and the servers survey (srv12
+    2026-12-16), the stability check (2026-12-15), the motor limits test (2026-12-11) and the recording test
+    (2026-12-07) were done and archived, and the double-click says so. The archived tests still run and send nothing
+    without a Yes (no display here)."""
     top = sorted(os.listdir(os.path.join(REPO, "tools")))
-    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == ["heason_check.py", "test_heason.sh"], top
+    assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == [], top
     assert '"$REPO"/tools/*.sh' in open(os.path.join(REPO, "tools", "lib", "server_test.sh")).read()
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS", "ANTARES_TEST_LOGIN")}
     env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
                ANTARES_SIM_SNAPSHOT="off")
     out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
-    report = list(tmp_path.glob("heason_*.txt"))
-    assert out.returncode == 0 and len(report) == 1, out.stdout + out.stderr
-    assert "exit code: 0" in report[0].read_text()
-    report[0].unlink()
+    assert out.returncode == 0 and "No server test to run now" in out.stdout, out.stdout + out.stderr
     out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_html_mail.sh")],
                          env=dict(env, ANTARES_NO_FINAL_BOX="1"), capture_output=True, text=True, timeout=60,
                          stdin=subprocess.DEVNULL)
