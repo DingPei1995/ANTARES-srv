@@ -4,8 +4,9 @@
 # Part 1, READ ONLY: tools/alarm_check.py reads every alarm device I12-M/CA/ALARM.* (formulas, receivers, settings,
 # active / failed alarms, last emails), the mail settings and the PhoneBook (addresses masked in the report), and
 # every attribute of every formula now (a NaN or unreadable value means that alarm cannot fire).
-# Part 2, only if you answer Yes in the first box: ONE email to %DING through the PyAlarm command SendMail of the test
-# device ALARM.1 (the same path as a real alarm). No alarm, property or receiver is changed; nothing else is sent.
+# Part 2, only if you answer Yes in the first box: the test email to %DING by two paths: A through the PyAlarm command
+# SendMail of the test device ALARM.1 (the path of a real alarm), B directly from this server to the same mail server.
+# No alarm, property or receiver is changed; nothing else is sent.
 # At the end a box asks whether the email arrived. Report: reports/alarms_<server>_<time>.txt (upload it). About 1 min.
 REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
@@ -18,8 +19,11 @@ if [ -z "$ANTARES_NO_QUESTION" ] && [ -n "$DISPLAY" ] && command -v zenity >/dev
     if zenity --question --title="ANTARES alarm test" --width=600 --default-cancel \
         --text="Part 1 reads the alarm system (nothing is changed).
 
-Also send ONE test email to $TO through the beamline's alarm system (PyAlarm SendMail on srv10)?
-Only $TO receives it. No alarm, receiver or setting is changed." 2>/dev/null; then
+Also send the test email to $TO, by two paths (to tell which one fails)?
+  A: through the beamline's alarm system (PyAlarm SendMail on srv10), as a real alarm
+  B: directly from this server to the same mail server
+Only $TO receives them (2 emails). No alarm, receiver or setting is changed.
+Click YES to send (the default button is No)." 2>/dev/null; then
         send="yes"
     else
         send="no"
@@ -51,9 +55,9 @@ fi
 if [ "$send" = "yes" ] && [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; then
     arrived="$(zenity --entry --title="ANTARES alarm test" --width=640 \
         --text="Wait a few minutes, then look in the inbox of $TO (and its spam folder) for
-'ANTARES alarm system test ...' from the alarm system.
+'ANTARES alarm test A (PyAlarm) ...' and 'ANTARES alarm test B (direct SMTP ...) ...'.
 
-Did it arrive? Write e.g. 'yes, 14:02, from panic@...' or 'no'." 2>/dev/null)"
+Which arrived? Write e.g. 'A and B', 'B only', 'none'." 2>/dev/null)"
     echo "email arrived (said by the user): ${arrived:-(no answer)}" | tee -a "$REPORT"
 fi
 if [ -z "$ANTARES_NO_FINAL_BOX" ] && [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; then

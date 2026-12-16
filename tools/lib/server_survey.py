@@ -1,5 +1,5 @@
 """Server test (2026-12-16): the servers of the beamline and the tools on them, with a backup - READ ONLY.
-Run by tools/test_servers.sh.
+Run by tools/archive/test_servers.sh (done on srv12 2026-12-16, archived); kept in tools/lib/ for --show.
 
 Owner, 2026-12-16: "check the state of the other servers and the tools there, and make a backup to use later".
 
@@ -18,7 +18,7 @@ Owner, 2026-12-16: "check the state of the other servers and the tools there, an
    account only), never in the repository. The report and a MASKED copy (emails and IP addresses hidden: the
    repository is public) go to reports/ for upload.
 
-Later: python tools/server_survey.py --show <backup.json.gz> [host]   (no Tango needed)
+Later: python tools/lib/server_survey.py --show <backup.json.gz> [host]   (no Tango needed)
 Nothing is written to any device or to the Tango database.
 """
 import argparse
@@ -189,11 +189,14 @@ def local():
         except (OSError, subprocess.SubprocessError) as exc:
             envs[folder] = {"error": str(exc)}
     out["python_envs"] = envs
-    jars = []
+    jars, seen = [], set()
     for root in filter(None, [os.environ.get("TANGO_ROOT"), "/usr/Local/tango-root", "/usr/Local/TangoRoot",
                               os.path.expanduser("~/TangoRoot"), "/opt/tango-root"]):
-        jars += sorted(os.path.basename(p) for p in glob.glob(os.path.join(root, "share", "java", "*.jar"))
-                       if re.search(r"jive|astor|atk|pogo|panic", os.path.basename(p), re.I))
+        for path in sorted(glob.glob(os.path.join(root, "share", "java", "*.jar"))):
+            if re.search(r"jive|astor|atk|pogo|panic", os.path.basename(path), re.I) \
+                    and os.path.realpath(path) not in seen:     # one folder under two names (a link): once
+                seen.add(os.path.realpath(path))
+                jars.append(os.path.basename(path))
     out["tango_jars"] = jars
     return out
 
@@ -210,7 +213,13 @@ def alarm_config(tango, db):
         names += [n for n in db.get_device_name("*", "PyAlarm") if n not in names]
     except Exception:                                   # noqa: BLE001
         pass
-    for name in sorted(set(names), key=str.lower):
+    try:                                                # every device of every PyAlarm/* server (one not exported)
+        for server in db.get_server_list("PyAlarm/*"):
+            pairs = list(db.get_device_class_list(server))
+            names += [pairs[i] for i in range(0, len(pairs) - 1, 2) if pairs[i + 1] == "PyAlarm"]
+    except Exception:                                   # noqa: BLE001
+        pass
+    for name in sorted({n.upper(): n for n in names}.values(), key=str.lower):
         try:
             keys = list(db.get_device_property_list(name, "*"))
             out["devices"][name] = {k: list(v) for k, v in db.get_device_property(name, keys).items()}
@@ -331,7 +340,7 @@ def main(argv=None):
     print("  full (private, not for the repository): %s" % full)
     print("  alarm configuration alone (to put an alarm back after an edit): %s" % alarms)
     print("  masked copy to upload: %s" % public)
-    print("  later: python tools/server_survey.py --show <file> [host]")
+    print("  later: python tools/lib/server_survey.py --show <file> [host]")
     total = shutil.disk_usage(BACKUPS)
     print("  %s: %.1f GB free" % (BACKUPS, total.free / 1e9))
     print("\nsurvey: %d hosts, %.0f s" % (len(hosts), survey["seconds"]))

@@ -138,12 +138,10 @@ def email_behaviour(settings):
     return lines, problems
 
 
-def sendmail_argin(description, subject, text, receivers):
-    """The argument of PyAlarm's SendMail from its description: [subject, message, receivers] when it names a
-    subject or title, else [message, receivers]."""
-    if re.search(r"subject|title", description or "", re.I):
-        return [subject, text, receivers]
-    return ["%s\n\n%s" % (subject, text), receivers]
+def sendmail_argin(subject, text, receivers):
+    """The argument of PyAlarm's SendMail: [message, subject, receivers] (its description "message,subject,receivers",
+    PyAlarm 7 and 9; 2026-12-16: the first version of this test sent [subject, message, receivers])."""
+    return [text, subject, receivers]
 
 
 def value_of(tango, name):
@@ -294,40 +292,71 @@ def check(tango, receiver="%DING"):
 
 
 def send(tango, names, book, receiver="%DING"):
-    """Part 2: ONE email to `receiver` through SendMail of the test device. True when the device accepted it."""
-    section("5. ONE test email to %s through the alarm system (PyAlarm SendMail)" % receiver)
+    """Part 2: the test email to `receiver` by two paths, to tell which link fails:
+    A. PyAlarm's SendMail on the test device (srv10 -> mail server), the path of a real alarm. With the smtp method
+       PyAlarm 7 answers 'FAILED' even when the mail went out (its smtp branch has no 'DONE'), and does not count it
+       in SentEmails: its answer proves nothing, the inbox does.
+    B. Directly from THIS server to the same mail server (MailMethod), with the same sender (FromAddress).
+    Returns {"A": text, "B": text}."""
+    section("5. The test email to %s: A through the alarm system (PyAlarm SendMail), B directly from %s"
+            % (receiver, socket.gethostname()))
+    result = {}
     device = next((n for n in names if n.lower() == TEST_DEVICE), names[0] if names else None)
     address = resolve(receiver, book)
     if device is None or not address:
         print("  NOT SENT: %s" % ("no alarm device" if device is None else "%s is not in the PhoneBook" % receiver))
-        return False
+        return {"A": "not sent", "B": "not sent"}
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+
+    def body(path):
+        return ("Test of the ANTARES alarm emails (tools/test_alarms.sh of ANTARES-srv), sent at %s, path %s. No alarm "
+                "was changed. If you read this, that path works." % (stamp, path))
+
     proxy = tango.DeviceProxy(device)
     try:
         description = str(proxy.command_query("SendMail").in_type_desc)
     except Exception as exc:                            # noqa: BLE001
-        description = ""
-        print("  SendMail not described: %s" % first_line(exc))
-    print("  device %s, SendMail argument: %s" % (device, description or "?"))
-    before = len(list(read(proxy, "SentEmails", default=[]) or []))
-    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-    subject = "ANTARES alarm system test %s" % stamp
-    text = ("Test of the ANTARES alarm emails (tools/test_alarms.sh of ANTARES-srv), sent from %s at %s through "
-            "the PyAlarm device %s, as a real alarm. No alarm was changed. If you read this, the path "
-            "PyAlarm -> mail server -> your inbox works." % (socket.gethostname(), stamp, device))
-    argin = sendmail_argin(description, subject, text, address)
-    show("  argument sent: %s" % ["%s..." % a[:40] if len(a) > 40 else a for a in argin])
+        description = "? (%s)" % first_line(exc)
+    subject = "ANTARES alarm test A (PyAlarm) %s" % stamp
+    print("  A. device %s, SendMail(%s)" % (device, description))
     try:
-        reply = proxy.command_inout("SendMail", argin)
+        reply = proxy.command_inout("SendMail", sendmail_argin(subject, body("A: PyAlarm %s on srv10" % device),
+                                                               address))
+        result["A"] = "sent to the device, answer %r (with smtp PyAlarm 7 answers FAILED even when sent)" % (reply,)
     except Exception as exc:                            # noqa: BLE001
-        print("  REFUSED by the device: %s" % first_line(exc))
-        return False
-    show("  device answer: %s" % (reply,))
-    time.sleep(3)
-    after = list(read(proxy, "SentEmails", default=[]) or [])
-    show("  SentEmails: %d before, %d now%s" % (before, len(after), ("; last: %s" % (after[-1],)) if after else ""))
-    print("  -> look for the email '%s' (from the alarm system) in the inbox of %s within a few minutes; say in the "
-          "box whether it arrived." % (subject, receiver))
-    return True
+        result["A"] = "REFUSED by the device: %s" % first_line(exc)
+    show("     %s; subject '%s'" % (result["A"], subject))
+    try:
+        klass = tango.Database().get_class_property("PyAlarm", ["MailMethod", "FromAddress"])
+        method = (list(klass.get("MailMethod", [])) or [""])[0]
+        sender = (list(klass.get("FromAddress", [])) or [""])[0]
+    except Exception as exc:                            # noqa: BLE001
+        method, sender = "", ""
+        print("  class properties not read: %s" % first_line(exc))
+    found = re.search(r"smtp:([^:\s]+)(?::(\d+))?", method)
+    subject_b = "ANTARES alarm test B (direct SMTP from %s) %s" % (socket.gethostname().split(".")[0], stamp)
+    if not found or not sender:
+        result["B"] = "not tried: MailMethod %r / FromAddress not an smtp method" % method
+    else:
+        import smtplib
+        from email.mime.text import MIMEText
+        message = MIMEText(body("B: directly from %s" % socket.gethostname()))
+        message["Subject"], message["From"], message["To"] = subject_b, sender, address.split(",")[0]
+        try:
+            server = smtplib.SMTP(found.group(1), int(found.group(2) or 25), timeout=20)
+            try:
+                refused = server.sendmail(sender, address.split(","), message.as_string())
+            finally:
+                server.quit()
+            result["B"] = "ACCEPTED by the mail server" if not refused else "refused for %s" % refused
+        except (OSError, smtplib.SMTPException) as exc:
+            result["B"] = "FAILED: %s" % exc
+    show("  B. %s; subject '%s'" % (result["B"], subject_b))
+    print("  -> look in the inbox of %s (and its spam folder) for the two emails 'ANTARES alarm test A' and 'B' "
+          "within a few minutes; say in the box which arrived." % receiver)
+    print("     A and B arrive: the alarm emails work. B only: PyAlarm's sending is the problem. Neither while B was "
+          "accepted: the mail server or the inbox filters them.")
+    return result
 
 
 def main(argv=None):
@@ -351,7 +380,8 @@ def main(argv=None):
     section("Findings")
     for line in findings or ["nothing wrong found"]:
         show("  - %s" % line)
-    print("\ntest email: %s" % ("not asked" if sent is None else "accepted by the device" if sent else "NOT sent"))
+    print("\ntest email: %s" % ("not asked" if sent is None else "A %s | B %s" % (sent["A"].split(";")[0][:60],
+                                                                                 sent["B"][:60])))
     return 0
 
 

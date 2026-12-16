@@ -1,4 +1,4 @@
-"""tools/server_survey.py (the double-click tools/test_servers.sh, 2026-12-16) on a fake Tango built from the srv12
+"""tools/lib/server_survey.py (the double-click tools/archive/test_servers.sh, 2026-12-16) on a fake Tango built from the srv12
 Tango library of 2026-12-07: hosts and what runs there, the Starters, the backup (full, private) and the masked copy,
 the offline --show. python -m pytest tests"""
 import gzip
@@ -8,8 +8,7 @@ import stat
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(REPO, "tools"))
-sys.path.insert(0, os.path.join(REPO, "tools", "archive"))             # once the test is done and archived
+sys.path.insert(0, os.path.join(REPO, "tools", "lib"))
 
 import server_survey                                                     # noqa: E402
 
@@ -41,6 +40,12 @@ class FakeTango(object):
 
             def get_device_exported_for_class(self, klass):
                 return [n for n, d in devices.items() if d.get("class") == klass]
+
+            def get_server_list(self, pattern):
+                return sorted(n for n in servers if n.startswith(pattern.rstrip("*")))
+
+            def get_device_class_list(self, server):
+                return [x for d in servers[server]["devices"] if d in devices for x in (d, devices[d]["class"])]
 
             def get_device_name(self, server, klass):
                 return []

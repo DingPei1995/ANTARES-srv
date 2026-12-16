@@ -10,13 +10,16 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 1. To check on srv11 / srv12
 
-**Servers survey (2026-12-16, current: `tools/test_servers.sh`, runs with the alarm test in the same
-double-click):** upload `reports/servers_<server>_<time>.txt` and the `server_survey_*.json.gz` of the same time. The
-full backup stays in `~/.antares_backups/` (keep it: it holds the alarm configuration as it was before any edit).
+**Servers survey (done srv12 2026-12-16; archived):** the backup of the alarm configuration as it was before any
+edit is `~/.antares_backups/alarm_config_2026-12-16_125936.json` on the shared home: keep it. Run
+`tools/archive/test_servers.sh` again for a new backup after an edit. Open: srv5's TangoTest/1-3 are stopped (the test
+alarms of ALARM.1 then stay active), the other stopped servers (srv5, srv7, b1302-pci1h) and the hosts that do not
+answer (antares-pc1-3, b1303-srv2): known to the staff, or to look at?
 
 **Alarm system test (2026-12-16, current: `tools/test_alarms.sh`, the double-click "ANTARES server test"):** answer
-Yes in the first box to send the one test email to %DING; after a few minutes say in the last box whether it arrived
-(look in the spam folder too). Upload `reports/alarms_<server>_<time>.txt`. Then decide with Stephane (owner of the
+Yes in the first box (the default button is No): two emails to %DING, A through PyAlarm, B directly from srv12 to the
+same mail server; after a few minutes say in the last box which arrived (look in the spam folder too). The first run
+(before 2026-12-16 afternoon) sent PyAlarm the subject and the message in the wrong order: run it again. Upload `reports/alarms_<server>_<time>.txt`. Then decide with Stephane (owner of the
 alarm devices) what to change: alarms for the empty devices (main chamber pressure, temperatures), the gauges that
 read NaN, `AlertOnRecovery = Thrue`, the bursts of the same email (report section "Proposed": `AlarmThreshold 3`,
 `MaxMessagesPerAlarm 3`); and whether Python Control shows the active alarms (read only).

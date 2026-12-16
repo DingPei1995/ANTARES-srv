@@ -12,7 +12,22 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
-- **Server test: the servers and their tools, with a backup (`tools/test_servers.sh`, `tools/server_survey.py`).**
+- **Alarm test: the test email could not arrive as sent (fixed).** PyAlarm's SendMail takes `[message, subject,
+  receivers]` (its description "message,subject,receivers"); the test sent the subject first. And with the smtp
+  method PyAlarm 7 answers `FAILED` even when the mail went out and does not count it in SentEmails, so its answer
+  proved nothing. The test now sends in PyAlarm's order (A) and, in the same Yes, one email directly from this server
+  to the same mail server with the same sender (B): A and B arriving, B only, or neither tells which link fails.
+- **Servers survey done (srv12 12:59, `reports/servers_srv12_2026-12-16_125920.txt` + masked JSON; archived:
+  `tools/archive/test_servers.sh`, `tools/lib/server_survey.py` for `--show`).** 17 hosts; the alarm servers run on
+  srv10 (7 PyAlarm servers, 6 PyAlarm devices found); srv5's TangoTest/1-3 are STOPPED while the test alarms of
+  ALARM.1 read tango/tangotest/1-3 (with RethrowAttribute a read error counts as active: why ALARM.1 is in ALARM since
+  2026-10-30); stopped servers also on srv5 (Publisher/HU256, HU60, RecipesManager/MBS), srv7 (ControlBox
+  BAI.1317-MOS.1/2, Keithley2450/2701, LDS1000) and b1302-pci1h; antares-pc1-3 and b1303-srv2 do not answer; no
+  password-free ssh to any other server; srv12 has `mail` / `sendmail`, Jive 7.39.2, Astor 7.5.8, ATK 9.3.31, Pogo,
+  PyTango 10.3.2, but neither PANIC nor fandango (no PANIC GUI: alarms are edited in Jive). The TangoRoot jars were
+  listed twice (one folder under two names): listed once now. Backup of the alarm configuration kept on srv12
+  (`~/.antares_backups/alarm_config_2026-12-16_125936.json`).
+- **Server test: the servers and their tools, with a backup (`tools/test_servers.sh`, `tools/server_survey.py`; archived the same day, see above).**
   Owner: check the other servers and the tools there, keep a backup to use later. Read only: every host of the Tango
   database with its device servers and classes, its Starter (running / stopped servers), ping, ssh port; over ssh
   only where no password is needed (BatchMode); this server's tools, Python environments (PyTango, PANIC, taurus...)

@@ -112,27 +112,46 @@ def test_read_only_part_sends_no_command_but_evaluate(capsys):
     assert "x.x.x.x" in out and not alarm_check.IP.search(out.replace("x.x.x.x", ""))
 
 
-def test_one_email_to_ding_through_the_test_device(capsys):
-    fake = FakeTango()
+class FakeSMTP(object):
+    sent = []
+
+    def __init__(self, host, port, timeout=None):
+        self.host = host
+
+    def sendmail(self, sender, to, message):
+        FakeSMTP.sent.append((sender, to, message))
+        return {}
+
+    def quit(self):
+        pass
+
+
+def test_test_email_to_ding_by_two_paths(capsys, monkeypatch):
+    import smtplib
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    FakeSMTP.sent = []
+    fake = FakeTango(sendmail_desc="message,subject,receivers")
     names, book, _ = alarm_check.check(fake, "%DING")
-    assert alarm_check.send(fake, names, book, "%DING")
+    result = alarm_check.send(fake, names, book, "%DING")
     mails = [c for c in fake.sent if c[1] == "SendMail"]
     assert len(mails) == 1 and mails[0][0].lower() == alarm_check.TEST_DEVICE
-    assert len(mails[0][2]) == 2 and mails[0][2][1] == "ding.test@example.org"
+    message, subject, receivers = mails[0][2]                  # PyAlarm's order: message, subject, receivers
+    assert subject.startswith("ANTARES alarm test A") and "path A" in message and receivers == "ding.test@example.org"
+    assert len(FakeSMTP.sent) == 1 and FakeSMTP.sent[0][1] == ["ding.test@example.org"]
+    assert FakeSMTP.sent[0][0].endswith("@synchrotron-soleil.fr") and "ANTARES alarm test B" in FakeSMTP.sent[0][2]
+    assert result["B"] == "ACCEPTED by the mail server" and "answer" in result["A"]
     assert "ding.test@" not in capsys.readouterr().out
 
 
-def test_sendmail_argument_follows_its_description():
-    three = alarm_check.sendmail_argin("argin: [subject, message, receivers]", "S", "T", "a@b.c")
-    two = alarm_check.sendmail_argin("[message, receivers]", "S", "T", "a@b.c")
-    assert three == ["S", "T", "a@b.c"] and two[1] == "a@b.c" and two[0].startswith("S")
+def test_sendmail_argument_is_message_subject_receivers():
+    assert alarm_check.sendmail_argin("S", "T", "a@b.c") == ["T", "S", "a@b.c"]
 
 
 def test_unknown_receiver_sends_nothing():
     fake = FakeTango()
     names, book, findings = alarm_check.check(fake, "%NOBODY")
     assert any("not in the PhoneBook" in f for f in findings)
-    assert not alarm_check.send(fake, names, book, "%NOBODY")
+    assert alarm_check.send(fake, names, book, "%NOBODY") == {"A": "not sent", "B": "not sent"}
     assert not [c for c in fake.sent if c[1] == "SendMail"]
 
 
