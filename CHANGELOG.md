@@ -12,10 +12,11 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
-- **PANIC emails: every receiver is now named in the text.** The review reached all four, but the "To" field showed
-  only the first (PyAlarm's SendMail: `msg['To'] = receivers[0]`; the others get it like a hidden copy). PyAlarm is
-  not changed: `runtime/alarms.send` starts the text with "Sent to / Envoye a : %STEPHANE, %PAVEL, %JOSE, %DING"
-  when there are several receivers (the notifier and the review use it).
+- **PANIC emails: one email per receiver (owner).** The review reached all four, but the "To" field showed only the
+  first (PyAlarm's SendMail: `msg['To'] = receivers[0]`; the others got it like a hidden copy). PyAlarm is not
+  changed: `runtime/alarms.send` now calls SendMail once per receiver, so each person sees their own address, and the
+  text still starts with all of them ("Sent to / Envoye a : %STEPHANE, %PAVEL, %JOSE, %DING"). The notifier and the
+  review use it.
 - **Trend: what to read is chosen when it opens** (owner: no folder to look for, no config to open step by step).
   The beamline's saved trends (owner's Test-data repository) are in `programs/python_control/config/trends/library/`:
   `atk/` the ATK Trend's own files (Config_Trends: 16, of which 2 saved without curves are not offered) and `lists/`

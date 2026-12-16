@@ -57,10 +57,10 @@ def test_review_is_written_in_english_and_french_and_sent_once(tmp_path, monkeyp
     capsys.readouterr()
     assert alarm_review.main(["--send", mail]) == 0
     sends = [c for c in tango.sent if c[1] == "SendMail"]
-    assert len(sends) == 1 and sends[0][0].lower() == alarm_review.DEVICE
+    assert len(sends) == 4 and all(s[0].lower() == alarm_review.DEVICE for s in sends)        # one email each
     message, sent_subject, receivers = sends[0][2]
-    assert receivers.split(",") == ["s.test@example.org", "p.test@example.org", "j.test@example.org",
-                                    "ding.test@example.org"]
+    assert [s[2][2] for s in sends] == ["s.test@example.org", "p.test@example.org", "j.test@example.org",
+                                        "ding.test@example.org"]
     assert message.isascii() and sent_subject.isascii() and "AU-DELA DE LA LIMITE" in message
     assert message.startswith("Sent to / Envoye a : %STEPHANE, %PAVEL, %JOSE, %DING\n")   # PyAlarm's To: first only
     out = capsys.readouterr().out
@@ -74,8 +74,8 @@ def test_unknown_alias_is_said_and_the_others_still_receive(tmp_path, monkeypatc
     alarm_review.write_file(mail, "S", "%STEPHANE,%PAVEL,%JOSE,%DING", "text")
     assert alarm_review.main(["--send", mail]) == 0
     assert "NOT in the PhoneBook: %PAVEL, %JOSE" in capsys.readouterr().out
-    assert [c for c in tango.sent if c[1] == "SendMail"][0][2][2] == "ding.test@example.org,s.test@example.org" or \
-        [c for c in tango.sent if c[1] == "SendMail"][0][2][2] == "s.test@example.org,ding.test@example.org"
+    assert sorted(c[2][2] for c in tango.sent if c[1] == "SendMail") == ["ding.test@example.org",
+                                                                         "s.test@example.org"]
 
 
 def test_readable_text_of_one_alarm():

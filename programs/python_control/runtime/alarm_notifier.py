@@ -451,7 +451,7 @@ def send(config, subject, text, body_html, tango=None):
     addresses = alarms.resolve(spec.get("receivers", ""), book)
     reply = alarms.send(tango, spec.get("device", "i12-m/ca/alarm.1-antares-60"), subject, text, addresses,
                         receivers=spec.get("receivers"))
-    return "sent through PyAlarm SendMail to %d address(es), answer %r" % (len(addresses), reply)
+    return "sent through PyAlarm SendMail, one email to each of %d address(es), answers %r" % (len(addresses), reply)
 
 
 def load_state(path=STATE_FILE):
