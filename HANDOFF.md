@@ -12,7 +12,8 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 **Print / PDF (2026-12-16):** printing works from srv12 (`antares-printer1`, colour A4, test page 15:26). In the
 programs: try Print / PDF... on Vacuum, Main Chamber Positions, a scan page, the trend, the Data viewer and the
-Beamtime Assistant's main panel; say what to change in the printed pages.
+Beamtime Assistant's main panel; say what to change in the printed pages. Print again after the fix of 2026-12-16
+(the giant cut-off header / footer letters; orientation now Automatic).
 
 **Trend chooser (2026-12-16):** open Trend from Python Control on srv11 / srv12: the "what to read?" window, then the
 ATK Trend with the chosen file (the Keithley trends: their devices were not in the Tango library on 2026-12-07).

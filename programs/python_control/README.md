@@ -161,7 +161,8 @@ of the page and what it shows: every value, state and valve (with where the devi
 red as on the page), its tables and its logs; the trend adds its curves (last, lowest, highest), a scan page its
 parameters. Each sheet starts with the page's name, date and time, server, user, Tango or simulation and the access.
 The dialog chooses picture and readings / picture only / readings only, a printer (srv12: `antares-printer1`, the HP
-Color LaserJet M554, checked 2026-12-16) or a PDF file or both, the orientation and black and white
+Color LaserJet M554, checked 2026-12-16) or a PDF file or both, the orientation (Automatic by default: the one where the picture is the largest; without a
+picture the one with fewer pages; the picture is always scaled to fit the page) and black and white
 (`widgets/printing.py`). The Data viewer and the Beamtime Assistant's main panel and Targets & positions have the same
 button. API `POST /api/panels/<id>/pdf`, MCP `save_panel_pdf`: a panel's readings as PDF.
 

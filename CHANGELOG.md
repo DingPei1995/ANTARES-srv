@@ -12,6 +12,14 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Print / PDF: the giant header and footer fixed; automatic orientation** (owner: two printed pages, Main Chamber
+  Positions and Vacuum, with huge cut-off black letters at the top and bottom; "why not choose the scale or the
+  orientation from the content?"). The page is drawn in points on a 1200 dpi printer: the fonts were sized for 1200 dpi
+  and then scaled again, about 17 times too large (header, footer and table text; the PDF too; the preview at 96 dpi
+  looked right). Fonts are now sized for the device (`_font`). The page keeps its proportions on the printable area
+  (`render`). Orientation: Automatic (new default) = where the picture is the largest (without a picture: fewer pages);
+  in landscape with readings the picture goes beside or above the tables, whichever is larger. Tests
+  (`test_printing.py`, 23 checks): a page drawn for 1200 dpi equals the 96 dpi preview (fails on the old code).
 - **Salsa configurations checked** (owner: the Salsa folder of COOX copied to the Test-data repository; only the
   check that Data acquisition reads the right sources is needed now, the rest kept for later):
   `docs/python_control/SALSA_REFERENCE.md`. Every Tango source read by both Salsa and Data acquisition (sample, PI,

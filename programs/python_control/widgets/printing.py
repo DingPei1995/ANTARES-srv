@@ -177,24 +177,39 @@ class Layout(object):
     """Lays out a print content on pages of w x h points; draw(painter, n) draws page n (from 0)."""
     ROW, HEAD = 11.5, 14.0
 
-    def __init__(self, job, info, what="both", portrait=False):
+    def __init__(self, job, info, what="both", portrait=None):
+        """portrait None: the orientation is chosen from the content (auto_portrait)."""
         self.job, self.info, self.what = job, info, what
-        self.w, self.h = (PAGE_H, PAGE_W) if portrait else (PAGE_W, PAGE_H)
-        self.portrait = portrait
         self.picture = job.get("picture") if what in ("both", "picture") else None
         if self.picture is not None and self.picture.isNull():
             self.picture = None
         self.blocks = job.get("tables") or [] if what in ("both", "readings") else []
+        self.device = None
+        if portrait is None:
+            portrait = auto_portrait(self)
+        self._orient(portrait)
+
+    def _orient(self, portrait):
+        self.portrait = bool(portrait)
+        self.w, self.h = (PAGE_H, PAGE_W) if self.portrait else (PAGE_W, PAGE_H)
         self.pages = self._paginate()
+
+    def picture_area(self):
+        rect = self.pages[0]["picture"] if self.pages else None
+        return rect.width() * rect.height() if rect is not None else 0.0
 
     def _paginate(self):
         """[(picture_rect or None, [(block, first_row, last_row, rect)])] per page."""
         top, bottom = MARGIN + 52, self.h - MARGIN - 16
         pages, current, x0, width, y = [], {"picture": None, "parts": []}, MARGIN, self.w - 2 * MARGIN, top
         if self.picture is not None:
-            if self.blocks and not self.portrait:
-                width_pic = (self.w - 2 * MARGIN) * 0.55
-                current["picture"] = self._fit(QRectF(MARGIN, top, width_pic, bottom - top))
+            width_pic = (self.w - 2 * MARGIN) * 0.55
+            side = self._fit(QRectF(MARGIN, top, width_pic, bottom - top))
+            stacked = self._fit(QRectF(MARGIN, top, self.w - 2 * MARGIN, (bottom - top) * 0.55))
+            # landscape with readings: the picture beside the tables, or above them for a wide picture (the larger)
+            beside = side.width() * side.height() >= stacked.width() * stacked.height()
+            if self.blocks and not self.portrait and beside:
+                current["picture"] = side
                 x0, width = MARGIN + width_pic + 14, self.w - MARGIN - (MARGIN + width_pic + 14)
             else:
                 share = 0.55 if self.blocks else 1.0
@@ -227,13 +242,14 @@ class Layout(object):
 
     def draw(self, painter, number):
         page = self.pages[number]
+        self.device = painter.device()              # the fonts are sized for it (see _font)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
         painter.setPen(QColor("#000000"))
-        painter.setFont(_font(15, True))
+        painter.setFont(self._font(15, True))
         painter.drawText(QRectF(MARGIN, MARGIN, self.w - 2 * MARGIN, 22), Qt.AlignLeft | Qt.AlignVCenter,
                          "ANTARES - %s" % self.job.get("title", ""))
-        painter.setFont(_font(7.5))
+        painter.setFont(self._font(7.5))
         painter.setPen(QColor(GREY))
         painter.drawText(QRectF(MARGIN, MARGIN + 22, self.w - 2 * MARGIN, 14), Qt.AlignLeft | Qt.AlignVCenter, self.info)
         painter.setPen(QPen(QColor("#999999"), 0.6))
@@ -244,7 +260,7 @@ class Layout(object):
             painter.drawRect(page["picture"])
         for block, first, last, rect in page["parts"]:
             self._table(painter, block, first, last, rect)
-        painter.setFont(_font(7))
+        painter.setFont(self._font(7))
         painter.setPen(QColor(GREY))
         notes = "   ".join(self.job.get("notes") or [])
         painter.drawText(QRectF(MARGIN, self.h - MARGIN - 10, self.w - 2 * MARGIN, 12), Qt.AlignLeft | Qt.AlignVCenter,
@@ -254,21 +270,23 @@ class Layout(object):
 
     def _table(self, painter, block, first, last, rect):
         columns = block["columns"]
-        widths = _widths(block, rect.width())
-        painter.setFont(_font(8, True))
+        metrics = self._metrics()
+        widths = _widths(block, rect.width(), metrics)
+        painter.setFont(self._font(8, True))
         painter.setPen(QColor("#000000"))
         title = block.get("title", "")
         if first:
             title += " (continued)"
         painter.drawText(QRectF(rect.x(), rect.y(), rect.width(), 12), Qt.AlignLeft | Qt.AlignVCenter, title)
         y = rect.y() + self.HEAD
-        painter.setFont(_font(7, True))
+        painter.setFont(self._font(7, True))
         x = rect.x()
         for name, width in zip(columns, widths):
-            painter.drawText(QRectF(x, y - 2, width - 3, self.ROW), Qt.AlignLeft | Qt.AlignVCenter, _elide(name, width))
+            painter.drawText(QRectF(x, y - 2, width - 3, self.ROW), Qt.AlignLeft | Qt.AlignVCenter,
+                             _elide(name, width, metrics))
             x += width
         y += self.ROW
-        painter.setFont(_font(7))
+        painter.setFont(self._font(7))
         for index in range(first, last):
             if (index - first) % 2 == 0:
                 painter.fillRect(QRectF(rect.x(), y - 1, rect.width(), self.ROW), QColor("#f1f4f7"))
@@ -276,21 +294,46 @@ class Layout(object):
             for col, (cell, width) in enumerate(zip(block["rows"][index], widths)):
                 painter.setPen(QColor(block.get("colours", {}).get((index, col), "#000000")))
                 painter.drawText(QRectF(x, y - 1, width - 3, self.ROW), Qt.AlignLeft | Qt.AlignVCenter,
-                                 _elide(str(cell), width - 3))
+                                 _elide(str(cell), width - 3, metrics))
                 x += width
             y += self.ROW
 
 
-def _font(size, bold=False):
+    def _font(self, size, bold=False):
+        return _font(size, bold, self.device)
+
+    def _metrics(self):
+        """Text sizes in page points (the body font, 7 pt)."""
+        font = self._font(7)
+        return QFontMetricsF(font, self.device) if self.device is not None else QFontMetricsF(font)
+
+
+def auto_portrait(layout):
+    """The orientation for this content: with a picture, the one where the picture is the largest (fewer pages when
+    both are within 10 %); without, the one with fewer pages (portrait when equal: tables read down the page)."""
+    layout._orient(False)
+    land_area, land_pages = layout.picture_area(), len(layout.pages)
+    layout._orient(True)
+    port_area, port_pages = layout.picture_area(), len(layout.pages)
+    if layout.picture is not None and abs(land_area - port_area) > 0.1 * max(land_area, port_area):
+        return port_area > land_area
+    return port_pages <= land_pages
+
+
+def _font(size, bold=False, device=None):
+    """A font of `size` page points. A painter sizes a font by the dots per inch of its device, in the painter's
+    coordinates: on a printer (1200 dpi) whose coordinates are already page points, a plain point size came out about
+    17 times too large (owner, 2026-12-16: the giant cut-off header and footer). So the point size is set for 72 dpi."""
     font = QFont("Sans")
-    font.setPointSizeF(size)
+    dpi = float(device.logicalDpiY()) if device is not None and device.logicalDpiY() > 0 else 72.0
+    font.setPointSizeF(size * 72.0 / dpi)
     font.setBold(bold)
+    font.setHintingPreference(QFont.PreferNoHinting)
     return font
 
 
-def _widths(block, total):
-    """Column widths from the longest texts (capped), filling `total`."""
-    metrics = QFontMetricsF(_font(7))
+def _widths(block, total, metrics):
+    """Column widths from the longest texts (capped), filling `total` (metrics: Layout._metrics)."""
     want = []
     for c, name in enumerate(block["columns"]):
         texts = [name] + [str(r[c]) for r in block["rows"][:200] if c < len(r)]
@@ -299,8 +342,8 @@ def _widths(block, total):
     return [w * scale for w in want]
 
 
-def _elide(text, width):
-    return QFontMetricsF(_font(7)).elidedText(text, Qt.ElideRight, max(10.0, width))
+def _elide(text, width, metrics):
+    return metrics.elidedText(text, Qt.ElideRight, max(10.0, width))
 
 
 # ---- printer and PDF ------------------------------------------------------------------------------------------
@@ -324,16 +367,23 @@ def _paint(layout, printer):
     for number in range(len(layout.pages)):
         if number:
             printer.newPage()
-        painter.save()
-        painter.setWindow(0, 0, int(layout.w), int(layout.h))
-        painter.setViewport(rect)
-        layout.draw(painter, number)
-        painter.restore()
+        render(layout, painter, rect, number)
     painter.end()
     return True
 
 
-def save_pdf(job, path, info, what="both", portrait=False, grey=False):
+def render(layout, painter, rect, number):
+    """Draw page `number` into the device rectangle `rect`, the page's proportions kept (centred)."""
+    scale = min(rect.width() / layout.w, rect.height() / layout.h)
+    painter.save()
+    painter.translate(rect.x() + (rect.width() - layout.w * scale) / 2.0,
+                      rect.y() + (rect.height() - layout.h * scale) / 2.0)
+    painter.scale(scale, scale)
+    layout.draw(painter, number)
+    painter.restore()
+
+
+def save_pdf(job, path, info, what="both", portrait=None, grey=False):
     """Write the print as a PDF file; its path."""
     from PyQt5.QtPrintSupport import QPrinter
     folder = os.path.dirname(os.path.abspath(path))
@@ -348,7 +398,7 @@ def save_pdf(job, path, info, what="both", portrait=False, grey=False):
     return path
 
 
-def print_on(job, printer_name, info, what="both", portrait=False, grey=False):
+def print_on(job, printer_name, info, what="both", portrait=None, grey=False):
     """Send the print to a printer (CUPS on the servers, the Windows printers on the analyser PC)."""
     from PyQt5.QtPrintSupport import QPrinter, QPrinterInfo
     info_printer = QPrinterInfo.printerInfo(printer_name)
@@ -362,7 +412,7 @@ def print_on(job, printer_name, info, what="both", portrait=False, grey=False):
     return printer_name
 
 
-def preview(job, info, what="both", portrait=False, width=420):
+def preview(job, info, what="both", portrait=None, width=420):
     """The first page as a picture (the dialog's preview)."""
     layout = Layout(job, info, what, portrait)
     scale = width / layout.w
@@ -432,7 +482,9 @@ class PrintDialog(QDialog):
         line = QHBoxLayout(page)
         line.addWidget(QLabel("Orientation"))
         self.orientation = QComboBox()
-        self.orientation.addItems(["Landscape", "Portrait"])
+        self.orientation.addItems(["Automatic", "Landscape", "Portrait"])
+        self.orientation.setToolTip("Automatic: the orientation where the page's picture is the largest "
+                                    "(without a picture: the fewer pages). The picture is always scaled to fit.")
         self.orientation.currentIndexChanged.connect(self._refresh)
         line.addWidget(self.orientation)
         line.addWidget(QLabel("Colour"))
@@ -474,7 +526,8 @@ class PrintDialog(QDialog):
         return next(k for k, r in self.choices.items() if r.isChecked())
 
     def portrait(self):
-        return self.orientation.currentIndex() == 1
+        """None = automatic."""
+        return (None, False, True)[self.orientation.currentIndex()]
 
     def _browse(self):
         path, _ = QFileDialog.getSaveFileName(self, "Save as PDF", self.path.text(), "PDF (*.pdf)")
@@ -484,9 +537,12 @@ class PrintDialog(QDialog):
     def _refresh(self, *_):
         if not hasattr(self, "picture"):                 # still being built
             return
-        image, pages = preview(self.job, self.info, self.what(), self.portrait())
+        portrait = self.portrait()
+        if portrait is None:
+            portrait = Layout(self.job, self.info, self.what()).portrait
+        image, pages = preview(self.job, self.info, self.what(), portrait)
         self.picture.setPixmap(QPixmap.fromImage(image))
-        self.pages_label.setText("Preview: page 1 of %d" % pages)
+        self.pages_label.setText("Preview: page 1 of %d (%s)" % (pages, "portrait" if portrait else "landscape"))
         self.go.setText("Print" if self.to_printer.isChecked() else "Save PDF")
         self.keep_pdf.setEnabled(self.to_printer.isChecked())
 

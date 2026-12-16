@@ -375,6 +375,18 @@
    "seconds": 4.3
   }
  ],
+ "python_control:test_printing.py": [
+  {
+   "date": "2026-12-16 15:50",
+   "host": "vm",
+   "seconds": 4.7
+  },
+  {
+   "date": "2026-12-16 15:51",
+   "host": "vm",
+   "seconds": 4.9
+  }
+ ],
  "python_control:test_ruche_link": [
   {
    "date": "2026-12-14 13:33",
@@ -518,6 +530,13 @@
    "seconds": 27.8
   }
  ],
+ "python_control:test_tab_layout.py": [
+  {
+   "date": "2026-12-16 15:52",
+   "host": "vm",
+   "seconds": 28.1
+  }
+ ],
  "python_control:test_trend_library": [
   {
    "date": "2026-12-16 13:23",
@@ -585,6 +604,13 @@
    "date": "2026-12-16 14:47",
    "host": "vm",
    "seconds": 57.8
+  }
+ ],
+ "python_control:test_ui_panels.py": [
+  {
+   "date": "2026-12-16 15:52",
+   "host": "vm",
+   "seconds": 61.0
   }
  ],
  "python_control:test_viewer": [

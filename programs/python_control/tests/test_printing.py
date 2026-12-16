@@ -111,6 +111,50 @@ def main():
     image, pages = printing.preview(job, info)
     check("the preview of page 1", not image.isNull() and pages >= 1)
 
+    # owner 2026-12-16: on the printer the header and footer came out as giant cut-off letters (the font sized for
+    # 1200 dpi, then scaled again). A page drawn for a 1200 dpi device must look like the same page at 96 dpi.
+    from PyQt5.QtCore import QRect, Qt
+    from PyQt5.QtGui import QImage, QPainter
+    text_job = {"title": "Text size", "picture": None, "tables": job["tables"]}
+    lay = printing.Layout(text_job, info, "readings", portrait=False)
+
+    def page_at(dpi, factor):
+        img = QImage(int(lay.w * factor), int(lay.h * factor), QImage.Format_RGB32)
+        img.setDotsPerMeterX(int(dpi / 0.0254))
+        img.setDotsPerMeterY(int(dpi / 0.0254))
+        img.fill(Qt.white)
+        painter = QPainter(img)
+        printing.render(lay, painter, QRect(0, 0, img.width(), img.height()), 0)
+        painter.end()
+        return img.convertToFormat(QImage.Format_Grayscale8)
+
+    low = page_at(96, 1)
+    high = page_at(1200, 4).scaled(low.width(), low.height(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+
+    def dark(img, y0, y1):
+        return sum(1 for y in range(y0, y1) for x in range(0, img.width(), 2) if img.pixelColor(x, y).value() < 128)
+
+    head_low, head_high = dark(low, 0, 60), dark(high, 0, 60)
+    check("printer / PDF (1200 dpi): the header text has the size of the preview, not giant",
+          head_low > 50 and 0.5 < head_high / float(head_low) < 2.0, (head_low, head_high))
+    diff = [abs(low.pixelColor(x, y).value() - high.pixelColor(x, y).value())
+            for y in range(60, low.height(), 2) for x in range(0, low.width(), 2)]
+    check("printer / PDF (1200 dpi): the tables' text too (the same page as the preview, pixel by pixel)",
+          dark(low, 60, low.height()) > 200 and sum(diff) / float(len(diff)) < 8, sum(diff) / float(len(diff)))
+
+    wide = QImage(1600, 500, QImage.Format_RGB32)
+    tall = QImage(500, 1400, QImage.Format_RGB32)
+    wide.fill(Qt.gray)
+    tall.fill(Qt.gray)
+    check("automatic orientation: a wide picture -> landscape, a tall one -> portrait",
+          not printing.Layout({"title": "w", "picture": wide}, info, "picture").portrait
+          and printing.Layout({"title": "t", "picture": tall}, info, "picture").portrait)
+    auto = printing.Layout({"title": "w", "picture": wide, "tables": job["tables"]}, info)
+    check("a wide picture with readings: the larger of beside / above the tables",
+          auto.pages[0]["picture"].width() > 0.6 * auto.w, (auto.portrait, auto.pages[0]["picture"]))
+    check("readings only, long: portrait (fewer or equal pages)",
+          printing.Layout(long_job, info, "readings").portrait)
+
     dialog = printing.PrintDialog(job, info)
     dialog.to_pdf.setChecked(True)
     dialog.path.setText(os.path.join(TMP, "dialog.pdf"))
