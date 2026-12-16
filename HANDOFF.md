@@ -10,6 +10,10 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 1. To check on srv11 / srv12
 
+**Focus scan, recommended focus (2026-12-16):** after a real Focus scan across an edge, the Data viewer puts the
+cursor on the recommended optic position: does it agree with the eye / a SPEM there? (Profiles that are neither an
+edge nor one small feature may fool it: the edge widths of every step are in the viewer's log.)
+
 **M1A correction test (2026-12-16): double-click "ANTARES server test" (`tools/test_m1a_lock.sh`), WITH BEAM**, no
 scan running: it MOVES M1A (reference +-20 UU, an offset of 20 / 40 / 80 UU, the correction) and puts it back; upload
 `reports/m1a_lock_<server>_<time>.txt`. Without beam it only checks that nothing moves (run it again with beam).

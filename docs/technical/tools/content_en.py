@@ -695,7 +695,10 @@ BLOCKS = [
           "front end during a scan measuring the beam: DISABLE (closed by the machine) or a ring current below 200 mA "
           "closes VS.10 and pauses; when both are back the front end (if closed) and VS.10 are opened and the scan goes back two points (`ScanRewind` in the "
           "loops of `generic._Runner`; `ScanContext.forget` takes the points out of the local data, the NeXus file "
-          "(`NexusFile.drop`), the result and the Data viewer) and goes on."),
+          "(`NexusFile.drop`), the result and the Data viewer) and goes on. At the end of a Focus scan the viewer "
+          "recommends the focus (`acquisition/focus_finder.py`): each optic step's profile across the beam is fitted "
+          "(an edge: error function; a feature: Gaussian) for the spot width, the beam's width^2 against the optic "
+          "position is fitted by a parabola, and the cursor goes to its minimum; \"Go to\" moves the optic there."),
     ("p", "Two more check boxes under it (off at every start; the Start of a scan measuring longer than 4 h asks about "
           "them) give automatic corrections during long scans, `acquisition/position_lock.py`. `generic._Runner` calls "
           "`ScanContext.between_points` before every point (between lines when the ScanServer makes them), after the "

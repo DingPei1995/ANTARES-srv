@@ -368,6 +368,12 @@ when a check fails** (`acquisition/preflight.py`):
   back before the next M1A check; a diode fall of more than 50 % at once is not corrected; the beam lost during the
   short M1A scan: M1A goes back. Server test: `tools/test_m1a_lock.sh`.
   NOT VERIFIED on the beamline (`position_lock.m1a.verified`, `drift.verified`).
+- **Recommended focus** (Data viewer, Focus scans; `acquisition/focus_finder.py`): at the end of a Focus scan (or
+  on opening its result, or the button "Find the focus") each optic step's profile across the beam is fitted (an
+  edge: error function; a feature: Gaussian) for the spot width; the beam's width^2 against the optic position is
+  fitted by a parabola, whose minimum is the focus, between the steps. The cursor goes there (the nearest point, at
+  the edge), a line under the image says it (warnings: at an end of the range, the width hardly changing), and
+  "Go to" moves the optic to the fitted value.
 - **Sample position from the Data viewer's cursor** (Map/Cut, button "Add the Data viewer's cursor (SPEM)" by "Add
   the current position to the table"): the viewer writes the point its cursor is on (`scan_results/viewer_cursor.json`,
   `livedata.write_cursor`); a fine SPEM gives PI X / PI Y (Rough off), a rough SPEM S-T / S-Z (Rough on, PI at 150).

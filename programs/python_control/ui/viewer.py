@@ -329,10 +329,23 @@ class ViewerWindow(QMainWindow):
         self.image_of.currentIndexChanged.connect(lambda _i: self._draw_raster())
         raster_row.addWidget(self.image_of)
         raster_row.addWidget(LevelBar(self.raster), 1)
+        self.find_focus = QPushButton("Find the focus")
+        self.find_focus.setToolTip("Focus scan: the optic position where the profile across the beam is the sharpest\n"
+                                   "(the smallest edge width: range / steepest slope, so the brightness does not count),\n"
+                                   "between the steps by a parabola. The cursor goes there; 'Go to' moves the optic to it.\n"
+                                   "Done by itself at the end of a Focus scan (acquisition/focus_finder.py).")
+        self.find_focus.clicked.connect(lambda: self._recommend_focus())
+        self.find_focus.setVisible(False)
+        raster_row.addWidget(self.find_focus)
         self.raster_goto = self._goto_button()
         raster_row.addWidget(self.raster_goto)
         raster_row.addWidget(self._aspect_box(self.raster))
         raster_box.addLayout(raster_row)
+        self.focus_note = QLabel("")
+        self.focus_note.setWordWrap(True)
+        self.focus_note.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.focus_note.setVisible(False)
+        raster_box.addWidget(self.focus_note)
         self.stack.addWidget(raster_page)
         box.addWidget(self.stack, 1)
         return left
@@ -440,6 +453,9 @@ class ViewerWindow(QMainWindow):
 
     def _clear(self):
         self.points, self.cache, self.frame_point = [], {}, None
+        self._focus_pick = None
+        if hasattr(self, "focus_note"):
+            self.focus_note.setText("")
         if self.npz is not None:
             try:
                 self.npz.close()
@@ -545,12 +561,53 @@ class ViewerWindow(QMainWindow):
             record = self.points[self.number.value() - 1] if self.number.value() else self.points[-1]
         keys = ("x",) if getattr(self, "scan_id", "") == "focus" or "y" not in record else ("x", "y")
         motors = _motor_axes()
+        pick = getattr(self, "_focus_pick", None)
         out = []
         for key in keys:
             axis = str(record.get(key + "_label") or "").strip()
             if axis in motors and isinstance(record.get(key), (int, float)):
-                out.append((axis, float(record[key])))
+                value = float(record[key])
+                if key == "x" and pick is not None and pick[0] is record:   # the recommended focus: the fitted value
+                    value = float("%.6g" % pick[1])
+                out.append((axis, value))
         return out
+
+    # ---- Focus scan: the recommended focus (acquisition/focus_finder.py) -------------------------------------------
+    def _focus_shown(self):
+        on = getattr(self, "scan_id", "") == "focus"
+        self.find_focus.setVisible(on)
+        self.focus_note.setVisible(on)
+
+    def _recommend_focus(self):
+        """The sharpest optic position: the cursor on it (the nearest measured point, at the edge), the line under the
+        image says it, the log lists the edge width of every step; 'Go to' moves the optic to the fitted value."""
+        from acquisition import focus_finder
+        result = focus_finder.find_focus(self.points)
+        self._focus_pick = None
+        if not result["ok"]:
+            self.focus_note.setText(focus_finder.describe(result))
+            self.focus_note.setStyleSheet("color:#d32f2f;")
+            return result
+        record = next((p for p in self.points if p.get("ix") is not None and int(p["ix"]) == result["ix"]
+                       and int(p["iy"]) == result["iy"]), None)
+        if record is None:
+            self.focus_note.setText("Focus: the recommended point was not measured.")
+            return result
+        self._focus_pick = (record, result["x"])
+        self.last.setChecked(False)
+        self._select(self.points.index(record) + 1)
+        if getattr(self, "_raster_swap", False):
+            self.raster.set_marker(x=record.get("y"), y=record.get("x"))
+        else:
+            self.raster.set_marker(x=record.get("x"), y=record.get("y"))
+        self.focus_note.setText(focus_finder.describe(result))
+        self.focus_note.setStyleSheet("color:#2e7d32; font-weight:bold;" if not result["warnings"] else
+                                      "color:#e65100; font-weight:bold;")
+        self.log.appendPlainText("Focus: edge width (%s) at each %s: %s" % (
+            result["y_label"], result["x_label"], ",  ".join(
+                "%.6g: %s" % (x, "%.3g" % w if w is not None else "-") for x, w in result["widths"])))
+        self.log.appendPlainText(focus_finder.describe(result))
+        return result
 
     def _write_cursor(self, record, number):
         """The chosen point for the scan windows (Map/Cut: "Add the Data viewer's cursor (SPEM)"):
@@ -1007,6 +1064,7 @@ class ViewerWindow(QMainWindow):
             self.scan_id, self.scan_title = record.get("scan", ""), record.get("title", "")
             self._clear()
             self._set_view(record.get("view") or "curve")
+            self._focus_shown()
             self.last.setChecked(True)                  # a new scan: follow its running point
             self.header.setText("%s      started %s      %s%s" % (
                 record.get("title", ""), record.get("started", ""), "RUNNING",
@@ -1022,6 +1080,9 @@ class ViewerWindow(QMainWindow):
             if record.get("result_file"):
                 text += "      saved: %s" % record["result_file"]
             self.header.setText(text)
+            if getattr(self, "scan_id", "") == "focus" and self.view == "raster" and self.points:
+                self._raster_tick()
+                self._recommend_focus()                 # the cursor on the best focus: 'Go to' moves there
         else:
             eta, ends = record.pop("_eta_s", None), record.pop("_ends_at", None)
             if eta is not None:
@@ -1072,12 +1133,15 @@ class ViewerWindow(QMainWindow):
                 self.npz = None
         self._set_view(content.get("view") or guess_view(points))
         self.scan_id, self.scan_title = content.get("scan", ""), content.get("title", "")
+        self._focus_shown()
         self.last.setChecked(False)
         for record in points:
             self._add(record)
         if points:
             self._select(len(points))
         self._draw_left()
+        if self.scan_id == "focus" and self.view == "raster" and points:
+            self._recommend_focus()
         self.header.setText("%s      %s .. %s      %s      file: %s%s" % (
             content.get("title", ""), content.get("started", ""), content.get("finished", ""),
             str(content.get("state", "")).upper(), os.path.basename(path),

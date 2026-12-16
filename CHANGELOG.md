@@ -12,6 +12,16 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Focus scan: the recommended focus** (owner: "the eye cannot always tell the best focus from the colour map").
+  `acquisition/focus_finder.py`: each optic step's profile across the beam is fitted around its steepest point (an
+  edge: error function; a small feature: Gaussian) and gives the spot's FWHM (between the Y steps, brightness not
+  counted; rows lost in the noise left out); the beam's width^2 = w0^2 + k (X - X0)^2 is fitted over the rows near the
+  smallest width, and X0 is the focus, between the optic steps. The Data viewer does it at the end of a Focus scan
+  (and on opening a Focus result, or its button "Find the focus"): the cursor goes to the nearest point at the edge,
+  a line under the image gives the focus and the widths (all in the log), and "Go to" moves the optic to the fitted
+  value. Warnings: the best at an end of the range (extend it), the width hardly changing. Simulated tests (20 noise
+  samples): within 0.15 of an optic step with fine Y steps, 0.33 with Y steps coarser than the spot
+  (`test_focus_finder.py`, 12 checks).
 - **Automatic corrections during long scans** (owner: the mirror M1A heats and the beam moves while M1A reads the
   same; the sample drifts 0..10 um in hours). Two check boxes of the Data acquisition window, under "Restart the scan
   after a beam loss", OFF at every start; the Start of a scan measuring longer than 4 h asks about them

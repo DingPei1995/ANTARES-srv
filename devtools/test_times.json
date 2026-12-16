@@ -269,6 +269,13 @@
    "seconds": 0.1
   }
  ],
+ "python_control:test_focus_finder": [
+  {
+   "date": "2026-12-16 17:32",
+   "host": "vm",
+   "seconds": 0.6
+  }
+ ],
  "python_control:test_goto_and_lock": [
   {
    "date": "2026-12-14 11:34",
@@ -341,6 +348,11 @@
    "date": "2026-12-16 17:13",
    "host": "vm",
    "seconds": 142.8
+  },
+  {
+   "date": "2026-12-16 17:36",
+   "host": "vm",
+   "seconds": 142.7
   }
  ],
  "python_control:test_presets_interlock": [
@@ -662,11 +674,6 @@
  ],
  "python_control:test_viewer": [
   {
-   "date": "2026-12-14 11:57",
-   "host": "vm",
-   "seconds": 44.7
-  },
-  {
    "date": "2026-12-14 12:12",
    "host": "vm",
    "seconds": 44.8
@@ -710,6 +717,11 @@
    "date": "2026-12-16 17:14",
    "host": "vm",
    "seconds": 45.1
+  },
+  {
+   "date": "2026-12-16 17:33",
+   "host": "vm",
+   "seconds": 44.6
   }
  ],
  "srv:pytest tests": [
