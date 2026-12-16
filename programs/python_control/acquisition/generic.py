@@ -403,6 +403,7 @@ class _Runner(object):
     # the analyser settings of a region
     def start_region(self, number, region, always=True):
         ctx = self.ctx
+        self.region_now = (number, region)
         if always or self.configured != number:
             # the detector window once, before the first acquisition of the scan (each write takes 0.5 s)
             ctx.configure(region, None if self.detector_set else self.plan.detector)
@@ -524,6 +525,25 @@ class _Runner(object):
             self.measure(region, ix, iy, x, y, record)
         self._loop(list(_points(plan.axes, region)), 1, one)
 
+    # ---- the automatic corrections between two points (position_lock.py) --------------------------------------
+    def between_points(self):
+        """M1A / drift corrections after the point just saved; True when the next point must set its axes again (the
+        analyser, DeflX, the piezo or the photon energy may have been used)."""
+        ctx, plan = self.ctx, self.plan
+        if getattr(ctx.manager, "_position_lock", None) is None or ctx.dry:
+            return False
+        used = ctx.between_points(plan)
+        if used and plan.sensor == "mbs":               # the scan's own analyser settings again
+            if plan.region_loop == "outside" or plan.two_d:
+                current = getattr(self, "region_now", None)
+                if current is not None:
+                    ctx.configure(current[1], plan.detector)
+            else:
+                self.configured, self.detector_set = None, False
+            if plan.deflx is not None:
+                ctx.set_deflector_x(plan.deflx)
+        return bool(used)
+
     # ---- after a beam loss (beam_watch.py): the loop goes back a few points ------------------------------------
     def _loop(self, points, per, one):
         """one(point, first) for every point; `per` records per point. After a beam loss the loop goes back to the
@@ -536,6 +556,8 @@ class _Runner(object):
             if back is not None:
                 i, first = back, True
                 continue
+            if self.between_points():               # after a saved point (or before the first: the references)
+                first = True
             ctx.rewind_ok = True
             try:
                 one(points[i], first)
@@ -572,6 +594,7 @@ class _Runner(object):
         start, k = ctx.step_points, 0
         while k < len(values):
             base = start + k
+            self.between_points()                       # between two lines of the ScanServer
 
             def on_point(j, value, image, energies, angles, base=base):
                 record = dict(item.get("record") or {}, region=number, x=value, x_label=plan.axes[0].label,

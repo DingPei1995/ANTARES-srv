@@ -345,6 +345,32 @@ when a check fails** (`acquisition/preflight.py`):
   measured again; they replace the old ones in the NeXus file, the local data, the result and the Data viewer) and
   goes on. Something does not open: the scan stays paused (open by hand, Resume: it goes back too). A scan paused by
   hand before stays paused. NOT VERIFIED on the beamline: the state of the front end at a beam loss.
+- **Automatic corrections during long scans** (`position_lock`, `acquisition/position_lock.py`): two check boxes
+  under the beam loss one, **off at every start**; the Start of a scan measuring longer than 4 h asks about them.
+  Both act between two points, after the point is measured and written to the file, and every correction is noted
+  with the two points it falls between (scan log; the next point's record `correction`; NeXus file attributes
+  `corrections`, `corrections_text`; result `.json`).
+  - *Keep the beam intensity constant (M1A correction from the photodiode)*: the diode upstream of the main chamber
+    (`C05`, read without moving it, divided by the ring current) at the first point is the reference; every 5 min it
+    is read again; a change of more than 5 % (up or down) moves M1A, after a short M1A scan (7 x 20 UU), to where the
+    diode gives the REFERENCE again (a constant intensity, not the maximum), on the same side of the peak as at the
+    start; one correction moves M1A by at most 300 UU (never more than 1000 UU from the M1A of the start). Not in scans that move M1A or the photon energy.
+  - *Keep the beam on the same sample point (drift correction with a reference SPEM)*: ticking it asks for a fine SPEM
+    WITH CONTRAST (a file, or the last SPEM) and the measurement point clicked on it (`ui/position_lock_dialog.py`).
+    "Find the check area" decides, by testing on that image, the smallest area and coarsest step that still find a
+    drift up to 10 um (a flat image, or a point too close to the edge, is refused with the reason); the half width
+    and step can also be typed. At the first point a small SPEM around the piezo is the baseline; every 10 min (set
+    in the dialog) it is measured again and compared (normalised cross-correlation): a reliable shift moves PI X / PI Y
+    back onto the point; an unreliable one moves nothing (said in the log). Only in scans that stay on one point
+    with the analyser (Map/Cut, Photon energy...); stops when the sample stage moves.
+  **No beam, nothing moves**: before every check the front end is read (as the beam loss watch, ticked or not);
+  no beam (not OPEN, ring current below 200 mA, or not read): no check and nothing moved, 5 min after the beam is
+  back before the next M1A check; a diode fall of more than 50 % at once is not corrected; the beam lost during the
+  short M1A scan: M1A goes back. Server test: `tools/test_m1a_lock.sh`.
+  NOT VERIFIED on the beamline (`position_lock.m1a.verified`, `drift.verified`).
+- **Sample position from the Data viewer's cursor** (Map/Cut, button "Add the Data viewer's cursor (SPEM)" by "Add
+  the current position to the table"): the viewer writes the point its cursor is on (`scan_results/viewer_cursor.json`,
+  `livedata.write_cursor`); a fine SPEM gives PI X / PI Y (Rough off), a rough SPEM S-T / S-Z (Rough on, PI at 150).
 - **Keep the same sample point**: refused when the focus of the optic is not on the sample plate (bring the sample
   into the beam and focus it first).
 - **Limits** of every axis the scan moves to (rotation: also the S-T / S-N / S-Z computed for each angle).

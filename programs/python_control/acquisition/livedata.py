@@ -229,3 +229,41 @@ def purge(folder):
                 os.remove(os.path.join(folder, name))
             except OSError:
                 pass
+
+
+# ---- the Data viewer's cursor, for the scan windows (owner, 2026-12-16) ----------------------------------------------
+# The viewer writes the point its cursor is on (what it shows, the motors of that point) to a small file next to the
+# live folder whenever the cursor moves; Map/Cut's "Add the Data viewer's cursor (SPEM)" reads it. The viewer's pid
+# says whether it still runs (a closed viewer's file is not used).
+CURSOR_FILE = "viewer_cursor.json"
+
+
+def cursor_path(live_dir):
+    return os.path.join(os.path.dirname(os.path.abspath(live_dir)), CURSOR_FILE)
+
+
+def write_cursor(live_dir, info):
+    """{"view", "scan", "title", "point", "moves": [[axis, value], ...]} -> the file (atomic); errors ignored."""
+    import json
+    path = cursor_path(live_dir)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp%d" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(dict(info, pid=os.getpid()), fh)
+        os.replace(tmp, path)
+    except (OSError, TypeError, ValueError):
+        pass
+
+
+def read_cursor(live_dir):
+    """The cursor of the Data viewer that runs now, or None (no file, or its viewer closed)."""
+    import json
+    try:
+        with open(cursor_path(live_dir), "r", encoding="utf-8") as fh:
+            info = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(info, dict) or not pid_alive(info.get("pid")):
+        return None
+    return info

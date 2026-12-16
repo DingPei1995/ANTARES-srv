@@ -696,6 +696,20 @@ BLOCKS = [
           "closes VS.10 and pauses; when both are back the front end (if closed) and VS.10 are opened and the scan goes back two points (`ScanRewind` in the "
           "loops of `generic._Runner`; `ScanContext.forget` takes the points out of the local data, the NeXus file "
           "(`NexusFile.drop`), the result and the Data viewer) and goes on."),
+    ("p", "Two more check boxes under it (off at every start; the Start of a scan measuring longer than 4 h asks about "
+          "them) give automatic corrections during long scans, `acquisition/position_lock.py`. `generic._Runner` calls "
+          "`ScanContext.between_points` before every point (between lines when the ScanServer makes them), after the "
+          "NeXus writer has written the point before. M1A: the photodiode upstream of the main chamber, divided by the "
+          "ring current, is kept at its value of the first point: a change of more than 5 % (read every 5 min) is "
+          "corrected by a short M1A scan and M1A set where the diode gives the reference again. Drift: a reference "
+          "fine SPEM chosen by the user (`ui/position_lock_dialog.py`) and the point marked on it; `plan_region` tests "
+          "on that image the smallest check area that still finds a 10 um drift; small SPEMs of that area, compared to "
+          "the first one by normalised cross-correlation (`register`), move PI X / PI Y when the shift is reliable. "
+          "Afterwards the loop sets the scan's own analyser region and DeflX again. Every correction is noted with the "
+          "two points it falls between (log, the next point's record, NeXus attributes `corrections`, result). "
+          "Before every check the front end is read there (ticked beam loss box or not): without beam nothing is "
+          "checked or moved. The viewer also writes the point its cursor is on (`livedata.write_cursor`, "
+          "`viewer_cursor.json`), from which Map/Cut adds a sample position (a SPEM's PI X / PI Y or S-T / S-Z)."),
     ("shot", "24_acquisition_map_cut.png", 0.95, "Figure 13 - Map/Cut scan window: run bar, the analyser now, the analyser settings of the scan, the sample positions (Rough switch per row) and the energy regions."),
     ("shot", "30_viewer_map.png", 0.95, "Figure 14 - Data viewer: the 2D cut of one point on the right, the constant-energy map on the left, progress and log below."),
 

@@ -116,7 +116,7 @@ class QueuePage(QWidget):
         self.run = RunPanel("custom", "the scan sequence", ctx, self.scope,
                             lambda dry: self.manager.start_queue(self.items, dry_run=dry), summary=self._summary,
                             beam_scans=lambda: [item["scan"] for item in self.items],
-                            viewer=("custom", SEQUENCE_TITLE))
+                            viewer=("custom", SEQUENCE_TITLE), items=lambda: list(self.items))
         body.addWidget(self.run)                        # Start / Pause / Resume / STOP above the list
         columns = QHBoxLayout()
         left = QVBoxLayout()
@@ -1151,12 +1151,16 @@ class AcquisitionWindow(BaseWindow):
         beam watches the front end (closes VS.10 and pauses at a beam loss, opens again, goes back and goes on)."""
         from acquisition import beam_watch
         spec = beam_watch.config_of(self.ctx.scans.config)
-        if not spec.get("enabled", True):
-            return None
         frame = QFrame()
         frame.setObjectName("card")
-        row = QHBoxLayout(frame)
-        row.setContentsMargins(10, 4, 10, 4)
+        lines = QVBoxLayout(frame)
+        lines.setContentsMargins(10, 4, 10, 4)
+        lines.setSpacing(2)
+        if not spec.get("enabled", True):
+            self._lock_rows(lines)
+            return frame
+        row = QHBoxLayout()
+        lines.addLayout(row)
         self.beam_restart = QCheckBox("Restart the scan after a beam loss")
         self.beam_restart.setChecked(bool(self.ctx.scans.beam_restart))
         fe = spec["front_end"]
@@ -1177,7 +1181,105 @@ class AcquisitionWindow(BaseWindow):
         self.beam_note.setWordWrap(True)
         row.addWidget(self.beam_note, 1)
         self._beam_restart_toggled(self.beam_restart.isChecked())
+        self._lock_rows(lines)
         return frame
+
+    # ---- the automatic corrections during long scans (acquisition/position_lock.py), under the beam loss box ----
+    def _lock_rows(self, lines):
+        """Two check boxes, OFF at every start: M1A from the photodiode, and the drift with a reference SPEM (ticking
+        it asks for the reference: ui/position_lock_dialog.py). Greyed out during a scan (a run keeps what it
+        started with); the Start of a scan longer than position_lock.ask_above_h asks about them too."""
+        from PyQt5.QtCore import QTimer
+        from acquisition import position_lock
+        spec = position_lock.config_of(self.ctx.scans.config)
+        m1a, drift = spec["m1a"], spec["drift"]
+        self.m1a_lock = QCheckBox(position_lock.M1A_TITLE)
+        self.m1a_lock.setToolTip(
+            "Ticked: at the first point the photodiode %s (read without moving it, divided by the ring current) is the\n"
+            "reference. Every %g min it is read again; when it changed by more than %g %% (up or down), after the point\n"
+            "being measured is saved, a short M1A scan (%d x %g) brings the diode back to the REFERENCE (a constant\n"
+            "intensity, not the maximum). At most %g per correction, %g from the M1A of the start. Noted in the data (between\n"
+            "which two points). Not in a scan that moves M1A or the photon energy.%s" % (
+                m1a["diode"], float(m1a["check_every_s"]) / 60.0, 100 * float(m1a["tolerance"]),
+                int(m1a["probe_points"]), float(m1a["probe_step"]), float(m1a["max_change"]), float(m1a["max_total_change"]),
+                "" if m1a.get("verified") else "\nNOT VERIFIED on the beamline yet (config position_lock.m1a)."))
+        self.m1a_lock.setChecked(bool(self.ctx.scans.m1a_lock))
+        self.m1a_lock.toggled.connect(self._m1a_lock_toggled)
+        lines.addWidget(self.m1a_lock)
+        row = QHBoxLayout()
+        self.drift_lock = QCheckBox(position_lock.DRIFT_TITLE)
+        self.drift_lock.setToolTip(
+            "Ticked: asks for a reference: a fine SPEM WITH CONTRAST and the measurement point marked on it. The program\n"
+            "decides how small the checked area can be. At the first point a small SPEM around the piezo position is the\n"
+            "baseline; every few minutes (after the point being measured is saved) the same small SPEM is measured again\n"
+            "and compared (correlation): a reliable shift moves PI X / PI Y back onto the point. Noted in the data\n"
+            "(between which two points). Only in scans that stay on one point with the analyser (Map/Cut, Photon\n"
+            "energy...); stops when the sample stage moves.%s" % (
+                "" if drift.get("verified") else "\nNOT VERIFIED on the beamline yet (config position_lock.drift)."))
+        self.drift_lock.setChecked(bool(self.ctx.scans.drift_lock))
+        self.drift_lock.toggled.connect(self._drift_lock_toggled)
+        row.addWidget(self.drift_lock)
+        self.drift_change = QPushButton("Reference SPEM ...")
+        self.drift_change.setToolTip("Choose or change the reference SPEM and the measurement point")
+        self.drift_change.clicked.connect(self._drift_reference)
+        row.addWidget(self.drift_change)
+        row.addStretch(1)
+        lines.addLayout(row)
+        self.lock_note = label("", "muted")
+        self.lock_note.setWordWrap(True)
+        lines.addWidget(self.lock_note)
+        self._lock_shown()
+        self._lock_timer = QTimer(self)                 # the Start of a long scan may change them; greyed in a scan
+        self._lock_timer.timeout.connect(self._lock_shown)
+        self._lock_timer.start(1000)
+
+    def _lock_shown(self):
+        from acquisition import position_lock
+        try:
+            manager = self.ctx.scans
+            busy = manager.is_busy()
+            for box, on in ((self.m1a_lock, bool(manager.m1a_lock)), (self.drift_lock, bool(manager.drift_lock))):
+                if box.isChecked() != on:
+                    box.blockSignals(True)
+                    box.setChecked(on)
+                    box.blockSignals(False)
+                box.setEnabled(not busy)
+            self.drift_change.setEnabled(not busy)
+            text = position_lock.describe(manager.drift_lock, position_lock.config_of(manager.config)["drift"])
+            self.lock_note.setText("Drift: " + text if text else "")
+        except RuntimeError:                            # the window closed
+            pass
+
+    def _m1a_lock_toggled(self, on):
+        self.ctx.scans.m1a_lock = bool(on)
+        self._lock_log("M1A correction from the photodiode %s" % ("ON" if on else "OFF"))
+
+    def _drift_lock_toggled(self, on):
+        if on and not self.ctx.scans.drift_lock:
+            self._drift_reference()
+            if not self.ctx.scans.drift_lock:           # cancelled: not ticked
+                self.drift_lock.blockSignals(True)
+                self.drift_lock.setChecked(False)
+                self.drift_lock.blockSignals(False)
+                return
+        elif not on:
+            self.ctx.scans.drift_lock = None
+        self._lock_log("drift correction with a reference SPEM %s" % ("ON" if on else "OFF"))
+        self._lock_shown()
+
+    def _drift_reference(self):
+        from .position_lock_dialog import choose_reference
+        settings = choose_reference(self, self.ctx.scans)
+        if settings is not None:
+            self.ctx.scans.drift_lock = settings
+            self._lock_log("drift correction: reference %s" % settings.get("reference"))
+        self._lock_shown()
+
+    def _lock_log(self, text):
+        try:
+            self.ctx.gateway.log_action("Data acquisition: %s" % text)
+        except Exception:                               # noqa: BLE001
+            pass
 
     def _beam_restart_toggled(self, on):
         from acquisition import beam_watch

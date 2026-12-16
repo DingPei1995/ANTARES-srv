@@ -10,6 +10,22 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 
 ## 1. To check on srv11 / srv12
 
+**M1A correction test (2026-12-16): double-click "ANTARES server test" (`tools/test_m1a_lock.sh`), WITH BEAM**, no
+scan running: it MOVES M1A (reference +-20 UU, an offset of 20 / 40 / 80 UU, the correction) and puts it back; upload
+`reports/m1a_lock_<server>_<time>.txt`. Without beam it only checks that nothing moves (run it again with beam).
+
+**Map/Cut "Add the Data viewer's cursor (SPEM)" (2026-12-16):** open a SPEM in the Data viewer, click a point, press
+the button in Map/Cut: the row must be that point (fine: PI X / PI Y; rough: S-T / S-Z, PI at 150).
+
+**Automatic corrections during long scans (2026-12-16, NOT VERIFIED):** with beam, on a Map/Cut at one point:
+(1) tick "Keep the beam intensity constant (M1A correction ...)", set `position_lock.m1a.check_every_s` low for the
+test; check that diode C05 is read without moving anything, that the short M1A scan (7 x 20 UU) is a sensible size
+and that the diode comes back to the reference (compare with a Beamline Alignment scan); then the photon energy:
+does moving M1A shift it (Fermi edge)? (2) tick "Keep the beam on the same sample point ...", choose a fine SPEM
+with contrast, mark the point; move PI X by +3 um by hand between two checks: the next check must bring it back
+(sign of the correction), and the note must name the two points. Open: the piezo's own hysteresis after a check
+(it goes back to the centre from the end of the small SPEM).
+
 **Print / PDF (2026-12-16):** printing works from srv12 (`antares-printer1`, colour A4, test page 15:26). In the
 programs: try Print / PDF... on Vacuum, Main Chamber Positions, a scan page, the trend, the Data viewer and the
 Beamtime Assistant's main panel; say what to change in the printed pages. Print again after the fix of 2026-12-16

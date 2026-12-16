@@ -541,6 +541,28 @@ class NexusFile(object):
     def _set_snapshot(self, items):
         self.snapshot = items
 
+    def note_correction(self, event):
+        """A correction made during the scan (acquisition/position_lock.py), in order with the points: the file
+        attributes "corrections" (JSON list) and "corrections_text" (one line each: between which two points)."""
+        self._put(self._note_correction, dict(event))
+
+    def _note_correction(self, event):
+        with h5open(self.path, "a") as fh:
+            try:
+                done = json.loads(fh.attrs.get("corrections") or "[]")
+            except (TypeError, ValueError):
+                done = []
+            done.append({k: _jsonable(v) for k, v in event.items()})
+            fh.attrs["corrections"] = json.dumps(done)
+            # the point numbers of THIS file (a scan list: one file per step)
+            after = int(event.get("step_point") or 0)
+            line = "%s  %s %s: %s" % (event.get("time", ""), event.get("kind", ""),
+                                      "between points %d and %d" % (after, after + 1) if after else
+                                      "before the first point", event.get("text", ""))
+            text = fh.attrs.get("corrections_text") or ""
+            text = text.decode() if isinstance(text, bytes) else str(text)
+            fh.attrs["corrections_text"] = (text + "\n" if text else "") + line
+
     def region(self, number, region):
         self._put(self._region, number, dict(region or {}))
 

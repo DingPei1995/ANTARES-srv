@@ -27,7 +27,8 @@ import time
 
 from tango_access.gateway import ReadOnlyError
 
-from . import beam_watch, comm, data_format, livedata, modes, nexus_file, preflight, ruche_link, scan_lock, scanserver, storage
+from . import (beam_watch, comm, data_format, livedata, modes, nexus_file, position_lock, preflight, ruche_link,
+               scan_lock, scanserver, storage)
 from .analyser import AnalyserError, make_analyser, region_mode
 
 log = logging.getLogger("antares.scan")
@@ -452,6 +453,10 @@ class ScanContext(object):
         and the result (binned cut)."""
         self._acquired = False
         record = dict(record)
+        lock = getattr(self.manager, "_position_lock", None)
+        note = lock.take_note() if lock is not None else None
+        if note:                                        # a correction was made just before this point
+            record["correction"] = note
         record.setdefault("positions", dict(self.positions))
         if self.read_positions:
             record.setdefault("read", dict(self.read_positions))
@@ -499,6 +504,15 @@ class ScanContext(object):
                     link.failed("writing", line)
             except Exception:                           # noqa: BLE001 (the log line is what matters)
                 pass
+
+    def between_points(self, plan):
+        """The automatic corrections (position_lock.py), after a point is measured and written, before the next one.
+        True when the analyser was used (the caller sets its region again)."""
+        lock = getattr(self.manager, "_position_lock", None)
+        if lock is None or self.dry:
+            return False
+        self.checkpoint()
+        return lock.between_points(self, plan)
 
     # ---- motion ----------------------------------------------------------
     def _grace(self):
@@ -999,6 +1013,13 @@ class ScanManager(object):
         self._rewind = None                 # after a beam loss: the points of the step to keep (ScanContext)
         self._lost_at = None                # points of the step recorded when the beam was lost
         self._paused_by_user = False
+        self._beam_losses = 0               # beam losses of this run (a position-lock check during one is not used)
+        # the automatic corrections between two points (position_lock.py): the two check boxes of the Data
+        # acquisition window next to the beam loss one, OFF at every start. drift_lock: the settings of the reference
+        # SPEM dialog (position_lock.drift_settings), or None.
+        self.m1a_lock = False
+        self.drift_lock = None
+        self._position_lock = None          # the PositionLock of the run in progress
 
     # ---- the setup of the end station: normal, or a test without beam and without focusing optic -----------
     def set_setup(self, name):
@@ -1383,6 +1404,7 @@ class ScanManager(object):
                                       "started": time.strftime("%Y-%m-%d %H:%M:%S")})
         self._ctx, self._rewind, self._lost_at, self._paused_by_user = ctx, None, None, False
         self._beam = beam_watch.BeamWatch(self, self.config).start() if self.beam_watch_wanted(plan, dry) else None
+        self._position_lock = self._make_position_lock(dry)
         try:
             self._run_plan(ctx, plan, dry, single)
         finally:
@@ -1390,6 +1412,8 @@ class ScanManager(object):
                 self._beam.stop()
                 self._beam = None
             self._ctx, self._lost_at = None, None
+            self._last_corrections = self._position_lock.summary() if self._position_lock is not None else []
+            self._position_lock = None
             if dry and self._actions is not None:
                 try:
                     self._actions.close()
@@ -1398,6 +1422,25 @@ class ScanManager(object):
                 self._actions = None
             if not dry and not self._quiet:
                 livedata.release(LIVE_DIR)
+
+    def _make_position_lock(self, dry):
+        """The automatic corrections of this run, when one of their boxes is ticked; never in a dry run or without
+        beam (said in the log)."""
+        if not (self.m1a_lock or self.drift_lock):
+            return None
+        titles = [t for on, t in ((self.m1a_lock, position_lock.M1A_TITLE), (self.drift_lock, position_lock.DRIFT_TITLE))
+                  if on]
+        if dry:
+            self._log("[dry run] ticked: %s. Nothing is checked in a dry run" % "; ".join(titles))
+            return None
+        if self.no_beam():
+            self._log("test setup without beam: %s NOT used" % "; ".join(titles))
+            return None
+        self._log("ticked: %s. Checked between two points, after the point is saved" % "; ".join(titles))
+        if self.drift_lock:
+            self._log("drift correction: %s" % position_lock.describe(self.drift_lock,
+                                                                      position_lock.config_of(self.config)["drift"]))
+        return position_lock.PositionLock(self, self.m1a_lock, self.drift_lock)
 
     def _run_plan(self, ctx, plan, dry, single):
         state, message, result_file, done_before = "finished", "", None, 0
@@ -1485,7 +1528,8 @@ class ScanManager(object):
                        "data_folder": getattr(self, "_data_folder", None),
                        "started": self._status["started"], "finished": time.strftime("%Y-%m-%d %H:%M:%S"),
                        "parameters": {k: v for k, v in params.items() if not k.startswith("_")},
-                       "cuts_file": cuts_file, "points": points}, fh)
+                       "cuts_file": cuts_file, "points": points,
+                       "corrections": self._position_lock.summary() if self._position_lock is not None else []}, fh)
         return path
 
     def _save_cuts(self, path, points):
@@ -1523,6 +1567,7 @@ class ScanManager(object):
         ctx = self._ctx
         self._lost_at = ctx.step_points if ctx is not None else 0
         spec = beam_watch.config_of(self.config)
+        self._beam_losses += 1
         self._log("BEAM DOWN (%s) after point %d" % (why, self._lost_at))
         if spec["close_shutter"]:
             cfg = self.shutter_config()

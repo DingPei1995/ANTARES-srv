@@ -38,6 +38,7 @@ messages "bind:<id>|<title>" and "close:<id>" (runtime/single_instance.py).
 import json
 import logging
 import os
+import time
 
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QMainWindow,
@@ -551,6 +552,14 @@ class ViewerWindow(QMainWindow):
                 out.append((axis, float(record[key])))
         return out
 
+    def _write_cursor(self, record, number):
+        """The chosen point for the scan windows (Map/Cut: "Add the Data viewer's cursor (SPEM)"):
+        livedata.write_cursor next to the live folder."""
+        livedata.write_cursor(LIVE_DIR, {"view": self.view, "scan": getattr(self, "scan_id", ""),
+                                         "title": getattr(self, "scan_title", ""), "point": number,
+                                         "moves": [[a, v] for a, v in self.goto_moves(record)],
+                                         "time": time.strftime("%Y-%m-%d %H:%M:%S")})
+
     def _stop_scan(self):
         """STOP of the running scan: told to the Data acquisition program (as its STOP SCAN); if it does not answer,
         through the scan lock (the program that holds it stops at its next beat)."""
@@ -607,6 +616,7 @@ class ViewerWindow(QMainWindow):
                 self.cut.clear("No 2D cut for this point" if self.view != "curve" else "This scan has no analyser cut.")
         self._mark_cut(record)
         self._update_goto()
+        self._write_cursor(record, number)
         parts = ["point %d of %d" % (number, len(self.points))]
         for key, text in (("position", "sample position %s"), ("region", "region %s"), ("x", "%s"), ("y", "%s"),
                           ("total", "total %s")):

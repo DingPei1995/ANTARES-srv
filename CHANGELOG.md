@@ -12,6 +12,31 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-16
 
+- **Automatic corrections during long scans** (owner: the mirror M1A heats and the beam moves while M1A reads the
+  same; the sample drifts 0..10 um in hours). Two check boxes of the Data acquisition window, under "Restart the scan
+  after a beam loss", OFF at every start; the Start of a scan measuring longer than 4 h asks about them
+  (`acquisition/position_lock.py`, `ui/position_lock_dialog.py`, config `position_lock`).
+  *Keep the beam intensity constant (M1A correction from the photodiode)*: diode C05 / ring current read every 5 min;
+  beyond 5 % (up or down) M1A is moved to where the diode gives the reference again (constant, not maximum); one
+  correction moves M1A by at most 300 UU (owner), at most 1000 UU from the M1A of the start.
+  *Keep the beam on the same sample point (drift correction with a reference SPEM)*: the user chooses a fine SPEM with
+  contrast and clicks the point; the program finds the smallest check area that still sees a 10 um drift (tested on
+  that image; refused with the reason when the contrast is too weak); small SPEMs every 10 min, compared by
+  normalised cross-correlation, move PI X / PI Y when the shift is reliable. Both act between two points, after the
+  point is saved (`generic._Runner.between_points`; between lines when the ScanServer makes them), and each correction
+  is noted with the two points it falls between: log, next point's record, NeXus attributes `corrections` /
+  `corrections_text`, result .json. Not verified on the beamline. Test: `test_position_lock.py` (43 checks).
+  **No beam, nothing moves** (owner: at a beam loss the diode falls at once; also when "Restart the scan after a beam
+  loss" is not ticked): before every check the front end is read here (state OPEN, ring current above 200 mA); no
+  beam: no check, no reference, nothing moved (said once), and 5 min after the beam is back before the next M1A check
+  (the mirror heats again); a diode fall of more than 50 % at once is not corrected; the beam lost during the short
+  M1A scan: M1A back where it was. Server test `tools/test_m1a_lock.sh` (moves M1A: reference, an offset that
+  imitates the heated mirror, the correction, M1A put back; without beam it checks that nothing moves).
+- **Map/Cut: a sample position from the Data viewer's cursor** (owner). The Data viewer writes the point its cursor is
+  on to `scan_results/viewer_cursor.json` (`livedata.write_cursor`, with its pid: a closed viewer's file is not used);
+  the button "Add the Data viewer's cursor (SPEM)" next to "Add the current position to the table" adds the row: fine
+  SPEM: Rough off, PI X / PI Y of the cursor; rough SPEM: Rough on, S-T / S-Z of the cursor, PI X / PI Y at 150 as the
+  rough SPEM puts them; the viewer showing something else than a SPEM, or closed: said, nothing added.
 - **Title bar: Print / PDF away from the emergency buttons** (owner: "keep the functional buttons away from STOP, not
   to press them by mistake"; the print button had been put just before STOP ALL MOTORS, unlike the demo). Print / PDF
   and Staff mode are now on the left, by the window's title; the data source and the mode in the middle; STOP ALL

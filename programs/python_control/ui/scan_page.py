@@ -199,12 +199,23 @@ def poll_fast(poller, on, period=0.5):
         poller.period, poller._normal_period = poller._normal_period, None
 
 
+def long_scan(manager, seconds):
+    """True when a scan of `seconds` (measuring) is longer than position_lock.ask_above_h."""
+    from acquisition import position_lock
+    return bool(seconds) and seconds > 3600.0 * float(position_lock.config_of(manager.config)["ask_above_h"])
+
+
+def ask_corrections(parent, manager, seconds):
+    from .position_lock_dialog import ask_corrections as ask
+    return ask(parent, manager, seconds)
+
+
 class RunPanel(QFrame):
     """The control bar of a scan (or of the scan list): Start, Pause, Resume, STOP, and one line of
     state. The progress and the log of the scan are shown by the Data viewer, not here."""
 
     def __init__(self, scan_id, title, ctx, scope, launch, also=(), summary=None, beam_scans=None, viewer=None,
-                 estimate=None):
+                 estimate=None, items=None):
         """launch(dry_run) starts the scan; it may raise ReadOnlyError or ScanError.
         viewer: (id, title) of the Data viewer bound to this window (default: the scan); the viewer is opened
         when the first data of a scan of this panel arrive (the "data" event), or with the button.
@@ -218,6 +229,8 @@ class RunPanel(QFrame):
         self.beam_scans = beam_scans or (lambda: [scan_id])
         self.viewer_bind = viewer or (scan_id, title)
         self.estimate = estimate                        # estimate() -> text (points, time) of the form, idle
+        self.items = items                              # items() -> [{"scan", "parameters"}]: a long scan asks about
+        #                                                 the automatic corrections (position_lock)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(14, 8, 14, 6)
         outer.setSpacing(3)
@@ -290,12 +303,31 @@ class RunPanel(QFrame):
                 return
             if not self.check_beam_shutter():
                 return
+            if not self.check_long_scan():
+                return
         try:
             self.launch(dry_run)
         except ReadOnlyError as exc:
             QMessageBox.information(self, "Read-only mode", str(exc))
         except ScanError as exc:
             QMessageBox.warning(self, "Not started", str(exc))
+
+    def check_long_scan(self):
+        """A scan measuring the beam for longer than position_lock.ask_above_h (4 h): asks whether to use the
+        automatic corrections (M1A, drift), unless both are already on. True: go on."""
+        if self.items is None:
+            return True
+        try:
+            items = self.items()
+            if not self.manager.beam_needed([i.get("scan") for i in items]):
+                return True
+            from acquisition import position_lock
+            seconds = position_lock.expected_seconds(self.manager, items)
+        except Exception:                               # noqa: BLE001 (a check that fails never blocks)
+            return True
+        if not long_scan(self.manager, seconds) or (self.manager.m1a_lock and self.manager.drift_lock):
+            return True
+        return ask_corrections(self, self.manager, seconds)
 
     def check_beam_shutter(self):
         """Analyser / MCP scans: VS.10 (CX0) must be open. Closed: open it, start anyway, or cancel. True: go on."""
@@ -1088,7 +1120,8 @@ class ScanPage(QWidget):
         if schema["id"] == "focus":
             self._piezo_button()
         self.run = RunPanel(schema["id"], schema["title"], ctx, self.scope, self._start,
-                            also=(TEST_SCAN,) if analyser else (), summary=self._summary, estimate=self.estimate)
+                            also=(TEST_SCAN,) if analyser else (), summary=self._summary, estimate=self.estimate,
+                            items=lambda: [{"scan": schema["id"], "parameters": self.form.values()}])
         # 0. Start / Pause / Resume / STOP, above everything. On the same line, read only, the name the
         #    NeXus file gets from the data connection (Data storage): folder, prefix + start time of the scan.
         mode = self.manager.mode()
@@ -1480,6 +1513,13 @@ class ScanPage(QWidget):
                 button.setToolTip("Adds a row to 'Sample positions' with the current S-N, S-Z, S-T, PI X, PI Y")
                 button.clicked.connect(lambda: self._add_position(monitor))
                 monitor.head.insertWidget(monitor.head.count() - 1, button)
+                cursor = QPushButton("Add the Data viewer's cursor (SPEM)")
+                cursor.setToolTip("The Data viewer shows a SPEM: adds a row to 'Sample positions' at the point its\n"
+                                  "cursor is on. Fine SPEM (PI X x PI Y): Rough off, PI X / PI Y of the cursor, the\n"
+                                  "stage as it is now. Rough SPEM (S-T x S-Z): Rough on, S-T / S-Z of the cursor, S-N\n"
+                                  "now, PI X / PI Y where the rough SPEM puts them.")
+                cursor.clicked.connect(lambda: self._add_cursor(monitor))
+                monitor.head.insertWidget(monitor.head.count() - 1, cursor)
             out.insert(0, monitor)
         elif sid == "photon_energy":
             rows = [(mon[k]["label"], mon[k]["device"], mon[k]["attribute"], False)
@@ -1525,6 +1565,51 @@ class ScanPage(QWidget):
             QMessageBox.information(self, "Sample position", "The current position could not be read yet.")
         elif not self.form.add_row("positions", values):
             QMessageBox.information(self, "Sample position", "The table is full.")
+
+    def cursor_row(self, info, monitor_values):
+        """The 'Sample positions' row for the Data viewer's cursor (livedata.read_cursor), or (None, why).
+        monitor_values: {axis: value read now}."""
+        if not info:
+            return None, "The Data viewer is not open (or has no point chosen): open it on a SPEM and click a point."
+        if info.get("view") != "raster" or info.get("scan") != "spem":
+            return None, ("The Data viewer shows %s, not a SPEM: open a SPEM there (or its file) and click the point."
+                          % (info.get("title") or info.get("scan") or "another scan"))
+        moves = {str(a): float(v) for a, v in info.get("moves") or []}
+        if not moves:
+            return None, "The Data viewer's cursor has no position (no point chosen)."
+        values = {}
+        fine = "PI X" in moves or "PI Y" in moves
+        if fine:                                        # only the piezo moves: the stage stays (shown as now)
+            values["rough"] = False
+            for axis in ("S-N", "S-Z", "S-T"):
+                if monitor_values.get(axis) is not None:
+                    values[axis] = "%.6g" % monitor_values[axis]
+        else:                                           # rough SPEM: the stage, and the piezo where it put it
+            values["rough"] = True
+            if monitor_values.get("S-N") is not None:
+                values["S-N"] = "%.6g" % monitor_values["S-N"]
+            before = ((self.manager.config.get("spem") or {}).get("rough") or {}).get("before") or {}
+            for axis in ("PI X", "PI Y"):
+                value = before.get(axis, monitor_values.get(axis))
+                if value is not None:
+                    values[axis] = "%.6g" % float(value)
+        for axis, value in moves.items():
+            if axis in ("S-N", "S-Z", "S-T", "PI X", "PI Y"):
+                values[axis] = "%.6g" % value
+        return values, "point %s of %s: %s" % (info.get("point"), info.get("title") or "SPEM",
+                                               ", ".join("%s %.6g" % m for m in moves.items()))
+
+    def _add_cursor(self, monitor):
+        from acquisition import engine, livedata
+        values, why = self.cursor_row(livedata.read_cursor(engine.LIVE_DIR),
+                                      {k: monitor.value(k) for k in ("S-N", "S-Z", "S-T", "PI X", "PI Y")
+                                       if k in monitor.fields})
+        if values is None:
+            QMessageBox.information(self, "Sample position from the Data viewer", why)
+        elif not self.form.add_row("positions", values):
+            QMessageBox.information(self, "Sample position from the Data viewer", "The table is full.")
+        else:
+            self.ctx.gateway.log_action("Map/Cut: sample position added from the Data viewer's cursor (%s)" % why)
 
     def _use_energy(self, monitor, name):
         value = monitor.value(name)
