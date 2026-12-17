@@ -713,7 +713,7 @@ class DeviceFromPhotoDialog(QtWidgets.QDialog):
         for c in photo_cache().of_kind(PLATE, plate_key, registered=True):
             self.plate_photo.addItem(f"plate photo {c.label}", c)
         self.plate_photo.setToolTip("Left view: the substrate as drawn (its corners and devices are the reference "
-                                    "points), or a plate photo registered earlier in this run.\nWith a photo the "
+                                    "points), or a plate photo registered earlier in this run (or kept with the session opened).\nWith a photo the "
                                     "devices are placed where the photo shows them: if the substrate was moved since "
                                     "(Fine tunings by ZPS/CPS), use the substrate as drawn.")
         self.plate_photo.currentIndexChanged.connect(self._on_plate_photo)

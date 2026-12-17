@@ -9,7 +9,7 @@ programs/python_control of ANTARES-srv (`src/beamtime_assistant/python_control.p
 
 | Program | Repository | Commit |
 |---|---|---|
-| ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | c3d9382 2026-12-10 Capillary: Sigray achromatic ellipsoidal mirror lens data, working distance 7.4 mm |
+| ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 33af7d6 2026-12-17 Tests: sessions without photos save and load as before |
 | ARPES-viewer | DingPei1995/ARPES-viewer | 556fde3 2026-12-16 ANTARES photon-energy scans: frames referred to their measured Fermi level (Fermi_level_KE) |
 
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;

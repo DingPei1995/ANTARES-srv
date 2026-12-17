@@ -260,15 +260,25 @@ class SampleLayout:
         out = []
         u0, v0, u1, v1 = sample.bounds()
         r0, s0, r1, s1 = self.plate.riser_bounds()
-        eps = 1e-9
-        if u0 < r0 - eps or v0 < s0 - eps or u1 > r1 + eps or v1 > s1 + eps:
-            out.append("outside sample area")
+        if not (u0 < r1 and r0 < u1 and v0 < s1 and s0 < v1):
+            out.append("outside sample area")  # not on the riser at all
         if sample.length <= 0 or sample.width <= 0 or sample.height < 0:
             out.append("invalid size")
         for other in self.samples:
             if other is not sample and sample.overlaps(other):
                 out.append(f"overlaps {other.name}")
         return out
+
+    def notes(self, sample: Sample) -> list[str]:
+        """Remarks that are no placement problem: a substrate larger than the sample area (riser) hangs past its
+        edge, as a wafer often does. Only what lies on the riser can be measured there."""
+        u0, v0, u1, v1 = sample.bounds()
+        r0, s0, r1, s1 = self.plate.riser_bounds()
+        eps = 1e-9
+        past = u0 < r0 - eps or v0 < s0 - eps or u1 > r1 + eps or v1 > s1 + eps
+        if past and not self.warnings(sample).count("outside sample area"):
+            return ["extends past the sample area edge"]
+        return []
 
     def device_warnings(self, sample: Sample, device: Device) -> list[str]:
         out = []

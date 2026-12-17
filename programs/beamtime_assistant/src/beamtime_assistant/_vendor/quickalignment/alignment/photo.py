@@ -105,6 +105,100 @@ def pair_transform(photo_pts, plate_pts) -> tuple[np.ndarray, float]:
     return t, float(np.sqrt((res ** 2).sum(axis=1).mean()))
 
 
+# -- top view with only two corners of the sample area on the photo ----------------------------------------------
+# Two neighbouring corners (one edge of the riser) give rotation + scale + shift (photo from above, not mirrored).
+# The two side edges that start at them (seen on the photo as far as it goes) add one condition each: a point
+# clicked anywhere on a side edge lies on that edge line. The fit is then a least-squares similarity with a residual
+# that shows whether the points agree.
+
+def adjacent_pair(i: int, j: int) -> tuple[int, int]:
+    """Two neighbouring corners of rect_corners (indices 0..3) in click order (clockwise: the second follows the
+    first); ValueError if they are not neighbours."""
+    if {i, j} not in ({0, 1}, {1, 2}, {2, 3}, {3, 0}):
+        raise ValueError("Choose two neighbouring corners (the two ends of one edge of the riser).")
+    return (i, j) if (i + 1) % 4 == j else (j, i)
+
+
+@dataclass
+class SideEdge:
+    """Edge of the rectangle that starts at a clicked corner, away from the clicked edge."""
+
+    corner: tuple[float, float]  # plate mm
+    direction: tuple[float, float]  # unit vector along the edge, into the rectangle
+    length: float  # mm
+
+    @property
+    def normal(self) -> tuple[float, float]:
+        return (-self.direction[1], self.direction[0])
+
+
+def side_edges(rect: Rect, pair: tuple[int, int]) -> list[SideEdge]:
+    """The two edges of `rect` that start at the corners `pair` (indices of rect_corners, neighbours) and are not
+    the edge between them, in the order of the pair."""
+    i, j = adjacent_pair(*pair)
+    pts = [np.array(p, float) for _, p in rect_corners(rect)]
+    out = []
+    for k, other in ((i, (i - 1) % 4), (j, (j + 1) % 4)):
+        d = pts[other] - pts[k]
+        n = float(np.hypot(*d))
+        out.append(SideEdge((float(pts[k][0]), float(pts[k][1])), (float(d[0] / n), float(d[1] / n)), n))
+    return out
+
+
+def two_corner_transform(photo_pts, plate_pts, edge_photo_pts=(), edges=()) -> tuple[np.ndarray, float, np.ndarray]:
+    """Photo pixels -> plate mm (rotation + uniform scale + shift, not mirrored) from two corners and, optionally,
+    one point clicked on each side edge (edge_photo_pts[k] lies anywhere on edges[k], a SideEdge).
+
+    Least squares over the 2 x 2 corner conditions and one condition per edge point (its distance across the edge
+    line). Returns (3 x 3 matrix, rms residual in mm, residuals in mm: the two corner mismatches, then the distance
+    of each edge point from its edge)."""
+    src, dst = np.asarray(photo_pts, float).reshape(-1, 2), np.asarray(plate_pts, float).reshape(-1, 2)
+    if len(src) != 2 or len(dst) != 2:
+        raise ValueError("Click the two corners.")
+    if np.hypot(*(src[1] - src[0])) < 1e-6:
+        raise ValueError("The two corners clicked on the photo coincide.")
+    ep = np.asarray(edge_photo_pts, float).reshape(-1, 2)
+    if len(ep) != len(edges):
+        raise ValueError("Give one photo point per side edge.")
+    # u = a x + b y + c, v = b x - a y + d  (photo y points down, plate v up: no mirror)
+    rows, rhs = [], []
+    for (x, y), (u, v) in zip(src, dst):
+        rows += [[x, y, 1, 0], [-y, x, 0, 1]]
+        rhs += [u, v]
+    for (x, y), e in zip(ep, edges):
+        nx, ny = e.normal
+        rows.append([nx * x - ny * y, nx * y + ny * x, nx, ny])
+        rhs.append(nx * e.corner[0] + ny * e.corner[1])
+    rows, rhs = np.asarray(rows), np.asarray(rhs)
+    scale = max(1.0, float(np.abs(src).max()))
+    cols = np.array([1 / scale, 1 / scale, 1.0, 1.0])  # condition the columns (pixels vs 1)
+    a, b, c, d = np.linalg.lstsq(rows * cols, rhs, rcond=None)[0] * cols
+    t = np.array([[a, b, c], [b, -a, d], [0.0, 0.0, 1.0]])
+    res = rows @ np.array([a, b, c, d]) - rhs
+    out = np.r_[np.hypot(res[0], res[1]), np.hypot(res[2], res[3]), np.abs(res[4:])]
+    return t, float(np.sqrt((res ** 2).sum() / len(out))), out
+
+
+def edge_handle(h_plate_to_photo: np.ndarray, edge: SideEdge, shape, fraction: float = 0.75,
+                min_mm: float = 0.3) -> tuple[float, float] | None:
+    """Where to put the point of a side edge on the photo (shape = (rows, cols)): `fraction` of the part of the edge
+    that is on the photo, from its corner; None if less than min_mm of it is on the photo."""
+    rows, cols = shape[:2]
+    m = 0.01 * max(rows, cols)
+    t = np.linspace(0.0, edge.length, 201)
+    pts = np.asarray(edge.corner) + np.outer(t, edge.direction)
+    q = apply_homography(h_plate_to_photo, pts)
+    inside = (q[:, 0] >= m) & (q[:, 0] <= cols - m) & (q[:, 1] >= m) & (q[:, 1] <= rows - m)
+    if not inside[0]:
+        inside[0] = True  # the corner itself may sit at the very border
+    n = int(np.argmin(inside)) if not inside.all() else len(t)
+    t_max = t[n - 1]
+    if t_max < min_mm:
+        return None
+    x, y = apply_homography(h_plate_to_photo, [np.asarray(edge.corner) + fraction * t_max * np.asarray(edge.direction)])[0]
+    return float(x), float(y)
+
+
 @dataclass
 class LineMatch:
     """Device photo -> plate from the same direction drawn on both photos and point pairs (line_transform)."""
@@ -433,9 +527,9 @@ def detect_samples(rect: Rectified, area_rect: Rect, threshold: float = 12.0, mi
 # photos taken from about straight above.
 
 def reference_points_3d(plate: PlateGeometry) -> list[tuple[str, tuple[float, float, float]]]:
-    """Points that can be clicked on a plate photo, with their plate coordinates (u, v, w) in mm, w = height above
-    the back face. The first eight (sample-area corners, back-plate top corners, tab top corners) are the ones the
-    photo window asks for in 3D mode; the others are optional extras."""
+    """Corners of the plate that can be clicked on a plate photo, with their plate coordinates (u, v, w) in mm, w =
+    height above the back face: the four sample-area corners first, then corners at other heights (back plate,
+    tab, chamfer, contact block). New ones are added at the end (the assistant refers to them by number)."""
     top = plate.total_thickness
     base = plate.base_thickness
     w, h = plate.width / 2, plate.height / 2
@@ -452,10 +546,16 @@ def reference_points_3d(plate: PlateGeometry) -> list[tuple[str, tuple[float, fl
         b0, c0, b1, _ = plate.contact_block
         out += [("contact block bottom left", (b0, c0, plate.contact_block_top)),
                 ("contact block bottom right", (b1, c0, plate.contact_block_top))]
+    nw, neck_top = plate.neck_width / 2, h + plate.neck_height
+    out += [("back plate left side, start of the chamfer", (-w, -h + plate.chamfer_height, base)),
+            ("back plate right side, start of the chamfer", (w, -h + plate.chamfer_height, base)),
+            ("neck top left (inner corner of the tab shoulder)", (-nw, neck_top, base)),
+            ("neck top right (inner corner of the tab shoulder)", (nw, neck_top, base))]
     return out
 
 
-GUI_POINTS_3D = 8  # the photo window asks for the first eight of reference_points_3d
+GUI_POINTS_3D = 8  # the assistant's manual annotation passes the first eight of reference_points_3d to the window
+
 
 
 def project(p: np.ndarray, pts3d) -> np.ndarray:

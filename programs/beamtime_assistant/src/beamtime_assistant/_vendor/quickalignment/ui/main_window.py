@@ -9,6 +9,7 @@ from ..core.geometry import SampleLayout
 from ..core.session import Session
 from ._qt import QtWidgets, exec_app, install_excepthook
 from .calibration_dialog import CalibrationDialog
+from .photo_cache import KEEP_DAYS, photo_cache, photo_folder
 from ..core.stage import OPTIC_TYPES
 from .plate_choice import ask_plate, ask_setup
 from .plate_editor import PlateEditor
@@ -38,6 +39,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.rotation = RotationPanel(self.stage, lambda: self.editor.layout_model, self.editor.default_height)
         # on its own: reads only the configuration in use and the plate mounted
         self.quick_rotation = QuickRotationPanel(self.stage, lambda: self.editor.layout_model.plate)
+        self.quick_rotation.saveRequested.connect(self.save_found_sample)
         self.cal_dialog = CalibrationDialog(self.store, self.stage, self)
         self.cal_dialog.recordChanged.connect(self._on_record)
         self.cal_dialog.limitsChanged.connect(self._on_limits)
@@ -103,9 +105,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.statusBar().showMessage("New motor limits in use.")
 
     def session(self) -> Session:
-        return Session(self.editor.layout_model, self.stage.motors.value())
+        return Session(self.editor.layout_model, self.stage.motors.value(), riser_photo=self.stage.session_riser)
 
     def set_session(self, session: Session) -> None:
+        self.stage.session_riser = session.riser_photo  # the plate photo inside the file (shown if none registered)
         self.editor.set_layout(session.layout)
         self.plate_label.setText(f"Plate: {session.layout.plate.name}")
         self.stage.plate_changed()
@@ -150,12 +153,42 @@ class MainWindow(QtWidgets.QMainWindow):
         if not path:
             return
         try:
-            self.set_session(Session.load(path))
+            session = Session.load(path)
+            self.set_session(session)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             QtWidgets.QMessageBox.critical(self, "Open failed", str(exc))
             return
         self._path = path
-        self.statusBar().showMessage(f"Loaded {path}")
+        self.statusBar().showMessage(f"Loaded {path}" + self.restore_photos(path, session))
+
+    # -- photos kept with the session file ---------------------------------------------------------------------
+    def write_session(self, session: Session, path: str) -> str:
+        """Write the session file with its photos: this run's plate (sample) and device photos, with their points,
+        copied next to it (`<name>_photos`, listed in the file by relative path), and the plate photo resampled on
+        the riser inside the file, so they can be used again after the program is closed, or on another computer
+        (Beamtime Assistant). Raises OSError if the session file cannot be written (a failure with the photos only
+        gives a note). Returns a note for the status bar."""
+        note = ""
+        try:
+            session.photos = photo_cache().save_photos(path, session.layout.plate.key)
+        except OSError as exc:
+            session.photos, note = [], f" (photos not kept: {exc})"
+        if session.photos:
+            note = f"; photos kept {KEEP_DAYS:g} days in {photo_folder(path).name}"
+        riser = self.stage.riser_photo()
+        session.riser_photo = riser if riser is not None and riser.plate == session.layout.plate.key else None
+        session.save(path)
+        return note
+
+    def restore_photos(self, path: str, session: Session | None = None) -> str:
+        """Photos saved with the session come back among the recent photos (and for the photo on the riser in
+        Stage & Optics). Returns a note for the status bar."""
+        n = photo_cache().restore_photos(path, session)
+        self.stage.refresh_photo_choice()
+        note = f"; {n} photo(s) from {photo_folder(path).name} among the recent photos" if n else ""
+        if session is not None and session.warnings:
+            note += " (" + "; ".join(session.warnings[:3]) + ")"
+        return note
 
     def save_session(self) -> None:
         """Save to the session's file; the first save asks for the file name."""
@@ -165,19 +198,98 @@ class MainWindow(QtWidgets.QMainWindow):
             if not path:
                 return
         try:
-            self.session().save(path)
+            note = self.write_session(self.session(), path)
         except OSError as exc:
             QtWidgets.QMessageBox.critical(self, "Save failed", f"The session could not be saved to\n{path}:\n\n{exc}")
             return
         self._path = path
-        self.statusBar().showMessage(f"Saved {self._path}")
+        self.statusBar().showMessage(f"Saved {self._path}" + note)
+
+
+    # -- a sample found without pre-setup (Quick sample rotation) -----------------------------------------------
+    def ask_found_sample(self, default: str) -> tuple[str, bool] | None:
+        """Name of the sample found, and whether to add it to the samples already drawn (False: a configuration of
+        this sample only); None: not saved. Tests replace it."""
+        name, ok = QtWidgets.QInputDialog.getText(self, "Save as sample configuration", "Name of the sample:",
+                                                  text=default)
+        name = name.strip() if ok else ""
+        if not name:
+            return None
+        add = False
+        others = [s.name for s in self.editor.layout_model.samples]
+        if others:
+            box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Question, "Save as sample configuration",
+                                        f"The plate already has {len(others)} sample(s) ({', '.join(others[:5])}"
+                                        f"{', …' if len(others) > 5 else ''}).\n\nAdd {name} to them, or make a "
+                                        f"configuration of {name} only?", parent=self)
+            add_btn = box.addButton("Add to the plate", QtWidgets.QMessageBox.YesRole)
+            only = box.addButton(f"{name} only", QtWidgets.QMessageBox.NoRole)
+            box.addButton(QtWidgets.QMessageBox.Cancel)
+            box.exec() if hasattr(box, "exec") else box.exec_()
+            if box.clickedButton() not in (add_btn, only):
+                return None
+            add = box.clickedButton() is add_btn
+        return name, add
+
+    def ask_save_path(self, default: str) -> str | None:
+        """File of the new sample configuration; None: cancelled. Tests replace it."""
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save sample configuration", default, "Session (*.json)")
+        return path or None
+
+    def save_found_sample(self) -> str | None:
+        """Quick sample rotation, "Save as sample configuration…": the sample found at 1. Current position (on the
+        beam, in focus) as a sample of the plate, at the point the optic focus gives (QuickRotationPanel.locate), in a
+        session saved to a file and then used, so that Stage & Optics and Rotate sample work on it (as ANTARES-srv's
+        Beamtime Assistant does after Read the motors now). Returns the file, or None."""
+        import re
+        import time
+        from ..core.geometry import SampleLayout
+        quick = self.quick_rotation
+        layout = self.editor.layout_model
+        answer = self.ask_found_sample(layout.unique_name("Sample_"))
+        if answer is None:
+            return None
+        name, add = answer
+        try:
+            sample = quick.found_sample(name)
+        except ValueError as exc:
+            QtWidgets.QMessageBox.warning(self, "Save as sample configuration", f"Not saved: {exc}")
+            return None
+        if add:
+            if name in {s.name for s in layout.samples}:
+                sample.name = layout.unique_name(name + "_")
+            new = SampleLayout(plate=layout.plate, samples=list(layout.samples) + [sample],
+                               plate_offset_v=layout.plate_offset_v)
+        else:
+            new = SampleLayout(plate=layout.plate, samples=[sample])
+        session = Session(layout=new, motors=quick.measured.value())
+        safe = re.sub(r"[^A-Za-z0-9_.\-]", "_", sample.name)[:40] or "sample"
+        path = self.ask_save_path(f"{safe}_{time.strftime('%Y-%m-%d_%H%M%S')}.json")
+        if not path:
+            return None
+        try:
+            photos_note = self.write_session(session, path)
+        except OSError as exc:
+            QtWidgets.QMessageBox.critical(self, "Save failed", f"Not saved to\n{path}:\n\n{exc}")
+            return None
+        self.set_session(session)
+        self.stage.optic_pos.setValue(quick.measured_optic.value())  # the optic as it is now (in focus)
+        self._path = path
+        index = self.stage.target_combo.findText(sample.name)
+        if index >= 0:
+            self.stage.target_combo.setCurrentIndex(index)
+        self.tabs.setCurrentWidget(self.stage)
+        h = sample.height
+        self.statusBar().showMessage(f"Sample configuration saved: {sample.name} at x = {sample.u:.3f}, "
+                                     f"y = {sample.v:.3f} mm, H = {h:.3f} mm ({path}). It is the session in use"
+                                     + photos_note + ".")
+        return path
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv if argv is None else argv
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(argv)
     install_excepthook("QuickAlignment")
-    from .photo_cache import photo_cache
     app.aboutToQuit.connect(photo_cache().clear)  # photos kept for this run (also deleted at exit)
     session, path = Session(), None
     if len(argv) > 1:
@@ -193,5 +305,9 @@ def main(argv: list[str] | None = None) -> int:
     session.layout.plate, optic = setup
     win = MainWindow(session, optic=optic)
     win._path = path
+    if path:
+        note = win.restore_photos(path, session)
+        if note:
+            win.statusBar().showMessage(f"Loaded {path}" + note)
     win.show()
     return exec_app(app)

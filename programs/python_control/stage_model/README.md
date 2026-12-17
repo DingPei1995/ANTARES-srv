@@ -1,6 +1,6 @@
 # stage_model/ - stage geometry (copy)
 
-Upstream commit: DingPei1995/ANTARES-stage-alignment c3d9382 2026-12-10 Capillary: Sigray achromatic ellipsoidal mirror lens data, working distance 7.4 mm
+Upstream commit: DingPei1995/ANTARES-stage-alignment 6fe7fd1 2026-12-17 Merge branch 'claude/jolly-brown-o6z8as': session file lists its photos and keeps the riser photo; sessions without photos unchanged
 
 Copy of the core of the ANTARES-stage-alignment project (`src/quickalignment/core/`), used by the stage drawing of
 Main Chamber Positions. Only `DEFAULT_FOLDER` in `calibration.py` was changed. Re-copy when that project changes:

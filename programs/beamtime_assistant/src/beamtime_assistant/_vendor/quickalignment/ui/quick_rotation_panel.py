@@ -8,7 +8,10 @@ sample is: its plate position x, y and height H (stage.focus_point). The new pos
 about it (rotation.relocate with `point`).
 
 The tab stands on its own: it reads the configuration in use and the plate mounted, and nothing else (no samples of
-the Samples tab, no "Fine tunings by ZPS/CPS" plate offset); it changes nothing in the other tabs.
+the Samples tab, no "Fine tunings by ZPS/CPS" plate offset); it changes nothing in the other tabs, except on request:
+"Save as sample configuration…" (saveRequested, handled by the main window) makes a sample configuration (session) of
+the sample found, at the point the optic focus gives, as ANTARES-srv's Beamtime Assistant does after "Read the motors
+now" (MainPanel.save_found_sample there).
 
 Step 4, as in the Rotate sample tab: the sample found at the new position with the piezo off centre gives the
 ST / SZ / SN and the optic that show it with the piezo centred (piezo_box.PiezoBox, without "Send to Stage").
@@ -16,12 +19,12 @@ ST / SZ / SN and the optic that show it with the piezo centred (piezo_box.PiezoB
 
 from __future__ import annotations
 
-from ._qt import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, Signal
 from .focus_pull_box import braid_warning
 from .piezo_box import PiezoBox
 from .stage_panel import FOCUS_WARNING, MOTOR_SPECS, TRAVEL, MotorForm, align_labels, out_of_range, set_range, spin
 from ..alignment.rotation import relocate
-from ..core.geometry import SampleLayout
+from ..core.geometry import Sample, SampleLayout
 from ..core.stage import StageModel, focus_point
 
 Qt = QtCore.Qt
@@ -32,6 +35,8 @@ MAX_HEIGHT = 20.0  # mm: a point at the optic focus higher than this above the p
 
 
 class QuickRotationPanel(QtWidgets.QWidget):
+    saveRequested = Signal()  # "Save as sample configuration…": the main window makes and saves the session
+
     def __init__(self, stage_panel, plate_getter, parent=None):
         """`stage_panel`: only read (configuration in use, anti-collision check); `plate_getter`: the plate mounted."""
         super().__init__(parent)
@@ -74,6 +79,13 @@ class QuickRotationPanel(QtWidgets.QWidget):
         of = QtWidgets.QFormLayout()
         of.addRow(self.optic_label, self.measured_optic)
         nb.addLayout(of)
+        self.save_btn = QtWidgets.QPushButton("Save as sample configuration…")
+        self.save_btn.setToolTip(
+            "The sample is found here (on the beam, in focus): save it as a sample configuration (session) of one\n"
+            "sample at the plate position x, y and height H the optic position in focus gives (the same estimate as\n"
+            "the rotation). It is then the session in use: Stage & Optics and Rotate sample work on it.")
+        self.save_btn.clicked.connect(self.saveRequested.emit)
+        nb.addWidget(self.save_btn)
 
         # -- 2. wanted angles ------------------------------------------------------------
         self.new_srn = spin(120.0, *MOTOR_SPECS["srn"][1:])
@@ -191,6 +203,12 @@ class QuickRotationPanel(QtWidgets.QWidget):
             return u, v, w
         raise ValueError(f"The optic focus is {where}: check the positions and the {self.optic_name()} position, "
                          "and that the configuration in use (optics reference) is the right one.")
+
+    def found_sample(self, name: str) -> Sample:
+        """The sample found here as a sample of the plate: centre and height at the optic focus (ValueError if the
+        focus cannot be on a sample, see locate)."""
+        u, v, w = self.locate()
+        return Sample(name=name, u=u, v=v, height=w - self.model().plate.total_thickness)
 
     def compute(self) -> None:
         self.located = self.result = self.corrected = None

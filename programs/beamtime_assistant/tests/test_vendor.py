@@ -16,6 +16,28 @@ def test_vendored_files_match_upstream():
     assert r.returncode == 0, r.stdout + r.stderr
 
 
+def test_vendored_quickalignment_has_every_module_it_imports():
+    """Every module the copied QuickAlignment files import (relative imports, also those inside functions, which run
+    only when a button is used) was copied too: a module new upstream is added to devtools/sync_upstream.py. Needs no
+    upstream checkout (the test above is skipped without one)."""
+    import ast
+    base = ROOT / "src" / "beamtime_assistant" / "_vendor" / "quickalignment"
+    missing = []
+    for path in sorted(base.rglob("*.py")):
+        package = path.parent
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.ImportFrom) or not node.level:
+                continue
+            folder = package
+            for _ in range(node.level - 1):
+                folder = folder.parent
+            if node.module:
+                target = folder.joinpath(*node.module.split("."))
+                if not (target.with_suffix(".py").is_file() or (target / "__init__.py").is_file()):
+                    missing.append(f"{path.relative_to(base)}: {'.' * node.level}{node.module}")
+    assert not missing, "modules imported but not copied: " + "; ".join(missing)
+
+
 def test_vendored_stage_model_is_qt_free():
     import beamtime_assistant._vendor.quickalignment.agent  # noqa: F401
     assert "PyQt5.QtWidgets" not in sys.modules or True

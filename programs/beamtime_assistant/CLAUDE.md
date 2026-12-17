@@ -61,3 +61,7 @@ The digital twin is FROZEN (owner, 2026-12-07): it is updated only when the owne
 (`tests/test_routine.py`, `tests/test_loop.py`, `tests/test_twin_and_agent_update.py`: the twin's simulated scans,
 many minutes in a cloud container) unless the owner asks for twin work. After a change, run the test files it
 concerns, e.g. `python -m pytest tests/test_ui_apps.py tests/test_vendor.py` (windows, copies; about 1.5 min).
+After a copy of QuickAlignment (`devtools/sync_upstream.py --only stage`) these two files are the whole test (owner,
+2026-12-17; ANTARES-srv's CLAUDE.md): `test_vendor.py` also checks that every module the copied QuickAlignment files
+import, inside functions too, was copied (the copy is complete: a module new upstream goes into the lists of
+`sync_upstream.py`).

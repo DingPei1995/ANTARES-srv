@@ -37,7 +37,7 @@ FILES = [
       for n in ("calibration", "collision", "fileio", "geometry", "motors", "photon_energy", "session", "stage")],
     *[("stage", f"src/quickalignment/alignment/{n}.py",
        f"src/beamtime_assistant/_vendor/quickalignment/alignment/{n}.py")
-      for n in ("bz_target", "photo", "rotation")],
+      for n in ("bz_target", "photo", "riser_edges", "rotation")],
     *[("stage", f"src/quickalignment/agent/{n}.py", f"src/beamtime_assistant/_vendor/quickalignment/agent/{n}.py")
       for n in ("alignment", "common", "photos")],
     *[("stage", f"src/quickalignment/realsample/{n}.py",
@@ -48,7 +48,7 @@ FILES = [
     *[("stage", f"src/quickalignment/ui/{n}.py", f"src/beamtime_assistant/_vendor/quickalignment/ui/{n}.py")
       for n in ("__init__", "_qt", "calibration_dialog", "device_match", "main_window",
                 "focus_pull_box", "photo_cache", "photo_dialog", "photo_widgets", "piezo_box", "plate_choice", "plate_editor", "wafer_presets",
-                "quick_rotation_panel", "rotation_panel", "stage_panel")],
+                "quick_rotation_panel", "riser_finder", "rotation_panel", "stage_panel")],
     # ARPES viewer: the ANTARES reader and what it needs
     *[("viewer", f"arpes_viewer/loader/{n}.py", f"src/beamtime_assistant/_vendor/arpes_viewer/loader/{n}.py")
       for n in ("scan", "native", "incomplete")],

@@ -11,6 +11,9 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 
 from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
 
 from ._qt import QtCore, QtWidgets, Signal
 from ..core.calibration import DEFAULT_FOLDER, CalibrationRecord
@@ -20,7 +23,7 @@ from ..core.motors import (  # noqa: F401  (re-exported for the other windows)
     TOLERANCE, TRAVEL, current_limits, out_of_range, set_motor_limits,
 )
 from ..core.collision import ACCEPTANCE_HALF_ANGLE, collisions, in_acceptance, motor_limits
-from ..core.schematic import draw_schematic
+from ..core.schematic import PlatePhoto, draw_schematic
 from ..core.stage import (
     HEIGHT_CHECK_OPTIC, HEIGHT_CHECK_SRZ, HEIGHT_EXPLAIN_TOL, OPTIC_TYPES, MotorPositions, OpticsCalibration,
     Y_HAT, StageConfig, StageModel, apply_found_offset, beam_at_height, beam_in_plate, checked_sn, fit_height,
@@ -292,11 +295,21 @@ class StagePanel(QtWidgets.QWidget):
                                      "that bring this point onto the beam, and where it is on the plate.")
         self._plane = None  # (axes, model, motors, layout) of the last drawn sample plane view
         self._show_cursor(None)
+        # a registered plate photo laid on the riser in the sample plane view (off by default)
+        self.photo_check = QtWidgets.QCheckBox("Plate photo on the riser")
+        self.photo_check.setChecked(False)
+        self.photo_check.toggled.connect(lambda _on: self.update_view())
+        self._photo_key, self._photo = None, None  # riser photo, made again only when the photo changes
+        self.session_riser = None  # the riser photo inside the session opened (core.session.RiserPhoto)
+        self.refresh_photo_choice()
         right = QtWidgets.QWidget()
         rv = QtWidgets.QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
         rv.addWidget(self.canvas, 1)
-        rv.addWidget(self.cursor_label)
+        bottom = QtWidgets.QHBoxLayout()
+        bottom.addWidget(self.cursor_label, 1)
+        bottom.addWidget(self.photo_check)
+        rv.addLayout(bottom)
 
         splitter = QtWidgets.QSplitter()
         splitter.addWidget(scroll)
@@ -329,6 +342,7 @@ class StagePanel(QtWidgets.QWidget):
 
     def plate_changed(self) -> None:
         """Another plate is mounted: the configuration's plate correction (SZ shift) may change."""
+        self.refresh_photo_choice()
         self._show_record()
         if not self.start_box.isHidden():
             self.show_start_positions()
@@ -999,15 +1013,82 @@ class StagePanel(QtWidgets.QWidget):
                      "it would shadow the electrons.</b>")
         return text, []
 
+    # -- plate photo on the riser ----------------------------------------------
+    def photo_choices(self) -> list:
+        """Plate photos registered for the plate in use (this run, or kept with the session opened), newest first."""
+        from .photo_cache import PLATE, photo_cache
+        return photo_cache().of_kind(PLATE, self._layout_getter().plate.key, registered=True)
+
+    def _session_riser(self):
+        """The riser photo inside the session opened, if it is of the plate in use."""
+        r = self.session_riser
+        return r if r is not None and r.plate == self._layout_getter().plate.key else None
+
+    def refresh_photo_choice(self) -> None:
+        """The tick box is grey when there is no plate photo for the plate in use (registered, or inside the
+        session opened)."""
+        photos = self.photo_choices()
+        inside = self._session_riser()
+        self.photo_check.setEnabled(bool(photos) or inside is not None)
+        if photos or inside is not None:
+            name = photos[0].label + " (the plate photo registered last)" if photos else \
+                f"{inside.source or 'riser photo'} (kept inside the session file)"
+            self.photo_check.setToolTip(
+                "Lay the plate photo on the riser in the sample plane view, resampled with the corners clicked on it,\n"
+                "to see which part of the photo each sample and device drawn there is (samples are then outlined).\n"
+                f"Photo: {name}.")
+        else:
+            self.photo_check.setToolTip(
+                "No registered plate photo for this plate: register one in the Samples tab (Load from photo, corners\n"
+                "clicked), or open a session saved with its photos.")
+
+    def riser_photo(self):
+        """The plate photo resampled on the riser (core.session.RiserPhoto), whether shown or not: from the plate
+        photo registered last, else the one inside the session opened; None if there is none (or it cannot be
+        read). Saved inside the session file."""
+        from ..core.session import RiserPhoto
+        photos = self.photo_choices()
+        if not photos:
+            return self._session_riser()
+        c = photos[0]
+        plate = self._layout_getter().plate
+        bounds = plate.riser_bounds()
+        key = (str(c.path), np.asarray(c.h, float).tobytes(), tuple(map(float, bounds)), plate.key)
+        if key != self._photo_key:
+            from ..alignment.photo import PX_PER_MM, rectify
+            from ._qt import QtGui
+            from .photo_widgets import qimage_to_array
+            reader = QtGui.QImageReader(str(c.path))
+            reader.setAutoTransform(True)  # as when it was registered (EXIF orientation)
+            image = reader.read()
+            self._photo_key, self._photo = key, None
+            if not image.isNull():
+                r = rectify(qimage_to_array(image), np.asarray(c.h, float), bounds, PX_PER_MM)
+                self._photo = RiserPhoto.from_rectified(plate.key, r.pixels, r.valid, r.u0, r.v1, r.px_per_mm,
+                                                        Path(c.source).name)
+        return self._photo
+
+    def plate_photo(self) -> PlatePhoto | None:
+        """The photo to lay on the riser (None: tick box off, or no plate photo, or it cannot be read)."""
+        if not self.photo_check.isChecked():
+            return None
+        r = self.riser_photo()
+        return None if r is None else PlatePhoto(r.rgb, r.valid, r.u0, r.v1, r.px_per_mm, r.source)
+
+    def showEvent(self, event) -> None:  # photos may have been registered in the Samples tab meanwhile
+        self.refresh_photo_choice()
+        super().showEvent(event)
+
     def update_view(self) -> None:
         layout = self._layout_getter()
         model = self.model()
         m = self.motors.value()
         res = focus_correction(model, m, layout, self.calibration(), self.optic_pos.value())
         _, hits = self.describe_limits(m)  # drawn in red in the schematic; moves into a collision are refused
+        self.refresh_photo_choice()
         _, ax_plane = draw_schematic(self.figure, model, m, layout, res, self.optic_type.currentText(),
                                      self.record.collision_geometry(), tuple(hits),
-                                     self.calibration().reference_y(model))
+                                     self.calibration().reference_y(model), photo=self.plate_photo())
         self._plane = (ax_plane, model, m, layout)
         self._show_cursor(None)
         self.canvas.draw_idle()

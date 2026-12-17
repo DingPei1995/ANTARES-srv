@@ -46,16 +46,6 @@
  ],
  "beamtime_assistant:test_ui_apps": [
   {
-   "date": "2026-12-14 13:05",
-   "host": "vm",
-   "seconds": 88.1
-  },
-  {
-   "date": "2026-12-14 13:20",
-   "host": "vm",
-   "seconds": 93.9
-  },
-  {
    "date": "2026-12-14 13:23",
    "host": "vm",
    "seconds": 94.0
@@ -94,6 +84,16 @@
    "date": "2026-12-16 22:16",
    "host": "vm",
    "seconds": 86.7
+  },
+  {
+   "date": "2026-12-17 09:01",
+   "host": "vm",
+   "seconds": 90.0
+  },
+  {
+   "date": "2026-12-17 09:07",
+   "host": "vm",
+   "seconds": 87.2
   }
  ],
  "beamtime_assistant:test_ui_apps.py": [
@@ -104,11 +104,6 @@
   }
  ],
  "python_control:test_acquisition_modes": [
-  {
-   "date": "2026-12-15 13:16",
-   "host": "vm",
-   "seconds": 80.1
-  },
   {
    "date": "2026-12-16 04:25",
    "host": "vm",
@@ -153,6 +148,11 @@
    "date": "2026-12-16 22:31",
    "host": "vm",
    "seconds": 91.5
+  },
+  {
+   "date": "2026-12-17 09:03",
+   "host": "vm",
+   "seconds": 95.4
   }
  ],
  "python_control:test_acquisition_modes.py": [

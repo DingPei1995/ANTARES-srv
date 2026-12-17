@@ -9,7 +9,9 @@
   SRz not shown): samples, devices and the beam spot. The axes are absolute
   ST / SZ: a point drawn at (ST, SZ) comes onto the beam with those motor
   values (current SRn and piezo, SRz = 0), so the beam spot sits at the
-  current ST, SZ.
+  current ST, SZ. Optionally a registered plate photo, resampled on the
+  riser (PlatePhoto), is laid on the riser under the samples, to see which
+  part of the photo a sample or device drawn there is.
 
 `draw_reference_feature` draws the reference feature of the initial
 calibration on the plate alone (front and side view), to check the entered
@@ -18,7 +20,10 @@ position before measuring.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
+from matplotlib.transforms import Affine2D
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle, Polygon
 
@@ -174,7 +179,43 @@ def _draw_top_view(ax, model: StageModel, m: MotorPositions, layout: SampleLayou
     ax.set_title(title, fontsize=9, color=C_BEAM if hits else "k")
 
 
-def _draw_sample_plane(ax, model: StageModel, m: MotorPositions, layout: SampleLayout, result: BeamResult) -> None:
+@dataclass
+class PlatePhoto:
+    """A plate photo resampled on the plate grid (alignment.photo.rectify): pixel (row, col) has its centre at
+    u = u0 + (col + 0.5) / px_per_mm, v = v1 - (row + 0.5) / px_per_mm; `valid` False where the photo has nothing."""
+
+    pixels: np.ndarray  # (rows, cols, 3) uint8
+    valid: np.ndarray  # (rows, cols) bool
+    u0: float
+    v1: float
+    px_per_mm: float
+    label: str = ""
+
+    def rgba(self, alpha: float = 1.0) -> np.ndarray:
+        a = np.where(self.valid, int(round(255 * alpha)), 0).astype(np.uint8)
+        return np.dstack([self.pixels, a])
+
+    @property
+    def extent(self) -> tuple[float, float, float, float]:
+        rows, cols = self.valid.shape
+        return (self.u0, self.u0 + cols / self.px_per_mm, self.v1 - rows / self.px_per_mm, self.v1)
+
+
+def plate_to_axes(model: StageModel, m: MotorPositions) -> Affine2D:
+    """Plate (u, v) -> sample plane axes (ST, SZ): the affine map of _draw_sample_plane's to_xy."""
+    c = model.config
+
+    def to_xy(u, v):
+        q = model.stage_frame(m, u, v)
+        return np.array([c.st0 - q[0], c.sz0 - q[1]])
+
+    o = to_xy(0.0, 0.0)
+    eu, ev = to_xy(1.0, 0.0) - o, to_xy(0.0, 1.0) - o
+    return Affine2D(np.array([[eu[0], ev[0], o[0]], [eu[1], ev[1], o[1]], [0.0, 0.0, 1.0]]))
+
+
+def _draw_sample_plane(ax, model: StageModel, m: MotorPositions, layout: SampleLayout, result: BeamResult,
+                       photo: PlatePhoto | None = None) -> None:
     c = model.config
     plate = layout.plate
 
@@ -192,7 +233,11 @@ def _draw_sample_plane(ax, model: StageModel, m: MotorPositions, layout: SampleL
         return poly([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], **kw)
 
     outline = poly(plate.outline(), fc=C_BASE, ec="k", lw=0.8)
-    rect(plate.riser_bounds(), fc=C_RISER, ec="k", lw=0.8)
+    riser = rect(plate.riser_bounds(), fc=C_RISER, ec="k", lw=0.8)
+    if photo is not None:  # on the riser, under the samples (which are then only outlined)
+        im = ax.imshow(photo.rgba(), extent=photo.extent, origin="upper", interpolation="bilinear", zorder=1.5,
+                       transform=plate_to_axes(model, m) + ax.transData)
+        im.set_clip_path(Polygon(riser, closed=True, transform=ax.transData))
     extra = [outline]
     if plate.contact_block:
         extra.append(rect(plate.contact_block, fc=C_BLOCK, ec="k", lw=0.8))
@@ -201,12 +246,18 @@ def _draw_sample_plane(ax, model: StageModel, m: MotorPositions, layout: SampleL
         for u, v in plate.screws:
             ax.add_patch(Circle(to_xy(u, v), plate.screw_diameter / 2, fc=C_SCREW, ec="k", lw=0.6))
     for s in layout.samples:
-        xy = rect(s.bounds(), fc=C_SAMPLE, ec="k", lw=0.8, alpha=0.9)
-        ax.text(*xy.mean(axis=0), s.name, fontsize=7, ha="center", va="center")
+        if photo is None:
+            xy = rect(s.bounds(), fc=C_SAMPLE, ec="k", lw=0.8, alpha=0.9)
+            ax.text(*xy.mean(axis=0), s.name, fontsize=7, ha="center", va="center")
+        else:
+            # outline only, name at a corner (outside): the photo inside stays visible
+            xy = rect(s.bounds(), fc="none", ec=C_SAMPLE, lw=1.6, zorder=2)
+            ax.text(*xy[3], s.name, fontsize=7, ha="left", va="bottom", zorder=3, clip_on=True,
+                    bbox=dict(boxstyle="round,pad=0.1", fc="white", ec="none", alpha=0.6))
         for d in s.devices:
             p = to_xy(*d.position(s))
-            ax.plot(*p, "o", mfc="white", mec=C_DEVICE, ms=5, mew=1.5)
-            ax.text(p[0], p[1], f"  {d.name}", color=C_DEVICE, fontsize=7, va="bottom")
+            ax.plot(*p, "o", mfc="white", mec=C_DEVICE, ms=5, mew=1.5, zorder=3)
+            ax.text(p[0], p[1], f"  {d.name}", color=C_DEVICE, fontsize=7, va="bottom", zorder=3)
 
     # SRn axis, analyzer focus (projected along the surface normal) and beam spot
     ax.plot(*to_xy(c.srn_axis_u, c.srn_axis_v), "o", mfc="none", mec=C_SRN_AXIS, ms=9, mew=1.5)
@@ -228,7 +279,8 @@ def _draw_sample_plane(ax, model: StageModel, m: MotorPositions, layout: SampleL
     ax.set_ylabel("SZ (mm)")
     ax.grid(alpha=0.25)
     ax.set_title(
-        f"Sample plane, front view   SRn = {m.srn:g}°\nSZ = {m.sz:.4f}   PIX = {m.pix:g}   PIY = {m.piy:g}",
+        f"Sample plane, front view   SRn = {m.srn:g}°\nSZ = {m.sz:.4f}   PIX = {m.pix:g}   PIY = {m.piy:g}"
+        + (f"\nphoto on the riser: {photo.label}" if photo is not None and photo.label else ""),
         fontsize=9,
     )
     # legend with the same markers and colours as drawn
@@ -244,17 +296,19 @@ def _draw_sample_plane(ax, model: StageModel, m: MotorPositions, layout: SampleL
 def draw_schematic(
     fig, model: StageModel, m: MotorPositions, layout: SampleLayout, result: BeamResult, optic_type: str = "optic",
     collision: CollisionGeometry | None = None, hits: tuple[str, ...] = (), fixed_y: float = 0.0,
+    photo: PlatePhoto | None = None,
 ):
     """Draw both views; returns (top view axes, sample plane axes).
 
     `collision`: the analyzer / optic solids drawn in the top view (default: those for `optic_type`);
     `hits`: names of the solids the plate collides with, drawn in red; `fixed_y`: focus at the optics
-    reference along the beam, where the fixed solids (OSA) sit."""
+    reference along the beam, where the fixed solids (OSA) sit; `photo`: a plate photo laid on the riser in the
+    sample plane view (None: not shown)."""
     fig.clear()
     ax_top, ax_plane = fig.subplots(1, 2)
     _draw_top_view(ax_top, model, m, layout, result, optic_type, collision or default_geometry(optic_type), tuple(hits),
                    fixed_y)
-    _draw_sample_plane(ax_plane, model, m, layout, result)
+    _draw_sample_plane(ax_plane, model, m, layout, result, photo)
     fig.tight_layout()
     return ax_top, ax_plane
 

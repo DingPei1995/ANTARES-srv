@@ -384,9 +384,35 @@ def make_table(columns: list[str]) -> QtWidgets.QTableWidget:
     # the spare width goes to the name, not to the status ("ok" or the warnings)
     header.setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
     table.horizontalHeaderItem(len(columns) - 1).setToolTip(
-        "Check of the placement: “ok”, or what is wrong (outside the sample area / substrate, overlapping)")
+        "Check of the placement: “ok”, or what is wrong (not on the sample area, device outside its substrate, "
+        "overlapping).\nA substrate hanging past the sample-area edge is fine (“ok; extends past the sample area edge”).")
     table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
     return table
+
+
+def top_view_question(parent=None):
+    """The question Load from photo asks first: (message box, "Top view" button, "At an angle" button)."""
+    box = QtWidgets.QMessageBox(parent)
+    box.setWindowTitle("Samples from a photo")
+    box.setIcon(QtWidgets.QMessageBox.Question)
+    box.setText("<b>Is the plate photo a top view?</b>")
+    box.setInformativeText(
+        "Top view: taken from straight above; the 4 riser corners (or 2 neighbouring ones) register it.\n"
+        "At an angle: the 4 riser corners and at least 2 other plate corners (back plate, tab, chamfer, contact "
+        "block) are marked on the photo and on the plate model; a camera model corrects the perspective.")
+    yes = box.addButton("Top view", QtWidgets.QMessageBox.YesRole)
+    no = box.addButton("At an angle", QtWidgets.QMessageBox.NoRole)
+    box.addButton(QtWidgets.QMessageBox.Cancel)
+    box.setDefaultButton(yes)
+    return box, yes, no
+
+
+def ask_top_view(parent=None) -> bool | None:
+    """Load from photo: is the plate photo a top view (True) or taken at an angle (False)? None: cancelled."""
+    box, yes, no = top_view_question(parent)
+    box.exec() if hasattr(box, "exec") else box.exec_()
+    clicked = box.clickedButton()
+    return True if clicked is yes else False if clicked is no else None
 
 
 class PlateEditor(QtWidgets.QWidget):
@@ -719,8 +745,11 @@ class PlateEditor(QtWidgets.QWidget):
     def samples_from_photo(self) -> None:
         from .photo_dialog import PhotoImportDialog
 
+        top_view = ask_top_view(self)
+        if top_view is None:
+            return
         dialog = PhotoImportDialog(self.layout_model.plate, self.height_box.value(),
-                                   [s.name for s in self.layout_model.samples], self)
+                                   [s.name for s in self.layout_model.samples], self, top_view=top_view)
         if dialog.exec_() if hasattr(dialog, "exec_") else dialog.exec():
             self.import_samples(dialog.samples(), dialog.replace_existing())
 
@@ -1048,9 +1077,10 @@ class PlateEditor(QtWidgets.QWidget):
         self._updating_table = True
         for row, s in enumerate(self.layout_model.samples):
             warnings = self.layout_model.warnings(s)
+            notes = self.layout_model.notes(s)  # no problem (e.g. a wafer hanging past the riser): not red
             self.items[id(s)].sync_from_sample(ok=not warnings)
             status = self.table.item(row, len(COLUMNS) - 1)
-            status.setText("; ".join(warnings) or "ok")
+            status.setText("; ".join(warnings) or "; ".join(["ok"] + notes))
             status.setToolTip(status.text())
             status.setForeground(QtGui.QBrush(QtGui.QColor("#c00000" if warnings else "#207020")))
         for row, (s, d) in enumerate(self._device_rows):
