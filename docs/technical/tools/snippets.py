@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Code excerpts shown in the technical document. They are taken from the PythonVersion sources and
-shortened ("..." marks removed lines). The same excerpts are used in the English and French documents."""
+shortened ("..." marks removed lines). Used by the three parts (content_architecture.py, content_ui.py, content_ai.py)."""
 
 S = {}
 

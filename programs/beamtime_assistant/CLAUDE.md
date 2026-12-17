@@ -34,8 +34,9 @@ the agent's have Python Control's look, `ui/look.py`) and stays hidden (no icon 
 assistant card (`ui.ai_assistant` false on the servers): keep both working with the Assistant, never show them there
 unless asked. Otherwise, after a change visible in a window, run `QT_QPA_PLATFORM=offscreen python src/beamtime_assistant/twin/screenshots.py`
 and update the user guide, `docs/beamtime_assistant/USER_GUIDE.md` at the top of ANTARES-srv. The technical
-document of both programs is `docs/technical/` there (built from `docs/technical/tools/content_en.py`): update its
-Beamtime Assistant part when the architecture changes.
+documents of both programs are `docs/technical/` there (three parts, `docs/technical/README.md`): Part 1
+(`content_architecture.py`) when the Assistant's architecture changes, Part 2 (`content_ui.py`) when its windows
+change, Part 3 (`content_ai.py`) when its agent changes.
 
 ## Agent interface: ARPES viewer is the reference
 

@@ -189,6 +189,11 @@ server (its line "waits: a scan runs in another Data acquisition program").
 - Salsa features kept for later (`docs/python_control/SALSA_REFERENCE.md` section 2): motor vs diode / Io scans,
   mono x undulator maps, gas cell, XIA, MCP ROI counters / parser for SigRay vs MCP. Not wanted now (owner 2026-12-16).
 
+- Two small changes that would make changes without AI help easier (found while writing the technical document's
+  Part 2, 2026-12-17; owner to decide): (1) the cards and left-hand sections of Data acquisition from a JSON file
+  instead of the lists in `ui/acquisition.py`; (2) `add_devices` in `config/tango_corrections.json`, so that a new
+  Tango device (not in COOX) does not need an edit of the extracted `data/interface.json`.
+
 ## 3. Facts about srv11 / srv12
 
 - Printing (srv12, 2026-12-16): CUPS, one queue `antares-printer1` = the HP Color LaserJet Enterprise M554 (lpd,
@@ -218,6 +223,10 @@ After an upstream change (only ARPES-viewer and ANTARES-stage-alignment, UPSTREA
 this repository, `programs/beamtime_assistant/devtools/sync_upstream.py --only viewer` / `--only stage`, and for
 ANTARES-stage-alignment also `programs/python_control/tools/sync_stage_model.py --stage <checkout>`; then the tests,
 commit, merge into main.
+
+Technical documents (three parts since 2026-12-17, `docs/technical/README.md`): Part 2 (`content_ui.py`) with every
+new, removed or moved function; Part 1 only for architecture, deployment or hardware procedures; Part 3 when the
+AI assistant work resumes. `cd docs/technical/tools && python build_pdf.py`.
 
 ## 5. Rules
 

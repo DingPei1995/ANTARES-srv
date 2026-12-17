@@ -12,6 +12,20 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-17
 
+- **Technical document split into three documents** (owner: the single document was largely out of date and every
+  change meant updating a long document). `docs/technical/` now has Part 1 *Architecture and hardware maintenance*
+  (stable: UI -> Python -> Gateway -> PyTango, the scan engine underneath, data, safety, deployment, and a new
+  chapter on what to edit when the hardware changes - a motor replaced with the same or a new Tango name, a new
+  scan axis, detector or device), Part 2 *User interface and functions* (changes often; written for changes
+  without AI help: what can be changed where, `config/layout.json` keys and recipes, the Data acquisition cards,
+  scan forms built from their fields, the modules of a scan (generic Plan), a worked example of a new scan - run
+  in simulation while writing it -, the Data viewer, the Beamtime Assistant's windows, the catalogue of today's
+  functions, the checklist after a change) and Part 3 *AI assistant and agent interfaces* (what exists, safety,
+  configuration, what SOLEIL must allow, the steps to open it). Volatile facts (test counts, dates of features) left
+  out of Part 1. `python build_pdf.py` builds the three (`architecture | ui | ai` for one); index in
+  `docs/technical/README.md`; the former single document and the unmaintained French text moved to
+  `docs/technical/archive/`. CLAUDE.md files and READMEs point to the three parts.
+
 - **Drift correction hidden** (owner: too many cases not covered yet, e.g. beam damage that changes the SPEM
   itself, so a comparison with the reference could "find" a drift that is not one). New switch
   `position_lock.drift.offered` (false): the Data acquisition window no longer shows *Keep sample point (drift)*

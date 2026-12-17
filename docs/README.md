@@ -5,7 +5,7 @@ Since 2026-12-02 the documentation of the two programs of this repository is her
 
 | Folder | Content |
 |---|---|
-| `technical/` | **The technical document** of both programs, for maintenance: `ANTARES-srv_Technical_Document_EN.pdf` (architecture, how each part works and where it is in the code, safety, data, deployment on srv11 / srv12, how to change and test things). Built from `technical/tools/` (`python build_pdf.py en`). `archive/`: the former document of Python Control alone (17 Nov 2026, English and French) |
+| `technical/` | **The technical documents** of both programs, in three parts (since 2026-12-17; `technical/README.md`): Part 1 architecture and hardware maintenance, Part 2 user interface and functions (how to change them without AI help), Part 3 AI assistant and agent interfaces. Built from `technical/tools/` (`python build_pdf.py`). `archive/`: former versions |
 | `python_control/` | Python Control: window tree, screenshots, acquisition modes |
 | `beamtime_assistant/` | The Beamtime Assistant: the user guide (`USER_GUIDE.md`) and its images |
 

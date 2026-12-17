@@ -1,14 +1,19 @@
 # -*- coding: utf-8 -*-
-"""Builds the technical document of ANTARES-srv (Python Control and the Beamtime Assistant) as PDF.
+"""Builds the technical documents of ANTARES-srv (Python Control and the Beamtime Assistant) as PDF: three documents,
+each kept up to date on its own (owner, 2026-12-17):
 
-    python diagrams.py en        -> figures/en (run first when a diagram changed)
-    python build_pdf.py en       -> <ANTARES-srv>/docs/technical/ANTARES-srv_Technical_Document_EN.pdf
-    python preview.py <pdf> <folder>   contact sheets for a visual check
+    Part 1  Architecture and hardware maintenance      content_architecture.py   (stable: changes rarely)
+    Part 2  User interface and functions: how to change them   content_ui.py     (changes with the functions)
+    Part 3  AI assistant and agent interfaces          content_ai.py             (waits for SOLEIL's permission)
 
-Content: content_en.py (text; content_fr.py is the French text of the former document of Python Control alone, not
-maintained), snippets.py (code excerpts). Images: "shot" = docs/python_control/screenshots (Python Control's tests
-with --shots), "asset" = a path from the top of ANTARES-srv (e.g. docs/beamtime_assistant/images/...), "fig" =
-figures/<lang>. Fonts: Arial / Consolas on Windows, else Liberation Sans / Mono (the same metrics) or DejaVu.
+    python build_pdf.py                  -> all three, in <ANTARES-srv>/docs/technical/
+    python build_pdf.py ui               -> one of them (architecture | ui | ai)
+    python diagrams.py en                -> figures/en (run first when a diagram changed)
+    python preview.py <pdf> <folder>     contact sheets for a visual check
+
+Text: content_<part>.py; code excerpts: snippets.py. Images: "shot" = docs/python_control/screenshots (Python
+Control's tests with --shots), "asset" = a path from the top of ANTARES-srv (e.g. docs/beamtime_assistant/images/...),
+"fig" = figures/en. Fonts: Arial / Consolas on Windows, else Liberation Sans / Mono (the same metrics) or DejaVu.
 Needs reportlab, matplotlib, pypdfium2 (preview). Developer tool.
 """
 import importlib
@@ -253,10 +258,13 @@ def pop_heading(story):
     return None
 
 
-def build(lang):
-    content = importlib.import_module("content_%s" % lang)
+PARTS = {"architecture": "content_architecture", "ui": "content_ui", "ai": "content_ai"}
+
+
+def build(part):
+    content = importlib.import_module(PARTS[part])
     meta, blocks = content.META, content.BLOCKS
-    figures = os.path.join(HERE, "figures", lang)
+    figures = os.path.join(HERE, "figures", "en")
     os.makedirs(OUT, exist_ok=True)
     out = os.path.join(OUT, meta["file"])
     doc = Doc(out, meta)
@@ -334,5 +342,10 @@ def build(lang):
 
 if __name__ == "__main__":
     sys.path.insert(0, HERE)
-    for lang in (sys.argv[1:] or ["en"]):
-        build(lang)
+    wanted = sys.argv[1:] or ["all"]
+    if any(w in ("all", "en") for w in wanted):         # "en": the former command, still accepted
+        wanted = list(PARTS)
+    for part in wanted:
+        if part not in PARTS:
+            raise SystemExit("unknown part %r: one of %s, or all" % (part, ", ".join(PARTS)))
+        build(part)

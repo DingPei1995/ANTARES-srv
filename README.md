@@ -8,7 +8,7 @@ made once by `install.sh`. srv11 and srv12 share the home folder, so one install
 |---|---|
 | `programs/python_control/` | ANTARES Python Control: main panel, every panel, Data acquisition, Data viewer |
 | `programs/beamtime_assistant/` | The Beamtime Assistant (ANTARES Beamtime Advisor): Data storage (the data connection), Current optics, Samples & devices and Targets & positions (QuickAlignment), ARPES viewer, Data acquisition (the only place it is opened from), Motor positions |
-| `docs/` | **Documentation of both programs** (since 2026-12-02): `docs/technical/ANTARES-srv_Technical_Document_EN.pdf` (the technical document, for maintenance; built by `docs/technical/tools/`), `docs/python_control/` (window tree, screenshots), `docs/beamtime_assistant/USER_GUIDE.md` (user guide) |
+| `docs/` | **Documentation of both programs** (since 2026-12-02): `docs/technical/` (the technical documents in three parts: architecture and hardware maintenance, user interface and functions, AI assistant; built by `docs/technical/tools/`), `docs/python_control/` (window tree, screenshots), `docs/beamtime_assistant/USER_GUIDE.md` (user guide) |
 | `launchers/` | One `.sh` per program (double-click, or from a terminal) |
 | `install.sh` | Makes / updates the conda environment, puts the icons on the desktop |
 | `check.sh` | Read-only check of everything; writes a report to send |
