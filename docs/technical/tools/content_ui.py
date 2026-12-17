@@ -59,8 +59,8 @@ BLOCKS = [
         ["Scan axes, limits, default ranges, analyser, detectors, defaults of the functions", "`config/acquisition.json`", "JSON"],
         ["What the NeXus file records", "card *Data format* in Data acquisition", "window"],
         ["The fields of a scan form, their defaults, a new parameter", "`acquisition/scans.py` (the `fields` of the scan)", "Python, a list of dicts"],
-        ["The cards of Data acquisition (which, order, staff only)", "`ui/acquisition.py` (top of the file and `AcquisitionWindow.__init__`)", "Python, lists"],
-        ["A new scan", "`acquisition/scans.py` (a class) + `ui/acquisition.py` (its card)", "Python (section 6)"],
+        ["The cards of Data acquisition (which, order, texts, staff only) and the list on its left", "`config/acquisition_window.json`", "JSON"],
+        ["A new scan", "`acquisition/scans.py` (a class) + `config/acquisition_window.json` (its card)", "Python (section 6) + JSON"],
         ["Beamtime Assistant: settings, ARPES viewer tools, scan templates", "`programs/beamtime_assistant/configs/assistant.json`", "JSON"],
         ["Beamtime Assistant: cards of the main panel", "`ui/main_panel.py` (`specs`)", "Python, a list"],
         ["Colours and fonts of every window", "`widgets/style.py`", "Python constants / Qt style sheet"],
@@ -134,7 +134,8 @@ BLOCKS = [
     ], [2.2, 4.6]),
     ("p", "After an edit: `python tools/print_tree.py` writes the whole window tree to `docs/python_control/UI_TREE.md` "
           "(check where every device is), and the \u201cNot classified yet\u201d window of the main panel lists the "
-          "devices that are in no group. A device that the programs do not know at all (not in `data/interface.json`) "
+          "devices that are in no group. A device that the programs do not know at all (not in `data/interface.json`: "
+          "new hardware) is added in `config/tango_corrections.json` `add_devices` "
           "is a hardware change: Part 1, section 9."),
     ("shot", "06_chamber.png", 0.95, "Main Chamber Positions, built from its groups: one STOP per group, read value and new value + Set on each line, ATK right after the buttons."),
     ("h2", "The other files of the panels"),
@@ -151,16 +152,26 @@ BLOCKS = [
     ("h1", "Data acquisition: the window"),
     ("shot", "20_acquisition.png", 0.9, "Data acquisition: Current optics, During scans, Data storage, the cards; the list of pages on the left."),
     ("h2", "The cards and the pages"),
-    ("p", "The cards and the list on the left are made in `ui/acquisition.py` from short lists at the top of the "
-          "file and in `AcquisitionWindow.__init__`. A scan card takes its title from the scan class "
-          "(`acquisition/scans.py`) and its one line from `CARD_TEXT`."),
-    ("table", ["Name in ui/acquisition.py", "Meaning", "To ..."], [
-        ["`self.entries` (in `__init__`)", "The cards, in order: `scan(\"<scan id>\")` for a scan; `@analyser`, `@custom` (Scan sequence), `@viewer`, `@format` for the others", "add, remove or reorder a card"],
-        ["`STAFF_ONLY`", "Cards shown only in staff mode (header's *Staff mode*)", "make a card staff only, or open it to everyone"],
-        ["`EXCLUSIVE`", "Analyser measurements: one window open at a time, locked while a scan runs", "add a new analyser scan here"],
-        ["`CARD_TEXT`", "The one line under each card's title", "change the text"],
-        ["`groups` (in `__init__`, after the cards)", "The sections of the list on the left (Measurements, Beamline and analyser, Data, Staff only)", "a new card must be in one of them to have a page"],
-    ], [2.0, 3.3, 1.7]),
+    ("p", "The cards, their order and texts, and the list of pages on the left are described in "
+          "`config/acquisition_window.json` (read by `config/acquisition_window.py`). A scan card takes its title and "
+          "description from the scan class (`acquisition/scans.py`) unless the file gives its own."),
+    ("table", ["Key", "Meaning"], [
+        ["`cards`", "The cards in the order of the overview. `key`: a scan id of `acquisition/scans.py`, or `@analyser` (analyser front panel), `@custom` (Scan sequence), `@viewer` (Data viewer), `@format` (Data format)"],
+        ["card `title`, `text`, `nav`, `facts`", "The title; the one line under it; the name in the list on the left; the small grey words at the bottom"],
+        ["card `staff`", "true: shown only in staff mode (the header's *Staff mode*); put these cards last"],
+        ["card `analyser`", "true: a measurement that drives the analyser: only one such window open at a time, and an *Add ...* button in the Scan sequence"],
+        ["`sections`", "The list on the left, in order: `{\"title\", \"keys\": [...], \"staff\"}`; a card in no section goes to *Other*"],
+    ], [1.6, 5.2]),
+    ("table", ["Task", "Edit in config/acquisition_window.json"], [
+        ["Reorder the cards", "Move the entries of `cards`"],
+        ["Remove a card", "Delete its entry (the scan stays usable through the API and the Scan sequence)"],
+        ["Make a card staff only, or open it to everyone", "`\"staff\": true` / delete `staff`"],
+        ["Change a card's text or its name on the left", "`text`, `nav`"],
+        ["A new section on the left", "Add `{\"title\": \"...\", \"keys\": [...]}` to `sections`"],
+    ], [2.4, 4.4]),
+    ("p", "A card naming a scan that does not exist is left out (said in the log); a file that cannot be read "
+          "(a missing comma) gives the usual cards and the status bar of the window says why - check the file with "
+          "`python -m json.tool config/acquisition_window.json`. Test: `tests/test_acquisition_window.py`."),
     ("h2", "The lines above the cards"),
     ("table", ["Line", "Code", "Settings"], [
         ["Acquisition mode", "`_mode_banner`", "`acquisition_mode` (`tango` / `direct`) in `config/acquisition.json`"],
@@ -282,9 +293,9 @@ BLOCKS = [
         "analyser scan, RasterScan for an image) and change it.",
         "**Register it**: add an instance to `ALL` at the end of `scans.py` (`ALL = [..., DiodeScan()]`). The engine, "
         "the API and the MCP server know it from there (`scan_start(\"diode_scan\", ...)`).",
-        "**Its card**: in `ui/acquisition.py` add `scan(\"diode_scan\")` to `self.entries` (or its id to "
-        "`STAFF_ONLY`), a line in `CARD_TEXT`, and its id to a section of `groups`; an analyser scan also to "
-        "`EXCLUSIVE`. In the Scan sequence: `in_queue = True` in the class.",
+        "**Its card**: in `config/acquisition_window.json` add `{\"key\": \"diode_scan\", \"text\": \"...\"}` to "
+        "`cards` (`\"staff\": true` for staff only; `\"analyser\": true` for an analyser scan) and its key to a "
+        "section of `sections`. In the Scan sequence: `in_queue = True` in the class.",
         "**Try it**: `python main.py --simulate`, open the card, *Dry run* (the list of actions, nothing sent), then "
         "a real run on the fake devices; the Data viewer shows the curves.",
         "**Test it**: add a check to `tests/test_acquisition_modes.py` (a dry run of the new scan) and run the tests "
@@ -399,7 +410,8 @@ BLOCKS = [
         ["`config/layout.json`, a panel", "`python tools/print_tree.py`; `QT_QPA_PLATFORM=offscreen python tests/test_ui_panels.py`"],
         ["One-key positions, homing", "`tests/test_presets_interlock.py`"],
         ["A scan, its fields, `config/acquisition.json`", "`tests/test_acquisition_modes.py`, `test_scan_window_fixes.py`, `test_scan_inputs.py` (and the test named after the function, e.g. `test_time_budget.py`)"],
-        ["Data acquisition window", "`tests/test_ui_panels.py`, `test_tab_layout.py`"],
+        ["Data acquisition window, `config/acquisition_window.json`", "`tests/test_acquisition_window.py`, `test_ui_panels.py`, `test_tab_layout.py`"],
+        ["`config/tango_corrections.json` (a new device)", "`tests/test_tango_corrections.py`; on the beamline `tools/readonly_test.py`"],
         ["Data viewer", "`tests/test_viewer.py`"],
         ["The API / MCP (a scan added)", "`python -m mcp_server.catalog --write`; `tests/test_catalog.py`"],
         ["Beamtime Assistant", "`python -m pytest` (in `programs/beamtime_assistant`)"],

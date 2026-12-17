@@ -1,0 +1,53 @@
+{
+  "_comment": [
+    "The cards of the Data acquisition window and the list of pages on its left (ui/acquisition.py; owner 2026-12-17:",
+    "changed without touching the code). Edit, check with  python -m json.tool config/acquisition_window.json , restart.",
+    "",
+    "cards: in the order of the overview. key: the id of a scan of acquisition/scans.py (its title and description",
+    "  come from there), or one of the other pages: @analyser (the analyser front panel), @custom (Scan sequence),",
+    "  @viewer (starts the Data viewer), @format (Data format).",
+    "  title: the card's title (default: the scan's title).  text: the one line under the title (default: the scan's",
+    "  description).  nav: the name in the list on the left (default: the title, cut before ' (' when long).",
+    "  facts: the small grey words at the bottom of the card.",
+    "  staff: true = shown only in staff mode (the header's 'Staff mode'); put these last.",
+    "  analyser: true = a measurement that drives the analyser: only ONE such window open at a time (two forms can",
+    "  never send different settings to the analyser), and an 'Add ...' button in the Scan sequence.",
+    "  A card whose key is not a scan of this program (removed, misspelt) is left out and said in the log.",
+    "  Remove a card: delete its entry (the scan stays usable through the API).",
+    "",
+    "sections: the list on the left, in this order; each names its cards (keys) in order. A card in no section goes",
+    "  to a section 'Other'. staff: true = the section title is shown only in staff mode."
+  ],
+  "cards": [
+    {"key": "@analyser", "title": "Analyser (GenAcqTE.vi)", "nav": "Analyser  \u2197", "facts": "compare with LabVIEW",
+     "text": "The MBS analyser as on the LabVIEW front panel, with its E vs K image."},
+    {"key": "spem", "analyser": true, "facts": "analyser measurement",
+     "text": "Image of the analyser counts: sample stage (rough) or piezo (fine)."},
+    {"key": "focus", "analyser": true, "facts": "analyser measurement",
+     "text": "Focus of the zone plate or capillary: the optic along the beam, the sample across it."},
+    {"key": "map_cut", "analyser": true, "facts": "analyser measurement",
+     "text": "One spectrum per DeflX value at the sample position of each region: a cut or a map."},
+    {"key": "photon_energy", "analyser": true, "facts": "analyser measurement",
+     "text": "Spectra over a range of photon energies (monochromator and undulator together)."},
+    {"key": "@custom", "title": "Scan sequence (combine scans)", "nav": "Scan sequence",
+     "text": "The scans above combined, run one after the other."},
+    {"key": "beamline_alignment", "facts": "Tango only",
+     "text": "M1A against the two photodiodes (C05, CX0)."},
+    {"key": "@viewer", "title": "Data viewer", "nav": "Data viewer  \u2197", "facts": "separate program",
+     "text": "Curves, images and spectra of the scans: a program of its own."},
+    {"key": "@format", "title": "Data format", "nav": "Data format  \u2197", "facts": "settings of the files",
+     "text": "What the NeXus file records about the beamline."},
+    {"key": "motor_scan", "staff": true, "analyser": true, "facts": "analyser measurement",
+     "text": "One or two axes (any motor, DeflX, hv) against the analyser."},
+    {"key": "sigray_mcp", "staff": true,
+     "text": "Capillary alignment: PI X x PI Z against the MCP intensity."},
+    {"key": "beamline_scan", "staff": true,
+     "text": "Any one or two motors against any detectors (beamline optics checks)."}
+  ],
+  "sections": [
+    {"title": "Measurements", "keys": ["spem", "focus", "map_cut", "photon_energy", "@custom"]},
+    {"title": "Beamline and analyser", "keys": ["beamline_alignment", "@analyser"]},
+    {"title": "Data", "keys": ["@format", "@viewer"]},
+    {"title": "Staff only", "staff": true, "keys": ["motor_scan", "sigray_mcp", "beamline_scan"]}
+  ]
+}

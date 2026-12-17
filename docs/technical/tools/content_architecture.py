@@ -302,7 +302,8 @@ BLOCKS = [
           "attributes and commands, the equipment, the screens and pictures. It is **not edited by hand**: what the "
           "real system showed to be different (attributes removed, read-only, of another type, renamed commands, "
           "commands needing an argument, attributes to add) is in `config/tango_corrections.json`, applied when the "
-          "file is loaded (`config/corrections.py`). Section 9 says what to do for a device that is new."),
+          "file is loaded (`config/corrections.py`). A device that is not in it at all (new hardware) is added there "
+          "too, in `add_devices` (section 9), so the extracted file stays as it was."),
     ("h2", "Encoding of units"),
     ("p", "The SOLEIL C++ device servers send texts such as `\u00b0C` and `\u00b5m` in latin-1, which PyTango "
           "decodes as strict UTF-8. The backend sets `ORBnativeCharCodeSet=UTF-8` before `tango` is imported, so that "
@@ -522,10 +523,10 @@ BLOCKS = [
           "read-only test (section 11), then a short Motor scan of that axis."),
     ("h2", "A motor replaced, new Tango name"),
     ("ul", [
-        "**The device:** if it is not in `data/interface.json` (all COOX devices are), add its entry there by copying "
-        "the entry of a similar motor and changing `device` and `title` (the extraction from COOX is not run again, "
-        "so the file is the reference; note it in `CHANGELOG.md`). Attributes missing or different: "
-        "`config/tango_corrections.json`.",
+        "**The device:** if it is not in `data/interface.json` (all COOX devices are), add it to `add_devices` in "
+        "`config/tango_corrections.json`, usually `like` a motor of the same kind, whose attributes and commands are "
+        "copied (example below); `data/interface.json` itself is never edited. Attributes missing or different: the "
+        "`devices` corrections of the same file.",
         "**Panels:** in `config/layout.json` replace the old name in its group's `devices`, in `labels` (its "
         "displayed name) and, if the old device is gone, add it to `exclude` with a reason (else it appears in "
         "\u201cNot classified yet\u201d).",
@@ -537,6 +538,18 @@ BLOCKS = [
         "**Check:** `python tools/print_tree.py` (the window tree shows where it is), the tests of Part 2's checklist, "
         "the read-only test on the beamline, then one move and one short scan.",
     ]),
+    ("code", '"add_devices": {\n'
+             '    "i12-m-cx1/ex/sample-mt_st2": {\n'
+             '        "like": "i12-m-cx1/ex/sample-mt_st",      # copy its attributes and commands\n'
+             '        "title": "SAMPLE-MT_ST2", "section": "CX1",\n'
+             '        "attrs": {"velocity": "number", "offset": {"kind": "number", "editable": true}},\n'
+             '        "commands": ["Stop", "On"]\n'
+             '    }\n'
+             '}',
+     "config/tango_corrections.json - a new device (example; comments added here, JSON has none)"),
+    ("p", "Without `like` the device has only the attributes and commands listed (`kind`: number, string or bool; "
+          "read only unless `editable`). It then appears in \u201cNot classified yet\u201d until a group of "
+          "`config/layout.json` names it. Test: `tests/test_tango_corrections.py`."),
     ("h2", "A new motor that scans should use"),
     ("p", "Add an entry to `motors.axes` in `config/acquisition.json` - the name the scans will use, then `device`, "
           "`attribute`, `limits`, `unit` (copy a similar axis). It is then offered in the Motor scan and the "
@@ -559,7 +572,8 @@ BLOCKS = [
         "**A photodiode used by Beamline Alignment / the M1A correction:** `diodes` in `config/acquisition.json` "
         "(`{label: {device, attribute, label}}`).",
         "**The MCP camera:** `mcp` (camera device, exposure / image / frame attributes, commands, states).",
-        "**Shown in a panel:** the device in `config/layout.json` (and `data/interface.json` if new).",
+        "**Shown in a panel:** the device in `config/layout.json` (and in `add_devices` of "
+        "`config/tango_corrections.json` if it is new).",
     ]),
     ("h2", "The analyser, the shutter, the front end, the photon energy"),
     ("table", ["Hardware", "Where (config/acquisition.json)"], [

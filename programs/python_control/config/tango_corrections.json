@@ -1,5 +1,7 @@
 {
   "_comment": "Corrections from the REAL Tango system, applied to data/interface.json when it is loaded (config/corrections.py). data/interface.json itself comes from the COOX project and is not edited, so a new extraction keeps these corrections. Source of every line: read-only test on antares-pc6, 2026-11-12 (logs/tango_test/error_log_20261112_142801.log).",
+  "_add_devices": "add_devices (owner, 2026-12-17): Tango devices that are NOT in data/interface.json (new hardware, not in COOX), so that the extracted file is never edited by hand. One entry per device: {\"like\": a device of data/interface.json whose attributes and commands are copied (e.g. a motor of the same kind), \"title\", \"section\" (chamber, e.g. CX1), \"module\", \"attrs\": {name: kind (read only) or {\"kind\": \"number\", \"editable\": true}}, \"commands\": [names]}. Then place it in config/layout.json (and config/acquisition.json motors.axes for a scan axis). Example (not used): \"i12-m-cx1/ex/new-motor\": {\"like\": \"i12-m-cx1/ex/sample-mt_st\", \"title\": \"NEW-MOTOR\", \"commands\": [\"Stop\"]}. A device already in data/interface.json is left as it is. config/corrections.py.",
+  "add_devices": {},
   "devices": {
     "ans/ca/machinestatus": {
       "remove_attrs": [

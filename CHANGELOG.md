@@ -12,6 +12,17 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-17
 
+- **Changes without AI help made easier** (owner asked for the two changes proposed while writing the technical
+  document's Part 2). (1) The cards of Data acquisition - which, order, title / text, staff only, analyser
+  measurement - and the sections of its list on the left are now in `config/acquisition_window.json`
+  (`config/acquisition_window.py`) instead of lists in `ui/acquisition.py`; the window is unchanged. A card naming
+  an unknown scan is left out (log); a broken file gives the usual cards and the status bar says why. While a scan
+  runs, its own card stays open for every scan with a card (the Beamline scan was missing from the old list). (2)
+  `add_devices` in `config/tango_corrections.json` adds a Tango device that is not in `data/interface.json` (new
+  hardware), usually `like` a device of the same kind, so the extracted file is never edited. New tests
+  `tests/test_acquisition_window.py` (15 checks) and `tests/test_tango_corrections.py` (11); Parts 1 and 2 of the
+  technical document updated.
+
 - **Technical document split into three documents** (owner: the single document was largely out of date and every
   change meant updating a long document). `docs/technical/` now has Part 1 *Architecture and hardware maintenance*
   (stable: UI -> Python -> Gateway -> PyTango, the scan engine underneath, data, safety, deployment, and a new

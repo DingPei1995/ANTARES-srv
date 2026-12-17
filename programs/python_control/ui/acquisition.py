@@ -3,7 +3,8 @@
 The Data acquisition program (Data_Acquisition.pyw): its own process, with its
 own Gateway, poller and scan engine. Nothing is shared with the main panel.
 
-Its launcher window has push buttons; each opens its own window:
+Its launcher window has push buttons (cards); each opens its own window. Which cards, their order, texts, staff
+only and the sections of the list on the left: config/acquisition_window.json. Today:
     1 Analyser (GenAcqTE.vi, ui/analyser_page.py)   2 SPEM   3 Focus Scan   4 Map/Cut Scan   5 Photon Energy Scan
     6 Scan sequence (combine the scans above, run one after the other)   7 Beamline Alignment
     8 Data viewer (starts the viewer program, ui/viewer.py)   9 Data format (what the NeXus file records about the
@@ -22,6 +23,7 @@ without ZP / capillary is chosen only at the start (--setup).
 A window reads its devices only while it is open; closing the launcher closes them all.
 """
 import json
+import logging
 import os
 import time
 
@@ -41,25 +43,19 @@ from .windows import BaseWindow, confirm_close
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECORDING_MANAGER = "storage/management/recordingmanager.1"
-TAB_ORDER = ["spem", "focus", "map_cut", "photon_energy", "beamline_alignment", "motor_scan", "sigray_mcp"]
+# The cards, their order, staff only / analyser flags, texts and the sections on the left: config/acquisition_window.json
+# (owner, 2026-12-17: changed without touching the code; config/acquisition_window.py reads it).
+from config import acquisition_window as window_config            # noqa: E402
+
+WINDOW = window_config.load()
 # shown only in staff mode (the header's "Staff mode"), after the other cards
-STAFF_ONLY = ["motor_scan", "sigray_mcp", "beamline_scan"]
+STAFF_ONLY = window_config.staff_only(WINDOW)
 # The measurements that drive the analyser: only ONE of their windows can be open at a time,
 # so that two forms can never send different settings to the analyser.
-EXCLUSIVE = ["spem", "focus", "map_cut", "photon_energy", "motor_scan"]
-SEQUENCE_TITLE = "Scan sequence (combine scans)"
-CARD_TEXT = {"@analyser": "The MBS analyser as on the LabVIEW front panel, with its E vs K image.",
-             "spem": "Image of the analyser counts: sample stage (rough) or piezo (fine).",
-             "focus": "Focus of the zone plate or capillary: the optic along the beam, the sample across it.",
-             "map_cut": "One spectrum per DeflX value at the sample position of each region: a cut or a map.",
-             "photon_energy": "Spectra over a range of photon energies (monochromator and undulator together).",
-             "@custom": "The scans above combined, run one after the other.",
-             "beamline_alignment": "M1A against the two photodiodes (C05, CX0).",
-             "@viewer": "Curves, images and spectra of the scans: a program of its own.",
-             "@format": "What the NeXus file records about the beamline.",
-             "motor_scan": "One or two axes (any motor, DeflX, hv) against the analyser.",
-             "sigray_mcp": "Capillary alignment: PI X x PI Z against the MCP intensity.",
-             "beamline_scan": "Any one or two motors against any detectors (beamline optics checks)."}
+EXCLUSIVE = window_config.analyser_cards(WINDOW)
+SEQUENCE_TITLE = next((c["title"] for c in WINDOW["cards"] if c["key"] == "@custom" and c["title"]),
+                      "Scan sequence (combine scans)")
+CARD_TEXT = {c["key"]: c["text"] for c in WINDOW["cards"] if c["text"]}
 
 
 def summary_of(scan_id, params):
@@ -123,7 +119,7 @@ class QueuePage(QWidget):
         left = QVBoxLayout()
         adds = QHBoxLayout()
         self.staff_buttons = []
-        for scan_id in EXCLUSIVE:
+        for scan_id in [k for k in EXCLUSIVE if k in schemas]:
             button = QPushButton("Add %s..." % self.titles[scan_id])
             button.setObjectName("command")
             button.setToolTip("Opens the %s window to set it up; its button 'Add these settings to the scan "
@@ -944,23 +940,30 @@ class AcquisitionWindow(BaseWindow):
     def __init__(self, ctx):
         super(AcquisitionWindow, self).__init__(ctx, "Data acquisition", "acquisition", None, standalone=True)
         self.schemas = {s["id"]: s for s in ctx.scans.describe()}
-        self.entries = [("@analyser", "Analyser (GenAcqTE.vi)", "The MBS analyser program as on its front panel: "
-                         "region parameters, deflectors, detector window and parameters, scales, Start / Stop, "
-                         "and the image E vs K. Compare it with LabVIEW; Set here.")]
-        scan = lambda sid: (sid, self.schemas[sid]["title"], self.schemas[sid]["description"])   # noqa: E731
-        self.entries += [scan(sid) for sid in ("spem", "focus", "map_cut", "photon_energy")]
-        self.entries += [("@custom", SEQUENCE_TITLE, "Combine the scans above (SPEM, Focus, Map/Cut, Photon energy; "
-                          "photon energy / polarisation steps) into one sequence, run one after the other."),
-                         scan("beamline_alignment"),
-                         ("@viewer", "Data viewer", "Curves, images and spectra of the running scan and of saved "
-                          "results. A separate program with its own memory: large data cannot slow the control "
-                          "windows down. It also opens by itself when a scan has its first data."),
-                         ("@format", "Data format", "What the NeXus file records about the beamline: at the start "
-                          "of each scan (as COOX's files) and at every point (e.g. the sample temperature along a "
-                          "scan). Default: the configuration; edit and Save for the next scans.")]
-        self.entries += [scan(sid) for sid in STAFF_ONLY]   # last, and only in staff mode
-        # one line per card (owner, 2026-12-14: no long texts; the user guide, section 8b, and the README describe them)
-        self.entries = [(key, title, CARD_TEXT.get(key, text)) for key, title, text in self.entries]
+        # the cards, in order (config/acquisition_window.json); a scan's title and description come from scans.py
+        defaults = {"@analyser": ("Analyser (GenAcqTE.vi)", "The MBS analyser program as on its front panel: "
+                                  "region parameters, deflectors, detector window and parameters, scales, Start / "
+                                  "Stop, and the image E vs K. Compare it with LabVIEW; Set here."),
+                    "@custom": (SEQUENCE_TITLE, "Combine the scans above into one sequence, run one after the other."),
+                    "@viewer": ("Data viewer", "Curves, images and spectra of the running scan and of saved results. "
+                                "A separate program with its own memory: large data cannot slow the control windows "
+                                "down. It also opens by itself when a scan has its first data."),
+                    "@format": ("Data format", "What the NeXus file records about the beamline: at the start of each "
+                                "scan (as COOX's files) and at every point. Default: the configuration; edit and Save "
+                                "for the next scans.")}
+        self.card_config = {}
+        self.entries = []
+        for card in WINDOW["cards"]:
+            key = card["key"]
+            if key in defaults:
+                title, text = defaults[key]
+            elif key in self.schemas and not self.schemas[key].get("queue_only"):
+                title, text = self.schemas[key]["title"], self.schemas[key]["description"]
+            else:
+                logging.getLogger(__name__).warning("config/acquisition_window.json: no scan %r: card left out", key)
+                continue
+            self.card_config[key] = card
+            self.entries.append((key, card["title"] or title, card["text"] or text))
         # the windows of this program; Data storage (the data connection) has no card: the Beamtime Assistant
         # shows it, or, started alone, the button of the data line
         self.keys = [e[0] for e in self.entries if e[0] != "@viewer"] + ["@recording"]
@@ -992,10 +995,7 @@ class AcquisitionWindow(BaseWindow):
         flow = FlowLayout(holder, 0, 12)
         self.buttons = {}
         for key, title, text in self.entries:
-            facts = "analyser measurement" if key in EXCLUSIVE else (
-                "Tango only" if key == "beamline_alignment" else ("separate program" if key == "@viewer" else (
-                    "compare with LabVIEW" if key == "@analyser" else (
-                        "settings of the files" if key == "@format" else ""))))
+            facts = self.card_config[key]["facts"] or ""
             if key in STAFF_ONLY:
                 facts = "staff only" + (" · " + facts if facts else "")
             waiting = (self.schemas.get(key) or {}).get("waiting")
@@ -1044,6 +1044,8 @@ class AcquisitionWindow(BaseWindow):
         else:
             self.scroll.setWidget(page)
             self.fit_to_page(1430, 700, max_width=1450)        # four cards a row
+        if WINDOW.get("problem"):                       # a broken config/acquisition_window.json: said, not fatal
+            self.statusBar().showMessage(WINDOW["problem"], 60000)
         # a scan on the beamline that this program did not start (COOX, through the ScanServer): its state is read
         # while this window is open (real system only; the ScanServer is not simulated)
         self.beamline_scan = None
@@ -1093,24 +1095,20 @@ class AcquisitionWindow(BaseWindow):
         from .shell import PAGE_WIDTH
         self.shell.page_width = PAGE_WIDTH              # the scan pages no wider than they need; the window fits them
         self.shell.scale_cards(self.cards_holder)
-        groups = (("Measurements", [k for k in EXCLUSIVE if k not in STAFF_ONLY] + ["@custom"]),
-                  ("Beamline and analyser", ["beamline_alignment", "@analyser"]),
-                  ("Data", ["@format", "@viewer"]),
-                  ("Staff only", list(STAFF_ONLY)))
+        groups = [(section["title"], section["keys"], section["staff"]) for section in WINDOW["sections"]]
         shown = set()
         self.staff_nav = []
         titles = {e[0]: e for e in self.entries}
-        for section, keys in groups:
+        for section, keys, staff in groups:
             keys = [k for k in keys if k in titles and k not in shown]
             if not keys:
                 continue
             title = self.shell.add_section(section)
-            if section == "Staff only":
+            if staff:
                 self.staff_nav.append(title)
             for key in keys:
                 shown.add(key)
-                name = {"@custom": "Scan sequence", "@viewer": "Data viewer  \u2197",
-                        "@analyser": "Analyser  \u2197", "@format": "Data format  \u2197"}.get(key, titles[key][1])
+                name = self.card_config[key]["nav"] or titles[key][1]
                 if len(name) > 24:                      # e.g. "SigRay vs MCP (capillary alignment)": the card has it all
                     name = name.split(" (")[0]
                 self.shell.add_card(name, self.cards[key], self.buttons[key],
@@ -1135,7 +1133,8 @@ class AcquisitionWindow(BaseWindow):
     def _staff_mode(self, flag):
         try:
             for key in STAFF_ONLY:
-                self.cards[key].setVisible(bool(flag))
+                if key in self.cards:
+                    self.cards[key].setVisible(bool(flag))
             for title in getattr(self, "staff_nav", []):
                 title.setVisible(bool(flag))
         except RuntimeError:
@@ -1466,7 +1465,7 @@ class AcquisitionWindow(BaseWindow):
         keep = {"@analyser", "@recording", "@viewer"}   # not Data format: no change of the file during a scan (owner)
         if busy:
             scan = status.get("scan")
-            if scan in TAB_ORDER:
+            if scan in self.cards and not scan.startswith("@"):     # a scan with a card: its own window
                 keep.add(scan)
             elif scan == "custom":
                 keep.add("@custom")
