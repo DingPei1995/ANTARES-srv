@@ -110,7 +110,8 @@ def config():
     lock = cfg.setdefault("position_lock", {})
     lock["m1a"] = dict(lock.get("m1a") or {}, check_every_s=0.0, settle_s=0.0, reads=2, read_interval_s=0.0,
                        after_beam_back_s=0.0)
-    lock["drift"] = dict(lock.get("drift") or {}, check_every_s=0.0, max_drift_um=6.0)
+    lock["drift"] = dict(lock.get("drift") or {}, check_every_s=0.0, max_drift_um=6.0,
+                         offered=True)          # hidden in the program (2026-12-17); its code is still tested
     return modes.apply_mode(cfg)
 
 
@@ -248,6 +249,18 @@ def main():
     status = wait_scan(manager)
     check("dry run: said, nothing checked", "[dry run] ticked" in log_text(manager) and
           "reference diode" not in log_text(manager), log_text(manager)[-400:])
+
+    # ---- the drift correction hidden (config position_lock.drift.offered false, owner 2026-12-17): never used
+    backend, gw, manager, fake = setup()
+    manager.config["position_lock"]["drift"]["offered"] = False
+    manager.drift_lock = position_lock.drift_settings(ref, (150.0, 150.0), area, spec)
+    manager.start("map_cut", MAP)
+    status = wait_scan(manager)
+    check("drift correction hidden: a drift setting left in the manager is not used", status["state"] == "finished"
+          and "drift" not in log_text(manager) and not position_lock.drift_offered(manager.config),
+          log_text(manager)[-400:])
+    check("drift correction hidden in the program's own config", not position_lock.drift_offered(
+        json.load(open(os.path.join(ROOT, "config", "acquisition.json"), encoding="utf-8"))))
 
     # ---- both ticked: the mirror heats (diode -10 %) after point 3, the sample drifts after point 5
     backend, gw, manager, fake = setup()
@@ -414,10 +427,12 @@ def ui_tests():
     boxes = {b.text(): b for b in win.findChildren(QCheckBox)}
     restart = boxes.get("Restart after beam loss")
     m1a, drift = boxes.get(position_lock.M1A_LABEL), boxes.get(position_lock.DRIFT_LABEL)
-    check("Data acquisition: the two boxes under 'Restart the scan after a beam loss' (same card), NOT ticked",
+    check("Data acquisition: the M1A box next to 'Restart after beam loss' (same card), NOT ticked",
           restart is not None and m1a is not None and drift is not None and not m1a.isChecked()
           and not drift.isChecked() and m1a.parentWidget() is restart.parentWidget()
           and scans.m1a_lock is False and scans.drift_lock is None, list(boxes))
+    check("Data acquisition: the drift box and its 'Reference ...' button hidden (owner, 2026-12-17)",
+          drift.isHidden() and win.drift_change.isHidden() and not m1a.isHidden())
     m1a.setChecked(True)
     check("ticking the M1A box: the scans use it", scans.m1a_lock is True)
     position_lock_dialog.choose_reference = lambda parent, manager: None
@@ -443,6 +458,7 @@ def ui_tests():
     long_map = json.loads(json.dumps(MAP))
     long_map["regions"][0].update(step_time_ms=60000.0, n_scans=40, deflx_step=0.5)   # 9 x 40 min = 6 h
     asked = []
+    scans.m1a_lock = False                              # ticked above; ticked, no question (the drift one is hidden)
     scan_page.ask_corrections = lambda parent, manager, seconds: asked.append(seconds) or False
     panel = scan_page.RunPanel("map_cut", "Map", ctx, scope, lambda dry: asked.append("started"),
                                items=lambda: [{"scan": "map_cut", "parameters": long_map}])
@@ -452,6 +468,27 @@ def ui_tests():
                                items=lambda: [{"scan": "map_cut", "parameters": MAP}])
     asked[:] = []
     check("Start of a short scan: no question", short.check_long_scan() and not asked, asked)
+    scans.m1a_lock, scans.drift_lock = True, None
+    asked[:] = []
+    check("Start of a 6 h scan with the M1A box ticked: no question (the drift one is hidden)",
+          panel.check_long_scan() and not asked, asked)
+    scans.m1a_lock = False
+    from PyQt5.QtWidgets import QMessageBox
+    seen = []
+
+    def shown(box):
+        seen.append(([b.text() for b in box.findChildren(QCheckBox) if b.parentWidget() and b.parentWidget().isVisibleTo(box)
+                      and not b.isHidden() and b.parentWidget().layout() and b.parentWidget().layout().indexOf(b) >= 0],
+                     box.windowTitle()))
+        return 0
+    real_exec = QMessageBox.exec_
+    QMessageBox.exec_ = shown
+    try:
+        position_lock_dialog.ask_corrections(win, scans, 6 * 3600.0)
+    finally:
+        QMessageBox.exec_ = real_exec
+    check("the long-scan question offers only the M1A correction", seen and seen[0][0] == [position_lock.M1A_LABEL]
+          and seen[0][1] == "Long scan: automatic correction?", seen)
     # ---- Map/Cut: a sample position from the Data viewer's cursor on a SPEM (owner, 2026-12-16)
     from acquisition import livedata
     from ui import viewer as viewer_module

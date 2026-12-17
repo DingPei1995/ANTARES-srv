@@ -238,11 +238,14 @@ def ask_corrections(parent, manager, seconds):
     chosen here), False: go back."""
     from PyQt5.QtWidgets import QMessageBox
     spec = position_lock.config_of(manager.config)
-    box = QMessageBox(QMessageBox.Question, "Long scan: automatic corrections?",
+    offered = position_lock.drift_offered(manager.config)     # the drift correction: hidden since 2026-12-17
+    box = QMessageBox(QMessageBox.Question, "Long scan: automatic correction%s?" % ("s" if offered else ""),
                       "This scan measures for about %.1f h (more than %g h; the moves add to it).\n\nDuring a long "
-                      "scan the beam intensity changes (M1A heats) and the sample drifts. Use the automatic "
-                      "corrections? They act between two points, after the point is saved, and are noted in the "
-                      "data." % (seconds / 3600.0, float(spec["ask_above_h"])), QMessageBox.NoButton, parent)
+                      "scan the beam intensity changes (M1A heats)%s. Use the automatic correction%s? %s between two "
+                      "points, after the point is saved, and %s noted in the data." % (
+                          seconds / 3600.0, float(spec["ask_above_h"]), " and the sample drifts" if offered else "",
+                          "s" if offered else "", "They act" if offered else "It acts",
+                          "are" if offered else "is"), QMessageBox.NoButton, parent)
     m1a = QCheckBox(position_lock.M1A_LABEL)
     m1a.setToolTip(position_lock.M1A_TITLE)
     m1a.setChecked(bool(manager.m1a_lock))
@@ -251,7 +254,10 @@ def ask_corrections(parent, manager, seconds):
     drift.setChecked(bool(manager.drift_lock))
     holder = QVBoxLayout()
     holder.addWidget(m1a)
-    holder.addWidget(drift)
+    if offered:
+        holder.addWidget(drift)
+    else:
+        drift.setChecked(False)
     layout = box.layout()
     from PyQt5.QtWidgets import QWidget
     extra = QWidget()
@@ -264,7 +270,9 @@ def ask_corrections(parent, manager, seconds):
     if box.clickedButton() is not go:
         return False
     manager.m1a_lock = m1a.isChecked()
-    if drift.isChecked() and not manager.drift_lock:
+    if not offered:
+        pass                                            # hidden: left as it is (the scans do not use it)
+    elif drift.isChecked() and not manager.drift_lock:
         settings = choose_reference(parent, manager)
         if settings is None:
             return False

@@ -314,7 +314,7 @@ class RunPanel(QFrame):
 
     def check_long_scan(self):
         """A scan measuring the beam for longer than position_lock.ask_above_h (4 h): asks whether to use the
-        automatic corrections (M1A, drift), unless both are already on. True: go on."""
+        automatic corrections (M1A; the drift one only while it is offered), unless they are already on. True: go on."""
         if self.items is None:
             return True
         try:
@@ -325,7 +325,8 @@ class RunPanel(QFrame):
             seconds = position_lock.expected_seconds(self.manager, items)
         except Exception:                               # noqa: BLE001 (a check that fails never blocks)
             return True
-        if not long_scan(self.manager, seconds) or (self.manager.m1a_lock and self.manager.drift_lock):
+        drift_done = self.manager.drift_lock or not position_lock.drift_offered(self.manager.config)
+        if not long_scan(self.manager, seconds) or (self.manager.m1a_lock and drift_done):
             return True
         return ask_corrections(self, self.manager, seconds)
 

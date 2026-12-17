@@ -357,7 +357,9 @@ when a check fails** (`acquisition/preflight.py`):
     is read again; a change of more than 5 % (up or down) moves M1A, after a short M1A scan (7 x 20 UU), to where the
     diode gives the REFERENCE again (a constant intensity, not the maximum), on the same side of the peak as at the
     start; one correction moves M1A by at most 300 UU (never more than 1000 UU from the M1A of the start). Not in scans that move M1A or the photon energy.
-  - *Keep sample point (drift)* (the drift corrected with a reference SPEM; button "Reference ..."): ticking it asks for a fine SPEM
+  - *Keep sample point (drift)* — **HIDDEN since 2026-12-17** (owner: too many cases not covered yet, e.g. beam
+    damage that changes the SPEM itself; `position_lock.drift.offered` false: no box, not asked, never used by a
+    scan; the code and its test are kept). When offered (the drift corrected with a reference SPEM; button "Reference ..."): ticking it asks for a fine SPEM
     WITH CONTRAST (a file, or the last SPEM) and the measurement point clicked on it (`ui/position_lock_dialog.py`).
     "Find the check area" decides, by testing on that image, the smallest area and coarsest step that still find a
     drift up to 10 um (a flat image, or a point too close to the edge, is refused with the reason); the half width

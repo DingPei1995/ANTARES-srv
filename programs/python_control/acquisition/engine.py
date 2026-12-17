@@ -1465,10 +1465,12 @@ class ScanManager(object):
 
     def _make_position_lock(self, dry):
         """The automatic corrections of this run, when one of their boxes is ticked; never in a dry run or without
-        beam (said in the log)."""
-        if not (self.m1a_lock or self.drift_lock):
+        beam (said in the log). The drift correction only while it is offered (position_lock.drift.offered:
+        hidden since 2026-12-17)."""
+        drift = self.drift_lock if position_lock.drift_offered(self.config) else None
+        if not (self.m1a_lock or drift):
             return None
-        titles = [t for on, t in ((self.m1a_lock, position_lock.M1A_TITLE), (self.drift_lock, position_lock.DRIFT_TITLE))
+        titles = [t for on, t in ((self.m1a_lock, position_lock.M1A_TITLE), (drift, position_lock.DRIFT_TITLE))
                   if on]
         if dry:
             self._log("[dry run] ticked: %s. Nothing is checked in a dry run" % "; ".join(titles))
@@ -1477,10 +1479,9 @@ class ScanManager(object):
             self._log("test setup without beam: %s NOT used" % "; ".join(titles))
             return None
         self._log("ticked: %s. Checked between two points, after the point is saved" % "; ".join(titles))
-        if self.drift_lock:
-            self._log("drift correction: %s" % position_lock.describe(self.drift_lock,
-                                                                      position_lock.config_of(self.config)["drift"]))
-        return position_lock.PositionLock(self, self.m1a_lock, self.drift_lock)
+        if drift:
+            self._log("drift correction: %s" % position_lock.describe(drift, position_lock.config_of(self.config)["drift"]))
+        return position_lock.PositionLock(self, self.m1a_lock, drift)
 
     def _run_plan(self, ctx, plan, dry, single):
         state, message, result_file, done_before = "finished", "", None, 0

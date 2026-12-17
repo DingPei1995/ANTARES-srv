@@ -387,15 +387,14 @@ connection and *Show in the Beamtime Assistant* brings the main panel to the fro
 Above the cards:
 
 - **Current optics** — the same choice as the main panel's (section 2): changing it in one changes it in the other.
-- **During scans** — three boxes, off at every start (their tooltips explain them):
+- **During scans** — two boxes, off at every start (their tooltips explain them):
   - *Restart after beam loss*: a beam loss closes VS.10 and pauses the scan; when the beam is back the scan goes
     back a few points and goes on;
   - *Keep intensity (M1A)*: the photodiode upstream of the main chamber is read every 5 min; a change of more than
     5 % (up or down) is corrected by M1A (at most 300 UU at a time), after the point being measured is saved;
-  - *Keep sample point (drift)*: asks for a fine SPEM with contrast and the point marked on it (**Reference …**);
-    small SPEMs around the point every 10 min bring PI X / PI Y back onto it.
   Without beam nothing is corrected. Every correction is written in the data with the two points it falls between.
-  A scan measuring for more than 4 h asks at its Start whether to use the two corrections.
+  A scan measuring for more than 4 h asks at its Start whether to use the M1A correction. (The drift correction
+  with a reference SPEM is hidden for now: cases such as beam damage changing the SPEM itself are not handled yet.)
 
 | Card | What |
 |---|---|

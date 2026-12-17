@@ -57,7 +57,7 @@ DEFAULTS = {
             "probe_step": 20.0, "probe_points": 7, "settle_s": 0.5, "max_change": 300.0, "max_total_change": 1000.0, "backlash": 0.0,
             "slope_at_start": True, "max_drop": 0.5,
             "after_beam_back_s": 300.0, "verified": False},
-    "drift": {"axes": ["PI X", "PI Y"], "check_every_s": 600.0, "max_drift_um": 10.0, "min_half_width_um": 3.0,
+    "drift": {"offered": False, "axes": ["PI X", "PI Y"], "check_every_s": 600.0, "max_drift_um": 10.0, "min_half_width_um": 3.0,
               "max_half_width_um": 25.0, "max_step_um": 2.0, "accuracy_um": 0.5, "min_correlation": 0.6,
               "min_margin": 0.05, "min_overlap": 0.4, "correct_above_um": 0.3, "max_total_um": 30.0,
               "noise_fraction": 0.05, "point_overhead_s": 0.15,
@@ -78,6 +78,13 @@ def config_of(config):
     for part in ("m1a", "drift"):
         out[part] = dict(DEFAULTS[part], **{k: v for k, v in (own.get(part) or {}).items() if not k.startswith("_")})
     return out
+
+
+def drift_offered(config):
+    """Whether the drift correction is offered at all (position_lock.drift.offered). Hidden since 2026-12-17
+    (owner): too many cases not covered yet, e.g. beam damage that changes the SPEM itself, so a comparison with
+    the reference may "find" a drift that is not one. Hidden: no box, no question, and the scans never use it."""
+    return bool(config_of(config)["drift"].get("offered"))
 
 
 def expected_seconds(manager, items):

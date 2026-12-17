@@ -410,6 +410,13 @@
    "seconds": 142.2
   }
  ],
+ "python_control:test_position_lock.py": [
+  {
+   "date": "2026-12-17 00:57",
+   "host": "vm",
+   "seconds": 141.1
+  }
+ ],
  "python_control:test_presets_interlock": [
   {
    "date": "2026-12-14 12:11",
@@ -819,6 +826,11 @@
    "date": "2026-12-16 15:57",
    "host": "vm",
    "seconds": 60.2
+  },
+  {
+   "date": "2026-12-17 00:58",
+   "host": "vm",
+   "seconds": 65.2
   }
  ],
  "python_control:test_viewer": [

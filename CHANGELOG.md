@@ -10,6 +10,15 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-17
+
+- **Drift correction hidden** (owner: too many cases not covered yet, e.g. beam damage that changes the SPEM
+  itself, so a comparison with the reference could "find" a drift that is not one). New switch
+  `position_lock.drift.offered` (false): the Data acquisition window no longer shows *Keep sample point (drift)*
+  nor its *Reference ...* button, the long-scan question offers only the M1A correction (and is not asked when M1A
+  is already ticked), and the scans never use a drift setting. The code and its test are kept (the test turns the
+  switch on); user guide, README, technical document and HANDOFF updated.
+
 ## 2026-12-16
 
 - **Documentation brought up to date**: the user guide (`docs/beamtime_assistant/USER_GUIDE.md`: the SPEM's time
