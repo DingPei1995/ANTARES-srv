@@ -37,8 +37,8 @@ def reciprocal_vectors_2d(a1: np.ndarray, a2: np.ndarray):
     area = float(np.cross(a1_3d, a2_3d)[2])
     if abs(area) < 1e-12:
         raise ValueError("a1 and a2 are parallel (degenerate 2-D lattice)")
-    b1_3d = 2.0 * np.pi * np.cross(z, a2_3d) / area
-    b2_3d = 2.0 * np.pi * np.cross(a1_3d, z) / area
+    b1_3d = 2.0 * np.pi * np.cross(a2_3d, z) / area
+    b2_3d = 2.0 * np.pi * np.cross(z, a1_3d) / area
     return b1_3d[:2], b2_3d[:2]
 
 
@@ -307,3 +307,83 @@ def unique_edges(polygons, decimals: int = 6):
                 continue
             edges.setdefault(tuple(sorted((a, b))), (tuple(p), tuple(q)))
     return list(edges.values())
+
+
+def surface_brillouin_zone(params, hkl=(0, 0, 1), *, rotation_deg: float = 0.0,
+                           max_index: int = 4) -> dict:
+    """Construct the 2-D surface Brillouin zone (SBZ) for an arbitrary cleavage
+    plane ``(h, k, l)`` of a 3-D crystal ``params`` (:class:`LatticeParams`).
+
+    Finds two shortest primitive real-space lattice vectors ``(s1, s2)`` lying
+    in the ``(hkl)`` plane (``h*n1 + k*n2 + l*n3 = 0`` in conventional integer
+    coordinates), projects them into an orthonormal surface frame ``(e1, e2)``,
+    computes the 2-D reciprocal basis ``(b1, b2)``, and builds the 2-D
+    Wigner–Seitz surface Brillouin zone polygon.
+
+    Returns a dict with ``polygon`` (N, 2), ``b1``, ``b2``, ``s1``, ``s2``,
+    ``e1``, ``e2``, and ``normal``.
+    """
+    from arpes_viewer.tools.crystal.bz3d import plane_basis
+    from arpes_viewer.tools.crystal.lattice import (
+        conventional_vectors, primitive_vectors, reciprocal_vectors)
+
+    h, k, l = (int(round(v)) for v in hkl)
+    if (h, k, l) == (0, 0, 0):
+        raise ValueError("Miller indices (h, k, l) cannot all be zero")
+
+    a_conv = conventional_vectors(params)
+    b_conv = reciprocal_vectors(a_conv)
+    normal = np.asarray([h, k, l], dtype=float) @ b_conv
+    normal = normal / float(np.linalg.norm(normal))
+    e1, e2 = plane_basis(normal)
+    if rotation_deg:
+        rad = np.deg2rad(float(rotation_deg))
+        e1, e2 = (np.cos(rad) * e1 + np.sin(rad) * e2,
+                  -np.sin(rad) * e1 + np.cos(rad) * e2)
+
+    # Search primitive lattice vectors lying in the cleavage plane (v . normal == 0)
+    a_prim = primitive_vectors(params)
+    candidates = []
+    rng = range(-int(max_index), int(max_index) + 1)
+    for n1 in rng:
+        for n2 in rng:
+            for n3 in rng:
+                if (n1, n2, n3) == (0, 0, 0):
+                    continue
+                vec = n1 * a_prim[0] + n2 * a_prim[1] + n3 * a_prim[2]
+                if abs(float(vec @ normal)) < 1e-6:
+                    candidates.append((float(np.linalg.norm(vec)), vec))
+    if len(candidates) < 2:
+        raise ValueError(f"could not find two in-plane lattice vectors for ({h} {k} {l})")
+    candidates.sort(key=lambda item: item[0])
+
+    s1 = candidates[0][1]
+    s2 = None
+    for _length, vec in candidates[1:]:
+        if float(np.linalg.norm(np.cross(s1, vec))) > 1e-6 * float(np.linalg.norm(s1)) * float(np.linalg.norm(vec)):
+            s2 = vec
+            break
+    if s2 is None:
+        raise ValueError(f"in-plane lattice vectors for ({h} {k} {l}) are collinear")
+
+    # Project into (e1, e2) and ensure right-handed orientation
+    p1 = np.array([float(s1 @ e1), float(s1 @ e2)])
+    p2 = np.array([float(s2 @ e1), float(s2 @ e2)])
+    if p1[0] * p2[1] - p1[1] * p2[0] < 0:
+        p2, s2 = -p2, -s2
+
+    area = float(p1[0] * p2[1] - p1[1] * p2[0])
+    b1 = (2.0 * np.pi / area) * np.array([p2[1], -p2[0]])
+    b2 = (2.0 * np.pi / area) * np.array([-p1[1], p1[0]])
+    polygon = wigner_seitz_cell_2d(b1, b2)
+    return {
+        "polygon": polygon,
+        "b1": b1,
+        "b2": b2,
+        "s1": p1,
+        "s2": p2,
+        "e1": e1,
+        "e2": e2,
+        "normal": normal,
+    }
+

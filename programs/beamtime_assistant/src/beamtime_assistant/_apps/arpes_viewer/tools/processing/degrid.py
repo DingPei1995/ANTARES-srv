@@ -140,9 +140,13 @@ def illuminated_box(total, margin: int = 10, angle_fraction: float = 0.2,
     whole of k-space and would drown the grid's peaks.
     """
     total = np.asarray(total, dtype=float)
-    rows, cols = total.sum(1), total.sum(0)
-    good_r = np.nonzero(rows > angle_fraction * rows.max())[0]
-    good_c = np.nonzero(cols > energy_fraction * cols.max())[0]
+    rows, cols = np.nansum(total, axis=1), np.nansum(total, axis=0)
+    r_max = float(np.nanmax(rows)) if rows.size else 0.0
+    c_max = float(np.nanmax(cols)) if cols.size else 0.0
+    if r_max <= 0.0 or c_max <= 0.0:
+        return slice(0, total.shape[0]), slice(0, total.shape[1])
+    good_r = np.nonzero(rows > angle_fraction * r_max)[0]
+    good_c = np.nonzero(cols > energy_fraction * c_max)[0]
     if good_r.size < 3 * margin or good_c.size < 3 * margin:
         return slice(0, total.shape[0]), slice(0, total.shape[1])
     a0, a1 = good_r[0] + margin, good_r[-1] + 1 - margin
@@ -220,7 +224,9 @@ def _fundamentals(peaks, n: int = 3, min_frequency: float = 0.05):
         chosen.append(q)
         if len(chosen) == n:
             break
-    return np.array(chosen)
+    if not chosen:
+        return np.empty((0, 2), dtype=float)
+    return np.array(chosen, dtype=float)
 
 
 def _rotated(mask, degrees):
@@ -416,7 +422,8 @@ class DegridResult:
 
 
 def _slice(cube, index):
-    return np.asarray(cube[index], dtype=np.float32)
+    arr = np.asarray(cube[index], dtype=np.float32)
+    return np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
 
 
 def estimate_map_grid(cube, *, settings=None, progress=None):
@@ -590,22 +597,35 @@ def degrid_cut_with_grid(frame, pattern, *, box=None, settings=None):
                         grid_contrast(out[model.box], model.region, model.bright))
 
 
+def _hermitian_taper(region):
+    """Smooth a k-space mask while preserving conjugate symmetry and DC."""
+    taper = gaussian_filter(region.astype(float), 1.0, mode="wrap")
+    n0, n1 = taper.shape
+    i = (-np.arange(n0)) % n0
+    j = (-np.arange(n1)) % n1
+    taper = 0.5 * (taper + taper[np.ix_(i, j)])
+    taper[0, 0] = 0.0
+    return taper
+
+
 def degrid_cut_notch(frame, *, settings=None):
     """The fallback for a cut with no map grid: notch its own grid peaks
     out of ``I / smooth(I)``, above ``notch_min_frequency`` only."""
     s = dict(DEFAULTS, **(settings or {}))
     frame = np.asarray(frame, dtype=float)
     box = illuminated_box(frame)
-    image = frame[box]
+    raw_image = frame[box]
+    finite = np.isfinite(raw_image)
+    image = np.where(finite, raw_image, 0.0)
     sm = _smooth(image, s["smooth"])
     ratio = image / np.maximum(sm, 1e-9)
     region, peaks = find_regions(ratio, seed_threshold=s["seed_threshold"],
                                  grow_threshold=s["grow_threshold"],
                                  min_frequency=s["notch_min_frequency"])
-    taper = gaussian_filter(region.astype(float), 1.0, mode="wrap")
+    taper = _hermitian_taper(region)
     notched = np.real(sfft.ifft2(sfft.fft2(ratio) * (1.0 - taper)))
     out = frame.copy()
-    out[box] = notched * sm
+    out[box] = np.where(finite, notched * sm, raw_image)
     bright = sm > s["bright_fraction"] * np.percentile(sm, 99)
     # what the notch took out of I/smooth(I): the grid, as far as it can tell
     model = GridModel(frame.shape, box, sfft.fft2(ratio) * taper, region,
@@ -613,7 +633,7 @@ def degrid_cut_notch(frame, *, settings=None):
     result = DegridResult(out, model, [SliceFit(1.0, (0.0, 0.0))],
                           "FFT notch on this cut alone",
                           grid_contrast(image, region, bright),
-                          grid_contrast(out[box], region, bright))
+                          grid_contrast(np.where(finite, out[box], 0.0), region, bright))
     if result.contrast_after < 0.5:
         result.notes.append(
             f"The power left in the grid regions ({result.contrast_after:.2f}) "

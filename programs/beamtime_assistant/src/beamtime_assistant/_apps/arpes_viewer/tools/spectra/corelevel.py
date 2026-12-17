@@ -940,13 +940,26 @@ def _find_partner(match: Match, index: int, peaks, tolerance):
     if partner_energy is None:
         return None
     expected = peaks[index].binding + (partner_energy - match.line.energy)
-    best, best_gap = None, None
+    shell_letter = "".join(c for c in match.line.orbital if c.isalpha())[:1]
+    base_ratio = DOUBLET_RATIO.get(shell_letter)
+    expected_ratio = None
+    if base_ratio is not None:
+        expected_ratio = base_ratio if match.line.is_major() else (1.0 / base_ratio)
+    h_self = getattr(peaks[index], "height", 0.0) or 0.0
+    best, best_score = None, None
     for j, other in enumerate(peaks):
         if j == index:
             continue
         gap = abs(other.binding - expected)
-        if gap <= min(tolerance, 0.5) and (best is None or gap < best_gap):
-            best, best_gap = j, gap
+        if gap <= min(tolerance, 0.5):
+            ratio_pen = 0.0
+            h_other = getattr(other, "height", 0.0) or 0.0
+            if expected_ratio is not None and h_self > 0 and h_other > 0:
+                obs_ratio = h_other / h_self
+                ratio_pen = 0.05 * abs(np.log(max(obs_ratio, 1e-6) / expected_ratio))
+            score = gap + ratio_pen
+            if best is None or score < best_score:
+                best, best_score = j, score
     return best
 
 
@@ -967,7 +980,7 @@ def assign(peaks, elements, reference: EnergyReference, *,
     # and those of the likeliest contaminants
     higher_order_lines = reference_lines(
         list(elements) + [s for s in common if s in LIKELY_CONTAMINANTS],
-        chemical_states=False)
+        chemical_states=chemical_states)
     hv = reference.photon_energy
     max_be = reference.max_binding
 
@@ -1038,8 +1051,13 @@ def assign(peaks, elements, reference: EnergyReference, *,
                                            m.order, abs(m.delta)))
                 higher = higher[:4]
             if hv is not None:
+                ef_kin = (reference.fermi_level
+                          if (reference.scale == "kinetic"
+                              and reference.fermi_level is not None
+                              and np.isfinite(reference.fermi_level))
+                          else hv - reference.work_function)
                 for element, transition, kinetic in AUGER_LINES:
-                    apparent = hv - reference.work_function - kinetic
+                    apparent = ef_kin - kinetic
                     if abs(be - apparent) <= AUGER_EV:
                         notes.append(
                             f"possibly the {element} {transition} Auger line "

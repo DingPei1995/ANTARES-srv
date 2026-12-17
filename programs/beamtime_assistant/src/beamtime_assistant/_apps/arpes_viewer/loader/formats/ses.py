@@ -408,7 +408,8 @@ def _energy(axis: np.ndarray, label: str, array: np.ndarray):
     axis = np.asarray(axis, dtype=float)
     scale = "kinetic"
     if "binding" in name.casefold():
-        axis = -axis
+        if axis.size and np.nanmedian(axis) > 0:
+            axis = -axis
         scale = "binding"
     if axis.size > 1 and axis[0] > axis[-1]:
         axis = axis[::-1].copy()
@@ -709,6 +710,19 @@ class SESLoader(Loader):
         layout.facility, layout.prefix = self.facility, self.prefix
         return layout
 
+    @staticmethod
+    def _close_memmap(layout) -> None:
+        ds = getattr(layout, "dataset", layout)
+        base = getattr(ds, "_array", ds)
+        while getattr(base, "base", None) is not None and not isinstance(base, np.memmap):
+            base = base.base
+        mm = getattr(base, "_mmap", None)
+        if mm is not None:
+            try:
+                mm.close()
+            except Exception:
+                pass
+
     def list_entries(self, path: str) -> list:
         base = os.path.splitext(os.path.basename(path))[0]
         try:
@@ -717,18 +731,25 @@ class SESLoader(Loader):
                 return self._list_text(path, base)
             if lower.endswith(".zip"):
                 layouts = read_layouts_zip(path)
-                rows = []
-                for region, layout in layouts.items():
-                    name = base if len(layouts) == 1 else f"{base} {region}"
-                    for row in list_layout(layout, name,
-                                           layout.info.get("title"),
-                                           layout.info.get("start_time")):
-                        row["entry"] = f"region {region}"
-                        rows.append(row)
-                return rows
+                try:
+                    rows = []
+                    for region, layout in layouts.items():
+                        name = base if len(layouts) == 1 else f"{base} {region}"
+                        for row in list_layout(layout, name,
+                                               layout.info.get("title"),
+                                               layout.info.get("start_time")):
+                            row["entry"] = f"region {region}"
+                            rows.append(row)
+                    return rows
+                finally:
+                    for layout in layouts.values():
+                        self._close_memmap(layout)
             layout = read_layout_ibw(path)
-            return list_layout(layout, base, layout.info.get("title"),
-                               layout.info.get("start_time"))
+            try:
+                return list_layout(layout, base, layout.info.get("title"),
+                                   layout.info.get("start_time"))
+            finally:
+                self._close_memmap(layout)
         except Exception:
             return []
 

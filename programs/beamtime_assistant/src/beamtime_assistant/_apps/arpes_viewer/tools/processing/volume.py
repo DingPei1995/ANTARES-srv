@@ -96,27 +96,48 @@ def sample_plane(values, axes, axis: int, position: float, u_range, v_range,
     Anything outside the measured volume comes back NaN rather than as the
     edge value: a face that reaches past the data should show that it does.
     """
-    values = np.asarray(values, dtype=float)
     axis = int(axis) % 3
     others = [d for d in range(3) if d != axis]
     u = np.linspace(float(u_range[0]), float(u_range[1]), int(nu))
     v = np.linspace(float(v_range[0]), float(v_range[1]), int(nv))
     gu, gv = np.meshgrid(u, v, indexing="ij")
 
-    coords = [None, None, None]
-    coords[axis] = np.full(gu.shape, _index_coords(axes[axis], position))
-    coords[others[0]] = _index_coords(axes[others[0]], gu)
-    coords[others[1]] = _index_coords(axes[others[1]], gv)
-    stacked = np.array([c.ravel() for c in coords])
+    shape = values.shape
+    tol = 1e-9
+    pos_idx = float(_index_coords(axes[axis], position))
+    if not np.isfinite(pos_idx) or pos_idx < -tol or pos_idx > shape[axis] - 1 + tol:
+        return np.full(gu.shape, np.nan, dtype=float)
+    pos_clamped = min(max(pos_idx, 0.0), float(shape[axis] - 1))
+    i0 = int(np.floor(pos_clamped))
+    i1 = min(i0 + 1, shape[axis] - 1)
+    w = pos_clamped - i0
 
-    mask = np.isfinite(values)
-    filled = np.where(mask, values, 0.0)
-    num = ndimage.map_coordinates(filled, stacked, order=1, mode="constant", cval=0.0)
-    den = ndimage.map_coordinates(mask.astype(float), stacked, order=1,
-                                  mode="constant", cval=0.0)
-    inside = np.ones(stacked.shape[1], dtype=bool)
-    for d in range(3):
-        inside &= (stacked[d] >= 0) & (stacked[d] <= values.shape[d] - 1)
+    def _slice_at(idx: int) -> np.ndarray:
+        sel = [slice(None), slice(None), slice(None)]
+        sel[axis] = idx
+        return np.asarray(values[tuple(sel)], dtype=float)
+
+    s0 = _slice_at(i0)
+    m0 = np.isfinite(s0)
+    if w <= 0.0 or i0 == i1:
+        plane_num = np.where(m0, s0, 0.0)
+        plane_den = m0.astype(float)
+    else:
+        s1 = _slice_at(i1)
+        m1 = np.isfinite(s1)
+        plane_num = (1.0 - w) * np.where(m0, s0, 0.0) + w * np.where(m1, s1, 0.0)
+        plane_den = (1.0 - w) * m0.astype(float) + w * m1.astype(float)
+
+    cu = _index_coords(axes[others[0]], gu).ravel()
+    cv = _index_coords(axes[others[1]], gv).ravel()
+    inside = ((cu >= -tol) & (cu <= shape[others[0]] - 1 + tol)
+              & (cv >= -tol) & (cv <= shape[others[1]] - 1 + tol))
+    coords = np.array([
+        np.clip(cu, 0.0, float(shape[others[0]] - 1)),
+        np.clip(cv, 0.0, float(shape[others[1]] - 1)),
+    ])
+    num = ndimage.map_coordinates(plane_num, coords, order=1, mode="constant", cval=0.0)
+    den = ndimage.map_coordinates(plane_den, coords, order=1, mode="constant", cval=0.0)
     with np.errstate(invalid="ignore", divide="ignore"):
         out = np.where((den > 0.5) & inside, num / np.maximum(den, 1e-12), np.nan)
     return out.reshape(gu.shape)
@@ -588,9 +609,10 @@ def view_volume(values, axes, camera: Camera, *, samples: int = 180,
     num = ndimage.map_coordinates(filled, stacked, order=1, mode="constant", cval=0.0)
     den = ndimage.map_coordinates(mask.astype(float), stacked, order=1,
                                   mode="constant", cval=0.0)
+    tol = 1e-9
     inside = np.ones(stacked.shape[1], dtype=bool)
     for d in range(3):
-        inside &= (stacked[d] >= 0) & (stacked[d] <= values.shape[d] - 1)
+        inside &= (stacked[d] >= -tol) & (stacked[d] <= values.shape[d] - 1 + tol)
     with np.errstate(invalid="ignore", divide="ignore"):
         out = np.where((den > 0.5) & inside, num / np.maximum(den, 1e-12), np.nan)
     return out.reshape(gr.shape)
@@ -609,7 +631,10 @@ def project_volume(cube, *, mode: str = "mip", levels=None, alpha: float = 0.06)
     cube = np.asarray(cube, dtype=float)
     if mode == "mip":
         with np.errstate(invalid="ignore"):
-            return np.nanmax(np.where(np.isfinite(cube), cube, -np.inf), axis=2)
+            finite = np.isfinite(cube)
+            any_finite = np.any(finite, axis=2)
+            mip = np.max(np.where(finite, cube, -np.inf), axis=2)
+            return np.where(any_finite, mip, np.nan)
     if mode == "sum":
         return np.nansum(cube, axis=2)
     if mode != "alpha":

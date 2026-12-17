@@ -225,7 +225,9 @@ def compress(values, axes, factors):
         trimmed = np.take(out, np.arange(kept), axis=dim)
         shape = list(trimmed.shape)
         shape[dim: dim + 1] = [n_blocks, factor]
-        out = np.nansum(trimmed.reshape(shape), axis=dim + 1)
+        reshaped = trimmed.reshape(shape)
+        has_finite = np.any(np.isfinite(reshaped), axis=dim + 1)
+        out = np.where(has_finite, np.nansum(reshaped, axis=dim + 1), np.nan)
         new_axes.append(axis[:kept].reshape(n_blocks, factor).mean(axis=1))
     return out, new_axes
 

@@ -1,6 +1,6 @@
 # stage_model/ - stage geometry (copy)
 
-Upstream commit: DingPei1995/ANTARES-stage-alignment 6fe7fd1 2026-12-17 Merge branch 'claude/jolly-brown-o6z8as': session file lists its photos and keeps the riser photo; sessions without photos unchanged
+Upstream commit: DingPei1995/ANTARES-stage-alignment f68dc41 2026-12-17 Optimize riser corner detection, device matching homography, and GJK collision solver
 
 Copy of the core of the ANTARES-stage-alignment project (`src/quickalignment/core/`), used by the stage drawing of
 Main Chamber Positions. Only `DEFAULT_FOLDER` in `calibration.py` was changed. Re-copy when that project changes:

@@ -51,12 +51,21 @@ MAX_SIDE = 2400  # px, longer photos are reduced by an integer factor first
 
 # -- image -----------------------------------------------------------------------------------------------------------
 def _blur(a: np.ndarray, sigma: float) -> np.ndarray:
+    """Separable 2-D Gaussian blur (vectorised numpy, edge-padded)."""
     r = max(1, int(3 * sigma))
     k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
     k /= k.sum()
-    a = np.pad(a, r, mode="edge")
-    a = np.apply_along_axis(lambda m: np.convolve(m, k, "valid"), 0, a)
-    return np.apply_along_axis(lambda m: np.convolve(m, k, "valid"), 1, a)
+    p = np.pad(a, ((r, r), (0, 0)), mode="edge")
+    h = a.shape[0]
+    out = np.zeros_like(a, dtype=np.float64)
+    for i, w in enumerate(k):
+        out += w * p[i:i + h]
+    p = np.pad(out, ((0, 0), (r, r)), mode="edge")
+    w_len = a.shape[1]
+    res = np.zeros_like(a, dtype=np.float64)
+    for i, w in enumerate(k):
+        res += w * p[:, i:i + w_len]
+    return res
 
 
 def _sample(a: np.ndarray, x, y) -> np.ndarray:
@@ -72,16 +81,19 @@ def _sample(a: np.ndarray, x, y) -> np.ndarray:
 class GreyImage:
     """Grey levels (lightly blurred) and their gradient."""
 
-    def __init__(self, rgb: np.ndarray, sigma: float = 1.5):
-        g = rgb[..., :3].astype(float) @ np.array([0.299, 0.587, 0.114]) if rgb.ndim == 3 else rgb.astype(float)
+    def __init__(self, rgb: np.ndarray, sigma: float = 1.5, offset: tuple[int, int] = (0, 0),
+                 full_shape: tuple[int, int] | None = None):
+        g = rgb[..., :3].astype(np.float64) @ np.array([0.299, 0.587, 0.114]) if rgb.ndim == 3 else rgb.astype(np.float64)
         self.g = _blur(g, sigma)
         self.gy, self.gx = np.gradient(self.g)
+        self.ox, self.oy = int(offset[0]), int(offset[1])
+        self.full_shape = full_shape if full_shape is not None else self.g.shape
 
     def step_across(self, p, n, half: float, step: float = 0.5):
         """Offset along n of the step nearest p among those at least NEAR of the strongest within ±half; None if
         flat or at the end of the profile."""
         s = np.arange(-half, half + step, step)
-        d = np.gradient(_sample(self.g, p[0] + s * n[0], p[1] + s * n[1]), step)
+        d = np.gradient(_sample(self.g, p[0] - self.ox + s * n[0], p[1] - self.oy + s * n[1]), step)
         a = np.abs(d)
         i = int(np.argmax(a))
         if a[i] < MIN_STEP:
@@ -94,27 +106,86 @@ class GreyImage:
         den = y0 - 2 * y1 + y2
         return s[i] + (0.5 * (y0 - y2) / den if den else 0.0) * step
 
+    def steps_across_batch(self, pts: np.ndarray, n: np.ndarray, half: float, step: float = 0.5):
+        """Vectorised step_across for an (M, 2) array of profile centres along unit normal n.
+        Returns (valid_indices, offsets, signed_gradients) for profiles that have an edge."""
+        if len(pts) == 0:
+            return np.empty(0, int), np.empty(0, float), np.empty(0, float)
+        s = np.arange(-half, half + step, step)
+        xs = pts[:, 0:1] - self.ox + s[None, :] * n[0]
+        ys = pts[:, 1:2] - self.oy + s[None, :] * n[1]
+        vals = _sample(self.g, xs, ys)
+        d = np.gradient(vals, step, axis=1)
+        a = np.abs(d)
+        amax = a.max(axis=1)
+        # local maxima strictly inside the profile that reach at least NEAR * amax and MIN_STEP
+        inner = a[:, 1:-1]
+        is_peak = (inner >= a[:, :-2]) & (inner >= a[:, 2:]) & (inner >= NEAR * amax[:, None]) & (amax[:, None] >= MIN_STEP)
+        if not is_peak.any():
+            return np.empty(0, int), np.empty(0, float), np.empty(0, float)
+        abs_s = np.abs(s[1:-1])[None, :]
+        dist = np.where(is_peak, abs_s, np.inf)
+        best_inner = np.argmin(dist, axis=1)
+        has_peak = np.isfinite(dist[np.arange(len(pts)), best_inner])
+        idx = np.nonzero(has_peak)[0]
+        j = best_inner[idx] + 1  # index in full profile
+        y0, y1, y2 = a[idx, j - 1], a[idx, j], a[idx, j + 1]
+        den = y0 - 2.0 * y1 + y2
+        sub = np.where(np.abs(den) > 1e-12, 0.5 * (y0 - y2) / np.where(np.abs(den) > 1e-12, den, 1.0), 0.0)
+        off = s[j] + sub * step
+        return idx, off, d[idx, j]
+
 
 # -- lines -----------------------------------------------------------------------------------------------------------
-def _fit_line(pts: np.ndarray):
-    c = pts.mean(axis=0)
-    _, _, vt = np.linalg.svd(pts - c)
+def _fit_line(pts: np.ndarray, weights: np.ndarray | None = None):
+    if weights is None:
+        c = pts.mean(axis=0)
+        _, _, vt = np.linalg.svd(pts - c, full_matrices=False)
+        return c, vt[0]
+    w = np.asarray(weights, float)
+    w_sum = float(w.sum())
+    if w_sum <= 1e-12:
+        return _fit_line(pts)
+    c = (pts * w[:, None]).sum(axis=0) / w_sum
+    diff = (pts - c) * np.sqrt(w)[:, None]
+    _, _, vt = np.linalg.svd(diff, full_matrices=False)
     return c, vt[0]
 
 
-def _robust_line(pts: np.ndarray, tol: float = 1.0, iters: int = 200):
+def _robust_line(pts: np.ndarray, tol: float = 1.0, iters: int = 200, weights: np.ndarray | None = None):
+    """MSAC line fit followed by Huber-IRLS refinement on inliers."""
+    n_pts = len(pts)
+    if n_pts <= 2:
+        return _fit_line(pts, weights)
     rng = np.random.default_rng(0)
-    best = None
-    for _ in range(iters):
-        i, j = rng.choice(len(pts), 2, replace=False)
-        d = pts[j] - pts[i]
-        if np.hypot(*d) < 1e-9:
-            continue
-        n = np.array([-d[1], d[0]]) / np.hypot(*d)
-        inl = np.abs((pts - pts[i]) @ n) < tol
-        if best is None or inl.sum() > best.sum():
-            best = inl
-    return _fit_line(pts[best])
+    idx_i = rng.integers(0, n_pts, size=iters)
+    idx_j = (idx_i + rng.integers(1, n_pts, size=iters)) % n_pts
+    d = pts[idx_j] - pts[idx_i]
+    lens = np.hypot(d[:, 0], d[:, 1])
+    valid = lens >= 1e-9
+    if not valid.any():
+        return _fit_line(pts, weights)
+    idx_i, d, lens = idx_i[valid], d[valid], lens[valid]
+    normals = np.column_stack([-d[:, 1] / lens, d[:, 0] / lens])  # (K, 2)
+    # signed distances from every point to every candidate line: (K, N)
+    dist = np.abs(normals @ pts.T - np.einsum("ki,ki->k", normals, pts[idx_i])[:, None])
+    # MSAC loss: truncated quadratic error (smoother and sharper than binary inlier count)
+    loss = np.minimum(dist, tol) ** 2
+    best_k = int(np.argmin(loss.sum(axis=1)))
+    inl = dist[best_k] < tol
+    if inl.sum() < 2:
+        return _fit_line(pts, weights)
+    p_in = pts[inl]
+    base_w = np.ones(len(p_in), float) if weights is None else np.asarray(weights, float)[inl]
+    c, u = _fit_line(p_in, base_w)
+    # 3 Huber-IRLS steps to damp mild outliers inside the inlier band
+    huber_c = max(0.5 * tol, 0.35)
+    for _ in range(3):
+        n = np.array([-u[1], u[0]])
+        r = np.abs((p_in - c) @ n)
+        hw = np.where(r <= huber_c, 1.0, huber_c / np.maximum(r, 1e-9))
+        c, u = _fit_line(p_in, base_w * hw)
+    return c, u
 
 
 def _intersect(l1, l2) -> np.ndarray:
@@ -157,31 +228,36 @@ class Box:
 
 
 def _on_photo(img: GreyImage, x, y, margin: float = 2.0) -> np.ndarray:
-    rows, cols = img.g.shape
+    rows, cols = img.full_shape
     return (x >= margin) & (x <= cols - 1 - margin) & (y >= margin) & (y <= rows - 1 - margin)
 
 
 def _near_points(img: GreyImage, a, b, half: float, margin: float):
     """On profiles across a -> b (every SPACING px, ends left out), the step nearest the line within ±half
-    (GreyImage.step_across); profiles off the photo left out (a box may go past its border). Only the points of the
-    step sense most of them share (light -> dark or dark -> light: the edge's, not paint or samples over it)."""
+    (GreyImage.steps_across_batch); profiles off the photo left out (a box may go past its border). Only the points of
+    the step sense most of them share (light -> dark or dark -> light: the edge's, not paint or samples over it)."""
     L = np.hypot(*(b - a))
+    if L < 1e-6:
+        return np.empty((0, 2), float), np.empty(0, float)
     u = (b - a) / L
     n = np.array([-u[1], u[0]])
-    pts, sense = [], []
-    for t in np.arange(margin * L, (1 - margin) * L, SPACING):
-        p = a + t * u
-        if not _on_photo(img, *(p + half * n), margin=3.0) or not _on_photo(img, *(p - half * n), margin=3.0):
-            continue
-        off = img.step_across(p, n, half)
-        if off is None:
-            continue
-        q = p + off * n
-        pts.append(q)
-        sense.append(np.sign(_sample(img.gx, q[0], q[1]) * n[0] + _sample(img.gy, q[0], q[1]) * n[1]))
-    pts, sense = np.array(pts).reshape(-1, 2), np.array(sense)
+    ts = np.arange(margin * L, (1 - margin) * L, SPACING)
+    if len(ts) == 0:
+        return np.empty((0, 2), float), np.empty(0, float)
+    ps = a[None, :] + ts[:, None] * u[None, :]
+    p_plus = ps + half * n[None, :]
+    p_minus = ps - half * n[None, :]
+    keep = _on_photo(img, p_plus[:, 0], p_plus[:, 1], margin=3.0) & _on_photo(img, p_minus[:, 0], p_minus[:, 1], margin=3.0)
+    ps = ps[keep]
+    idx, off, grad = img.steps_across_batch(ps, n, half)
+    if len(idx) == 0:
+        return np.empty((0, 2), float), np.empty(0, float)
+    pts = ps[idx] + off[:, None] * n[None, :]
+    sense = np.sign(grad)
     same = sense == (1.0 if sense.sum() >= 0 else -1.0)
-    return pts[same] if same.sum() >= 8 else pts
+    if same.sum() >= 8:
+        return pts[same], np.abs(grad[same])
+    return pts, np.abs(grad)
 
 
 def _edge_near(img: GreyImage, a, b, half: float = HALF, margin: float = 0.08):
@@ -189,7 +265,7 @@ def _edge_near(img: GreyImage, a, b, half: float = HALF, margin: float = 0.08):
     (±half), robust line fit; again with ±4 px across that line. (point, direction), or None if too few points."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     for h in (half, 4.0):
-        pts = _near_points(img, a, b, h, margin)
+        pts, _ = _near_points(img, a, b, h, margin)
         if len(pts) < 8:
             return None
         c, u = _robust_line(pts, tol=1.5)
@@ -224,24 +300,49 @@ def _check_rectangle(lines: dict) -> None:
 
 
 def _refine(img: GreyImage, a, b, inside, half: float = 3.0, spacing: float = 2.0):
-    """The line through the steps found on profiles across a -> b (ends left out), robust fit; None if too few."""
+    """The line through the steps found on profiles across a -> b (ends left out, dominant step sense kept),
+    robust fit; None if too few."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     L = np.hypot(*(b - a))
+    if L < 1e-6:
+        return None
     u = (b - a) / L
     n = np.array([-u[1], u[0]])
     if (np.asarray(inside) - a) @ n < 0:
         n = -n
-    pts = []
-    for t in np.arange(0.1 * L, 0.9 * L, spacing):
-        p = a + t * u
-        if not _on_photo(img, *(p + half * n), margin=3.0) or not _on_photo(img, *(p - half * n), margin=3.0):
-            continue  # this part of the edge is off the photo (riser cut by its border)
-        off = img.step_across(p, n, half)
-        if off is not None:
-            pts.append(p + off * n)
-    if len(pts) < 8:
+    ts = np.arange(0.1 * L, 0.9 * L, spacing)
+    if len(ts) == 0:
         return None
-    return _robust_line(np.array(pts))
+    ps = a[None, :] + ts[:, None] * u[None, :]
+    p_plus = ps + half * n[None, :]
+    p_minus = ps - half * n[None, :]
+    keep = _on_photo(img, p_plus[:, 0], p_plus[:, 1], margin=3.0) & _on_photo(img, p_minus[:, 0], p_minus[:, 1], margin=3.0)
+    ps = ps[keep]
+    idx, off, grad = img.steps_across_batch(ps, n, half)
+    if len(idx) < 8:
+        return None
+    pts = ps[idx] + off[:, None] * n[None, :]
+    sense = np.sign(grad)
+    same = sense == (1.0 if sense.sum() >= 0 else -1.0)
+    if same.sum() >= 8:
+        pts = pts[same]
+    return _robust_line(pts)
+
+
+def _downsample(rgb: np.ndarray, f: int) -> np.ndarray:
+    """Anti-aliased f x f block-averaged downsampling (avoids aliasing and phase bias of raw striding)."""
+    if f <= 1:
+        return rgb
+    h = (rgb.shape[0] // f) * f
+    w = (rgb.shape[1] // f) * f
+    if rgb.ndim == 3:
+        return rgb[:h, :w, :3].reshape(h // f, f, w // f, f, 3).mean(axis=(1, 3))
+    return rgb[:h, :w].reshape(h // f, f, w // f, f).mean(axis=(1, 3))
+
+
+def _to_original(pts: np.ndarray, f: int) -> np.ndarray:
+    """Map block-averaged reduced pixel centres back to full-photo pixel centres."""
+    return pts * f + 0.5 * (f - 1) if f > 1 else pts
 
 
 def riser_corners(rgb: np.ndarray, box: Box) -> np.ndarray:
@@ -249,14 +350,31 @@ def riser_corners(rgb: np.ndarray, box: Box) -> np.ndarray:
     plate's click order: top left (tab side), top right, bottom right, bottom left. ValueError if no edges are
     found."""
     img, b, f = _analysed(rgb, box)
-    return _four_corners(img, b) * f  # pixel i of the reduced photo is pixel f * i of the photo
+    return _to_original(_four_corners(img, b), f)
 
 
 def _analysed(rgb: np.ndarray, box: Box):
-    """The photo as analysed (reduced by an integer factor f if larger than MAX_SIDE), the box on it, and f."""
+    """The photo as analysed (anti-aliased block reduction by f if larger than MAX_SIDE, cropped to the box ROI for
+    speed), the box on it, and f."""
     rows, cols = rgb.shape[:2]
     f = max(1, int(np.ceil(max(rows, cols) / MAX_SIDE)))
-    return GreyImage(rgb[::f, ::f] if f > 1 else rgb), box.scaled(1.0 / f), f
+    reduced = _downsample(rgb, f)
+    r_rows, r_cols = reduced.shape[:2]
+    if f > 1:
+        shift = 0.5 * (f - 1)
+        b = Box((box.cx - shift) / f, (box.cy - shift) / f, box.w / f, box.h / f, box.angle)
+    else:
+        b = box
+    # Only blur and differentiate the ROI around the box (+ search band and Gaussian kernel margin)
+    pad = int(np.ceil(2 * HALF + 24))
+    q = b.corners()
+    x0 = max(0, int(np.floor(q[:, 0].min())) - pad)
+    y0 = max(0, int(np.floor(q[:, 1].min())) - pad)
+    x1 = min(r_cols, int(np.ceil(q[:, 0].max())) + pad + 1)
+    y1 = min(r_rows, int(np.ceil(q[:, 1].max())) + pad + 1)
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return GreyImage(reduced), b, f
+    return GreyImage(reduced[y0:y1, x0:x1], offset=(x0, y0), full_shape=(r_rows, r_cols)), b, f
 
 
 def _four_corners(img: GreyImage, b: Box) -> np.ndarray:
@@ -330,7 +448,7 @@ def find_riser(rgb: np.ndarray, box: Box) -> RiserFound:
                          "be on the photo")
     img, b, f = _analysed(rgb, box)
     corners, pair, points = _two_corners(img, b, cut[0])
-    return RiserFound(corners * f, pair, points * f)
+    return RiserFound(_to_original(corners, f), pair, _to_original(points, f))
 
 
 def _two_corners(img: GreyImage, b: Box, missing: int):

@@ -89,13 +89,22 @@ def arbitrary_cut(x_axis, y_axis, z_axis, cube, points):
 
     chunks, dists, joints = [], [], []
     offset = 0.0
+    x_lo, x_hi = float(x_axis.min()), float(x_axis.max())
+    y_lo, y_hi = float(y_axis.min()), float(y_axis.max())
+    x_tol = 1e-9 * max(1.0, abs(x_hi - x_lo))
+    y_tol = 1e-9 * max(1.0, abs(y_hi - y_lo))
     for i in range(len(pts) - 1):
         xs, ys, r = line_samples(x_axis, y_axis, pts[i], pts[i + 1])
         if i:                       # drop the duplicated corner sample
             xs, ys, r = xs[1:], ys[1:], r[1:]
             joints.append(offset)
-        sample = np.column_stack([np.clip(xs, x_axis.min(), x_axis.max()),
-                                  np.clip(ys, y_axis.min(), y_axis.max())])
+        # Snap only tiny floating-point overshoot at the exact domain edges;
+        # genuinely out-of-bounds samples remain NaN instead of smearing edges.
+        xs_s = np.where((xs < x_lo) & (xs >= x_lo - x_tol), x_lo,
+                        np.where((xs > x_hi) & (xs <= x_hi + x_tol), x_hi, xs))
+        ys_s = np.where((ys < y_lo) & (ys >= y_lo - y_tol), y_lo,
+                        np.where((ys > y_hi) & (ys <= y_hi + y_tol), y_hi, ys))
+        sample = np.column_stack([xs_s, ys_s])
         num = interp(sample)
         den = weight(sample)
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -124,20 +133,28 @@ def fit_feature(points, order: int = 2):
     return np.polyfit(pts[:, 0], pts[:, 1], order)
 
 
+def _signed_axis_step(axis) -> float:
+    axis = np.asarray(axis, dtype=float)
+    if axis.size < 2:
+        return 0.0
+    return float(np.mean(np.diff(axis)))
+
+
 def shift_bins(angle_axis, energy_axis, coeffs):
     """How many energy bins each angle column has to move so the fitted
     feature comes out flat.
 
-    The column where the fit is highest keeps its energies (shift 0) and
-    every other column moves down by the fit's deficit there, whichever
-    way the curve bends.
+    The reference column keeps shift 0 and every other column moves by a
+    non-negative integer number of bins along the array axis, handling both
+    ascending and descending energy axes.
     """
     angle_axis = np.asarray(angle_axis, dtype=float)
-    step = _axis_step(energy_axis)
-    if step <= 0:
+    step = _signed_axis_step(energy_axis)
+    if step == 0.0 or not np.isfinite(step):
         raise ValueError("the energy axis has no usable step")
     fitted = np.polyval(coeffs, angle_axis)
-    return np.round((fitted.max() - fitted) / step).astype(int), fitted
+    anchor = fitted.max() if step > 0 else fitted.min()
+    return np.round((anchor - fitted) / step).astype(int), fitted
 
 
 def fs_correction(values, angle_axis, energy_axis, coeffs, *,
@@ -178,7 +195,7 @@ def fs_correction(values, angle_axis, energy_axis, coeffs, *,
     else:
         lo, hi = 0, new_n
 
-    step = _axis_step(energy_axis)
+    step = _signed_axis_step(energy_axis)
     new_axis = float(energy_axis[0]) + (np.arange(lo, hi) * step)
     return np.moveaxis(out, (0, -1), (angle_dim, energy_dim)), new_axis
 

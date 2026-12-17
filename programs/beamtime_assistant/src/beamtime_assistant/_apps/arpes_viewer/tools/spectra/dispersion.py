@@ -681,7 +681,17 @@ def self_energy(series, bare: Dispersion, *, band: int = 0,
     width_error = np.asarray(series.width_errors, dtype=float)[good, band]
 
     if resolution > 0:
-        widths = np.sqrt(np.maximum(widths ** 2 - float(resolution) ** 2, 0.0))
+        # MDC peaks are Lorentzian convolved with Gaussian momentum resolution
+        # (Voigt): w_V = a*w_L + sqrt(b*w_L^2 + w_G^2), Olivero & Longbothum (1977).
+        a, b = 0.5346, 0.2166
+        c = a * a - b
+        wg = float(resolution)
+        wv = widths
+        above = wv > wg
+        disc = np.sqrt(b * wv ** 2 + c * wg ** 2)
+        widths = np.where(above, np.maximum((a * wv - disc) / c, 0.0), 0.0)
+        dw_l_dw_v = np.where(above, (a - b * wv / np.maximum(disc, 1e-30)) / c, 0.0)
+        width_error = width_error * np.abs(dw_l_dw_v)
 
     velocity = np.abs(bare.slope(k))
     real = e - bare.value(k)
@@ -724,26 +734,28 @@ def suggest_bare_velocity(series, *, band: int = 0, resolution: float = 0.0,
     kink the answer is not to be trusted. ``factors`` is the range searched,
     in units of the measured v_F.
     """
-    from scipy import optimize
     centres = np.asarray(series.centres, dtype=float)[:, band]
     positions = np.asarray(series.positions, dtype=float)
     errors = np.asarray(series.centre_errors, dtype=float)[:, band]
     k_f, v_f, _dk, _dv = fermi_crossing(centres, positions, k_error=errors, ef=ef)
-    def mismatch(factor):
-        result = self_energy(series, bare_band_line(k_f, factor * v_f, ef=ef),
-                             band=band, resolution=resolution, ef=ef)
-        good = np.isfinite(result.real) & np.isfinite(result.kk_real)
-        if good.sum() < 3:
-            return np.inf
-        return float(np.sqrt(np.mean((result.real[good]
-                                      - result.kk_real[good]) ** 2)))
 
-    grid = np.linspace(float(factors[0]), float(factors[1]), 41)
-    scores = np.array([mismatch(f) for f in grid])
-    best = int(np.argmin(scores))
-    lo, hi = grid[max(best - 1, 0)], grid[min(best + 1, grid.size - 1)]
-    found = optimize.minimize_scalar(mismatch, bounds=(lo, hi), method="bounded")
-    factor = float(found.x) if found.fun <= scores[best] else float(grid[best])
+    # Re Sigma(f) - KK[Im Sigma(f)] = (e - ef) - f * (v_f * (k - k_f) + kk_1),
+    # strictly linear in the bare-velocity multiplier f, so minimizing RMS
+    # mismatch requires only one Kramers-Kronig evaluation.
+    base = self_energy(series, bare_band_line(k_f, v_f, ef=ef),
+                       band=band, resolution=resolution, ef=ef)
+    good = np.isfinite(base.real) & np.isfinite(base.kk_real)
+    lo, hi = float(factors[0]), float(factors[1])
+    if good.sum() >= 3:
+        y_vec = base.energy[good] - float(ef)
+        a_vec = float(v_f) * (base.k[good] - float(k_f)) + base.kk_real[good]
+        denom = float(np.dot(a_vec, a_vec))
+        if denom > 1e-30:
+            factor = float(np.clip(np.dot(a_vec, y_vec) / denom, lo, hi))
+        else:
+            factor = lo
+    else:
+        factor = lo
     result = self_energy(series, bare_band_line(k_f, factor * v_f, ef=ef),
                          band=band, resolution=resolution, ef=ef)
     return factor * v_f, result.consistency(), k_f, v_f

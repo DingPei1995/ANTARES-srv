@@ -142,12 +142,16 @@ def rebin(x, values, names, factor: int, how: str = "sum"):
     out = np.empty((blocks.shape[0], values.shape[1]))
     for column, name in enumerate(names):
         block = blocks[:, :, column]
+        count = np.sum(np.isfinite(block), axis=1)
         if is_sigma(name):
             combined = np.sqrt(np.nansum(block ** 2, axis=1))
-            out[:, column] = combined / factor if how == "mean" else combined
+            with np.errstate(invalid="ignore", divide="ignore"):
+                val = combined / count if how == "mean" else combined
         else:
             total = np.nansum(block, axis=1)
-            out[:, column] = total / factor if how == "mean" else total
+            with np.errstate(invalid="ignore", divide="ignore"):
+                val = total / count if how == "mean" else total
+        out[:, column] = np.where(count > 0, val, np.nan)
     return new_x, out, list(names)
 
 

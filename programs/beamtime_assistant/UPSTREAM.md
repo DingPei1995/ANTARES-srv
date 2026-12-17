@@ -9,8 +9,8 @@ programs/python_control of ANTARES-srv (`src/beamtime_assistant/python_control.p
 
 | Program | Repository | Commit |
 |---|---|---|
-| ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | 33af7d6 2026-12-17 Tests: sessions without photos save and load as before |
-| ARPES-viewer | DingPei1995/ARPES-viewer | 556fde3 2026-12-16 ANTARES photon-energy scans: frames referred to their measured Fermi level (Fermi_level_KE) |
+| ANTARES-stage-alignment | DingPei1995/ANTARES-stage-alignment | f68dc41 2026-12-17 Optimize riser corner detection, device matching homography, and GJK collision solver |
+| ARPES-viewer | DingPei1995/ARPES-viewer | 9d0f8e2 2026-12-17 Delete _mbs_kspace_evidence directory |
 
 Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;
 stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);

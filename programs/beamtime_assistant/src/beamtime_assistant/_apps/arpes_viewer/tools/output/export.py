@@ -411,8 +411,10 @@ def axes_eps(path: str, *, x_range, y_range, x_label: str = "", y_label: str = "
                    f"{box_w:.3f} 0 rlineto 0 {box_h:.3f} rlineto "
                    f"{-box_w:.3f} 0 rlineto closepath clip")
         for xs, ys, color, width in paths:
-            r, g, b = (int(str(color).lstrip("#")[i:i + 2], 16) / 255.0
-                       for i in (0, 2, 4))
+            h = str(color).lstrip("#")
+            if len(h) == 3:
+                h = "".join(c * 2 for c in h)
+            r, g, b = (int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
             out.append(f"{r:.3f} {g:.3f} {b:.3f} setrgbcolor "
                        f"{float(width):.3f} setlinewidth")
             run = []
@@ -470,17 +472,25 @@ def axes_eps(path: str, *, x_range, y_range, x_label: str = "", y_label: str = "
 
 
 def _ps(text: str) -> str:
-    """Escape a string for a PostScript literal. Non-Latin-1 characters --
-    the degree sign survives, but an angstrom or a minus sign may not -- are
-    replaced rather than written raw, because a broken EPS opens as nothing
-    at all."""
+    """Escape a string for a Clean7Bit PostScript literal. Non-ASCII
+    characters (such as °, Å, or Unicode minus) are mapped to 7-bit ASCII
+    or PostScript octal escapes so the EPS stays strictly 7-bit clean."""
     text = (str(text).replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)"))
     try:
-        text.encode("latin-1")
+        text.encode("ascii")
     except UnicodeEncodeError:
         replacements = {"Å": "A", "−": "-", "°": "\\260",
                         "⁻": "-", "¹": "1", "²": "2",
                         "—": "-", "–": "-", "·": "."}
-        text = "".join(replacements.get(ch, ch if ord(ch) < 256 else "?")
-                       for ch in text)
+        out = []
+        for ch in text:
+            if ch in replacements:
+                out.append(replacements[ch])
+            elif ord(ch) < 128:
+                out.append(ch)
+            elif ord(ch) < 256:
+                out.append(f"\\{ord(ch):03o}")
+            else:
+                out.append("?")
+        text = "".join(out)
     return text

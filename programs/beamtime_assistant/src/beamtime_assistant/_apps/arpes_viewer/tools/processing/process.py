@@ -45,7 +45,7 @@ import numpy as np
 from scipy import ndimage, signal
 
 #: Boltzmann's constant in eV/K -- the same value tools.spectra.fermi uses.
-K_B = 8.617333262e-5
+from arpes_viewer.tools.constants import K_B
 
 
 # ==========================================================================
@@ -181,7 +181,8 @@ def savgol_smooth(values, axes, windows, order: int = 2, *, in_units: bool = Tru
         if width <= 0:
             continue
         n = _odd(width / axis_step(axis) if in_units else width, lo=order + 2)
-        n = min(n, _odd(out.shape[dim], lo=3))
+        max_n = out.shape[dim] if out.shape[dim] % 2 == 1 else out.shape[dim] - 1
+        n = min(n, max_n)
         if n <= order + 1:
             continue
         out = signal.savgol_filter(out, n, order, axis=dim, mode="interp")
@@ -235,7 +236,9 @@ def derivative(values, axes, dim: int, order: int = 2, *, window=None,
     """
     values = np.asarray(values, dtype=float)
     dim = int(dim) % values.ndim
-    step = axis_step(axes[dim])
+    axis = np.asarray(axes[dim], dtype=float).ravel()
+    step = axis_step(axis)
+    sign = -1.0 if (axis.size >= 2 and axis[-1] < axis[0]) else 1.0
     if poly is None:
         poly = order + 1
     if window is None:
@@ -243,15 +246,18 @@ def derivative(values, axes, dim: int, order: int = 2, *, window=None,
     else:
         n = _odd(float(window) / step if in_units else float(window), lo=order + 2)
     n = max(n, order + 2 if (order + 2) % 2 else order + 3)
-    n = min(_odd(n), _odd(values.shape[dim]))
+    max_n = values.shape[dim] if values.shape[dim] % 2 == 1 else values.shape[dim] - 1
+    n = min(_odd(n), max_n)
+    if n < 3:
+        return np.zeros_like(values)
     if n <= poly:
         poly = max(1, n - 1)
     poly = max(poly, order)
 
     mask = np.isfinite(values)
     filled = _fill_nans(values)
-    out = signal.savgol_filter(filled, n, poly, deriv=order, delta=step,
-                               axis=dim, mode="interp")
+    out = signal.savgol_filter(filled, n, poly, deriv=order,
+                               delta=sign * step, axis=dim, mode="interp")
     if negate:
         out = -out
     return _restore_nans(out, mask)
@@ -549,12 +555,30 @@ def symmetry_operations(fold: int = 1, *, mirror_angles=(), inversion: bool = Fa
     """
     fold = max(1, int(fold))
     rotations = [360.0 * i / fold for i in range(fold)]
-    ops = [(angle, None) for angle in rotations]
+    if inversion:
+        rotations.extend(angle + 180.0 for angle in list(rotations))
+    seen = set()
+    ops = []
+
+    def _add(angle: float, mirror):
+        a = round(angle % 360.0, 6) % 360.0
+        if mirror is None:
+            key = (a, None)
+            if key not in seen:
+                seen.add(key)
+                ops.append((a, None))
+        else:
+            eff = round((float(mirror) + 0.5 * a) % 180.0, 6) % 180.0
+            key = ("mirror", eff)
+            if key not in seen:
+                seen.add(key)
+                ops.append((a, float(mirror)))
+
+    for angle in rotations:
+        _add(angle, None)
     for line in mirror_angles:
         for angle in rotations:
-            ops.append((angle, float(line)))
-    if inversion:
-        ops.extend([(angle + 180.0, None) for angle in rotations])
+            _add(angle, float(line))
     return ops
 
 
@@ -626,33 +650,38 @@ def symmetrise(values, x_axis, y_axis, *, fold: int = 1, centre=(0.0, 0.0),
 # 5. Background subtraction
 # ==========================================================================
 def shirley_background(energy, spectrum, *, iterations: int = 30,
-                       tol: float = 1e-6):
+                       tol: float = 1e-6, edge_points: int = 3):
     """The Shirley inelastic background of one spectrum.
 
     The background at each point is proportional to the total spectral
     weight above it, iterated to convergence; the standard choice for a core
     level or a valence-band EDC, and what a straight line cannot represent.
+    Endpoint levels average ``edge_points`` channels at each end so a single
+    noisy pixel cannot pin the whole curve.
     """
     energy = np.asarray(energy, dtype=float)
     spectrum = np.asarray(spectrum, dtype=float)
     order = np.argsort(energy)
     e = energy[order]
     y = np.nan_to_num(spectrum[order], nan=0.0)
-    lo, hi = float(y[0]), float(y[-1])
+    k = max(1, min(int(edge_points), max(1, y.size // 10)))
+    lo = float(np.mean(y[:k]))
+    hi = float(np.mean(y[-k:]))
     # The background has to *end* at each endpoint's own intensity: B(e0) =
-    # y[0] and B(e_last) = y[-1], rising towards whichever side carries the
+    # lo and B(e_last) = hi, rising towards whichever side carries the
     # inelastic tail. Writing it the other way round produces a curve that
     # crosses the data and is not even monotonic.
+    base = min(lo, hi)
     background = np.full(y.shape, hi)
     for _ in range(max(1, int(iterations))):
-        above = y - background
+        above = np.maximum(y - background, 0.0) if lo >= hi else (y - background)
         integral = np.concatenate(([0.0], np.cumsum(
             (above[1:] + above[:-1]) / 2.0 * np.diff(e))))
         total = integral[-1]
         if abs(total) < 1e-30:
             break
         new = hi + (lo - hi) * (1.0 - integral / total)
-        if np.max(np.abs(new - background)) < tol * max(abs(hi - lo), 1e-12):
+        if np.max(np.abs(new - background)) < tol * max(abs(hi - lo), abs(base), 1e-12):
             background = new
             break
         background = new
@@ -661,25 +690,31 @@ def shirley_background(energy, spectrum, *, iterations: int = 30,
     return out
 
 
-def tougaard_background(energy, spectrum, *, b: float = 2866.0, c: float = 1643.0):
+def tougaard_background(energy, spectrum, *, b: float = 2866.0, c: float = 1643.0,
+                        binding_energy: bool = False,
+                        subtract_baseline: bool = True, edge_points: int = 3):
     """The two-parameter Tougaard universal cross-section background.
 
     Physically better founded than Shirley for a wide energy window, and
     worth having when the spectrum runs far enough below the peak for the
     loss tail to matter. ``b`` and ``c`` are in eV^2, with the usual metal
-    values as defaults.
+    values as defaults. Set ``binding_energy=True`` for a positive binding-
+    energy axis (where inelastic losses lie at *higher* energy values).
     """
     energy = np.asarray(energy, dtype=float)
     spectrum = np.asarray(spectrum, dtype=float)
     order = np.argsort(energy)
     e = energy[order]
     y = np.nan_to_num(spectrum[order], nan=0.0)
-    step = np.gradient(e)
-    background = np.zeros_like(y)
-    for i in range(y.size):
-        loss = e[i:] - e[i]
-        kernel = b * loss / ((c + loss ** 2) ** 2)
-        background[i] = np.sum(kernel * y[i:] * step[i:])
+    k = max(1, min(int(edge_points), max(1, y.size // 10)))
+    y_base = 0.0
+    if subtract_baseline and y.size:
+        y_base = float(np.mean(y[:k])) if binding_energy else float(np.mean(y[-k:]))
+    y_sig = np.maximum(y - y_base, 0.0) if subtract_baseline else y
+    step = np.gradient(e) if e.size > 1 else np.zeros_like(e)
+    loss = (e[:, None] - e[None, :]) if binding_energy else (e[None, :] - e[:, None])
+    kernel = np.where(loss > 0.0, b * loss / ((c + loss ** 2) ** 2), 0.0)
+    background = y_base + kernel @ (y_sig * step)
     out = np.empty_like(background)
     out[order] = background
     return out
@@ -974,3 +1009,83 @@ def record_step(source_info: dict, step: Step) -> dict:
     if step.name == "smooth":
         info["proc.tag"] = SMOOTHED_TAG
     return info
+
+
+# ==========================================================================
+# 7. Energy symmetrisation around E_F & Lucy–Richardson deconvolution
+# ==========================================================================
+def symmetrise_energy(values, axes, *, ef: float = 0.0, dim: int = 1):
+    """Symmetrise an ARPES spectrum around the Fermi level ``ef``:
+
+    ``I_sym(E) = I(ef + dE) + I(ef - dE)`` where ``dE = E - ef``.
+
+    This removes the Fermi–Dirac cutoff for particle-hole symmetric states
+    near ``E_F`` (Norman et al., Nature 392, 157 (1998)) so superconducting
+    gaps appear directly as a dip at ``E = ef``.
+
+    Works on 1D, 2D, or 3D arrays along ``dim``. Points whose mirror energy
+    ``2 * ef - E`` lies outside the measured energy axis become NaN.
+    Returns ``(symmetrised, new_axes)``.
+    """
+    arr = np.asarray(values, dtype=float)
+    axis = np.asarray(axes[dim], dtype=float)
+    if axis.size < 2:
+        raise ValueError("energy axis needs at least two points to symmetrise")
+    ef = float(ef)
+    mirrored = 2.0 * ef - axis
+
+    ascending = axis[-1] >= axis[0]
+    src_axis = axis if ascending else axis[::-1]
+    moved = np.moveaxis(arr, dim, -1)
+    src = moved if ascending else moved[..., ::-1]
+
+    flat = src.reshape(-1, axis.size)
+    out_flat = np.empty_like(flat)
+    for i in range(flat.shape[0]):
+        row = flat[i]
+        finite = np.isfinite(row)
+        if finite.sum() < 2:
+            out_flat[i] = np.nan
+            continue
+        interp = np.interp(mirrored, src_axis[finite], row[finite],
+                           left=np.nan, right=np.nan)
+        out_flat[i] = moved.reshape(-1, axis.size)[i] + interp
+
+    out = np.moveaxis(out_flat.reshape(moved.shape), -1, dim)
+    return out, list(axes)
+
+
+def lucy_richardson(values, sigma, *, iterations: int = 10):
+    """Iterative non-negative Richardson–Lucy deconvolution with a Gaussian PSF.
+
+    ``sigma`` is the Gaussian PSF standard deviation in pixels (scalar or one
+    value per axis). Non-finite pixels are held fixed and restored as NaN.
+    """
+    arr = np.asarray(values, dtype=float)
+    n_iter = max(1, int(iterations))
+    if np.ndim(sigma) == 0:
+        sig = (max(float(sigma), 0.0),) * arr.ndim
+    else:
+        sig = tuple(max(float(s), 0.0) for s in sigma)
+    if len(sig) != arr.ndim:
+        raise ValueError(f"sigma length {len(sig)} does not match {arr.ndim}D data")
+    if all(s <= 0.0 for s in sig):
+        return arr.copy()
+
+    finite = np.isfinite(arr)
+    if not finite.any():
+        return arr.copy()
+    floor = float(np.nanmin(arr))
+    shifted = np.where(finite, arr - min(floor, 0.0), 0.0)
+    eps = max(float(np.max(shifted)) * 1e-12, 1e-30)
+    estimate = np.maximum(shifted, eps)
+
+    for _ in range(n_iter):
+        blurred = ndimage.gaussian_filter(estimate, sigma=sig, mode="nearest")
+        ratio = shifted / np.maximum(blurred, eps)
+        correction = ndimage.gaussian_filter(ratio, sigma=sig, mode="nearest")
+        estimate = estimate * correction
+
+    out = estimate + min(floor, 0.0)
+    return np.where(finite, out, np.nan)
+

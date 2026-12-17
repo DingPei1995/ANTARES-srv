@@ -104,6 +104,46 @@ def _bct2(a, c):
             "Y1": (0.5, 0.5, -zeta), "Z": (0.5, 0.5, -0.5)}
 
 
+def _orcc(a, b, c):
+    zeta = (1.0 + a ** 2 / b ** 2) / 4.0
+    return {"Γ": (0, 0, 0), "A": (zeta, zeta, 0.5), "R": (0, 0.5, 0.5),
+            "S": (0, 0.5, 0), "T": (-0.5, 0.5, 0.5), "X": (zeta, zeta, 0),
+            "Y": (-0.5, 0.5, 0), "Z": (0, 0, 0.5)}
+
+
+def _orci(a, b, c):
+    zeta = (1.0 + a ** 2 / c ** 2) / 4.0
+    eta = (1.0 + b ** 2 / c ** 2) / 4.0
+    delta = (b ** 2 - a ** 2) / (4.0 * c ** 2)
+    mu = (a ** 2 + b ** 2) / (4.0 * c ** 2)
+    return {"Γ": (0, 0, 0), "L": (-mu, mu, 0.5 - delta), "R": (0, 0.5, 0),
+            "S": (0.5, 0, 0), "T": (0, 0, 0.5), "W": (0.25, 0.25, 0.25),
+            "X": (-zeta, zeta, zeta), "Y": (eta, -eta, eta),
+            "Z": (0.5, 0.5, -0.5)}
+
+
+def _orcf(a, b, c):
+    zeta = (1.0 + a ** 2 / b ** 2 - a ** 2 / c ** 2) / 4.0
+    eta = (1.0 + a ** 2 / b ** 2 + a ** 2 / c ** 2) / 4.0
+    return {"Γ": (0, 0, 0), "A": (0.5, 0.5 + zeta, zeta), "L": (0.5, 0.5, 0.5),
+            "T": (1.0, 0.5, 0.5), "X": (0, eta, eta), "Y": (0.5, 0, 0.5),
+            "Z": (0.5, 0.5, 0)}
+
+
+def _mcl(a, b, c, beta_rad):
+    # Unique-axis b (crystallographic standard, angle beta between a and c)
+    return {"Γ": (0, 0, 0), "A": (0.5, 0.5, 0), "B": (0.5, 0, 0),
+            "C": (0, 0.5, 0.5), "D": (0.5, 0, 0.5), "E": (0.5, 0.5, 0.5),
+            "Y": (0, 0.5, 0), "Z": (0, 0, 0.5)}
+
+
+def _mclc(a, b, c, beta_rad):
+    # Unique-axis b C-centered monoclinic TRIM points on the 1st BZ surface
+    return {"Γ": (0, 0, 0), "A": (0.5, 0.5, 0), "L": (0.5, 0.5, 0.5),
+            "M": (0.5, 0, 0.5), "V": (0.5, 0, 0), "Y": (0, 0.5, 0),
+            "Z": (0, 0, 0.5)}
+
+
 #: Fractional coordinates (of the primitive reciprocal vectors) of each
 #: lattice's named points, by Setyawan & Curtarolo variant. A dict is a
 #: fixed table; a callable takes the cell and returns one.
@@ -125,16 +165,24 @@ POINT_TABLE = {
     "ORC": {"Γ": (0, 0, 0), "R": (0.5, 0.5, 0.5), "S": (0.5, 0.5, 0),
             "T": (0, 0.5, 0.5), "U": (0.5, 0, 0.5), "X": (0.5, 0, 0),
             "Y": (0, 0.5, 0), "Z": (0, 0, 0.5)},
+    "ORCC": _orcc,
+    "ORCI": _orci,
+    "ORCF": _orcf,
     "HEX": {"Γ": (0, 0, 0), "A": (0, 0, 0.5), "H": (1 / 3, 1 / 3, 0.5),
             "K": (1 / 3, 1 / 3, 0), "L": (0.5, 0, 0.5), "M": (0.5, 0, 0)},
     "RHL1": _rhl1,
     "RHL2": _rhl2,
+    "MCL": _mcl,
+    "MCLC": _mclc,
+    "TRI": {"Γ": (0, 0, 0), "L": (0.5, 0.5, 0), "M": (0, 0.5, 0.5),
+            "N": (0.5, 0, 0.5), "R": (0.5, 0.5, 0.5), "X": (0.5, 0, 0),
+            "Y": (0, 0.5, 0), "Z": (0, 0, 0.5)},
 }
 
 
 def lattice_variant(params: LatticeParams) -> "str | None":
-    """Which row of :data:`POINT_TABLE` this cell uses, or None if there is
-    none (the generic fallback then applies)."""
+    """Which row of :data:`POINT_TABLE` this cell uses, covering all 14
+    Bravais lattices."""
     symbol = bravais_symbol(params)
     if symbol == "cP":
         return "CUB"
@@ -148,10 +196,22 @@ def lattice_variant(params: LatticeParams) -> "str | None":
         return "BCT1" if params.c < params.a else "BCT2"
     if symbol == "oP":
         return "ORC"
+    if symbol in ("oC", "oA", "oB", "oS"):
+        return "ORCC"
+    if symbol == "oI":
+        return "ORCI"
+    if symbol == "oF":
+        return "ORCF"
     if symbol == "hP":
         return "HEX"
     if symbol == "hR":
         return "RHL1" if _rhombohedral_angle(params) < np.pi / 2 else "RHL2"
+    if symbol == "mP":
+        return "MCL"
+    if symbol in ("mC", "mS"):
+        return "MCLC"
+    if symbol == "aP":
+        return "TRI"
     return None
 
 
@@ -167,7 +227,29 @@ def _table_for(variant: str, params: LatticeParams) -> dict:
         return entry
     if variant.startswith("RHL"):
         return entry(_rhombohedral_angle(params))
+    if variant in ("ORCC", "ORCI", "ORCF"):
+        return entry(params.a, params.b, params.c)
+    if variant in ("MCL", "MCLC"):
+        return entry(params.a, params.b, params.c, np.deg2rad(params.beta))
     return entry(params.a, params.c)
+
+
+def _fold_to_bz(k: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Shift ``k`` by an integer reciprocal-lattice vector to its shortest
+    periodic representative inside/on the first Brillouin zone."""
+    best = k
+    best_d = float(np.dot(k, k))
+    if best_d < 1e-18:
+        return best
+    for i in (-2, -1, 0, 1, 2):
+        for j in (-2, -1, 0, 1, 2):
+            for l in (-2, -1, 0, 1, 2):
+                cand = k + i * b[0] + j * b[1] + l * b[2]
+                d = float(np.dot(cand, cand))
+                if d < best_d - 1e-12:
+                    best_d = d
+                    best = cand
+    return best
 
 
 def high_symmetry_points(params: LatticeParams):
@@ -181,8 +263,14 @@ def high_symmetry_points(params: LatticeParams):
     variant = lattice_variant(params)
     if variant is not None:
         table = _table_for(variant, params)
-        return [HighSymmetryPoint(label, np.asarray(frac, dtype=float) @ b)
-                for label, frac in table.items()]
+        fold = variant in ("ORCC", "ORCI", "ORCF", "MCL", "MCLC", "TRI")
+        out = []
+        for label, frac in table.items():
+            k = np.asarray(frac, dtype=float) @ b
+            if fold and label != "Γ":
+                k = _fold_to_bz(k, b)
+            out.append(HighSymmetryPoint(label, k))
+        return out
     return _generic_points(params, b)
 
 

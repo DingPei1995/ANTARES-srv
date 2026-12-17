@@ -486,7 +486,8 @@ class DeviceMatchPanel(QtWidgets.QWidget):
             photo = [(p.pos().x(), p.pos().y()) for p in self.right_pts[:n]]
             try:
                 self.fit = line_transform([(p.pos().x(), p.pos().y()) for p in self.right_line],
-                                          [(p.pos().x(), -p.pos().y()) for p in self.left_line], photo, plate)
+                                          [(p.pos().x(), -p.pos().y()) for p in self.left_line], photo, plate,
+                                          joint=True)
                 self.t, self.rms = self.fit.t, self.fit.rms
             except ValueError as exc:
                 self.error = str(exc)

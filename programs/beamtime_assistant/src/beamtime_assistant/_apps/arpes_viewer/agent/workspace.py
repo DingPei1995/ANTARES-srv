@@ -374,7 +374,7 @@ class Workspace:
         labels = dict(scan.labels)
         labels[slots[e]] = "E - E_F (eV)"
         info = dict(scan.info or {})
-        info["fitEF.ef_subtracted"] = float(ef)
+        info["fitEF.ef_subtracted"] = float(info.get("fitEF.ef_subtracted") or 0.0) + float(ef)
         new = self._derived(scan.kind, axes, np.asarray(scan.array()), labels,
                             info, name or f"{record['name']} [E-E_F]", ident)
         return self.describe(new)
@@ -394,6 +394,8 @@ class Workspace:
                     deflector_deg: float = 0.0, gamma_deflector_deg: float = None,
                     azimuth_deg: float = 0.0, energy_offset_eV: float = 0.0,
                     output_fermi_level_eV: float = None, n_k: int = None,
+                    geometry: str = "polar", photon_momentum: bool = False,
+                    hv_eV: float = 0.0, incidence_deg: float = 45.0,
                     name: str = None) -> dict:
         """A cut in momentum, as the *k conversion (cut)* tool does it."""
         from arpes_viewer.tools.momentum.cutk import K_LABEL, convert_cut
@@ -411,7 +413,9 @@ class Workspace:
             gamma_deflector_deg=float(deflector_deg if gamma_deflector_deg is None
                                       else gamma_deflector_deg),
             gamma_slit_deg=float(gamma_slit_deg), azimuth_deg=float(azimuth_deg),
-            energy_offset_eV=offset, n_k=int(n_k or len(scan.x)))
+            energy_offset_eV=offset, n_k=int(n_k or len(scan.x)),
+            geometry=str(geometry), photon_momentum=bool(photon_momentum),
+            hv_eV=float(hv_eV), incidence_deg=float(incidence_deg))
         energy = np.asarray(energy, dtype=float) - offset if shifted else np.asarray(energy)
         labels = {"x": K_LABEL, "y": scan.labels.get("y", "Energy (eV)")}
         info = dict(scan.info or {})
@@ -430,7 +434,9 @@ class Workspace:
                     gamma_slit_deg: float = 0.0, azimuth_deg: float = 0.0,
                     energy_offset_eV: float = 0.0,
                     output_fermi_level_eV: float = None, n_kx: int = None,
-                    n_ky: int = None, name: str = None) -> dict:
+                    n_ky: int = None, geometry: str = "polar",
+                    photon_momentum: bool = False, hv_eV: float = 0.0,
+                    incidence_deg: float = 45.0, name: str = None) -> dict:
         """A map in momentum, as the *k conversion (map)* tool does it."""
         from arpes_viewer.tools.momentum.kspace import convert_map
 
@@ -446,7 +452,9 @@ class Workspace:
             theta_offset_deg=float(gamma_deflector_deg),
             phi_offset_deg=float(gamma_slit_deg), azimuth_deg=float(azimuth_deg),
             energy_offset_eV=offset, n_kx=int(n_kx or default_kx_points(len(scan.x))),
-            n_ky=int(n_ky or len(scan.k)), precision="float32")
+            n_ky=int(n_ky or len(scan.k)), precision="float32",
+            geometry=str(geometry), photon_momentum=bool(photon_momentum),
+            hv_eV=float(hv_eV), incidence_deg=float(incidence_deg))
         energy = np.asarray(energy, dtype=float)
         labels = {"x": "kx (Å⁻¹)", "k": "ky (Å⁻¹)",
                   "z": scan.labels.get("z", "Energy (eV)")}

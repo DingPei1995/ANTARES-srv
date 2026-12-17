@@ -191,10 +191,9 @@ DEFAULT_OPTIC_BODIES = {
 }
 ACCEPTANCE_HALF_ANGLE = 15.0  # deg: MBS A1 lens acceptance about the analyzer axis (electrons from the focus)
 DEFAULT_MARGIN = 0.1  # mm added around every body
-SAMPLE_SPACING = 0.25  # mm between the points on the plate faces
-# every point of a face is within SAMPLE_SPACING / sqrt2 of a sampled point: the bodies are grown by this as well,
-# so a body cannot reach between the sampled points unnoticed (the limits are that much on the safe side)
-SAMPLING_ALLOWANCE = SAMPLE_SPACING / math.sqrt(2)
+SAMPLE_SPACING = 0.25  # mm (kept for surface_points() compatibility)
+# Exact convex-box vs convex-solid collision has zero surface-sampling gap (kept in __all__ for compatibility).
+SAMPLING_ALLOWANCE = 0.0
 
 
 @dataclass(frozen=True)
@@ -300,7 +299,74 @@ class _Placed:
         side = side / np.linalg.norm(side) if np.linalg.norm(side) > 1e-9 else np.array([1.0, 0.0, 0.0])
         self.sides = np.array([side, np.cross(side, self.axis)])
         self.origin = self.origin + self.body.offset * side  # sides[0] points to the analyzer side of the beam
+        r1 = self.r0 + (self.end - self.distance) * self.k
+        eh = self.body.extra_height
+        mid_s = 0.5 * (self.distance + self.end)
+        c = self.origin + mid_s * self.axis
+        half_l = 0.5 * (self.end - self.distance)
+        max_r = max(self.r0, r1)
+        rad = math.sqrt(half_l * half_l + max_r * max_r + (max_r + eh) ** 2) if self.body.square else math.hypot(half_l, max_r)
+        # Pre-unpacked plain floats for fast allocation-free 3-D GJK
+        self._cx, self._cy, self._cz = float(c[0]), float(c[1]), float(c[2])
+        self._radius = rad
+        self._ox, self._oy, self._oz = float(self.origin[0]), float(self.origin[1]), float(self.origin[2])
+        self._ax, self._ay, self._az = float(self.axis[0]), float(self.axis[1]), float(self.axis[2])
+        self._s0x, self._s0y, self._s0z = float(self.sides[0, 0]), float(self.sides[0, 1]), float(self.sides[0, 2])
+        self._s1x, self._s1y, self._s1z = float(self.sides[1, 0]), float(self.sides[1, 1]), float(self.sides[1, 2])
+        self._r1, self._eh, self._sq = r1, eh, self.body.square
         return self
+
+    def convex_parts(self) -> list["_Placed"]:
+        return [self]
+
+    def support_xyz(self, vx: float, vy: float, vz: float) -> tuple[float, float, float]:
+        """Exact support point argmax_{p in body} (v . p) of the grown truncated cone / square frustum."""
+        ax, ay, az = self._ax, self._ay, self._az
+        va = vx * ax + vy * ay + vz * az
+        if self._sq:
+            s0x, s0y, s0z = self._s0x, self._s0y, self._s0z
+            s1x, s1y, s1z = self._s1x, self._s1y, self._s1z
+            v0 = vx * s0x + vy * s0y + vz * s0z
+            v1 = vx * s1x + vy * s1y + vz * s1z
+            d0, d1 = self.distance, self.end
+            r0, r1, eh = self.r0, self._r1, self._eh
+            a0, a1 = abs(v0), abs(v1)
+            if va * d1 + a0 * r1 + a1 * (r1 + eh) > va * d0 + a0 * r0 + a1 * (r0 + eh):
+                s, r = d1, r1
+            else:
+                s, r = d0, r0
+            c0 = r if v0 >= 0.0 else -r
+            c1 = (r + eh) if v1 >= 0.0 else -(r + eh)
+            return (
+                self._ox + s * ax + c0 * s0x + c1 * s1x,
+                self._oy + s * ay + c0 * s0y + c1 * s1y,
+                self._oz + s * az + c0 * s0z + c1 * s1z,
+            )
+        px = vx - va * ax
+        py = vy - va * ay
+        pz = vz - va * az
+        vp_sq = px * px + py * py + pz * pz
+        v_sq = vx * vx + vy * vy + vz * vz
+        if vp_sq > 1e-20 * v_sq:
+            dot = px * ax + py * ay + pz * az
+            px -= dot * ax
+            py -= dot * ay
+            pz -= dot * az
+            vp = math.sqrt(px * px + py * py + pz * pz)
+            inv = 1.0 / vp
+            ux, uy, uz = px * inv, py * inv, pz * inv
+        else:
+            vp = 0.0
+            ux, uy, uz = self._s0x, self._s0y, self._s0z
+        if va * self.end + vp * self._r1 > va * self.distance + vp * self.r0:
+            s, r = self.end, self._r1
+        else:
+            s, r = self.distance, self.r0
+        return (
+            self._ox + s * ax + r * ux,
+            self._oy + s * ay + r * uy,
+            self._oz + s * az + r * uz,
+        )
 
     def _across(self, rel: np.ndarray, s: np.ndarray) -> np.ndarray:
         """Distance from the axis: Euclidean (round) or the larger side component (square; the vertical one less
@@ -329,6 +395,31 @@ class _Placed:
         return np.maximum.reduce([self.distance - s, s - self.end, wall])
 
 
+class _OBB:
+    """Oriented bounding box in the lab frame with pre-unpacked scalar floats for fast 3-D GJK."""
+
+    __slots__ = ("_cx", "_cy", "_cz", "_u0x", "_u0y", "_u0z", "_u1x", "_u1y", "_u1z",
+                 "_u2x", "_u2y", "_u2z", "_hx", "_hy", "_hz", "_radius")
+
+    def __init__(self, center: np.ndarray, units: np.ndarray, half: np.ndarray):
+        self._cx, self._cy, self._cz = float(center[0]), float(center[1]), float(center[2])
+        self._u0x, self._u0y, self._u0z = float(units[0, 0]), float(units[0, 1]), float(units[0, 2])
+        self._u1x, self._u1y, self._u1z = float(units[1, 0]), float(units[1, 1]), float(units[1, 2])
+        self._u2x, self._u2y, self._u2z = float(units[2, 0]), float(units[2, 1]), float(units[2, 2])
+        self._hx, self._hy, self._hz = float(half[0]), float(half[1]), float(half[2])
+        self._radius = math.sqrt(self._hx * self._hx + self._hy * self._hy + self._hz * self._hz)
+
+    def support_xyz(self, vx: float, vy: float, vz: float) -> tuple[float, float, float]:
+        s0 = self._hx if (self._u0x * vx + self._u0y * vy + self._u0z * vz) >= 0.0 else -self._hx
+        s1 = self._hy if (self._u1x * vx + self._u1y * vy + self._u1z * vz) >= 0.0 else -self._hy
+        s2 = self._hz if (self._u2x * vx + self._u2y * vy + self._u2z * vz) >= 0.0 else -self._hz
+        return (
+            self._cx + s0 * self._u0x + s1 * self._u1x + s2 * self._u2x,
+            self._cy + s0 * self._u0y + s1 * self._u1y + s2 * self._u2y,
+            self._cz + s0 * self._u0z + s1 * self._u1z + s2 * self._u2z,
+        )
+
+
 @dataclass
 class _PlacedSheet:
     """A SheetBody in the lab: one box per straight piece."""
@@ -344,6 +435,7 @@ class _PlacedSheet:
         side = np.cross(self.axis, Z_HAT)
         side = side / np.linalg.norm(side)  # towards the analyzer side of the beam
         self.boxes = []
+        self._parts: list[_OBB] = []
         for (s0, x0), (s1, x1) in self.body.segments():
             p0 = self.origin + s0 * self.axis + x0 * side
             p1 = self.origin + s1 * self.axis + x1 * side
@@ -354,8 +446,13 @@ class _PlacedSheet:
             u = u / n
             units = np.array([u, np.cross(Z_HAT, u), Z_HAT])
             half = np.array([n / 2 + margin, self.body.thickness / 2 + margin, self.body.height / 2 + margin])
-            self.boxes.append(((p0 + p1) / 2, units, half))
+            c = (p0 + p1) / 2
+            self.boxes.append((c, units, half))
+            self._parts.append(_OBB(c, units, half))
         return self
+
+    def convex_parts(self) -> list[_OBB]:
+        return self._parts
 
     def _excess(self, p: np.ndarray) -> np.ndarray:
         """(boxes, ...) of the largest excess over the half sizes: <= 0 inside, else a lower bound of the distance."""
@@ -394,6 +491,244 @@ def placed_bodies(geo: CollisionGeometry, focus_ys, fixed_y: float = 0.0) -> lis
     return out
 
 
+# -- exact convex-box vs convex-solid collision (3-D GJK + Conservative Advancement) --------------------------------
+def _plate_obbs(model: StageModel, m: MotorPositions, layout: SampleLayout) -> list[_OBB]:
+    """Exact oriented bounding boxes in the lab frame for every solid box of `layout`."""
+    p0 = model.plate_to_lab(m, 0.0, 0.0, 0.0)
+    r = np.column_stack([
+        model.plate_to_lab(m, 1.0, 0.0, 0.0) - p0,
+        model.plate_to_lab(m, 0.0, 1.0, 0.0) - p0,
+        model.plate_to_lab(m, 0.0, 0.0, 1.0) - p0,
+    ])
+    units = r.T  # rows are the orthonormal plate axes in lab coordinates
+    out = []
+    for u0, v0, u1, v1, w0, w1, _ in layout.boxes():
+        center = p0 + r @ np.array([(u0 + u1) * 0.5, (v0 + v1) * 0.5, (w0 + w1) * 0.5])
+        half = np.array([(u1 - u0) * 0.5, (v1 - v0) * 0.5, (w1 - w0) * 0.5])
+        out.append(_OBB(center, units, half))
+    return out
+
+
+_Vec3 = tuple[float, float, float]
+
+
+def _closest_segment(a: _Vec3, b: _Vec3) -> tuple[_Vec3, list[_Vec3]]:
+    ax, ay, az = a
+    abx, aby, abz = b[0] - ax, b[1] - ay, b[2] - az
+    denom = abx * abx + aby * aby + abz * abz
+    if denom <= 1e-24:
+        return a, [a]
+    t = -(ax * abx + ay * aby + az * abz) / denom
+    if t <= 0.0:
+        return a, [a]
+    if t >= 1.0:
+        return b, [b]
+    return (ax + t * abx, ay + t * aby, az + t * abz), [a, b]
+
+
+def _closest_triangle(a: _Vec3, b: _Vec3, c: _Vec3) -> tuple[_Vec3, list[_Vec3]]:
+    """Exact closest point on triangle (a, b, c) to the origin (Ericson §5.1.5)."""
+    ax, ay, az = a
+    bx, by, bz = b
+    cx, cy, cz = c
+    abx, aby, abz = bx - ax, by - ay, bz - az
+    acx, acy, acz = cx - ax, cy - ay, cz - az
+    d1 = -(abx * ax + aby * ay + abz * az)
+    d2 = -(acx * ax + acy * ay + acz * az)
+    if d1 <= 0.0 and d2 <= 0.0:
+        return a, [a]
+    d3 = -(abx * bx + aby * by + abz * bz)
+    d4 = -(acx * bx + acy * by + acz * bz)
+    if d3 >= 0.0 and d4 <= d3:
+        return b, [b]
+    vc = d1 * d4 - d3 * d2
+    if vc <= 0.0 and d1 >= 0.0 and d3 <= 0.0:
+        v = d1 / (d1 - d3)
+        return (ax + v * abx, ay + v * aby, az + v * abz), [a, b]
+    d5 = -(abx * cx + aby * cy + abz * cz)
+    d6 = -(acx * cx + acy * cy + acz * cz)
+    if d6 >= 0.0 and d5 <= d6:
+        return c, [c]
+    vb = d5 * d2 - d1 * d6
+    if vb <= 0.0 and d2 >= 0.0 and d6 <= 0.0:
+        w = d2 / (d2 - d6)
+        return (ax + w * acx, ay + w * acy, az + w * acz), [a, c]
+    va = d3 * d6 - d5 * d4
+    d43 = d4 - d3
+    d56 = d5 - d6
+    if va <= 0.0 and d43 >= 0.0 and d56 >= 0.0:
+        w = d43 / (d43 + d56)
+        return (bx + w * (cx - bx), by + w * (cy - by), bz + w * (cz - bz)), [b, c]
+    denom = 1.0 / (va + vb + vc)
+    v = vb * denom
+    w = vc * denom
+    return (ax + v * abx + w * acx, ay + v * aby + w * acy, az + v * abz + w * acz), [a, b, c]
+
+
+def _closest_simplex(simplex: list[_Vec3]) -> tuple[_Vec3, list[_Vec3]]:
+    n = len(simplex)
+    if n == 1:
+        return simplex[0], simplex
+    if n == 2:
+        return _closest_segment(simplex[0], simplex[1])
+    if n == 3:
+        return _closest_triangle(simplex[0], simplex[1], simplex[2])
+    a, b, c, d = simplex
+    dx, dy, dz = d
+    adx, ady, adz = a[0] - dx, a[1] - dy, a[2] - dz
+    bdx, bdy, bdz = b[0] - dx, b[1] - dy, b[2] - dz
+    cdx, cdy, cdz = c[0] - dx, c[1] - dy, c[2] - dz
+    # det([a-d, b-d, c-d])
+    bcx, bcy, bcz = bdy * cdz - bdz * cdy, bdz * cdx - bdx * cdz, bdx * cdy - bdy * cdx
+    det = adx * bcx + ady * bcy + adz * bcz
+    scale = math.sqrt((adx * adx + ady * ady + adz * adz)
+                      * (bdx * bdx + bdy * bdy + bdz * bdz)
+                      * (cdx * cdx + cdy * cdy + cdz * cdz))
+    if abs(det) > 1e-9 * scale and scale > 1e-24:
+        inv_det = 1.0 / det
+        # Barycentric coordinates of origin: lam_a * (a-d) + lam_b * (b-d) + lam_c * (c-d) = -d
+        lam_a = -(dx * bcx + dy * bcy + dz * bcz) * inv_det
+        cax, cay, caz = cdy * adz - cdz * ady, cdz * adx - cdx * adz, cdx * ady - cdy * adx
+        lam_b = -(dx * cax + dy * cay + dz * caz) * inv_det
+        abx, aby, abz = ady * bdz - adz * bdy, adz * bdx - adx * bdz, adx * bdy - ady * bdx
+        lam_c = -(dx * abx + dy * aby + dz * abz) * inv_det
+        lam_d = 1.0 - lam_a - lam_b - lam_c
+        if lam_a >= 0.0 and lam_b >= 0.0 and lam_c >= 0.0 and lam_d >= 0.0:
+            return (0.0, 0.0, 0.0), simplex  # origin inside non-degenerate tetrahedron -> collision
+        # Only test faces opposite vertices with negative barycentric weight
+        candidates = []
+        if lam_d < 0.0:
+            candidates.append((a, b, c))
+        if lam_c < 0.0:
+            candidates.append((a, b, d))
+        if lam_b < 0.0:
+            candidates.append((a, c, d))
+        if lam_a < 0.0:
+            candidates.append((b, c, d))
+    else:
+        # Degenerate / near-coplanar tetrahedron: test all 4 triangular faces
+        candidates = ((a, b, c), (a, b, d), (a, c, d), (b, c, d))
+    best_v: _Vec3 = (0.0, 0.0, 0.0)
+    best_s = simplex
+    best_d2 = float("inf")
+    for p0, p1, p2 in candidates:
+        v, s = _closest_triangle(p0, p1, p2)
+        d2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
+        if d2 < best_d2:
+            best_v, best_s, best_d2 = v, s, d2
+    return best_v, best_s
+
+
+def _gjk_distance(box: _OBB, part, sx: float = 0.0, sy: float = 0.0, sz: float = 0.0) -> tuple[float, float, _Vec3 | None]:
+    """Exact Euclidean distance between `box` (shifted by (sx, sy, sz)) and convex `part` via 3-D GJK.
+
+    Returns (distance, lower_bound_gap, unit_normal) where `unit_normal` points from `box` towards `part`
+    (so moving `box` along +e closes the gap at rate `unit_normal . e`). Returns (0.0, 0.0, None) on overlap."""
+    dx = part._cx - (box._cx + sx)
+    dy = part._cy - (box._cy + sy)
+    dz = part._cz - (box._cz + sz)
+    if dx * dx + dy * dy + dz * dz < 1e-24:
+        dx, dy, dz = 1.0, 0.0, 0.0
+    part_sup = part.support_xyz
+    box_sup = box.support_xyz
+
+    pb = part_sup(-dx, -dy, -dz)
+    pa = box_sup(dx, dy, dz)
+    w = (pb[0] - pa[0] - sx, pb[1] - pa[1] - sy, pb[2] - pa[2] - sz)
+    simplex = [w]
+    vx, vy, vz = w
+    for _ in range(48):
+        v_sq = vx * vx + vy * vy + vz * vz
+        if v_sq <= 1e-18:
+            return 0.0, 0.0, None
+        pb = part_sup(-vx, -vy, -vz)
+        pa = box_sup(vx, vy, vz)
+        wx = pb[0] - pa[0] - sx
+        wy = pb[1] - pa[1] - sy
+        wz = pb[2] - pa[2] - sz
+        vw = vx * wx + vy * wy + vz * wz
+        if v_sq - vw <= 1e-10 * (1.0 if v_sq < 1.0 else v_sq):
+            dist = math.sqrt(v_sq)
+            inv = 1.0 / dist
+            return dist, (vw * inv if vw > 0.0 else 0.0), (vx * inv, vy * inv, vz * inv)
+        dup = False
+        for px, py, pz in simplex:
+            ddx, ddy, ddz = wx - px, wy - py, wz - pz
+            if ddx * ddx + ddy * ddy + ddz * ddz <= 1e-20:
+                dup = True
+                break
+        if dup:
+            dist = math.sqrt(v_sq)
+            inv = 1.0 / dist
+            return dist, (vw * inv if vw > 0.0 else 0.0), (vx * inv, vy * inv, vz * inv)
+        simplex.append((wx, wy, wz))
+        new_v, new_simplex = _closest_simplex(simplex)
+        new_v_sq = new_v[0] * new_v[0] + new_v[1] * new_v[1] + new_v[2] * new_v[2]
+        if new_v_sq >= v_sq - 1e-15 * max(1.0, v_sq):
+            # Numerical stagnation (no strict improvement): keep valid separating plane from current v
+            dist = math.sqrt(v_sq)
+            inv = 1.0 / dist
+            return dist, (vw * inv if vw > 0.0 else 0.0), (vx * inv, vy * inv, vz * inv)
+        (vx, vy, vz), simplex = new_v, new_simplex
+    v_sq = vx * vx + vy * vy + vz * vz
+    if v_sq <= 1e-18:
+        return 0.0, 0.0, None
+    dist = math.sqrt(v_sq)
+    inv = 1.0 / dist
+    pb = part_sup(-vx, -vy, -vz)
+    pa = box_sup(vx, vy, vz)
+    vw = vx * (pb[0] - pa[0] - sx) + vy * (pb[1] - pa[1] - sy) + vz * (pb[2] - pa[2] - sz)
+    return dist, (vw * inv if vw > 0.0 else 0.0), (vx * inv, vy * inv, vz * inv)
+
+
+def _boxes_collide(boxes: list[_OBB], body) -> bool:
+    for part in body.convex_parts():
+        pcx, pcy, pcz, pr = part._cx, part._cy, part._cz, part._radius
+        for box in boxes:
+            r = pr + box._radius
+            dx, dy, dz = pcx - box._cx, pcy - box._cy, pcz - box._cz
+            if dx * dx + dy * dy + dz * dz > r * r + 1e-9:
+                continue
+            if _gjk_distance(box, part)[0] <= 1e-7:
+                return True
+    return False
+
+
+def _first_hit_pair(box: _OBB, part, ex: float, ey: float, ez: float, best: float, tol: float) -> float | None:
+    """Exact first-hit translation distance t in [0, best) of `box` along unit (ex, ey, ez) against convex `part`
+    (Conservative Advancement with exact GJK separating planes); None if no collision within `best`."""
+    # fast bounding-sphere ray reject
+    rx, ry, rz = part._cx - box._cx, part._cy - box._cy, part._cz - box._cz
+    sum_r = part._radius + box._radius
+    t_proj = rx * ex + ry * ey + rz * ez
+    if t_proj < 0.0:
+        t_proj = 0.0
+    elif t_proj > best:
+        t_proj = best
+    px, py, pz = rx - t_proj * ex, ry - t_proj * ey, rz - t_proj * ez
+    if px * px + py * py + pz * pz > sum_r * sum_r + 1e-9:
+        return None
+    t = 0.0
+    for _ in range(80):
+        dist, gap, normal = _gjk_distance(box, part, t * ex, t * ey, t * ez)
+        if dist <= 1e-6:
+            return t
+        rate = normal[0] * ex + normal[1] * ey + normal[2] * ez
+        if rate <= 1e-12:
+            return None  # moving away from or parallel to the separating plane: can never hit
+        dt = gap / rate
+        if t + dt >= best:
+            return None
+        if dt < 1e-7:
+            if dist <= tol:
+                return t
+            dt = max(0.25 * tol, 1e-6)
+            if t + dt >= best:
+                return None
+        t += dt
+    return t if _gjk_distance(box, part, t * ex, t * ey, t * ez)[0] <= tol else None
+
+
 def _body_surface(b: _Placed, n_s: int = 12, n_around: int = 48) -> np.ndarray:
     """Points on the outer surface of a placed (not grown) body."""
     s = np.linspace(b.body.distance, b.body.distance + b.body.length, n_s)
@@ -429,10 +764,10 @@ def collisions(model: StageModel, m: MotorPositions, layout: SampleLayout, geo: 
 
     focus_ys: optic focus positions along the beam (moving bodies); fixed_y: focus at the
     configuration's optics reference (fixed bodies, the OSA)."""
-    pts = model.plate_to_lab_many(m, surface_points(layout))
+    boxes = _plate_obbs(model, m, layout)
     names = []
     for b in placed_bodies(geo, focus_ys, fixed_y):
-        if b.body.assembly not in names and b.inside(pts).any():
+        if b.body.assembly not in names and _boxes_collide(boxes, b):
             names.append(b.body.assembly)
     return names
 
@@ -445,42 +780,16 @@ class Limit:
     hi_by: str
 
 
-def _first_hit(pts: np.ndarray, e: np.ndarray, bodies: list[_Placed], limit: float, step: float,
-               tol: float) -> tuple[float, str]:
-    """Largest free move (mm, >= 0) of the points along e, up to `limit`, and what stops it.
-
-    Each point moves by at most the move, so the plate can move by its smallest clearance
-    without touching a body; within `step` of a body it goes on in steps of `step`."""
+def _first_hit(boxes: list[_OBB], e: np.ndarray, bodies: list, limit: float, tol: float) -> tuple[float, str]:
+    """Largest free move (mm, >= 0) of the plate boxes along unit `e`, up to `limit`, and what stops it."""
     best, by = max(limit, 0.0), "travel"
+    ex, ey, ez = float(e[0]), float(e[1]), float(e[2])
     for b in bodies:
-        # a point farther from the body than the whole move can never reach it
-        p = pts[b.clearance(pts) <= best]
-        moved = 0.0
-        hit = None
-        while moved < best and len(p):
-            c = b.clearance(p + moved * e)
-            gap = float(c.min())
-            if gap >= step:
-                moved = min(moved + gap, best)
-                continue
-            # close to the body: the next steps at once, for the points they can bring into it
-            nxt = np.minimum(moved + step * np.arange(1, 26), best)
-            near = p[c <= nxt[-1] - moved]
-            inside = b.inside(near[None, :, :] + nxt[:, None, None] * e).any(axis=1)
-            if inside.any():
-                k = int(np.argmax(inside))
-                hit = (nxt[k - 1] if k else moved, nxt[k])
-                break
-            moved = float(nxt[-1])
-        if hit is not None:
-            lo, hi = hit  # free at lo, hit at hi
-            while hi - lo > tol:
-                mid = (lo + hi) / 2
-                if b.inside(p + mid * e).any():
-                    hi = mid
-                else:
-                    lo = mid
-            best, by = lo, b.body.assembly
+        for part in b.convex_parts():
+            for box in boxes:
+                hit = _first_hit_pair(box, part, ex, ey, ez, best, tol)
+                if hit is not None and hit < best:
+                    best, by = hit, b.body.assembly
     return best, by
 
 
@@ -491,16 +800,18 @@ def motor_limits(model: StageModel, m: MotorPositions, layout: SampleLayout, geo
 
     None if the plate already collides at m. The optic stays at the given focus
     position(s) while the motor moves (see `collisions` for focus_ys, fixed_y).
+    (`step` is accepted for backwards compatibility; exact convex Conservative Advancement does not step-sample.)
     """
-    pts = model.plate_to_lab_many(m, surface_points(layout))
+    del step  # exact continuous convex sweep
+    boxes = _plate_obbs(model, m, layout)
     bodies = placed_bodies(geo, focus_ys, fixed_y)
-    if any(b.inside(pts).any() for b in bodies):
+    if any(_boxes_collide(boxes, b) for b in bodies):
         return None
     out = {}
     for name, (t_lo, t_hi) in travel.items():
         x0, e = getattr(m, name), MOTOR_DIRECTIONS[name]
-        up, up_by = _first_hit(pts, e, bodies, t_hi - x0, step, tol)
-        down, down_by = _first_hit(pts, -e, bodies, x0 - t_lo, step, tol)
+        up, up_by = _first_hit(boxes, e, bodies, t_hi - x0, tol)
+        down, down_by = _first_hit(boxes, -e, bodies, x0 - t_lo, tol)
         out[name] = Limit(x0 - down, x0 + up, down_by, up_by)
     return out
 

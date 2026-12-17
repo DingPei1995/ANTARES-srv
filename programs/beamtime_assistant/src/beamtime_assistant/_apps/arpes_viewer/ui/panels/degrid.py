@@ -438,8 +438,11 @@ class DegridDialog(QDialog):
         item.setLookupTable(None)
         item.setImage((np.transpose(rgb, (1, 0, 2)) * 255).astype(np.uint8),
                       autoLevels=False, levels=(0, 255))
-        item.setRect(pg.QtCore.QRectF(float(f0[0]), float(f1[0]),
-                                      float(f0[-1] - f0[0]), float(f1[-1] - f1[0])))
+        df0 = float(f0[-1] - f0[0]) / max(n0 - 1, 1) if n0 > 1 else 0.0
+        df1 = float(f1[-1] - f1[0]) / max(n1 - 1, 1) if n1 > 1 else 0.0
+        item.setRect(pg.QtCore.QRectF(
+            float(f0[0]) - 0.5 * df0, float(f1[0]) - 0.5 * df1,
+            float(f0[-1] - f0[0]) + df0, float(f1[-1] - f1[0]) + df1))
         for axis in ("left", "bottom"):
             view.getView().getAxis(axis).enableAutoSIPrefix(False)
         view.getView().autoRange()

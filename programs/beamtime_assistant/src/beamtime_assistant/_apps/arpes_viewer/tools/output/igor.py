@@ -172,6 +172,14 @@ def _itx_wave(spec: IgorWaveSpec) -> list:
     out.append("BEGIN")
     if values.ndim == 1:
         out.extend(_row(v) for v in values)
+    elif values.ndim == 4:
+        # Igor 4D .itx: each block is (rows x cols) for one (layer, chunk),
+        # with layers cycling faster than chunks.
+        for chunk in range(shape[3]):
+            for layer in range(shape[2]):
+                block = values[:, :, layer, chunk]
+                out.extend("\t".join(_num(v) for v in row) for row in block)
+                out.append("")
     else:
         # Igor reads a line as one row (fixed first index) across the
         # columns; higher dimensions come as blocks, layer after layer,

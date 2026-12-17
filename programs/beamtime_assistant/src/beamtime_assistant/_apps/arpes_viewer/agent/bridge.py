@@ -45,7 +45,8 @@ def write_config(port: int, pid: int = None) -> dict:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     values = {"port": int(port), "token": secrets.token_hex(16),
               "pid": int(pid or os.getpid())}
-    with open(path, "w", encoding="utf-8") as handle:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
         json.dump(values, handle)
     try:
         os.chmod(path, 0o600)

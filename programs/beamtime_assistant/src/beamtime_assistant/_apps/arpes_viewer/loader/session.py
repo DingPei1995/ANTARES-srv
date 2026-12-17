@@ -145,7 +145,14 @@ class MemoryBudget:
         value = getattr(getattr(data, "scan", None), "value", None)
         if value is None:
             return 0
-        return int(getattr(value, "nbytes", 0) or 0)
+        if isinstance(value, np.memmap):
+            return 0
+        if isinstance(value, np.ndarray):
+            return int(value.nbytes)
+        resident = getattr(value, "resident_bytes", None)
+        if callable(resident):
+            return int(resident() or 0)
+        return 0
 
     # The budget *owns a reference* to what it caches, like any other
     # holder: it takes one in put() and gives it back when the entry goes,

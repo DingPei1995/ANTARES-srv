@@ -1211,6 +1211,8 @@ class ProcessDialog(QDialog):
             if started:
                 self.note.setText("Processing...")
                 return None
+            self.note.setText("Another operation is already running.")
+            return None
 
         try:
             created = work(lambda *a, **k: None)

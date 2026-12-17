@@ -130,6 +130,11 @@ def region_edc(cube, index_region):
     with **inclusive** bounds, as the image views report a dragged box.
     """
     (a0, a1), _energy_range = index_region
+    a0, a1 = sorted((int(a0), int(a1)))
+    a0 = max(0, a0)
+    a1 = min(cube.shape[0] - 1, a1)
+    if a0 > a1:
+        return np.zeros(cube.shape[1], dtype=float)
     block = cube[a0:a1 + 1, :]
     with warnings.catch_warnings():
         # An all-NaN column is a dead detector channel, not an error.
@@ -156,7 +161,7 @@ is_an_edge = _is_an_edge
 
 
 def fit_levels(cube, energy, index_region, *, temperature: float = 30.0,
-               fixed=("temperature",), progress=None):
+               fixed=("temperature",), progress=None, hv=None):
     """Fit the Fermi edge of every spectrum in the stack.
 
     ``cube`` is ``(hv, angle, E)``. The same *index* region is used for all
@@ -171,11 +176,11 @@ def fit_levels(cube, energy, index_region, *, temperature: float = 30.0,
     wandering off on a spectrum where the edge is weak.
 
     Returns ``(ef, ok, fits)``. Where a fit failed, ``ef`` is filled in by
-    interpolating the ones that worked and ``ok`` is False, rather than left
-    as NaN -- one bad spectrum in the middle of a scan should not take the
-    whole cube with it, and a flagged interpolated value is both usable and
-    honest. If *nothing* converged there is nothing to interpolate from, and
-    that raises.
+    interpolating the ones that worked (against ``hv`` when supplied, else
+    against spectrum index) and ``ok`` is False, rather than left as NaN --
+    one bad spectrum in the middle of a scan should not take the whole cube
+    with it, and a flagged interpolated value is both usable and honest. If
+    *nothing* converged there is nothing to interpolate from, and that raises.
     """
     cube = np.asarray(cube)
     energy = np.asarray(energy, dtype=float)
@@ -218,7 +223,16 @@ def fit_levels(cube, energy, index_region, *, temperature: float = 30.0,
             "clearly above and clearly below it -- and that the temperature "
             "is about right.")
     if not ok.all():
-        ef = np.interp(np.arange(count), np.flatnonzero(ok), ef[ok])
+        coord = None
+        if hv is not None:
+            hv_arr = np.asarray(hv, dtype=float).reshape(-1)
+            if hv_arr.size == count and np.all(np.isfinite(hv_arr)):
+                coord = hv_arr
+        if coord is not None:
+            order = np.argsort(coord[ok])
+            ef = np.interp(coord, coord[ok][order], ef[ok][order])
+        else:
+            ef = np.interp(np.arange(count), np.flatnonzero(ok), ef[ok])
     return ef, ok, fits
 
 
@@ -247,6 +261,12 @@ def align(cube, energy, ef):
             f"{ef.size} Fermi levels for {cube.shape[0]} spectra")
     if energy.size < 2:
         raise ValueError("an energy axis of one point cannot be shifted")
+    if not np.all(np.isfinite(ef)):
+        raise ValueError("all Fermi levels must be finite")
+
+    step = abs(float(energy[1] - energy[0]))
+    if step <= 0.0 or not np.isfinite(step):
+        raise ValueError("the energy axis has zero or non-finite step")
 
     ascending = energy[-1] >= energy[0]
     low = float(np.max(energy[0] - ef)) if ascending else float(np.min(energy[0] - ef))
@@ -259,7 +279,6 @@ def align(cube, energy, ef):
             f"spectra cover, so no energy range is left that all of them "
             f"reach. The fits are almost certainly wrong.")
 
-    step = abs(float(energy[1] - energy[0]))
     points = max(2, int(abs(high - low) / step) + 1)
     axis = np.linspace(low, high, points)
 
@@ -279,8 +298,12 @@ def align(cube, energy, ef):
         left = np.clip(np.floor(position).astype(int), 0, energy.size - 2)
         weight = position - left
         frame = cube[index]
-        out[index] = (frame[:, left] * (1.0 - weight)
-                      + frame[:, left + 1] * weight)
+        v0 = frame[:, left]
+        v1 = frame[:, left + 1]
+        w0 = 1.0 - weight
+        out[index] = np.where(
+            weight == 0.0, v0,
+            np.where(w0 == 0.0, v1, v0 * w0 + v1 * weight))
 
     trimmed = abs(float(energy[-1] - energy[0])) - abs(high - low)
     return out, axis, trimmed

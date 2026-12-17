@@ -52,7 +52,7 @@ except ImportError as exc:      # pragma: no cover - scipy is a hard dependency
 
 
 #: Boltzmann's constant in eV/K.
-K_B = 8.617333262e-5
+from arpes_viewer.tools.constants import K_B
 #: FWHM = SIGMA_TO_FWHM * sigma for a Gaussian.
 SIGMA_TO_FWHM = 2.0 * np.sqrt(2.0 * np.log(2.0))
 #: The parameters of the model, in the order the fitter uses.
@@ -124,16 +124,24 @@ def fermi_edge_model(energy, ef: float, temperature: float, resolution: float,
     if not np.isfinite(sigma) or sigma <= 0:
         return _unbroadened(energy, ef, temperature, dos0, dos1, bkg0, bkg1)
     kt = K_B * max(float(temperature), 1e-6)
+    scalar = energy.ndim == 0
+    e_1d = np.atleast_1d(energy)
+    if kt > sigma:
+        offsets, weights = _convolution_offsets(sigma, kt)
+        grid = e_1d[:, None] - offsets[None, :]
+        out = _unbroadened(grid, ef, temperature, dos0, dos1, bkg0, bkg1) @ weights
+        return out[0] if scalar else out.reshape(energy.shape)
     offsets, weights = _thermal_offsets(kt, sigma)
     # z = (E' - E) / sigma, E' = ef + t: the Gaussian's argument at each
     # point of the thermal bell, for each energy
-    shifted = energy - float(ef)
+    shifted = e_1d - float(ef)
     z = (offsets[None, :] - shifted[:, None]) / sigma
     cdf = ndtr(z)
     pdf = np.exp(-0.5 * z * z) / np.sqrt(2.0 * np.pi)
     # K(E') = int_{-inf}^{E'} G(E - u) (dos0 + dos1 (u - ef)) du
     k = (dos0 + dos1 * shifted[:, None]) * cdf - dos1 * sigma * pdf
-    return k @ weights + bkg0 + bkg1 * shifted
+    out = k @ weights + bkg0 + bkg1 * shifted
+    return out[0] if scalar else out.reshape(energy.shape)
 
 
 def _thermal_offsets(kt: float, sigma: float, n_kt: float = 14.0,
@@ -350,7 +358,7 @@ class FermiFit:
 
     @property
     def thermal_width(self) -> float:
-        """The 10-90 % width the temperature alone would give (eV)."""
+        """The FWHM of ``-df/dE`` the temperature alone would give (eV)."""
         return 3.53 * K_B * self.values["temperature"]
 
     @property
@@ -664,8 +672,8 @@ def fit_channels(angles, energy, frame, *, half_width: int = 0, step: int = 1,
         err[index] = fit.errors.get("ef", np.nan)
         inside = lo_e < ef[index] < hi_e
         ok[index] = bool(fit.success and inside
-                         and (not np.isfinite(err[index])
-                              or err[index] < max(fit.values["resolution"], 1e-9)))
+                         and np.isfinite(err[index])
+                         and err[index] < max(fit.values["resolution"], 1e-9))
         if ok[index] and seed_model is None:
             # Walk along the detector: the next channel starts from this
             # one's answer, which is both faster and steadier than starting
@@ -825,7 +833,10 @@ def divide_fermi(energy, values, ef: float, temperature: float,
     energy = np.asarray(energy, dtype=float)
     values = np.asarray(values, dtype=float)
     divisor = broadened_fermi(energy, ef, temperature, resolution)
-    cut = float(ef) + float(cutoff_kt) * K_B * max(float(temperature), 1e-6)
+    kt = K_B * max(float(temperature), 1e-6)
+    sigma = max(float(resolution), 0.0) / SIGMA_TO_FWHM
+    eff_width = float(np.hypot(kt, sigma))
+    cut = float(ef) + float(cutoff_kt) * eff_width
     divisor = np.where(energy <= cut, divisor, np.nan)
     shape = [1] * values.ndim
     shape[energy_dim] = energy.size

@@ -46,8 +46,9 @@ def _say(summary: str, path: str):
         box.setInformativeText(where)
         box.exec_()
 
-    # not from inside the failing call (a paint event, say): from the loop
-    QTimer.singleShot(0, show)
+    # not from inside the failing call (a paint event, say), and always on
+    # the GUI thread even when called from threading.excepthook
+    QTimer.singleShot(0, app, show)
 
 
 def _hook(exc_type, exc, tb, where=""):

@@ -40,8 +40,11 @@ def corner_points(plate: PlateGeometry) -> list[tuple[str, tuple[float, float]]]
     return rect_corners(plate.riser_bounds())
 
 
-def homography(src, dst) -> np.ndarray:
-    """3 x 3 matrix H with dst ~ H @ src (normalised DLT, at least 4 point pairs)."""
+def homography(src, dst, refine: bool = True) -> np.ndarray:
+    """3 x 3 matrix H with dst ~ H @ src (normalised DLT, at least 4 point pairs).
+
+    When more than 4 pairs are given and `refine` is True, the DLT initial estimate is refined with
+    Levenberg-Marquardt to minimise the exact geometric reprojection error in `dst` coordinates."""
     src, dst = np.asarray(src, float), np.asarray(dst, float)
     if src.shape != dst.shape or src.ndim != 2 or src.shape[1] != 2 or len(src) < 4:
         raise ValueError("At least 4 point pairs are needed.")
@@ -64,8 +67,73 @@ def homography(src, dst) -> np.ndarray:
     _, sv, vt = np.linalg.svd(np.asarray(rows))
     if sv[-2] < 1e-9 * sv[0]:
         raise ValueError("The points are degenerate (three of them on a line?).")
-    h = np.linalg.inv(td) @ vt[-1].reshape(3, 3) @ ts
+    hn = vt[-1].reshape(3, 3)
+    if refine and len(src) > 4 and abs(hn[2, 2]) > 1e-12:
+        hn = _refine_homography_lm(hn / hn[2, 2], ps, pd)
+    h = np.linalg.inv(td) @ hn @ ts
     return h / h[2, 2]
+
+
+def _refine_homography_lm(h0: np.ndarray, src: np.ndarray, dst: np.ndarray, max_iter: int = 25) -> np.ndarray:
+    """Levenberg-Marquardt refinement of a 3 x 3 homography (h22 = 1) minimising Euclidean reprojection error."""
+    p = h0.ravel()[:8].copy()
+    x, y = src[:, 0], src[:, 1]
+    u, v = dst[:, 0], dst[:, 1]
+    n = len(src)
+    lam = 1e-3
+
+    def eval_res_jac(pv):
+        h00, h01, h02, h10, h11, h12, h20, h21 = pv
+        denom = h20 * x + h21 * y + 1.0
+        if np.any(np.abs(denom) < 1e-12):
+            return None, None
+        inv_d = 1.0 / denom
+        pu = (h00 * x + h01 * y + h02) * inv_d
+        pv_y = (h10 * x + h11 * y + h12) * inv_d
+        r = np.empty(2 * n, float)
+        r[0::2] = pu - u
+        r[1::2] = pv_y - v
+        jac = np.zeros((2 * n, 8), float)
+        jac[0::2, 0] = x * inv_d
+        jac[0::2, 1] = y * inv_d
+        jac[0::2, 2] = inv_d
+        jac[0::2, 6] = -pu * x * inv_d
+        jac[0::2, 7] = -pu * y * inv_d
+        jac[1::2, 3] = x * inv_d
+        jac[1::2, 4] = y * inv_d
+        jac[1::2, 5] = inv_d
+        jac[1::2, 6] = -pv_y * x * inv_d
+        jac[1::2, 7] = -pv_y * y * inv_d
+        return r, jac
+
+    r, jac = eval_res_jac(p)
+    if r is None:
+        return h0
+    cost = float(r @ r)
+    if cost < 1e-24:
+        return h0
+    for _ in range(max_iter):
+        jtj = jac.T @ jac
+        g = jac.T @ r
+        diag = np.maximum(np.diag(jtj), 1e-9)
+        try:
+            step = np.linalg.solve(jtj + lam * np.diag(diag), -g)
+        except np.linalg.LinAlgError:
+            break
+        p_new = p + step
+        r_new, jac_new = eval_res_jac(p_new)
+        if r_new is not None:
+            cost_new = float(r_new @ r_new)
+            if cost_new < cost:
+                p, r, jac, cost = p_new, r_new, jac_new, cost_new
+                lam = max(lam * 0.3, 1e-12)
+                if float(np.max(np.abs(step))) < 1e-12:
+                    break
+                continue
+        lam = min(lam * 5.0, 1e12)
+        if lam >= 1e12:
+            break
+    return np.r_[p, 1.0].reshape(3, 3)
 
 
 def apply_homography(h: np.ndarray, pts) -> np.ndarray:
@@ -74,11 +142,30 @@ def apply_homography(h: np.ndarray, pts) -> np.ndarray:
     return q[:, :2] / q[:, 2:3]
 
 
+def similarity_transform(photo_pts, plate_pts) -> tuple[np.ndarray, float, np.ndarray]:
+    """Photo pixels -> plate mm (rotation + uniform scale + shift, not mirrored) by closed-form least squares
+    (complex Umeyama/Kabsch fit) from >= 2 point pairs. Returns (3 x 3 matrix, rms residual in mm, per-pair residuals)."""
+    z, w = _to_complex(photo_pts, True), _to_complex(plate_pts, False)
+    if len(z) < 2 or len(z) != len(w):
+        raise ValueError("At least 2 point pairs are needed.")
+    zc, wc = z - z.mean(), w - w.mean()
+    den = float((np.abs(zc) ** 2).sum())
+    if den < 1e-12:
+        raise ValueError("The points of the photo coincide.")
+    a = (np.conj(zc) * wc).sum() / den
+    if abs(a) < 1e-12 * max(1.0, float(np.abs(wc).max())) or float((np.abs(wc) ** 2).sum()) < 1e-18:
+        raise ValueError("The points on the plate coincide.")
+    b = w.mean() - a * z.mean()
+    t = np.array([[a.real, -a.imag, b.real], [a.imag, a.real, b.imag], [0.0, 0.0, 1.0]]) @ np.diag([1.0, -1.0, 1.0])
+    res = np.abs(a * z + b - w)
+    return t, float(np.sqrt((res ** 2).mean())), res
+
+
 def pair_transform(photo_pts, plate_pts) -> tuple[np.ndarray, float]:
     """Photo pixels -> plate mm from point pairs the user marked as the same place on both.
 
     2 pairs: rotation + scale + shift (photo from above, not mirrored); 3: affine;
-    4 or more: perspective (least squares). Returns the 3 x 3 matrix and the rms
+    4 or more: perspective (least squares with LM geometric refinement). Returns the 3 x 3 matrix and the rms
     residual of the pairs in mm (0 when there are no more pairs than needed)."""
     src, dst = np.asarray(photo_pts, float), np.asarray(plate_pts, float)
     n = len(src)
@@ -216,44 +303,59 @@ def _to_complex(pts, flip: bool) -> np.ndarray:
     return p[:, 0] + (-1j if flip else 1j) * p[:, 1]
 
 
-def line_transform(photo_line, plate_line, photo_pts, plate_pts) -> LineMatch:
-    """Photo pixels -> plate mm: the rotation from the same direction drawn on both photos (a line A -> B along a
-    substrate edge or a pattern line on each; only its direction is used, A and B need not be the same places), the
-    scale and the shift from the point pairs, by least squares (the sum of the squared mismatches of all pairs is the
-    smallest).
+def line_transform(photo_line, plate_line, photo_pts, plate_pts, *, joint: bool = False) -> LineMatch:
+    """Photo pixels -> plate mm: rotation, uniform scale and shift (never distorted) from a direction drawn on both
+    photos (a line A -> B along a substrate edge or pattern line) and >= 2 matched point pairs.
 
-    The photo is only turned, scaled and shifted, never distorted, whatever the number of pairs: more pairs average
-    out the clicking errors instead of bending the photo. The lines may point opposite ways (the fit
-    then turns the photo by a further 180°). Needs at least 2 point pairs (the scale)."""
+    With `joint=False` (default), the rotation is locked to the direction line and the point pairs determine scale and
+    shift only. With `joint=True`, the rotation combines the direction line and the point pairs by inverse-variance
+    (baseline-squared) weighting under isotropic clicking noise (weight |dw|^2 / 2 for the line vs sum |w_i - w_bar|^2
+    for the point pairs): a long sharp edge still dominates when pairs are few or close, while well-spread pairs
+    sharpen the angle when the direction line is short or blurred. `angle_check` always reports the discrepancy
+    (degrees) between the points alone and the direction line."""
     zl, wl = _to_complex(photo_line, True), _to_complex(plate_line, False)
     if len(zl) != 2 or len(wl) != 2:
         raise ValueError("Draw the direction with two points on each photo.")
     dz, dw = zl[1] - zl[0], wl[1] - wl[0]
     if abs(dz) < 1e-9 or abs(dw) < 1e-12:
         raise ValueError("The two points of a direction line coincide: click them apart along an edge or a pattern line.")
-    rot = (dw / abs(dw)) / (dz / abs(dz))
+    rot_line = (dw / abs(dw)) / (dz / abs(dz))
     z, w = _to_complex(photo_pts, True), _to_complex(plate_pts, False)
     if len(z) != len(w):
         raise ValueError("Give as many points on both photos.")
     if len(z) < 2:
         raise ValueError("At least 2 point pairs are needed (the scale of the photo).")
-    q = rot * z
-    qc, wc = q - q.mean(), w - w.mean()
-    den = float((np.abs(qc) ** 2).sum())
+    zc, wc = z - z.mean(), w - w.mean()
+    den = float((np.abs(zc) ** 2).sum())
     if den < 1e-12:
         raise ValueError("The points of the device photo coincide.")
-    s = float((np.conj(qc) * wc).real.sum()) / den
-    if abs(s) < 1e-12 * max(1.0, float(np.abs(wc).max())) or float((np.abs(wc) ** 2).sum()) < 1e-18:
+    w_energy = float((np.abs(wc) ** 2).sum())
+    if w_energy < 1e-18:
         raise ValueError("The points on the plate coincide.")
-    if s < 0:  # the lines point opposite ways
+    cross = (np.conj(zc) * wc).sum()
+    free = cross / den  # rotation + scale of the point pairs alone
+    # resolve 180 deg ambiguity of the direction line using the point pairs
+    if (np.conj(rot_line) * cross).real < 0:
+        rot_line = -rot_line
+    if joint:
+        # inverse-variance (Fisher information) weighting in plate mm^2:
+        # direction line difference dw = w_B - w_A has variance 2*sigma^2 -> weight |dw|^2 / 2;
+        # point pairs contribute s_est * cross with magnitude ~ sum |w_i - w_bar|^2 (variance sigma^2).
+        s_est = abs(free)
+        combined = s_est * cross + 0.5 * (abs(dw) ** 2) * rot_line
+        rot = combined / abs(combined) if abs(combined) > 1e-18 else rot_line
+    else:
+        rot = rot_line
+    s = float((np.conj(rot) * cross).real) / den
+    if abs(s) < 1e-12 * max(1.0, float(np.abs(wc).max())):
+        raise ValueError("The points on the plate coincide.")
+    if s < 0:
         rot, s = -rot, -s
     a = s * rot
     b = w.mean() - a * z.mean()
     t = np.array([[a.real, -a.imag, b.real], [a.imag, a.real, b.imag], [0, 0, 1]]) @ np.diag([1.0, -1.0, 1.0])
     res = np.abs(a * z + b - w)
-    zc = z - z.mean()
-    free = (np.conj(zc) * wc).sum() / (np.abs(zc) ** 2).sum()  # rotation + scale of the points alone
-    check = float(np.degrees(np.angle(free / a))) if abs(free) > 0 else None
+    check = float(np.degrees(np.angle(free / rot_line))) if abs(free) > 0 else None
     return LineMatch(t, float(np.sqrt((res ** 2).mean())), res, float(np.degrees(np.angle(rot))), s, check)
 
 

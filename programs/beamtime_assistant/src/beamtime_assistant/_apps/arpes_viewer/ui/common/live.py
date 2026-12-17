@@ -1581,19 +1581,25 @@ class Live:
                  deflector_deg: float = 0.0, gamma_deflector_deg: float = None,
                  azimuth_deg: float = 0.0, n_k: int = None,
                  new_name: str = "", ef: float = None,
-                 normalise_axes=None) -> str:
+                 normalise_axes=None, geometry: str = "polar",
+                 photon_momentum: bool = False, hv_eV: float = 0.0,
+                 incidence_deg: float = 45.0) -> str:
         """A cut in momentum (k conversion, cut): normal emission at slit
         angle ``gamma_slit_deg``; the deflector or polar angle the cut was
-        taken at and where Γ is on it, if off normal. A cut already on
-        E - E_F stays on it. ``ef`` (the fitted E_F on the row's own axis)
-        and ``normalise_axes`` (as ``normalise``) do the E - E_F shift and
-        the normalisation in the same call, so the list gets only the final
-        row; the history records every step. Returns the new row."""
+        taken at and where Γ is on it, if off normal. ``geometry`` is
+        ``"polar"`` (default), ``"da30"`` or ``"mbs"``. ``photon_momentum``
+        (default False) subtracts the in-plane photon momentum using ``hv_eV``
+        and ``incidence_deg``. A cut already on E - E_F stays on it. ``ef``
+        (the fitted E_F on the row's own axis) and ``normalise_axes`` (as
+        ``normalise``) do the E - E_F shift and the normalisation in the same
+        call, so the list gets only the final row; the history records every
+        step. Returns the new row."""
         workspace, ident = self._prepared(name, ef, normalise_axes)
         result = workspace.convert_cut(
             ident, gamma_slit_deg=gamma_slit_deg, deflector_deg=deflector_deg,
             gamma_deflector_deg=gamma_deflector_deg, azimuth_deg=azimuth_deg,
-            n_k=n_k, name=new_name or None)
+            n_k=n_k, geometry=geometry, photon_momentum=photon_momentum,
+            hv_eV=hv_eV, incidence_deg=incidence_deg, name=new_name or None)
         record = workspace.get(result["id"])
         if not new_name:
             record["name"] = self._chain_name(name, ef, normalise_axes, "k")
@@ -1604,14 +1610,19 @@ class Live:
     def map_to_k(self, name: str, gamma_deflector_deg: float = 0.0,
                  gamma_slit_deg: float = 0.0, azimuth_deg: float = 0.0,
                  n_kx: int = None, n_ky: int = None, new_name: str = "",
-                 ef: float = None, normalise_axes=None) -> str:
+                 ef: float = None, normalise_axes=None,
+                 geometry: str = "polar", photon_momentum: bool = False,
+                 hv_eV: float = 0.0, incidence_deg: float = 45.0) -> str:
         """An angle map in momentum, (kx, ky, E) (k conversion, map): Γ at
         deflector/polar ``gamma_deflector_deg`` and slit ``gamma_slit_deg``,
-        turned by ``azimuth_deg``. Convert a map already on E - E_F, so the
-        result is too -- or give ``ef`` (the fitted E_F on the row's own
-        axis) and, if wanted, ``normalise_axes`` ((1, 2): every cut of the
-        map by its own total), and the shift, the normalisation and the
-        conversion are one call that lists only the k-map. The kx grid
+        turned by ``azimuth_deg``. ``geometry`` is ``"polar"`` (default),
+        ``"da30"`` (Scienta DA30 deflector) or ``"mbs"`` (MBS deflector).
+        ``photon_momentum`` (default False) subtracts the in-plane photon
+        momentum using ``hv_eV`` and ``incidence_deg``. Convert a map already
+        on E - E_F, so the result is too -- or give ``ef`` (the fitted E_F on
+        the row's own axis) and, if wanted, ``normalise_axes`` ((1, 2): every
+        cut of the map by its own total), and the shift, the normalisation
+        and the conversion are one call that lists only the k-map. The kx grid
         defaults to twice the scanned angles, at most 100 points (never
         fewer than the scan has): one point per scan step gives streaks;
         ky to the slit's points. Returns the new row (a k-map)."""
@@ -1619,7 +1630,9 @@ class Live:
         result = workspace.convert_map(
             ident, gamma_deflector_deg=gamma_deflector_deg,
             gamma_slit_deg=gamma_slit_deg, azimuth_deg=azimuth_deg,
-            n_kx=n_kx, n_ky=n_ky, name=new_name or None)
+            n_kx=n_kx, n_ky=n_ky, geometry=geometry,
+            photon_momentum=photon_momentum, hv_eV=hv_eV,
+            incidence_deg=incidence_deg, name=new_name or None)
         record = workspace.get(result["id"])
         if not new_name:
             record["name"] = self._chain_name(name, ef, normalise_axes, "k")

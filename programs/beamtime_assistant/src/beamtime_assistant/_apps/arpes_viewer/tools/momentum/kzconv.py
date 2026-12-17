@@ -62,22 +62,21 @@ import warnings
 
 import numpy as np
 
+from arpes_viewer.tools.constants import A_CONST, K_PHOTON_PER_EV
+
 __all__ = ["A_CONST", "forward", "inverse", "kz_bounds", "to_kz_cube",
            "photon_arc", "scan_inner_potential", "PeriodScan",
            "edge_flatness", "calibrated_photon_axis", "measured_work_functions",
            "default_grid", "inner_potential_for_gamma"]
-
-#: ``2 m_e e / hbar^2`` with k in A^-1 and energies in eV, so that
-#: ``k = sqrt(A_CONST * E) * sin(theta)``. ``sqrt(A_CONST) = 0.512315``, the
-#: familiar 0.5123 prefactor.
-A_CONST = 2 * 9.1093837015e-31 * 1.602176634e-19 / (1.054571817e-34 ** 2) * 1e-20
 
 
 # --------------------------------------------------------------------------
 # The map, both ways
 # --------------------------------------------------------------------------
 def forward(kinetic_energy, alpha, *, inner_potential: float,
-            effective_mass: float = 1.0, theta_position: float = 0.0):
+            effective_mass: float = 1.0, theta_position: float = 0.0,
+            photon_energy=None, photon_momentum: bool = False,
+            incidence_deg: float = 45.0):
     """``(E_kin, alpha)`` -> ``(k_par, k_z)``, both in A^-1.
 
     ``alpha`` and ``theta_position`` are in radians, and ``alpha`` is the
@@ -96,17 +95,26 @@ def forward(kinetic_energy, alpha, *, inner_potential: float,
               - k_par ** 2 - k_out ** 2)
     with np.errstate(invalid="ignore"):
         k_z = np.sqrt(np.where(inside > 0, inside, np.nan))
+    if photon_momentum and photon_energy is not None:
+        hv = np.asarray(photon_energy, dtype=float)
+        k_z = k_z + K_PHOTON_PER_EV * np.clip(hv, 0.0, None) * np.cos(
+            np.deg2rad(float(incidence_deg)))
     return k_par, k_z
 
 
 def inverse(k_z, k_par, *, inner_potential: float,
-            effective_mass: float = 1.0, theta_position: float = 0.0):
+            effective_mass: float = 1.0, theta_position: float = 0.0,
+            work_function: float = 0.0, binding_energy: float = 0.0,
+            photon_momentum: bool = False, incidence_deg: float = 45.0):
     """``(k_z, k_par)`` -> ``(E_kin, alpha)``. The exact inverse of
-    :func:`forward`, in closed form.
+    :func:`forward`, in closed form (with fixed-point refinement when
+    ``photon_momentum`` is enabled).
 
     ``alpha`` is NaN where no emission angle could have produced that pair,
     which is the curved boundary of the measured region.
     """
+    from arpes_viewer.tools.momentum.kspace import K_PHOTON_PER_EV
+
     denominator = A_CONST * (effective_mass - np.sin(theta_position) ** 2)
     if abs(denominator) < 1e-12:
         raise ValueError(
@@ -115,9 +123,20 @@ def inverse(k_z, k_par, *, inner_potential: float,
             f"the two cancel and the conversion has no unique solution")
     k_z = np.asarray(k_z, dtype=float)
     k_par = np.asarray(k_par, dtype=float)
-    kinetic_energy = ((k_z ** 2 + k_par ** 2 * np.cos(theta_position) ** 2
+    kz_final = k_z
+    kinetic_energy = ((kz_final ** 2 + k_par ** 2 * np.cos(theta_position) ** 2
                        - A_CONST * effective_mass * inner_potential)
                       / denominator)
+    if photon_momentum:
+        cos_inc = float(np.cos(np.deg2rad(float(incidence_deg))))
+        for _ in range(4):
+            hv = np.clip(kinetic_energy + float(work_function)
+                         - float(binding_energy), 0.0, None)
+            kz_final = k_z - K_PHOTON_PER_EV * hv * cos_inc
+            kinetic_energy = ((kz_final ** 2
+                               + k_par ** 2 * np.cos(theta_position) ** 2
+                               - A_CONST * effective_mass * inner_potential)
+                              / denominator)
     with np.errstate(invalid="ignore", divide="ignore"):
         sine = k_par / np.sqrt(np.where(kinetic_energy > 0,
                                         A_CONST * kinetic_energy, np.nan))
@@ -127,7 +146,8 @@ def inverse(k_z, k_par, *, inner_potential: float,
 
 def kz_bounds(photon_energy, angle, energy, *, inner_potential: float,
               work_function: float, effective_mass: float = 1.0,
-              angle_offset: float = 0.0, theta_position: float = 0.0):
+              angle_offset: float = 0.0, theta_position: float = 0.0,
+              photon_momentum: bool = False, incidence_deg: float = 45.0):
     """The rectangle in ``(k_z, k_par)`` that this measurement covers.
 
     Evaluated at the two ends of the energy window only: ``k`` grows
@@ -141,9 +161,13 @@ def kz_bounds(photon_energy, angle, energy, *, inner_potential: float,
     for binding in (float(energy.min()), float(energy.max())):
         kinetic = photon_energy - work_function + binding
         grid_e, grid_a = np.meshgrid(kinetic, alpha, indexing="ij")
+        grid_hv = np.broadcast_to(photon_energy[:, None], grid_e.shape)
         k_par, k_z = forward(grid_e, grid_a, inner_potential=inner_potential,
                              effective_mass=effective_mass,
-                             theta_position=theta_position)
+                             theta_position=theta_position,
+                             photon_energy=grid_hv,
+                             photon_momentum=photon_momentum,
+                             incidence_deg=incidence_deg)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
             values = (np.nanmin(k_z), np.nanmax(k_z),
@@ -151,8 +175,12 @@ def kz_bounds(photon_energy, angle, energy, *, inner_potential: float,
         if kz_lo is None:
             kz_lo, kz_hi, par_lo, par_hi = values
         else:
-            kz_lo = min(kz_lo, values[0]); kz_hi = max(kz_hi, values[1])
-            par_lo = min(par_lo, values[2]); par_hi = max(par_hi, values[3])
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                kz_lo = float(np.nanmin([kz_lo, values[0]]))
+                kz_hi = float(np.nanmax([kz_hi, values[1]]))
+                par_lo = float(np.nanmin([par_lo, values[2]]))
+                par_hi = float(np.nanmax([par_hi, values[3]]))
     if not np.isfinite([kz_lo, kz_hi, par_lo, par_hi]).all():
         raise ValueError(
             "no part of this scan has a real k_z. The inner potential is "
@@ -243,6 +271,7 @@ def measured_work_functions(info) -> "np.ndarray | None":
 def default_grid(photon_energy, angle, energy, *, inner_potential: float,
                  work_function, effective_mass: float = 1.0,
                  angle_offset: float = 0.0, theta_position: float = 0.0,
+                 photon_momentum: bool = False, incidence_deg: float = 45.0,
                  limit: int = 2048):
     """``(n_kz, n_kpar)`` that keep the measurement's own detail.
 
@@ -256,7 +285,8 @@ def default_grid(photon_energy, angle, energy, *, inner_potential: float,
         axis, angle, energy, inner_potential=inner_potential,
         work_function=phi, effective_mass=effective_mass,
         angle_offset=np.radians(angle_offset),
-        theta_position=np.radians(theta_position))
+        theta_position=np.radians(theta_position),
+        photon_momentum=photon_momentum, incidence_deg=incidence_deg)
     n_kpar = int(np.clip(np.asarray(angle).size, 16, limit))
     step = (par_hi - par_lo) / max(n_kpar - 1, 1)
     n_kz = int(np.clip(round((kz_hi - kz_lo) / step) + 1 if step > 0 else 16,
@@ -290,7 +320,8 @@ def inner_potential_for_gamma(photon_energy: float, period: float, *,
 
 
 def _sample_plane(cube_slice, photon_energy, alpha_axis, hv_wanted,
-                  alpha_wanted):
+                  alpha_wanted, *, alpha_index=None, alpha_outside=None,
+                  hv_step=None, hv_sorted=None, hv_sort_idx=None):
     """Bilinear sample of one ``(hv, angle)`` plane at the asked positions.
 
     ``cube_slice`` is indexed ``[hv, angle]`` on its own regular axes, so the
@@ -300,16 +331,26 @@ def _sample_plane(cube_slice, photon_energy, alpha_axis, hv_wanted,
     from scipy.ndimage import map_coordinates
 
     n_hv, n_alpha = cube_slice.shape
-    hv_index = _fractional_index(photon_energy, hv_wanted)
-    alpha_index = (alpha_wanted - alpha_axis[0]) / (alpha_axis[1] - alpha_axis[0])
+    if hv_step is not None:
+        hv_index = (hv_wanted - photon_energy[0]) / hv_step
+    elif hv_sorted is not None:
+        hv_index = np.interp(hv_wanted, hv_sorted, hv_sort_idx,
+                             left=np.nan, right=np.nan)
+    else:
+        hv_index = _fractional_index(photon_energy, hv_wanted)
 
-    outside = (~np.isfinite(hv_index) | ~np.isfinite(alpha_index)
-               | (hv_index < 0) | (hv_index > n_hv - 1)
-               | (alpha_index < 0) | (alpha_index > n_alpha - 1))
+    if alpha_index is None:
+        alpha_index = (alpha_wanted - alpha_axis[0]) / (alpha_axis[1] - alpha_axis[0])
+    if alpha_outside is None:
+        alpha_outside = (~np.isfinite(alpha_index)
+                         | (alpha_index < 0) | (alpha_index > n_alpha - 1))
+
+    outside = (~np.isfinite(hv_index) | (hv_index < 0) | (hv_index > n_hv - 1)
+               | alpha_outside)
     safe_hv = np.where(outside, 0.0, hv_index)
     safe_alpha = np.where(outside, 0.0, alpha_index)
     out = map_coordinates(cube_slice, [safe_hv, safe_alpha], order=1,
-                          mode="nearest", output=float)
+                          mode="nearest", output=float, prefilter=False)
     out[outside] = np.nan
     return out
 
@@ -318,7 +359,8 @@ def to_kz_cube(photon_energy, angle, energy, cube, *, inner_potential: float,
                work_function, effective_mass: float = 1.0,
                angle_offset: float = 0.0, theta_position: float = 0.0,
                n_kz: int = 256, n_kpar: int = 256, kz_range=None,
-               kpar_range=None, progress=None):
+               kpar_range=None, photon_momentum: bool = False,
+               incidence_deg: float = 45.0, progress=None):
     """Convert a whole photon-energy scan into ``(k_z, k_par, E)``.
 
     ``photon_energy`` in eV, ``angle`` in degrees, ``energy`` the binding
@@ -335,6 +377,9 @@ def to_kz_cube(photon_energy, angle, energy, cube, *, inner_potential: float,
     axis, and those pads must stay holes rather than being smeared into the
     result. Bilinear sampling propagates them, which is the behaviour wanted.
     """
+    from arpes_viewer.tools.momentum import rebin
+    from arpes_viewer.tools.momentum.kspace import result_dtype
+
     photon_energy = np.asarray(photon_energy, dtype=float)
     angle = np.asarray(angle, dtype=float)
     energy = np.asarray(energy, dtype=float)
@@ -358,7 +403,8 @@ def to_kz_cube(photon_energy, angle, energy, cube, *, inner_potential: float,
         found_kz, found_par = kz_bounds(
             photon_energy, angle, energy, inner_potential=inner_potential,
             work_function=work_function, effective_mass=effective_mass,
-            angle_offset=offset, theta_position=theta_p)
+            angle_offset=offset, theta_position=theta_p,
+            photon_momentum=photon_momentum, incidence_deg=incidence_deg)
         kz_range = kz_range or found_kz
         kpar_range = kpar_range or found_par
 
@@ -367,23 +413,76 @@ def to_kz_cube(photon_energy, angle, energy, cube, *, inner_potential: float,
                             int(n_kpar))
     grid_kz, grid_par = np.meshgrid(kz_axis, kpar_axis, indexing="ij")
 
-    # The (k_z, k_par) -> (E_kin, alpha) half of the map does not depend on
-    # the binding energy, so it is solved once for the whole cube. Only the
-    # photon energy that E_kin corresponds to moves from slice to slice.
-    kinetic, alpha_wanted = inverse(
-        grid_kz, grid_par, inner_potential=inner_potential,
-        effective_mass=effective_mass, theta_position=theta_p)
+    # Pre-check photon-energy spacing once for the whole cube.
+    hv_steps = np.diff(photon_energy)
+    if np.allclose(hv_steps, hv_steps[0], rtol=1e-6, atol=1e-9):
+        hv_step = float(hv_steps[0])
+        hv_sorted = hv_sort_idx = None
+    else:
+        hv_step = None
+        hv_sort_idx = np.arange(photon_energy.size, dtype=float)
+        if hv_steps[0] < 0:
+            hv_sorted, hv_sort_idx = photon_energy[::-1], hv_sort_idx[::-1]
+        else:
+            hv_sorted = photon_energy
 
-    from arpes_viewer.tools.momentum.kspace import result_dtype
+    alpha_step = float(alpha_axis[1] - alpha_axis[0])
+    n_alpha = alpha_axis.size
+
+    # Without photon momentum, (k_z, k_par) -> (E_kin, alpha) and alpha_index
+    # are independent of binding energy and computed once for the whole cube.
+    # With photon momentum enabled, k_hv depends on hv = E_kin + W - E, so
+    # inverse runs per energy slice.
+    pre_alpha_idx = None
+    pre_alpha_out = None
+    if not photon_momentum:
+        kinetic, alpha_wanted = inverse(
+            grid_kz, grid_par, inner_potential=inner_potential,
+            effective_mass=effective_mass, theta_position=theta_p)
+        pre_alpha_idx = (alpha_wanted - alpha_axis[0]) / alpha_step
+        pre_alpha_out = (~np.isfinite(pre_alpha_idx)
+                         | (pre_alpha_idx < 0) | (pre_alpha_idx > n_alpha - 1))
+
+    # Estimate anti-aliasing footprint (measured hv/angle steps per output cell)
+    # at the centre of the momentum grid, as kspace.convert_map does.
+    hv_mean_step = abs(float(photon_energy[-1] - photon_energy[0])) / max(photon_energy.size - 1, 1)
+    alpha_mean_step = abs(float(alpha_axis[-1] - alpha_axis[0])) / max(n_alpha - 1, 1)
+    footprint = (0.0, 0.0)
+    if kz_axis.size >= 2 and kpar_axis.size >= 2 and hv_mean_step > 0 and alpha_mean_step > 0:
+        cz = 0.5 * (kz_axis[0] + kz_axis[-1])
+        cp = 0.5 * (kpar_axis[0] + kpar_axis[-1])
+        dz = 0.5 * (kz_axis[1] - kz_axis[0])
+        dp = 0.5 * (kpar_axis[1] - kpar_axis[0])
+        k_p, a_p = inverse(
+            np.array([cz - dz, cz + dz, cz, cz]),
+            np.array([cp, cp, cp - dp, cp + dp]),
+            inner_potential=inner_potential, effective_mass=effective_mass,
+            theta_position=theta_p)
+        if np.all(np.isfinite(k_p)) and np.all(np.isfinite(a_p)):
+            footprint = (
+                max(abs(k_p[1] - k_p[0]), abs(k_p[3] - k_p[2])) / hv_mean_step,
+                max(abs(a_p[1] - a_p[0]), abs(a_p[3] - a_p[2])) / alpha_mean_step,
+            )
+
     out = np.empty((kz_axis.size, kpar_axis.size, energy.size),
                    dtype=result_dtype(cube.dtype))
     for index in range(energy.size):
         if progress is not None:
             progress(index, energy.size)
+        if photon_momentum:
+            kinetic, alpha_wanted = inverse(
+                grid_kz, grid_par, inner_potential=inner_potential,
+                effective_mass=effective_mass, theta_position=theta_p,
+                work_function=work_function,
+                binding_energy=float(energy[index]),
+                photon_momentum=True, incidence_deg=incidence_deg)
         hv_wanted = kinetic + work_function - float(energy[index])
         plane = np.asarray(cube[:, :, index], dtype=float)
-        out[:, :, index] = _sample_plane(plane, photon_energy,
-                                         alpha_axis, hv_wanted, alpha_wanted)
+        plane = rebin.box_filter(plane, footprint)
+        out[:, :, index] = _sample_plane(
+            plane, photon_energy, alpha_axis, hv_wanted, alpha_wanted,
+            alpha_index=pre_alpha_idx, alpha_outside=pre_alpha_out,
+            hv_step=hv_step, hv_sorted=hv_sorted, hv_sort_idx=hv_sort_idx)
     return kz_axis, kpar_axis, energy, out
 
 

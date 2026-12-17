@@ -400,7 +400,7 @@ class AlignmentSession:
                                    "[[x, y], [x, y]] (two points A -> B along the same direction on both).")
                 line_px = [[number(e[0], "x"), number(e[1], "y")] for e in ends]
                 line_mm = [plate_point({key: e}, "direction") for e in line[key]]
-                fit = line_transform(line_px, line_mm, src, dst)
+                fit = line_transform(line_px, line_mm, src, dst, joint=True)
                 t, rms = fit.t, fit.rms
             else:
                 t, rms = pair_transform(src, dst)

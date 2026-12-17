@@ -78,11 +78,11 @@ def hex_moire_lattice_fast(a_top: float, a_bot: float, twist_deg: float):
         a_moire = a_top / (2.0 * np.sin(theta / 2.0))
         rotation = _mini_bz_rotation(top_rotation, bottom_rotation, a_top) + 60.0
     else:
-        d = (a_bot - a_top) / a_bot
-        theta = (bottom_rotation - top_rotation) / 180.0 * np.pi
-        a_moire = (1.0 + d) * a_bot / np.sqrt(2.0 * (1.0 + d) * (1.0 - np.cos(theta) + d * d))
+        denom = np.sqrt(a_top ** 2 + a_bot ** 2 - 2.0 * a_top * a_bot * np.cos(theta))
+        a_moire = a_top * a_bot / denom
         rotation = (bottom_rotation
-                   + np.degrees(np.arctan(np.sin(theta) / (1.0 + d - np.cos(theta))))
+                   + np.degrees(np.arctan2(a_top * np.sin(theta),
+                                           a_bot - a_top * np.cos(theta)))
                    + 60.0)
     return float(a_moire), float(rotation)
 
@@ -93,7 +93,7 @@ def _mini_bz_rotation(top_rotation_deg, bottom_rotation_deg, lattice):
     v_top = np.array([lattice * np.cos(top), lattice * np.sin(top)])
     v_bot = np.array([lattice * np.cos(bot), lattice * np.sin(bot)])
     v = v_bot - v_top
-    return float(np.degrees(np.arccos(np.dot(v, [1.0, 0.0]) / np.linalg.norm(v))))
+    return float(np.degrees(np.arctan2(v[1], v[0])))
 
 
 def moire_reciprocal_vectors(g1_top, g2_top, g1_bot, g2_bot, search: int = 1):

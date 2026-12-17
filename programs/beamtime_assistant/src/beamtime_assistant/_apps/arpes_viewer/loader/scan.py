@@ -21,6 +21,7 @@ Nothing here imports Qt.
 from __future__ import annotations
 
 import os
+import threading
 from contextlib import contextmanager
 import warnings
 from dataclasses import dataclass, field
@@ -170,16 +171,18 @@ class _HandleRegistry:
 
     def __init__(self):
         self._open = {}          # abspath -> [h5py.File, refcount]
+        self._lock = threading.RLock()
 
     def acquire(self, path: str) -> h5py.File:
         key = os.path.abspath(path)
-        entry = self._open.get(key)
-        if entry is not None and entry[0].id.valid:
-            entry[1] += 1
-            return entry[0]
-        handle = h5py.File(path, "r")
-        self._open[key] = [handle, 1]
-        return handle
+        with self._lock:
+            entry = self._open.get(key)
+            if entry is not None and entry[0].id.valid:
+                entry[1] += 1
+                return entry[0]
+            handle = h5py.File(path, "r")
+            self._open[key] = [handle, 1]
+            return handle
 
     def release(self, path: str, handle=None) -> None:
         """Give back one claim on ``path``. ``handle`` is the File the claim
@@ -187,18 +190,19 @@ class _HandleRegistry:
         found invalid), a release for the old one must not count against
         the new one's users -- that would close a file they are reading."""
         key = os.path.abspath(path)
-        entry = self._open.get(key)
-        if entry is None:
-            return
-        if handle is not None and entry[0] is not handle:
-            return
-        entry[1] -= 1
-        if entry[1] <= 0:
-            self._open.pop(key, None)
-            try:
-                entry[0].close()
-            except Exception:
-                pass
+        with self._lock:
+            entry = self._open.get(key)
+            if entry is None:
+                return
+            if handle is not None and entry[0] is not handle:
+                return
+            entry[1] -= 1
+            if entry[1] <= 0:
+                self._open.pop(key, None)
+                try:
+                    entry[0].close()
+                except Exception:
+                    pass
 
     def close_under(self, folder: str) -> int:
         """Close every handle on a file inside ``folder``, whoever holds it.
@@ -206,34 +210,38 @@ class _HandleRegistry:
         file still open cannot be removed on Windows). Returns how many."""
         root = os.path.join(os.path.abspath(folder), "")
         closed = 0
-        for key in [k for k in self._open if k.startswith(root)]:
-            handle, _count = self._open.pop(key)
-            try:
-                handle.close()
-            except Exception:
-                pass
-            closed += 1
+        with self._lock:
+            for key in [k for k in self._open if k.startswith(root)]:
+                handle, _count = self._open.pop(key)
+                try:
+                    handle.close()
+                except Exception:
+                    pass
+                closed += 1
         return closed
 
     def close_file(self, path: str) -> bool:
         """Close the handle on ``path`` now, whoever holds it -- for a file
         about to be replaced (:func:`loader.native.save_over`), after
         everything reading from it has been closed. True if one was open."""
-        entry = self._open.pop(os.path.abspath(path), None)
-        if entry is None:
-            return False
-        try:
-            entry[0].close()
-        except Exception:
-            pass
-        return True
+        with self._lock:
+            entry = self._open.pop(os.path.abspath(path), None)
+            if entry is None:
+                return False
+            try:
+                entry[0].close()
+            except Exception:
+                pass
+            return True
 
     def open_count(self) -> int:
         """Number of files currently held open (used by the tests)."""
-        return len(self._open)
+        with self._lock:
+            return len(self._open)
 
     def is_open(self, path: str) -> bool:
-        return os.path.abspath(path) in self._open
+        with self._lock:
+            return os.path.abspath(path) in self._open
 
     @contextmanager
     def borrow(self, path: str):
@@ -383,7 +391,7 @@ class LazyCube:
         GUI avoids this."""
         return self[(slice(None),) * self.ndim]
 
-    def __array__(self, dtype=None):
+    def __array__(self, dtype=None, copy=None):
         """So ``np.asarray(cube)`` works -- see :class:`LazyArray`."""
         data = self.materialise()
         return data if dtype is None else data.astype(dtype)
@@ -448,7 +456,7 @@ class LazyArray:
             return self._dset[:self._frames]
         return self._dset[()]
 
-    def __array__(self, dtype=None):
+    def __array__(self, dtype=None, copy=None):
         data = self.materialise()
         return data if dtype is None else data.astype(dtype)
 
@@ -732,5 +740,9 @@ def to_kspace_cube(scan: NxsScan, kinetic_energy_eV=None, work_function_eV: floa
             raise ValueError(
                 "No kinetic_energy_eV given and neither scan.info['MBS.center_ke'] "
                 "nor scan.info['center_ke'] is available in this file.")
-    kx = deflector_angle_to_k(scan.x, kinetic_energy_eV)
+    ke = np.asarray(kinetic_energy_eV, dtype=float)
+    if ke.ndim == 1:
+        kx = deflector_angle_to_k(np.asarray(scan.x, dtype=float)[:, None], ke[None, :])
+    else:
+        kx = deflector_angle_to_k(scan.x, ke)
     return kx, scan.k, scan.z, scan.value

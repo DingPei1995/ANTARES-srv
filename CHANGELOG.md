@@ -12,6 +12,16 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-17
 
+- **Upstream sync on `test` branch (ANTARES-stage-alignment `f68dc41`, ARPES-viewer `v1.5.0` `9d0f8e2`).**
+  - `ANTARES-stage-alignment` (`f68dc41`, was `6fe7fd1`): riser corner detection, device matching homography, and GJK
+    collision solver optimizations synced into `beamtime_assistant/_vendor/quickalignment/` and
+    `python_control/stage_model/collision.py`.
+  - `ARPES-viewer` (`v1.5.0` branch `9d0f8e2`, was `v1.4.3`): synced into `beamtime_assistant/_apps/arpes_viewer/`
+    (including new modularized UI/viewer modules, MBS A-1 deflector k-conversion, CODATA 2018 constants, curated
+    scientific colormaps, and physics/performance fixes), `beamtime_assistant/_vendor/arpes_viewer/`, and
+    `python_control/ui/arpes_colormaps.py`.
+  - Verified with `beamtime_assistant` `test_vendor.py`, `test_ui_apps.py`, `test_single_viewer.py` and
+    `python_control` `test_viewer.py` (41/41), `test_acquisition_modes.py` (143/143).
 - **QuickAlignment copied again (ANTARES-stage-alignment 6fe7fd1, was c3d9382 of 2026-12-10)** so that the sample
   configurations made in QuickAlignment carry their photos to the servers. A session file now lists its plate and
   device photos by path relative to the file (`<name>_photos/` next to it, sha256, registration) and keeps the plate

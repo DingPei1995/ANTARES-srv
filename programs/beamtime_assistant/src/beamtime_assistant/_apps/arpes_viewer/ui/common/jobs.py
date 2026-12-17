@@ -194,15 +194,20 @@ class JobRunner(QObject):
     def _teardown(self):
         if self._timer is not None:
             self._timer.stop()
+            self._timer.deleteLater()
             self._timer = None
         if self._dialog is not None:
             self._dialog.close()
+            self._dialog.deleteLater()
             self._dialog = None
         if self._thread is not None:
             self._thread.quit()
             self._thread.wait(5000)
+            self._thread.deleteLater()
             self._thread = None
-        self._worker = None
+        if self._worker is not None:
+            self._worker.deleteLater()
+            self._worker = None
 
     def run_blocking(self, parent, title: str, work, cancellable: bool = True):
         """Run ``work`` on the worker thread and return its result.
@@ -312,6 +317,8 @@ class JobRunner(QObject):
             dialog.close()
             thread.quit()
             thread.wait(5000)
+            for obj in (timer, clock, dialog, thread, worker):
+                obj.deleteLater()
             self._thread = None
             self._worker = None
 
@@ -363,6 +370,20 @@ def busy() -> bool:
     return runner().is_busy()
 
 
+def _is_deleted_qt(obj) -> bool:
+    """True when ``obj`` is a QObject whose underlying C++ object is gone."""
+    if not isinstance(obj, QObject):
+        return False
+    try:
+        from PyQt5 import sip
+    except ImportError:
+        try:
+            import sip
+        except ImportError:
+            return False
+    return bool(sip.isdeleted(obj))
+
+
 def one_at_a_time(method):
     """For a window's method that runs a job with :func:`run_blocking` and
     is started by a signal (a field's value entered, say).
@@ -395,10 +416,16 @@ def one_at_a_time(method):
         again = state.pop(name + ".again", None)
         if again is not None:
             def later():
+                if _is_deleted_qt(self):
+                    return
                 if busy():
                     QTimer.singleShot(150, later)
-                else:
+                    return
+                try:
                     wrapper(self, *again[0], **again[1])
+                except RuntimeError:
+                    # The widget was destroyed right before the callback ran.
+                    pass
             QTimer.singleShot(0, later)
         return result
 

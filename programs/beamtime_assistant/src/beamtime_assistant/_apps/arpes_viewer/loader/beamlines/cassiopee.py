@@ -360,7 +360,7 @@ def parse_scienta(path: str, median_filter: bool = False,
             angle = _regularise(angle, "Dimension 2", path)
 
         block = "\n".join(lines[data_span[0]:data_span[1]]).strip()
-        flat = np.array(block.split(), dtype=float) if block else np.zeros(0)
+        flat = np.fromstring(block, dtype=float, sep=" ") if block else np.zeros(0)
         # One row per energy point: the point's own energy, then one count
         # per angle channel. The leading column is dropped -- it repeats the
         # Dimension 1 scale, which has already been read (and regularised).
@@ -993,8 +993,8 @@ def _refer_to_fermi_level(cube, energies, photon_energies,
             "cassiopee.member_kinetic_step_eV": float(step),
         }
 
-    low = max(float(b[0]) for b in binding)
-    high = min(float(b[-1]) for b in binding)
+    low = max(float(np.min(b)) for b in binding)
+    high = min(float(np.max(b)) for b in binding)
     if not (high > low):
         raise ValueError(
             "the members of this photon-energy scan have no binding-energy "

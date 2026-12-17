@@ -233,13 +233,37 @@ LATTICE_POINTS_PER_CONVENTIONAL_CELL = {"P": 1, "A": 2, "B": 2, "C": 2,
                                         "I": 2, "F": 4, "R": 3}
 
 
+def _is_rhombohedral_axes(params: LatticeParams, rel_tol: float = 1e-3,
+                          ang_tol: float = 0.05) -> bool:
+    """True when ``params`` are given in the primitive rhombohedral setting
+    (a = b = c, alpha = beta = gamma) rather than the hexagonal-axes setting
+    (a = b, alpha = beta = 90 deg, gamma = 120 deg)."""
+    hex_angles = (abs(params.alpha - 90.0) <= ang_tol
+                  and abs(params.beta - 90.0) <= ang_tol
+                  and abs(params.gamma - 120.0) <= ang_tol)
+    if hex_angles:
+        return False
+    scale = max(params.a, params.b, params.c, 1e-12)
+    same_len = (abs(params.a - params.b) <= rel_tol * scale
+                and abs(params.b - params.c) <= rel_tol * scale)
+    same_ang = (abs(params.alpha - params.beta) <= ang_tol
+                and abs(params.beta - params.gamma) <= ang_tol)
+    return same_len and same_ang
+
+
 def primitive_vectors(params: LatticeParams) -> np.ndarray:
     """The primitive-cell real-space basis, as rows of a (3, 3) array:
     :func:`conventional_vectors` with the centering transform for this
     lattice's Bravais type applied.
+
+    For rhombohedral (``'R'``) lattices supplied directly in the primitive
+    rhombohedral setting (``a = b = c, alpha = beta = gamma != 90``), the
+    input vectors are already primitive and are returned directly.
     """
     conventional = conventional_vectors(params)
     letter = params.resolved_centering()
+    if letter == "R" and _is_rhombohedral_axes(params):
+        return conventional
     try:
         transform = CENTERING_TRANSFORMS[letter]
     except KeyError:

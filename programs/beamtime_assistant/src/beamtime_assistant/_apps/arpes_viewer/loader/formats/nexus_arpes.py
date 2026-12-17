@@ -210,6 +210,16 @@ class NexusView:
     def __repr__(self):
         return f"NexusView(shape={self.shape}, dtype={self.dtype})"
 
+    def head(self, frames: int):
+        """First ``frames`` slices along axis 0, read lazily."""
+        return self[:int(frames)]
+
+    def first_columns(self, columns: int):
+        """First ``columns`` slices along axis 1 (or axis 0 for 1D), read lazily."""
+        if self.ndim >= 2:
+            return self[:, :int(columns)]
+        return self[:int(columns)]
+
     def _normalise(self, key):
         if not isinstance(key, tuple):
             key = (key,)
