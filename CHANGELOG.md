@@ -12,6 +12,21 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-17
 
+- **Owner's checks and decisions** (HANDOFF updated): Go To Remove Sample worked; a Focus scan with PI X / PI Y as
+  the fast axis works; ARPES viewer reaches the project folder; Print / PDF prints correctly now.
+- **No hand moves of the main chamber motors during a scan** (owner). `acquisition/scan_guard.py`, devices in
+  `config/acquisition.json` `scan_guard` (sample stage, piezo, ZP, OSA, capillary, pinhole): while a scan runs in this
+  program or in any other Data acquisition program (the scan lock of srv11 / srv12 / the Assistant), a write or a
+  command to them from a panel (`Scope`), a one-key position, a homing, the API / MCP or the Beamtime Assistant's
+  moves (Go to position, the agent) is refused before anything is sent, with the scan named; STOP / Abort always
+  pass. Tests in `tests/test_goto_and_lock.py` (10 new checks).
+- **The Beamtime Assistant's AI can use Data acquisition** (owner). Three agent tools: `acquisition_scans` (the scans
+  of the non-staff cards, their fields and the parameters last used in their windows), `acquisition_state`,
+  `propose_acquisition_scan` (checked as Data acquisition checks a start, then ALWAYS waits for the person's approval
+  in the agent window, also at L2; approved, it runs in the Data acquisition of the main panel - its window, the Data
+  viewer, the Data storage). The agent's STOP stops it. Workflow text and `agent/API.md` updated; tests
+  `tests/test_agent_data_acquisition.py` (twin).
+
 - **Changes without AI help made easier** (owner asked for the two changes proposed while writing the technical
   document's Part 2). (1) The cards of Data acquisition - which, order, title / text, staff only, analyser
   measurement - and the sections of its list on the left are now in `config/acquisition_window.json`

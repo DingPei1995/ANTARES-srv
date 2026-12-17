@@ -57,6 +57,7 @@ class Assistant:
         configs = str(settings_module.resolve(st["stage_configs"]))
         self.stage = StageService(configs, st["plate"], st["optic"])
         self.world = None
+        self.acquisition = None     # Python Control's Data acquisition of the main panel (ui/acquisition_host.py)
         if st["backend"] == "twin":
             import os
             from .twin.world import TwinWorld
@@ -131,6 +132,12 @@ class Assistant:
     def stop(self) -> dict:
         """Stop everything now and reject what is waiting."""
         out = self.beamline.stop()
+        acq = getattr(self, "acquisition", None)        # Data acquisition of the main panel (ui/acquisition_host.py)
+        if acq is not None:
+            try:
+                out = dict(out, **acq.agent_stop())
+            except Exception as exc:                    # noqa: BLE001 (the rest is stopped anyway)
+                out = dict(out, acquisition=f"stop failed: {exc}")
         self.proposals.reject_all("STOP pressed")
         self.journal.add("stop", **out)
         self.emit("stop", out)

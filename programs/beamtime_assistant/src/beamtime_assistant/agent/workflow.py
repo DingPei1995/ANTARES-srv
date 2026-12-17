@@ -27,6 +27,10 @@ THE ROUTINE OF A TARGET (the program walks it; "routine" says where you are):
 Macro mirror (no optic): the program leaves out the focus steps 3, 4 and 8.
 Refused "Not now": the person is measuring or moving; wait, then call status() and try again.
 
+DATA ACQUISITION (a scan the person asks for that the routine does not make, e.g. a map with other settings):
+acquisition_scans() shows the scans and the parameters last used; propose_acquisition_scan(scan, parameters with
+only what changes, why) - the person approves it in the window; follow it with acquisition_state().
+
 ALWAYS ASK THE PERSON: which targets and what to measure; family A or B (step 6); when a step did not converge;
 before skip_step; the SN set by eye if they say the height is not known (then run_step set_sn_by_eye).
 

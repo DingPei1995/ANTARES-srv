@@ -174,6 +174,11 @@ class HomingManager(Runner):
         plan = self.plan(procedure_id, variant_id)
         if plan["blocked"]:
             raise ReadOnlyError(plan["blocked"])
+        from . import scan_guard                        # no hand moves of the main chamber motors during a scan
+        for step in plan["steps"]:
+            why = scan_guard.refusal(step.get("device"), "The homing '%s'" % plan["label"])
+            if why:
+                raise HomingError(why)
         self.gateway.log_action("HOMING start %s/%s (%s)" % (procedure_id, variant_id, plan["label"]))
         self._launch(self._run, (plan,), {"state": "running", "group": procedure_id, "preset": variant_id,
                                           "label": "%s: %s" % (plan["title"], plan["label"]),

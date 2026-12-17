@@ -66,12 +66,13 @@ def test_runner_reports_a_missing_server(make_assistant):
 def test_only_the_core_tools():
     import beamtime_assistant.agent.tools as T
     from beamtime_assistant.assistant import Assistant  # noqa: F401
-    assert T.ACTING == {"run_step", "wait_approval", "ask_user", "stop"}
+    assert T.ACTING == {"run_step", "wait_approval", "ask_user", "stop", "propose_acquisition_scan"}
 
 
 def test_core_tool_list(twin_l2):
     assert [t.name for t in build(twin_l2)] == ["status", "next_actions", "run_step", "wait_approval", "ask_user",
-                                                 "judgment", "journal", "stop"]
+                                                 "judgment", "journal", "stop", "acquisition_scans",
+                                                 "acquisition_state", "propose_acquisition_scan"]
 
 
 def test_agent_steps_record_the_motors_moved(twin_l2, tmp_path):

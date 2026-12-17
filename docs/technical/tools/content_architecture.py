@@ -348,6 +348,10 @@ BLOCKS = [
         "refused before anything moves.",
         "**Anti-collision** (`acquisition/preflight.py` with `stage_model/`): every stage state of a scan or a Go to "
         "position against the analyser cone and the bodies of the optic in use (section 7).",
+        "**No hand moves during a scan** (`acquisition/scan_guard.py`, `scan_guard` of `config/acquisition.json`): "
+        "while a scan runs anywhere (this program, or the scan lock of srv11 / srv12 / the Assistant), a write or a "
+        "command to a main chamber motor from a panel, a one-key position, a homing, the API or the Beamtime "
+        "Assistant's moves is refused before anything is sent; STOP always passes.",
     ]),
     ("h2", "Confirmations"),
     ("table", ["Action", "Confirmation"], [

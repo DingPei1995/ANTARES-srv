@@ -19,7 +19,15 @@ read-only context of Motor positions (ui/chamber.py):
   Data acquisition started alone elsewhere, e.g. by a scan test, is brought to the front instead).
 
 The scans keep Python Control's own checks (limits, anti-collision with the global optic in use, the scan lock
-between servers). The AI agent has no path to them: they are started by the person in these windows only.
+between servers).
+
+The AI agent and Data acquisition (owner, 2026-12-17: "the AI must be able to use Data acquisition"): the agent's
+tools (agent/tools.py) read the scans of this Data acquisition (their fields, the parameters last used in their
+windows) and its state, and PROPOSE a scan. Like every move and scan of the agent, the proposal waits for the
+person's approval in the window (loop/experiment.py _propose, always: whatever the autonomy); once approved, the
+scan runs HERE (agent_start): with the data connection of the main panel, shown in its window and the Data viewer,
+with every check of Python Control. Only the scans of the cards that are not staff only (config/acquisition_window.json).
+The agent's STOP stops it too.
 """
 from __future__ import annotations
 
@@ -46,6 +54,16 @@ def on_twin(gateway, scans, world) -> None:
             spec["points_by"] = "python"
 
 
+def _opener():
+    """A QObject whose signal opens the window of a scan in the window thread (the agent's calls come from
+    another thread)."""
+    from ._qt import QtCore, Signal
+
+    class Opener(QtCore.QObject):
+        show_scan = Signal(str)
+    return Opener()
+
+
 class AcquisitionHost:
     """Python Control's Data acquisition context in this process (made when first needed) and its window."""
 
@@ -56,6 +74,8 @@ class AcquisitionHost:
         self.window = None
         self.guard = None
         self.note = ""
+        self.opener = _opener()                          # made in the window thread: a queued call from the agent
+        self.opener.show_scan.connect(self._show_scan)
 
     # ------------------------------------------------------------------ the context
     def context(self):
@@ -212,6 +232,98 @@ class AcquisitionHost:
         if self.guard is not None:
             self.guard.close()
             self.guard = None
+
+    # ------------------------------------------------------------------ the AI agent (agent/tools.py)
+    def agent_scan_ids(self) -> list:
+        """The scans the agent may propose: the scan cards of Data acquisition that are not staff only."""
+        from config import acquisition_window
+        manager = self.context().scans
+        window = acquisition_window.load()
+        return [c["key"] for c in window["cards"] if not c["key"].startswith("@") and not c["staff"]
+                and c["key"] in manager.scans and not manager.scans[c["key"]].queue_only]
+
+    def agent_scans(self) -> list:
+        """The scans with their fields (key, label, type, default, choices), their tables (columns) and the
+        parameters last used in their windows."""
+        from ui.scan_page import remembered
+        manager = self.context().scans
+        last = remembered()
+        out = []
+        for schema in manager.describe(include_queue_only=False):
+            if schema["id"] not in self.agent_scan_ids():
+                continue
+            fields = [{k: f[k] for k in ("key", "label", "type", "default", "choices", "group") if k in f}
+                      for f in schema["fields"]]
+            tables = [{"key": t["key"], "label": t.get("label", t["key"]),
+                       "columns": [c["key"] for c in t.get("columns", [])]} for t in schema.get("tables", [])]
+            out.append({"scan": schema["id"], "title": schema["title"], "description": schema["description"],
+                        "waiting": schema.get("waiting"), "fields": fields, "tables": tables,
+                        "last_parameters": last.get(schema["id"])})
+        return out
+
+    def agent_state(self) -> dict:
+        """The state of this Data acquisition: the scan running or the last one, its window, the data connection."""
+        if self.ctx is None:
+            return {"opened": False, "scan": None, "state": "idle", "data_connected": self.connected(),
+                    "data_required": self.required()}
+        status = self.ctx.scans.status()
+        out = {k: status.get(k) for k in ("state", "scan", "dry_run", "done", "total", "message", "result_file")}
+        out.update(opened=self.is_open(), data_connected=self.connected(), data_required=self.required(),
+                   log=list(status.get("log") or [])[-8:])
+        return out
+
+    def agent_check(self, scan_id: str, parameters: dict | None) -> dict:
+        """The parameters of a proposed scan: those given, the others as last used in its window (else the
+        defaults); checked as Python Control checks them before a start (form, limits, anti-collision, size). Raises
+        ValueError with the reason when refused."""
+        if scan_id not in self.agent_scan_ids():
+            raise ValueError(f"No scan {scan_id!r} for the agent. Scans: {', '.join(self.agent_scan_ids())}")
+        if self.required() and not self.connected():
+            raise ValueError("The data are not connected (Data storage at the top of the main panel): the person "
+                             "connects the project first.")
+        from ui.scan_page import remembered
+        manager = self.context().scans
+        scan = manager.scans[scan_id]
+        if scan.waiting(manager.config):
+            raise ValueError(f"{scan.title}: {scan.waiting(manager.config)}")
+        params = dict(remembered().get(scan_id) or {})
+        params.update(parameters or {})
+        try:
+            clean = scan.clean(params, manager.config)
+            notes = scan.preflight(manager.gateway, manager.config, clean)
+        except Exception as exc:                        # noqa: BLE001 (ScanError, PreflightError: the reason)
+            raise ValueError(f"{scan.title} refused: {exc}")
+        seconds = scan.acquisition_seconds(clean, manager.config)
+        return {"scan": scan_id, "title": scan.title, "parameters": clean, "points": scan.count(clean),
+                "measuring_minutes": None if seconds is None else round(seconds / 60.0, 1), "checks": notes}
+
+    def agent_start(self, scan_id: str, parameters: dict) -> dict:
+        """Start an APPROVED scan here (the proposal's run); its window and the Data viewer are shown."""
+        manager = self.context().scans
+        if manager.is_busy():
+            raise RuntimeError("Data acquisition is measuring: not started.")
+        out = manager.start(scan_id, parameters)
+        self.opener.show_scan.emit(scan_id)
+        return {"state": "done", "started": scan_id, "total": out.get("total") if isinstance(out, dict) else None,
+                "note": "The scan runs in Data acquisition: follow it with acquisition_state."}
+
+    def agent_stop(self) -> dict:
+        if self.ctx is not None and self.ctx.scans.is_busy():
+            self.ctx.scans.stop()
+            return {"acquisition": "stop sent"}
+        return {"acquisition": "no scan running"}
+
+    def _show_scan(self, scan_id):
+        """Window thread: Data acquisition, the page of the scan the agent started, and the Data viewer."""
+        try:
+            window = self.open()
+            if window is not None:
+                window.open_key(scan_id)
+                if getattr(self.ctx, "bind_viewer", True):  # (tests: no viewer program)
+                    from ui.scan_page import open_viewer
+                    open_viewer(window, self.ctx)
+        except Exception:                               # noqa: BLE001 (the scan runs; the window is the person's)
+            pass
 
     def facts(self) -> str:
         if self.ctx is None:

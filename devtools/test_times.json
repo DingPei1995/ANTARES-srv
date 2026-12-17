@@ -11,6 +11,13 @@
    "seconds": 331.4
   }
  ],
+ "beamtime_assistant:test_agent_data_acquisition.py": [
+  {
+   "date": "2026-12-17 07:34",
+   "host": "vm",
+   "seconds": 4.1
+  }
+ ],
  "beamtime_assistant:test_loop": [
   {
    "date": "2026-12-15 13:36",
@@ -148,6 +155,13 @@
    "seconds": 91.5
   }
  ],
+ "python_control:test_acquisition_modes.py": [
+  {
+   "date": "2026-12-17 07:35",
+   "host": "vm",
+   "seconds": 77.3
+  }
+ ],
  "python_control:test_acquisition_window.py": [
   {
    "date": "2026-12-17 06:36",
@@ -180,6 +194,13 @@
    "date": "2026-12-16 20:46",
    "host": "vm",
    "seconds": 2.1
+  }
+ ],
+ "python_control:test_agent_acquisition.py": [
+  {
+   "date": "2026-12-17 07:34",
+   "host": "vm",
+   "seconds": 2.5
   }
  ],
  "python_control:test_alarm_notifier": [
@@ -244,6 +265,13 @@
    "date": "2026-12-16 21:36",
    "host": "vm",
    "seconds": 26.3
+  }
+ ],
+ "python_control:test_beam_loss.py": [
+  {
+   "date": "2026-12-17 07:36",
+   "host": "vm",
+   "seconds": 26.9
   }
  ],
  "python_control:test_catalog": [
@@ -389,6 +417,11 @@
    "date": "2026-12-17 06:38",
    "host": "vm",
    "seconds": 10.3
+  },
+  {
+   "date": "2026-12-17 07:15",
+   "host": "vm",
+   "seconds": 12.1
   }
  ],
  "python_control:test_position_lock": [
@@ -505,6 +538,11 @@
  "python_control:test_presets_interlock.py": [
   {
    "date": "2026-12-17 06:38",
+   "host": "vm",
+   "seconds": 26.7
+  },
+  {
+   "date": "2026-12-17 07:34",
    "host": "vm",
    "seconds": 26.7
   }
@@ -654,6 +692,13 @@
    "date": "2026-12-16 22:11",
    "host": "vm",
    "seconds": 9.8
+  }
+ ],
+ "python_control:test_scan_window_fixes.py": [
+  {
+   "date": "2026-12-17 07:36",
+   "host": "vm",
+   "seconds": 9.9
   }
  ],
  "python_control:test_stability": [
@@ -888,6 +933,11 @@
    "date": "2026-12-17 06:35",
    "host": "vm",
    "seconds": 70.6
+  },
+  {
+   "date": "2026-12-17 07:37",
+   "host": "vm",
+   "seconds": 69.5
   }
  ],
  "python_control:test_viewer": [

@@ -164,6 +164,57 @@ def main():
           and win.raster_goto.isEnabled() and "PI X 100" in win.raster_goto.text(),
           (win.stop_button.isEnabled(), win.raster_goto.text()))
 
+    # ---- no hand moves of the main chamber motors during a scan (owner, 2026-12-17; acquisition/scan_guard.py)
+    from acquisition import presets as presets_module, scan_guard, scan_lock
+    from api.service import ApiError, Service
+    from widgets.base import Scope
+    os.environ["ANTARES_SCAN_LOCK_DIR"] = os.path.join(TMP, "lock")
+    os.makedirs(os.environ["ANTARES_SCAN_LOCK_DIR"])
+    told = []
+    QMessageBox.information = staticmethod(lambda *a, **k: (told.append(a[2]), QMessageBox.Ok)[1])
+    scope = Scope(gw, poller, acq, acq)
+    st, slit = "i12-m-cx1/ex/sample-mt_st", "i12-m-c04/op/fent_v.1-mt_ec"
+    service = Service(gw, data, dict(settings, agent_control_enabled=True), scans=scans, presets=ctx.presets)
+    check("no scan: a main chamber motor can be set from a panel", scan_guard.running() is None
+          and scope.write(acq, st, "position", 0.5), (scan_guard.running(), told[-1:]))
+    token = scan_lock.acquire("Map/Cut Scan", program="Data acquisition (srv12)")
+    check("a scan in ANOTHER program (the scan lock): seen", "Map/Cut Scan" in (scan_guard.running() or ""),
+          scan_guard.running())
+    del told[:]
+    check("... a main chamber motor set from a panel: refused, said, nothing sent",
+          not scope.write(acq, st, "position", 0.7) and told and "scan is running" in told[-1]
+          and "NOT sent" in told[-1], told)
+    check("... a command (Init) to a main chamber motor: refused",
+          not scope.run_command(acq, st, "Init", ask=False))
+    check("... STOP of a main chamber motor: sent", scope.run_command(acq, st, "Stop", ask=False))
+    check("... a motor outside the main chamber (V slit gap): allowed", scope.write(acq, slit, "position", 0.1))
+    try:
+        ctx.presets.start("chamber", "remove_sample")
+        refused = False
+    except presets_module.PresetError as exc:
+        refused = "scan is running" in str(exc)
+    check("... the one-key position Go To Remove Sample: refused before anything moves",
+          refused and not ctx.presets.is_busy())
+    try:
+        service.write_attribute(st, "position", 0.7)
+        code = None
+    except ApiError as exc:
+        code = exc.status
+    check("... the API / an agent writing a main chamber motor: refused (409)", code == 409, code)
+    scan_lock.release(token)
+    check("after the scan: the main chamber motor can be set again", scan_guard.running() is None
+          and scope.write(acq, st, "position", 0.7))
+    scans.start("spem", {"mode": "fine", "x_from": 0, "x_to": 100, "x_step": 50, "y_from": 0, "y_to": 100,
+                         "y_step": 50})
+    pump(0.3)
+    busy = scans.is_busy()
+    check("a scan of THIS program (simulation: no scan lock) also refuses a main chamber motor",
+          not busy or ("in this program" in (scan_guard.running() or "")
+                       and not scope.write(acq, st, "position", 0.9)), (busy, scan_guard.running()))
+    scans.stop()
+    wait_idle()
+    os.environ.pop("ANTARES_SCAN_LOCK_DIR", None)
+
     for w in list(ctx.windows.values()):
         w.force_close = True
         w.close()

@@ -50,7 +50,7 @@ BLOCKS = [
         ["HTTP API (`api/http_server.py`)", "Python Control", "the program itself (127.0.0.1:8765 main panel, 8766 Data acquisition alone)", "Every function of `api/service.py`: read, panels, one-key positions, scans, data connection"],
         ["MCP server (`python -m mcp_server`)", "Python Control", "an MCP client (an AI app)", "55 tools on `api/service.py`; the 18 that act are marked `readOnlyHint: false`"],
         ["Local chat (`python -m mcp_server.local_chat`)", "Python Control", "a person in a terminal", "A local model (llama.cpp) with two tools; the person answers `[y/N]` before every call that acts"],
-        ["Agent MCP server (`python -m beamtime_assistant.agent`)", "Beamtime Assistant", "an AI app, on the Assistant open on screen", "The routine loop: `status`, `next_actions`, `run_step`, `wait_approval`, `ask_user`, `judgment`, `journal`, `stop`"],
+        ["Agent MCP server (`python -m beamtime_assistant.agent`)", "Beamtime Assistant", "an AI app, on the Assistant open on screen", "The routine loop: `status`, `next_actions`, `run_step`, `wait_approval`, `ask_user`, `judgment`, `journal`, `stop`; Data acquisition: `acquisition_scans`, `acquisition_state`, `propose_acquisition_scan`"],
         ["AI assistant window (`ui/assistant_window.py`)", "Beamtime Assistant", "its card (hidden on the servers)", "The prompt for an AI app, the agent's steps, what waits for approval, the journal"],
     ], [2.0, 1.3, 1.9, 2.6]),
     ("p", "Both MCP servers follow the conventions of the beamline's ARPES viewer (the same protocol file "
@@ -95,6 +95,16 @@ BLOCKS = [
           "the Assistant open on screen through a link file; moves and questions wait for the person in its agent "
           "window."),
     ("asset", "docs/beamtime_assistant/images/15_agent_window.png", 0.8, "The agent window: what waits for approval, the questions to the person."),
+    ("h2", "The agent and Data acquisition"),
+    ("p", "Besides the routine, the agent can use Python Control's Data acquisition of the main panel (owner, "
+          "2026-12-17; `ui/acquisition_host.py`, the `agent_*` methods): `acquisition_scans` lists the scans of the "
+          "cards that are not staff only (`config/acquisition_window.json`) with their fields and the parameters last "
+          "used in their windows; `acquisition_state` reads the scan running or the last one and the data connection; "
+          "`propose_acquisition_scan(scan, parameters, why)` fills the parameters not given from the window's last "
+          "ones, checks them as a start in Data acquisition does (form, limits, anti-collision, size, data connected) "
+          "and puts the scan in the approval queue. It **always** waits for the person, whatever the autonomy (L2 "
+          "included). Approved, it runs in Data acquisition itself: its window shows the scan's page, the Data "
+          "viewer follows it, the file goes to the project's Data storage. The agent's `stop` stops it."),
 
     # ------------------------------------------------------------------ 4
     ("h1", "Safety"),
@@ -118,9 +128,10 @@ BLOCKS = [
     ("h2", "Other guards"),
     ("ul", [
         "On the beamline nothing can act unless the access switch is on WRITE (Part 1).",
-        "The agent has no path to Data acquisition's windows: scans there are started by the person; while one "
-        "runs (here or on the other server, through the scan lock), or Go to position moves, the agent's moves and "
-        "scans are refused (`Assistant.busy_elsewhere`), checked when proposed and again when sent.",
+        "While a scan of Data acquisition runs (the person's or an approved one of the agent, here or on the other "
+        "server through the scan lock), or Go to position moves, the agent's moves and scans are refused "
+        "(`Assistant.busy_elsewhere`), checked when proposed and again when sent; the main chamber motors also "
+        "refuse every hand move during a scan (Python Control's `scan_guard`).",
         "STOP (agent window, MCP tool `stop`) stops the scan and sends Stop to every stage and optic axis.",
         "With the macro mirror (Current optics) the loop leaves out the focus steps and moves no optic axis.",
     ]),
@@ -163,8 +174,6 @@ BLOCKS = [
         "**Then** `ui.ai_assistant` true on the servers (`site/sitecustomize.py`), the user guide's AI section, and "
         "this part updated with what was found.",
     ]),
-    ("p", "Open question (owner to decide): whether the Beamtime Assistant's agent should also reach Python Control's "
-          "Data acquisition tools (today it cannot: its scans go through its own approvals and scan templates)."),
 
     # ------------------------------------------------------------------ 8
     ("h1", "Maintenance"),

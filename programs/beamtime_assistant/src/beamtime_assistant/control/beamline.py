@@ -167,6 +167,11 @@ class Beamline:
         """Move axes one after the other ([(axis name, value), ...], in that order), each waited for. Stops at
         stop(). Returns what was done."""
         self._check_allowed()
+        from acquisition import scan_guard              # no hand moves of the main chamber motors during a scan
+        for axis, value in steps:
+            why = scan_guard.refusal(self._axis_spec(axis).get("device"), "Moving %s to %g" % (axis, float(value)))
+            if why:
+                raise ControlRefused(why)
         if not self._busy.acquire(blocking=False):
             raise ControlRefused("Another move is running.")
         self._stop.clear()

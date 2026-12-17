@@ -159,6 +159,12 @@ class Scope(object):
             return False
         if self._refused(parent, "Command %s to %s" % (name, device)):
             return False
+        from acquisition import scan_guard             # no hand moves of the main chamber motors during a scan
+        why = scan_guard.refusal(device, "Command %s to %s" % (name, device), command=name)
+        if why:
+            if show_errors:
+                QMessageBox.information(parent, "A scan is running", why)
+            return False
         if ask:
             question = "%s\n\nSend command  %s%s  to\n%s ?" % (
                 confirm or "Are you sure ?", name, "" if argument in (None, "") else "(%s)" % argument, device)
@@ -190,6 +196,11 @@ class Scope(object):
             why = None
         if why:
             QMessageBox.warning(parent, "Outside the motor limits", why + "\n\n(Motor limits, staff mode)")
+            return False
+        from acquisition import scan_guard             # no hand moves of the main chamber motors during a scan
+        why = scan_guard.refusal(device, "%s/%s = %s" % (device, attribute, value))
+        if why:
+            QMessageBox.information(parent, "A scan is running", why)
             return False
         unit = " %s" % unit if unit else ""
         lines = ["Change this value on the beamline?", "", "%s / %s" % (device, attribute), ""]

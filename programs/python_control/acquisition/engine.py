@@ -1028,6 +1028,8 @@ class ScanManager(object):
         if "_mode" not in self.config:
             modes.apply_mode(self.config)
         self.scans = {s.id: s for s in scans.ALL}
+        from . import scan_guard
+        scan_guard.register(self)                       # no hand moves of the main chamber motors during its scans
         self._lock = threading.RLock()
         self._stop, self._resume = threading.Event(), threading.Event()
         self._resume.set()

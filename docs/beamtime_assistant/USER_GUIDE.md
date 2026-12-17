@@ -395,6 +395,9 @@ Above the cards:
   Without beam nothing is corrected. Every correction is written in the data with the two points it falls between.
   A scan measuring for more than 4 h asks at its Start whether to use the M1A correction. (The drift correction
   with a reference SPEM is hidden for now: cases such as beam damage changing the SPEM itself are not handled yet.)
+- **While a scan runs** (here or on the other server) the main chamber motors (sample stage, piezo, zone plate, OSA,
+  capillary, pinhole) cannot be moved by hand: a value set in Main Chamber Positions, a one-key position or *Go to
+  position* is refused with the scan named. STOP always works.
 
 | Card | What |
 |---|---|

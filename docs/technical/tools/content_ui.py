@@ -372,6 +372,7 @@ BLOCKS = [
         ["Time budget (Map/Cut, PI SPEM)", "`acquisition/time_budget.py`; row in `ui/scan_page.py`", "`time_budget.open`, `overhead_s`"],
         ["Scan timing records (to open more budgets later)", "`acquisition/scan_timing.py` (`python -m acquisition.scan_timing`)", "`scan_timing`"],
         ["Anti-collision, limits, file size", "`acquisition/preflight.py`, `generic.check`", "`collision_check`, `motors.axes.*.limits`, `max_2d_file_mb`"],
+        ["No hand moves of the main chamber motors during a scan (panels, one-key, homing, API, Assistant); STOP passes", "`acquisition/scan_guard.py` (in `Scope`, `presets.py`, `homing.py`, `api/service.py`, the Assistant's `control/beamline.py`)", "`scan_guard` (devices, `allow_commands`)"],
         ["VS.10 asked before a beam scan", "`ui/scan_page.py` `check_beam_shutter`", "`beam_shutter`"],
         ["One scan at a time (srv11, srv12, Assistant)", "`acquisition/scan_lock.py`", "-"],
         ["Inputs greyed while a scan runs", "`ui/scan_input_lock.py`", "-"],

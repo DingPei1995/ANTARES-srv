@@ -39,6 +39,10 @@ THE ROUTINE OF A TARGET (the program walks it; "routine" says where you are):
 Macro mirror (no optic): the program leaves out the focus steps 3, 4 and 8.
 Refused "Not now": the person is measuring or moving; wait, then call status() and try again.
 
+DATA ACQUISITION (a scan the person asks for that the routine does not make, e.g. a map with other settings):
+acquisition_scans() shows the scans and the parameters last used; propose_acquisition_scan(scan, parameters with
+only what changes, why) - the person approves it in the window; follow it with acquisition_state().
+
 ALWAYS ASK THE PERSON: which targets and what to measure; family A or B (step 6); when a step did not converge;
 before skip_step; the SN set by eye if they say the height is not known (then run_step set_sn_by_eye).
 
@@ -73,6 +77,9 @@ Say: "FlakeA is 42 um off: I correct and move onto it." and make that call.
 | `judgment` | reads | `kind`, `figure` | The last judgment of a kind (position, focus, orientation); figure=true adds its picture (only when the person asks to see it). |
 | `journal` | reads | `n` | The last entries of the journal (actions, judgments, decisions). |
 | `stop` | **acts** | - | STOP: the running scan and every axis now; pending proposals are rejected. |
+| `acquisition_scans` | reads | - | The scans of Data acquisition (Python Control) the agent may propose: their fields, tables and the parameters last used in their windows. |
+| `acquisition_state` | reads | - | Data acquisition now: the scan running or the last one (state, points, result file), its window, the data connection. |
+| `propose_acquisition_scan` | **acts** | `scan*`, `parameters`, `why` | Propose a scan of Data acquisition: checked as there (limits, anti-collision), then it waits for the person's approval and runs in Data acquisition (its window, the Data viewer, the project's Data storage). |
 
 ## 3. The loop: states and steps (`run_step(action, args)`)
 

@@ -61,11 +61,6 @@ with contrast, mark the point; move PI X by +3 um by hand between two checks: th
 (sign of the correction), and the note must name the two points. Open: the piezo's own hysteresis after a check
 (it goes back to the centre from the end of the small SPEM).
 
-**Print / PDF (2026-12-16):** printing works from srv12 (`antares-printer1`, colour A4, test page 15:26). In the
-programs: try Print / PDF... on Vacuum, Main Chamber Positions, a scan page, the trend, the Data viewer and the
-Beamtime Assistant's main panel; say what to change in the printed pages. Print again after the fix of 2026-12-16
-(the giant cut-off header / footer letters; orientation now Automatic).
-
 **Trend chooser (2026-12-16):** open Trend from Python Control on srv11 / srv12: the "what to read?" window, then the
 ATK Trend with the chosen file (the Keithley trends: their devices were not in the Tango library on 2026-12-07).
 
@@ -104,10 +99,18 @@ server: (1) with Data acquisition open, `python -m mcp_server --list-tools` and 
 server (e.g. `get_acquisition_state`) show the program's state (reply `_program: Data acquisition (pid ...)`); (2) a
 write of a stage motor through the API is refused by the anti-collision check where the window's scan is (needs the
 real positions); (3) a small local model (llama.cpp on a server PC or the analyser PC) with
-`python -m mcp_server.local_chat --once "..."`: which requests it gets right, which come back as options. Not
-decided: whether the AI assistant of the Beamtime Assistant should also reach these tools (its agent goes through
-its own approvals; the Python Control MCP does not reach the Data acquisition hosted in the Assistant, whose API is
-off by design).
+`python -m mcp_server.local_chat --once "..."`: which requests it gets right, which come back as options.
+
+**The Beamtime Assistant's AI and Data acquisition (2026-12-17, owner: the AI uses Data acquisition; twin only so
+far, the AI assistant hidden on the servers):** when the AI assistant is opened: `acquisition_scans` lists the scans
+with the parameters last used; `propose_acquisition_scan` waits in the agent window (also at L2); approved, the scan
+runs in the Data acquisition of the main panel (its window, the Data viewer, Data storage); the agent's STOP stops it.
+
+**No hand moves of the main chamber motors during a scan (2026-12-17, `scan_guard` of config/acquisition.json):**
+while a scan runs on srv12, on srv11 (and on srv12 in another program) set a main chamber motor in Main Chamber
+Positions: refused with the scan named, nothing sent; STOP of the group still sent; a slit motor (Beamline optics)
+still allowed; Go To Remove Sample and the Assistant's Go to position refused; everything allowed again after the
+end.
 
 **Beamtime Assistant, AI assistant / agent / twin windows (2026-12-15, hidden on the servers):** nothing to check
 there unless the AI assistant is opened to users; then: the agent waits while Data acquisition scans on the OTHER
@@ -137,9 +140,6 @@ server (its line "waits: a scan runs in another Data acquisition program").
   (2026-12-03).
 - With the access switch on WRITE: connect a proposal, open Data acquisition from the Assistant, a scan writes to
   Ruche; Current optics read by a Motor scan's anti-collision.
-- ARPES viewer with a proposal connected: *Folder…* and *Quick add…* open the project window (every folder of the
-  project in the path line, the readable files of the folder chosen); how long the list of folders takes on a real
-  project; Open fetches and lists the files (2026-12-14).
 
 **Data acquisition:**
 - Data format: *Read now* (tc.2, ring current), the sample temperature *At every point*, Save, a short Map: `data_13`
@@ -157,7 +157,6 @@ server (its line "waits: a scan runs in another Data acquisition program").
 - Detector window before every analyser scan (`detector_home`: StartX 252, EndX 1234, StartY 151, EndY 950, NoSlices
   800): the five values, and the image 800 x 983 after a scan. SPEM: the live points in the Data viewer.
 - Data viewer pictures against ARPES viewer (a real SPEM and a Focus scan), and one *Go to ...* of a chosen point.
-- Focus Scan: *Set PI X / PI Y now...* and a Focus Scan with PI X and with PI Y fast.
 - Beamline scan (staff): a short 1D scan of a beamline-optics motor (e.g. M3Z) with the two photodiodes: MOVING
   during a move, "back to the start"; then Mono energy / exit slit as axes, the MCP as detector, the file in ARPES
   viewer (Diode C05 / CX0 names) (2026-12-11).
@@ -175,7 +174,6 @@ server (its line "waits: a scan runs in another Data acquisition program").
   switch off. The owner or staff to give the limits that neither Tango nor COOX has (29 of 47 values) (2026-12-11).
 - Undulator panel: select HU256 and back to HU60, currentConfiguration follows (`ChangeConfiguration` HU256 = 1,
   HU60 = 2); a locked undulator: the configuration changes and a message says to call the control room (2026-12-04).
-- Go To Remove Sample (SN 62, SRz 0, SRn 120, SZ 39, ST -1, then PI X / PI Y 150 / 150): once, with the stage clear.
 - One-key homing: every procedure's first real run with an expert watching.
 
 ## 2. Not decided yet
@@ -185,7 +183,6 @@ server (its line "waits: a scan runs in another Data acquisition program").
   moved only the mono for HU256); the optics set-up (M1 2.5 / 5 deg, grating) over the energy range.
 - Data writing from srv11 / srv12 (decided 2026-12-01, srv5 short of memory): watch the free space of the spool
   (staging of proposals) and the gzip CPU on srv11 for SPEM with 800 slices.
-- Motors moved by hand from a panel during a scan are not locked (only scans lock each other).
 - Salsa features kept for later (`docs/python_control/SALSA_REFERENCE.md` section 2): motor vs diode / Io scans,
   mono x undulator maps, gas cell, XIA, MCP ROI counters / parser for SigRay vs MCP. Not wanted now (owner 2026-12-16).
 

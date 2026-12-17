@@ -174,6 +174,7 @@ class MainPanel(QtWidgets.QMainWindow):
         self.acq = None if assistant.beamline.manual else AcquisitionHost(assistant, self.show_data_storage)
         if self.acq is not None:                            # Data acquisition's "Current optics" box: this panel's
             self.acq.optic_host = self.set_optic
+        assistant.acquisition = self.acq                    # the AI agent's scans of Data acquisition (agent/tools.py)
         self.storage = None                                 # Python Control's Data storage card (top)
         from .move_measure import MoveMeasure
         self.move_measure = MoveMeasure(self)               # Targets & positions: Go to position
@@ -1016,6 +1017,8 @@ class MainPanel(QtWidgets.QMainWindow):
         self.timer.stop()
         if self.a.busy_elsewhere == self.busy_elsewhere:
             self.a.busy_elsewhere = None
+        if getattr(self.a, "acquisition", None) is self.acq:
+            self.a.acquisition = None
         for w in [self.samples, self.targets, self.assistant, *self.extra_windows.values()]:
             if w is not None:
                 try:

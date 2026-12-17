@@ -164,6 +164,11 @@ class PresetManager(Runner):
         plan = self.plan(group_id, preset_id)
         if plan["blocked"]:
             raise ReadOnlyError(plan["blocked"])
+        from . import scan_guard                        # no hand moves of the main chamber motors during a scan
+        for step in plan["steps"]:
+            why = scan_guard.refusal(step.get("device"), "The one-key position '%s'" % plan["label"])
+            if why:
+                raise PresetError(why)
         bad = [s for s in plan["steps"] if s["problem"]]
         if bad:
             raise PresetError("Cannot read %s (%s). The preset was not started." % (

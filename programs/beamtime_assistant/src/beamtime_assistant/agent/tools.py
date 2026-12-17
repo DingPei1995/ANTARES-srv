@@ -19,7 +19,10 @@ import json
 from ..loop.experiment import StepError
 from .protocol import Image, Tool
 
-ACTING = {"run_step", "wait_approval", "ask_user", "stop"}
+ACTING = {"run_step", "wait_approval", "ask_user", "stop", "propose_acquisition_scan"}
+# Data acquisition (owner, 2026-12-17: the AI uses Python Control's Data acquisition of this program): read its scans
+# and state, propose a scan; the proposal ALWAYS waits for the person's approval (whatever the autonomy).
+ACQUISITION_APPROVAL = "a scan of Data acquisition always waits for the person's approval"
 
 NUM = {"type": "number"}
 STR = {"type": "string"}
@@ -159,6 +162,48 @@ def build(a) -> list[Tool]:
     def stop():
         return a.stop()
 
+    def host():
+        acq = getattr(a, "acquisition", None)
+        if acq is None:
+            raise StepError("Data acquisition is not available here (no main panel, or manual mode: the person "
+                            "measures on the beamline PC).")
+        return acq
+
+    def acquisition_scans():
+        try:
+            return _small({"scans": host().agent_scans(),
+                           "note": "propose_acquisition_scan(scan, parameters): parameters not given are those last "
+                                   "used in the scan's window (last_parameters), else the defaults."}, 12000)
+        except StepError as exc:
+            return {"status": "refused", "why": str(exc)}
+
+    def acquisition_state():
+        try:
+            return host().agent_state()
+        except StepError as exc:
+            return {"status": "refused", "why": str(exc)}
+
+    def propose_acquisition_scan(scan: str, parameters: dict | None = None, why: str = ""):
+        if why:
+            a.journal.add("reason", action="propose_acquisition_scan", text=str(why)[:300])
+        try:
+            acq = host()
+            checked = acq.agent_check(scan, parameters)
+        except (StepError, ValueError) as exc:
+            return {"status": "refused", "why": str(exc), "state_now": exp.state}
+        details = {"scan": scan, "parameters": checked["parameters"], "points": checked["points"],
+                   "measuring_minutes": checked["measuring_minutes"], "checks": checked["checks"],
+                   "where": "Data acquisition (Python Control), with the Data storage of the main panel"}
+        try:
+            out = exp._propose("scan", f"Data acquisition: {checked['title']} ({checked['points']} points)", details,
+                               lambda: acq.agent_start(scan, checked["parameters"]), [ACQUISITION_APPROVAL])
+        except StepError as exc:
+            return {"status": "refused", "why": str(exc), "state_now": exp.state}
+        if out.get("status") == "pending":
+            out = exp.do_wait_approval(out["proposal"], getattr(a, "agent_approval_wait_s", APPROVAL_WAIT_S))
+        out["state_now"] = exp.state
+        return out
+
     T = Tool
     return [
         T("status", "Where the experiment stands: state, target, positions, photon energy, optic in use, pending "
@@ -184,6 +229,18 @@ def build(a) -> list[Tool]:
         T("journal", "The last entries of the journal (actions, judgments, decisions).", journal, {"n": NUM},
           read_only=True),
         T("stop", "STOP: the running scan and every axis now; pending proposals are rejected.", stop),
+        T("acquisition_scans", "The scans of Data acquisition (Python Control) the agent may propose: their fields, "
+                               "tables and the parameters last used in their windows.", acquisition_scans,
+          read_only=True),
+        T("acquisition_state", "Data acquisition now: the scan running or the last one (state, points, result "
+                               "file), its window, the data connection.", acquisition_state, read_only=True),
+        T("propose_acquisition_scan", "Propose a scan of Data acquisition: checked as there (limits, "
+                                      "anti-collision), then it waits for the person's approval and runs in Data "
+                                      "acquisition (its window, the Data viewer, the project's Data storage).",
+          propose_acquisition_scan,
+          {"scan": _d("scan id from acquisition_scans", **STR),
+           "parameters": _d("only the parameters to change; the others are those last used in its window", **OBJ),
+           "why": _d("one sentence: why this scan (goes into the experiment log)", **STR)}, ("scan",)),
     ]
 
 

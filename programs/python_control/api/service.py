@@ -739,6 +739,14 @@ class Service(object):
     def _can_act(self):
         return not self.gateway.read_only and bool(self.settings.get("agent_control_enabled"))
 
+    @staticmethod
+    def _not_moved_during_scan(device, what, command=None):
+        """The main chamber motors are not moved by hand during a scan (acquisition/scan_guard.py); STOP is."""
+        from acquisition import scan_guard
+        why = scan_guard.refusal(device, what, command=command)
+        if why:
+            raise ApiError("Refused: " + why, 409)
+
     def _require_control(self, what):
         if self.gateway.read_only:
             raise ApiError("Refused: read-only mode is on. %s was NOT sent." % what, 403)
@@ -754,6 +762,7 @@ class Service(object):
                 name, device, sorted(allowed.values()) or "none"), 403)
         name = allowed[str(name).lower()]
         self._require_control("Command %s/%s" % (device, name))
+        self._not_moved_during_scan(device, "Command %s/%s" % (device, name), command=name)
         try:
             self.gateway.command(device, name, argument)
         except ReadOnlyError as exc:
@@ -770,6 +779,7 @@ class Service(object):
                 attribute, device, sorted(allowed.values()) or "none"), 403)
         attribute = allowed[str(attribute).lower()]
         self._require_control("Write %s/%s" % (device, attribute))
+        self._not_moved_during_scan(device, "Write %s/%s" % (device, attribute))
         checks = self.motion_checks(device, attribute, value)
         try:
             self.gateway.write_attribute(device, attribute, value)
