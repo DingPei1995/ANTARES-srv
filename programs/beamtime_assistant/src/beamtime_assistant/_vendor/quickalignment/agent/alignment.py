@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 
 from ..alignment.photo import (
-    apply_homography, camera_matrix, check_corners, check_mirror_3d, corner_points, detect_samples, homography,
+    PX_PER_MM, apply_homography, camera_matrix, check_corners, check_mirror_3d, corner_points, detect_samples, homography,
     line_transform, pair_transform, plane_homography, plate_view_bounds, rectify, reference_points_3d, rgb_to_lab,
 )
 from ..alignment.rotation import pull_back_to_focus, recentre_piezo, relocate, wrap180
@@ -41,7 +41,7 @@ from ..core.motors import (
     BRAID_FOCUS_HINT, BRAID_SRZ, FOCUS_WARNING, LARGE_FOUND_OFFSET, PLATE_OFFSET_WARNING, TOLERANCE, TRAVEL,
     out_of_range, set_motor_limits,
 )
-from ..core.session import Session
+from ..core.session import DEVICE_PHOTO, PLATE_PHOTO, RiserPhoto, Session, SessionPhoto, photo_folder, store_photos
 from ..core.stage import (
     MotorPositions, StageModel, apply_found_offset, beam_in_plate, check_height, checked_sn, focus_correction, found_offset,
     height_from_sn, sn_from_height, sn_to_focus,
@@ -722,6 +722,8 @@ class AlignmentSession:
     def _sample_info(self, s: Sample) -> dict:
         info = {"name": s.name, "x": s.u, "y": s.v, "length": s.length, "width": s.width, "height": s.height,
                 "warnings": self.layout.warnings(s)}
+        if self.layout.notes(s):
+            info["notes"] = self.layout.notes(s)  # not a problem: e.g. a wafer hanging past the riser edge
         if s.sn_checked is not None:
             info["height_checked_at_sn"] = s.sn_checked
         if s.devices:
@@ -1305,13 +1307,60 @@ class AlignmentSession:
 
     # ---------------------------------------------------------------------------------------------- files
     def save_session(self, path: str) -> dict:
+        """Write the session file. The registered photos with a file are copied into `<name>_photos` next to it and
+        listed in it by relative path (with their registration), and the plate photo resampled on the riser goes
+        inside the file: load_session gets them back, also after the pair was moved to another computer."""
         self._need_start()
         session = Session(self.layout, self._base_motors())
         path = Path(path).expanduser()
         if path.suffix.lower() != ".json":
             path = path.with_suffix(".json")
-        session.save(path)
-        return {"saved": str(path), "note": "Open it in QuickAlignment (Open…) or load_session."}
+        items, skipped = [], []
+        for p in self.photos.values():
+            if not p.path or not Path(p.path).is_file():
+                skipped.append(p.id)
+                continue
+            if p.kind == "plate":
+                entry = SessionPhoto(PLATE_PHOTO, "", source=p.path, plate=self.layout.plate.key,
+                                     h=np.array(p.to_photo, float), camera=p.camera, corners=list(p.corners),
+                                     use_3d=p.camera is not None, pairs=list(p.points_3d))
+            else:
+                entry = SessionPhoto(DEVICE_PHOTO, "", source=p.path, to_plate=np.array(p.to_plate, float))
+            items.append((p.path, entry))
+        try:
+            session.photos = store_photos(path, items)
+        except OSError as exc:
+            raise APIError(f"Could not copy the photos next to {path}: {exc}") from None
+        session.riser_photo = self._riser_photo()
+        try:
+            session.save(path)
+        except OSError as exc:
+            raise APIError(f"Could not write {path}: {exc}") from None
+        out = {"saved": str(path), "note": "Open it in QuickAlignment (Open…) or load_session."}
+        if session.photos:
+            out["photos"] = {"folder": photo_folder(path).name, "files": [e.file for e in session.photos],
+                             "note": "Keep the folder next to the session file (move or copy them together)."}
+        out["riser_photo_in_file"] = session.riser_photo is not None
+        if skipped:
+            out["photos_not_saved"] = {"photo_ids": skipped, "why": "registered without a readable file"}
+        return out
+
+    def _riser_photo(self) -> RiserPhoto | None:
+        """The plate photo registered last, resampled on the riser (to keep inside the session file)."""
+        plates = [p for p in self.photos.values() if p.kind == "plate"]
+        if not plates:
+            return None
+        p = plates[-1]
+        try:
+            rgb = p.rgb if p.rgb is not None else read_image(p.path) if p.path else None
+        except APIError:
+            rgb = None
+        if rgb is None:
+            return None
+        plate = self.layout.plate
+        r = rectify(rgb, p.to_photo, plate.riser_bounds(), PX_PER_MM)
+        return RiserPhoto.from_rectified(plate.key, r.pixels, r.valid, r.u0, r.v1, r.px_per_mm,
+                                         Path(p.path).name if p.path else p.id)
 
     def load_session(self, path: str, optic: str | None = None) -> dict:
         try:
@@ -1326,7 +1375,38 @@ class AlignmentSession:
         self.motors = session.motors
         self.photos = {}
         self.started = True
-        return self.status()
+        restored = self._restore_photos(session, Path(path).expanduser())
+        out = self.status()
+        out["photos_restored"] = restored
+        if session.warnings:
+            out["photo_warnings"] = list(session.warnings)
+        return out
+
+    def _restore_photos(self, session: Session, path: Path) -> list[str]:
+        """The photos saved with the session (files checked by sha256) registered again; without a plate photo,
+        the riser photo inside the file (of the same plate) stands in for it. Returns the photo ids."""
+        plate = self.layout.plate
+        for e, file in session.usable_photos(path):
+            try:
+                rgb = read_image(file)
+            except APIError as exc:
+                session.warnings.append(str(exc))
+                continue
+            size, pid = (int(rgb.shape[1]), int(rgb.shape[0])), file.stem
+            if e.kind == PLATE_PHOTO and e.h is not None and e.plate in (None, plate.key):
+                self.photos[pid] = _Photo(pid, "plate", np.linalg.inv(e.h), str(file), size,
+                                          [c for c in e.corners if c is not None], rgb, camera=e.camera,
+                                          points_3d=list(e.pairs))
+            elif e.kind == DEVICE_PHOTO and e.to_plate is not None:
+                self.photos[pid] = _Photo(pid, "device", e.to_plate, str(file), size, rgb=rgb)
+        r = session.riser_photo
+        if r is not None and r.plate == plate.key and not any(p.kind == "plate" for p in self.photos.values()):
+            m = r.plate_to_pixels()
+            corners = apply_homography(m, np.array([q for _, q in corner_points(plate)], float))
+            self.photos["riser_photo"] = _Photo("riser_photo", "plate", np.linalg.inv(m), None,
+                                                (int(r.rgba.shape[1]), int(r.rgba.shape[0])),
+                                                [tuple(c) for c in corners.tolist()], np.ascontiguousarray(r.rgb))
+        return list(self.photos)
 
 
 __all__ = ["AlignmentSession", "DEFAULT_HEIGHT"]

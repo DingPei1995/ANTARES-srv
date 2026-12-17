@@ -25,6 +25,14 @@ One repository for the beamline servers srv11 / srv12 and the Windows PC of the 
   configs, e.g. the configurations at different photon energies needed before the photon-energy-dependent scans).
   Change them upstream, then copy (`devtools/sync_upstream.py` of beamtime_assistant; `tools/sync_stage_model.py` of
   python_control). ANTARES-beamtime-advisor and ANTARES-beamtime-assistant are outdated: no downstream any more.
+  **A copy of QuickAlignment is complete** (owner, 2026-12-17): its algorithms and the windows the Assistant embeds,
+  with every module they import (also inside functions); a module new upstream goes into the lists of
+  `sync_upstream.py`. **Tests after a copy of QuickAlignment, only these** (owner, 2026-12-17: a few minutes, not the
+  whole suites; QuickAlignment's own tests run upstream): beamtime_assistant `python -m pytest tests/test_vendor.py
+  tests/test_ui_apps.py` (`timed.py` name `beamtime_assistant:test_ui_apps`, about 1.5 min; `test_vendor.py` checks
+  that every imported module was copied), and python_control `tests/test_acquisition_modes.py` when `stage_model/`
+  changed (`python_control:test_acquisition_modes`, about 1.5 min). Run them one after the other in the foreground
+  through `devtools/timed.py`.
 - **Changelog.** Every change goes into `CHANGELOG.md` (repository root), under the entry of the day (newest
   first; no version number, an entry is named by its date): what changed and why, in a few lines. HANDOFF.md
   keeps the state of the work and what is still to check; the changelog is the record of what was done.

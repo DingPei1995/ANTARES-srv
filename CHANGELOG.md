@@ -12,6 +12,22 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-17
 
+- **QuickAlignment copied again (ANTARES-stage-alignment 6fe7fd1, was c3d9382 of 2026-12-10)** so that the sample
+  configurations made in QuickAlignment carry their photos to the servers. A session file now lists its plate and
+  device photos by path relative to the file (`<name>_photos/` next to it, sha256, registration) and keeps the plate
+  photo resampled on the riser inside it; the Assistant's `load_session` (stage/service.py, through the copied agent
+  API) registers the plate photo again, or uses the riser photo of the file when the folder is not there. The
+  QuickAlignment windows the Assistant embeds show that photo on the riser in Stage & Optics (tick box "Plate photo on
+  the riser", off by default). Sessions without photos load and save as before. The copy is complete (owner): the
+  riser finder of the photo window (`ui/riser_finder.py`, `alignment/riser_edges.py`, new upstream) is added to
+  `devtools/sync_upstream.py`; without it the photo window failed when its riser finder was used. Python Control's `stage_model/` copied from the
+  same commit (`schematic.py`: the photo on the riser; `geometry.py`). Tests: beamtime_assistant `test_vendor.py`,
+  `test_ui_apps.py`; python_control `test_acquisition_modes.py`.
+- **Tests after a copy of QuickAlignment** (owner: the full suites took too long). CLAUDE.md (and the Assistant's)
+  now names the only tests to run after such a copy: beamtime_assistant `test_vendor.py` + `test_ui_apps.py` (about
+  1.5 min) and python_control `test_acquisition_modes.py` when `stage_model/` changed (about 1.5 min). New check in
+  `test_vendor.py`: every module the copied QuickAlignment files import, also inside functions, was copied (it runs
+  without the upstream checkout, unlike the comparison with upstream, which is skipped then).
 - **Owner's checks and decisions** (HANDOFF updated): Go To Remove Sample worked; a Focus scan with PI X / PI Y as
   the fast axis works; ARPES viewer reaches the project folder; Print / PDF prints correctly now.
 - **No hand moves of the main chamber motors during a scan** (owner). `acquisition/scan_guard.py`, devices in
