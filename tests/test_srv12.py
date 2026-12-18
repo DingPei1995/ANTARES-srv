@@ -201,13 +201,14 @@ def test_launchers(path):
 
 
 def test_shell_scripts_parse():
-    for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh", "tools/archive/find_tango_trend.sh",
-                                                       "tools/lib/server_test.sh", "tools/archive/test_trend_launcher.sh",
-                                                       "tools/archive/test_new_scans.sh", "tools/archive/test_vacuum_colours.sh",
+    for path in ([os.path.join(REPO, n) for n in ("run.sh", "install.sh", "check.sh",
+                                                       "tools/lib/server_test.sh",
                                                        "tools/lib/scan_test.sh", "tools/lib/data_connection_test.sh",
                                                        "tools/lib/resource_test.sh", "tools/lib/srv5_env_test.sh",
-                                                       "tools/lib/ruche_access_test.sh", "tools/archive/test_beamline_energy.sh",
-                                                       "tools/archive/test_motor_limits.sh")]
+                                                       "tools/lib/ruche_access_test.sh",
+                                                       "tools/archive/test_alarms.sh", "tools/archive/test_servers.sh",
+                                                       "tools/archive/test_pi_timing.sh", "tools/archive/test_beam_down.sh",
+                                                       "tools/archive/tango_scan.sh", "tools/archive/test_recording_config.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
@@ -249,36 +250,6 @@ def test_access_switch_script(tmp_path):
     assert out.stdout.strip() == "read"
 
 
-def test_find_tango_trend(tmp_path):
-    """tools/archive/find_tango_trend.sh (read only): finds the ATK Trend class in TangoRoot's jars; without DISPLAY
-    it writes the settings file and opens nothing."""
-    import zipfile
-    root = tmp_path / "TangoRoot"
-    (root / "bin" / "linux").mkdir(parents=True)
-    (root / "share" / "java").mkdir(parents=True)
-    (root / "bin" / "linux" / "atkpanel").write_text("#!/bin/sh\njava -cp x atkpanel.MainPanel \"$@\"\n")
-    (root / "bin" / "linux" / "atktrend").write_text("#!/bin/sh\njava fr.esrf.tangoatk.widget.attribute.Trend $1\n")
-    with zipfile.ZipFile(root / "share" / "java" / "org.tango-controls.atk-ATKWidget-9.3.31.jar", "w") as z:
-        z.writestr("fr/esrf/tangoatk/widget/attribute/Trend.class", b"")
-    env = {k: v for k, v in os.environ.items() if k != "DISPLAY"}
-    env.update(TANGO_ROOT=str(root), ANTARES_PYTHON=sys.executable)
-    env["ANTARES_REPORTS"] = str(tmp_path / "reports")
-    out = subprocess.run([os.path.join(REPO, "tools", "archive", "find_tango_trend.sh")], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
-    assert out.returncode == 0, out.stderr
-    assert "FOUND fr.esrf.tangoatk.widget.attribute.Trend in " in out.stdout
-    assert "RESULT: the ATK Trend class is there" in out.stdout
-    assert "DISPLAY is not set: nothing opened" in out.stdout
-    assert "bin/linux/atktrend (TangoRoot's own start script of the Trend)" in out.stdout
-    assert "ANSWER: not asked" in out.stdout
-    reports = list((tmp_path / "reports").glob("trend_*.txt"))
-    assert len(reports) == 1 and "FOUND fr.esrf" in reports[0].read_text()
-    assert os.access(SERVER_TEST, os.X_OK)
-    assert os.access(os.path.join(REPO, "launchers", "Server_test.sh"), os.X_OK)    # started from launchers/
-    assert subprocess.run(["git", "-C", REPO, "check-ignore", "-q", "reports/trend_srv12_x.txt"]).returncode == 0
-    settings = open(os.path.join(REPO, "logs", "tango_trend_test", "antares_test_trend.txt")).read()
-    assert "dv0_name:'ans/ca/machinestatus/current'" in settings and "dv_number:2" in settings
-
-
 @pytest.mark.skipif(sys.platform == "win32", reason="the servers are Linux")
 def test_trend_is_the_atk_trend_on_the_servers(tmp_path):
     """Python Control's Trend on Tango starts TangoRoot's bin/linux/atktrend (found through site/sitecustomize.py's
@@ -298,25 +269,14 @@ def test_trend_is_the_atk_trend_on_the_servers(tmp_path):
     assert lines[1] == str([root + "/bin/linux/atktrend", "f.txt"])
 
 
-def test_trend_launcher_test_without_display(tmp_path):
-    """tools/archive/test_trend_launcher.sh: without DISPLAY it starts nothing and still writes its report."""
-    env = {k: v for k, v in os.environ.items() if k != "DISPLAY"}
-    env["ANTARES_REPORTS"] = str(tmp_path)
-    out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_trend_launcher.sh")], env=env, capture_output=True,
-                         text=True, timeout=60, stdin=subprocess.DEVNULL)
-    assert out.returncode == 0, out.stderr
-    assert "DISPLAY is not set: nothing started" in out.stdout and '"trend_tool": "atk"' in out.stdout
-    assert len(list(tmp_path.glob("trend_launcher_*.txt"))) == 1
-
-
-def test_the_current_server_tests_and_the_printer_colour_email_review_alarm_servers_stability_motor_limits_archived(
-        tmp_path):
+def test_the_current_server_tests_and_retained_archive_scripts(tmp_path):
     """tools/ keeps only the current tests (owner 2026-12-07): the M1A correction test, the scan timing test and the
     motor DISABLE test (2026-12-16); the double-click runs them, in simulation here (no display: no question), each
     writing its report.
-    The printer test, the colour email test, the alarm review, the alarm test and the servers survey (srv12
-    2026-12-16), the stability check (2026-12-15), the motor limits test (2026-12-11) and the recording test
-    (2026-12-07) were done and archived; they still run without sending or printing anything (no display here)."""
+    Retained reusable archive scripts (alarm test, servers survey, recording config) still run without sending
+    anything (no display here)."""
+    assert os.access(SERVER_TEST, os.X_OK)
+    assert os.access(os.path.join(REPO, "launchers", "Server_test.sh"), os.X_OK)    # started from launchers/
     top = sorted(os.listdir(os.path.join(REPO, "tools")))
     assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == [
         "m1a_lock_check.py", "motor_disable_check.py", "scan_timing_check.py", "test_m1a_lock.sh",
@@ -336,30 +296,6 @@ def test_the_current_server_tests_and_the_printer_colour_email_review_alarm_serv
         assert "exit code: 0" in text and says in text, text
         report[0].unlink()
     env["HOME"] = os.environ.get("HOME", str(tmp_path))
-    out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_printers.sh")],
-                         env=dict(env, ANTARES_NO_FINAL_BOX="1"), capture_output=True, text=True, timeout=120,
-                         stdin=subprocess.DEVNULL)
-    report = list(tmp_path.glob("printers_*.txt"))
-    assert out.returncode == 0 and len(report) == 1, out.stdout + out.stderr
-    assert "test page: not asked" in report[0].read_text()
-    for path in list(tmp_path.glob("printers_*")) + list(tmp_path.glob("print_test_*")):
-        path.unlink()
-    out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_html_mail.sh")],
-                         env=dict(env, ANTARES_NO_FINAL_BOX="1"), capture_output=True, text=True, timeout=60,
-                         stdin=subprocess.DEVNULL)
-    report = list(tmp_path.glob("html_mail_*.txt"))
-    assert out.returncode == 0 and len(report) == 1, out.stdout + out.stderr
-    assert "test email: not asked" in report[0].read_text()
-    report[0].unlink()
-    out = subprocess.run([os.path.join(REPO, "tools", "archive", "send_alarm_review.sh")],
-                         env=dict(env, ANTARES_NO_FINAL_BOX="1"), capture_output=True, text=True, timeout=60,
-                         stdin=subprocess.DEVNULL)
-    review = [r for r in tmp_path.glob("alarm_review_*.txt") if "_mail_" not in r.name]
-    assert out.returncode == 0 and len(review) == 1, out.stdout + out.stderr
-    text = review[0].read_text()
-    assert "send: no" in text and "(SendMail), answer" not in text and "exit code (write): 0" in text, text
-    for path in tmp_path.glob("alarm_review_*"):
-        path.unlink()
     for script, prefix in (("test_alarms.sh", "alarms_"), ("test_servers.sh", "servers_")):
         out = subprocess.run([os.path.join(REPO, "tools", "archive", script)],
                              env=dict(env, ANTARES_NO_FINAL_BOX="1"), capture_output=True, text=True, timeout=60,
@@ -373,22 +309,6 @@ def test_the_current_server_tests_and_the_printer_colour_email_review_alarm_serv
             if "PyTango is not available" not in text:
                 assert "test email: not asked" in text, text
         report[0].unlink()
-    out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_stability.sh")],
-                         env=dict(env, ANTARES_NO_FINAL_BOX="1"), capture_output=True, text=True, timeout=120,
-                         stdin=subprocess.DEVNULL)
-    report = list(tmp_path.glob("stability_*.txt"))
-    assert out.returncode == 0 and len(report) == 1, out.stdout + out.stderr
-    text = report[0].read_text()
-    assert "Stability check - READ ONLY" in text and "=== 1. What Python Control" in text \
-        and "=== 4. Network disks" in text and "rescue folders" in text and "exit code: 0" in text, text
-    assert not re.search(r"\b\d{1,3}(\.\d{1,3}){3}\b", text), "an IP address in a report of a public repository"
-    report[0].unlink()
-    out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_motor_limits.sh")],
-                         env=dict(env, ANTARES_NO_FINAL_BOX="1"), capture_output=True, text=True, timeout=60,
-                         stdin=subprocess.DEVNULL)
-    report = list(tmp_path.glob("motor_limits_*.txt"))
-    assert out.returncode == 0 and len(report) == 1 and "Motor limits in Tango - READ ONLY" in report[0].read_text()
-    report[0].unlink()
     out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_recording_config.sh")],
                          env=dict(env, ANTARES_NO_FINAL_BOX="1"), capture_output=True, text=True, timeout=300,
                          stdin=subprocess.DEVNULL)
@@ -422,34 +342,6 @@ def test_coox_recording_list_is_made_from_the_srv12_report(tmp_path):
     assert contexts == {"default", "mbsdata", "post_acq"} and not made["devices_without_schema"]
     frame = {(i["device"], i["attribute"]) for i in made["items"] if i["context"] == "mbsdata"}
     assert ("i12-m-cx1/ex/pi", "Xmao") in frame and ("i12-m-c04/op/mono1", "energy") in frame
-
-
-def test_new_scans_and_vacuum_colours_checks(tmp_path):
-    """The earlier server tests (new scans, read only, dry runs; vacuum colours). In simulation here: every section
-    runs, the gateway is read only, the 2D size check and the rotation trajectory are reported."""
-    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS")}
-    env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
-               ANTARES_OPTIC="ZP", ANTARES_ORANGE="PI.2 C04")
-    out = subprocess.run([os.path.join(REPO, "tools", "archive", "test_new_scans.sh")], env=dict(env, ANTARES_NO_FINAL_BOX="1"),
-                         capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
-    assert out.returncode == 0, out.stderr
-    subprocess.run([os.path.join(REPO, "tools", "archive", "test_vacuum_colours.sh")], env=env, capture_output=True, text=True,
-                   timeout=600, stdin=subprocess.DEVNULL, check=True)
-    text = out.stdout
-    assert "READ ONLY: True" in text and "exit code: 0" in text
-    for part in ("=== 1.", "=== 2.", "=== 3.", "=== 4.", "=== 5.", "=== 6."):
-        assert part in text
-    assert "computed to keep the sample point" in text and '"Slices saved in the file" = 20' in text
-    assert "Motor scan on S-Rn (keep the sample point), dry run" in text and "REFUSED" not in text.split("=== 4.")[0]
-    assert "i12-m-cx1/op/cap-mt-rz" in text
-    assert "SigRay vs MCP" in text and "dry run: finished" in text and "[dry run] start the MCP camera" in text
-    assert len(list(tmp_path.glob("new_scans_*.txt"))) == 1
-    # then the vacuum colours (how COOX decides green / orange): every gauge and pump, the summary, the answer
-    report = list(tmp_path.glob("vacuum_colours_*.txt"))
-    assert len(report) == 1
-    vacuum = report[0].read_text()
-    assert "orange on the COOX vacuum screen now (the user): PI.2 C04" in vacuum and "=== Summary" in vacuum
-    assert "i12-m-cx1/vi/jpen.2" in vacuum and "Python Control today" in vacuum and "exit code: 0" in vacuum
 
 
 SCAN_TESTS = os.path.join(REPO, "tests", "scan_tests")

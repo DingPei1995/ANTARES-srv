@@ -1091,24 +1091,65 @@ class Experiment:
         self._set_state("DONE", "measurement plan done")
         return {"status": "done", "steps": results}
 
+    def _check_hv_optic(self) -> None:
+        """H3: Only Capillary and Macro mirror (no_optic) are allowed for photon-energy changes; ZP is forbidden."""
+        if not self.no_optic and self.beamline.optic_axis == "ZP S":
+            raise StepError("Zone plate does not support wide photon-energy changes: only Capillary or Macro mirror "
+                            "is allowed.")
+
+    def _wait_hv(self, pe: dict, target_hv: float, timeout_s: float = 120.0) -> None:
+        """Wait for the photon-energy device (mono / undulator) to finish moving before starting a scan."""
+        if self.beamline.manual or self.beamline.backend_name == "twin":
+            return
+        moving = {s.upper() for s in self.beamline.config.get("motors", {}).get("moving_states", ["MOVING", "RUNNING"])}
+        tol = float(pe.get("tolerance_eV", 0.1))
+        deadline = time.time() + float(pe.get("timeout_s", timeout_s))
+        time.sleep(0.1)
+        while time.time() < deadline and not self.beamline._stop.is_set():
+            try:
+                state = str(self.beamline.gateway.read_state(pe["device"])[0]).upper()
+            except Exception:                           # noqa: BLE001
+                state = None
+            if state == "FAULT":
+                raise RuntimeError(f"Photon energy device {pe['device']} is in FAULT")
+            if state is not None and state not in moving:
+                try:
+                    now = float(self.beamline.gateway.read_attribute(pe["device"], pe["attribute"])["value"])
+                    if abs(now - target_hv) <= tol:
+                        return
+                except Exception:                       # noqa: BLE001
+                    return
+                return
+            time.sleep(0.2)
+
     def do_set_photon_energy(self, hv: float, refocus: bool = True) -> dict:
         """The beamline's photon energy (Python Control's beamline energy device), and the optic refocused for
-        it (QuickAlignment's photon-energy model / measured points)."""
+        it (Capillary or Macro mirror only; Zone plate is refused)."""
+        self._check_hv_optic()
         pe = self.beamline.config["photon_energy"]
         hv = float(hv)
         refocus = bool(refocus) and not self.no_optic      # macro mirror: no optic to follow hv
 
         def run():
             self.beamline._check_allowed()
+            # Validate Capillary refocus through safety.plan_move() before moving anything
+            rplan = None
+            if refocus:
+                pos = self.positions()
+                self.stage.set_photon_energy(hv)
+                optic = self.stage.beam_on(pos).get("optic_position_for_focus")
+                if optic is not None:
+                    rplan = safety.plan_move(pos, {"optic": float(optic)}, self.stage, self.beamline, self.settings)
+                    if not rplan.ok:
+                        raise RuntimeError("Optic refocus refused: " + "; ".join(rplan.problems))
+            # Start hv ramp first (HU256 is slow), move optics in parallel, then wait for hv before measuring
             self.beamline.gateway.write_attribute(pe["device"], pe["attribute"], hv)
             out = {"state": "finished", "hv": hv}
             self.stage.set_photon_energy(hv)
-            if refocus:
-                pos = self.positions()
-                optic = self.stage.beam_on(pos).get("optic_position_for_focus")
-                if optic is not None:
-                    self.beamline.move([(self.beamline.optic_axis, float(optic))])
-                    out["optic"] = optic
+            if rplan is not None and rplan.steps:
+                self.beamline.move([(a, v) for a, v, _ in rplan.steps])
+                out["optic"] = rplan.steps[-1][1]
+            self._wait_hv(pe, hv)
             return out
         cal = self.stage.session.record.optics
         shift = self.stage.session.energy_table.shift(cal.optic_type, hv, cal.optic_sign)
@@ -1125,8 +1166,9 @@ class Experiment:
                              outside)
 
     def do_hv_cuts(self, hv, deflx: float = 0.0, binding_eV: float | None = None, step_time_ms=None) -> dict:
-        """A photon-energy series: at every hv, the energy set, the optic refocused (zone plate: its focal length
-        follows hv), one cut at E_F - binding."""
+        """A photon-energy series: at every hv, the energy set, the optic refocused (Capillary / Macro mirror only),
+        one cut at E_F - binding."""
+        self._check_hv_optic()
         hvs = [float(h) for h in (hv if isinstance(hv, (list, tuple)) else [hv])]
         steps = []
         for h in hvs:
@@ -1141,8 +1183,8 @@ class Experiment:
 
     def do_photon_energy_scan(self, hv_start: float, hv_end: float, hv_step: float, deflx: float | None = None,
                               binding_eV: float | None = None, step_time_ms: float = 100.0) -> dict:
-        """Python Control's Photon Energy Scan (one region, the optic NOT following hv: for a zone plate prefer
-        hv_cuts)."""
+        """Python Control's Photon Energy Scan (Capillary / Macro mirror only; Zone plate is refused)."""
+        self._check_hv_optic()
         an = self._analyser("map_binding_eV", float(hv_start))
         region = dict(an, enabled=True, mode="Fixed", step_time_ms=float(step_time_ms))
         params = {"hv_start": float(hv_start), "hv_end": float(hv_end), "hv_step": float(hv_step), "deflx": deflx,

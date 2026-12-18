@@ -12,6 +12,18 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-17
 
+- **Hardware-policy fixes (H3, H8) and obsolete test script cleanup on `test` branch**:
+  - `beamtime_assistant` (H3): restrict photon-energy changes (`do_set_photon_energy`, `do_hv_cuts`,
+    `do_photon_energy_scan`) to Capillary and Macro mirror (`no_optic`) configurations and refuse Zone Plate (`ZP S`)
+    in `loop/experiment.py`; validate Capillary refocus moves through `safety.plan_move()` and wait for the photon
+    energy device to reach its target (`_wait_hv()`) before returning while still refocusing optics in parallel with
+    the slow HU256 ramp.
+  - `python_control` (H8): separate transient communication retry budget (`transient_retries`) from motor `DISABLE`
+    retries in `ScanContext._write_when_enabled()`, and stop the active scan in `ScanManager._keep_lock()` only when
+    another token holds the scan lock for 3 consecutive beats (tolerating transient NFS glitches) (`acquisition/engine.py`).
+  - `tools/archive/` & `tests/`: remove 20 obsolete one-off diagnostic scripts whose issues are permanently resolved
+    (plus 3 matching unit test files) while retaining the 3 active waiting server tests in `tools/` and 6 reusable
+    diagnostic scripts in `tools/archive/`; update `tools/archive/README.md` and `tests/test_srv12.py`.
 - **Hardware-policy fixes (H1, H7) on `test` branch**:
   - `beamtime_assistant` (H1): never auto-restore motors after a `stopped` or `failed` scan (`loop/experiment.py`);
     motors remain in place for manual adjustment. On normal `finished` scans, route restore moves through

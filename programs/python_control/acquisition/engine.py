@@ -756,8 +756,11 @@ class ScanContext(object):
         device = spec["device"]
         self._ready(axis, device, "motor cooling after the last move")
         tries = int(self.config["motors"].get("disable_retries", 5))
+        max_transient = int(self.config["motors"].get("transient_retries", 3))
+        disable_attempts = 0
+        transient_attempts = 0
         lost = None
-        for attempt in range(tries + 1):
+        while True:
             try:
                 self.gateway.write_attribute(device, spec["attribute"], value)
                 return
@@ -768,14 +771,18 @@ class ScanContext(object):
                     lost = lost or time.time()
                     if self._written_anyway(axis, device, exc, lost):
                         return
+                    transient_attempts += 1
+                    if transient_attempts > max_transient:
+                        raise ScanError("%s: position %g not accepted after %d transient retries (%s)"
+                                        % (axis, value, transient_attempts, errors_short(exc)))
                     continue
                 text = str(exc)
                 off = self._state_of(device) in self._off_states()
-                if ("DISABLE" not in text.upper() and not off) or attempt >= tries:
+                if ("DISABLE" not in text.upper() and not off) or disable_attempts >= tries:
                     raise
+                disable_attempts += 1
                 self._ready(axis, device, "refused the position: %s" % (
                     "OFF" if off else "not writable in DISABLE state" if "not writable" in text else "DISABLE"))
-        raise ScanError("%s: the position %g was not accepted after %d tries" % (axis, value, tries + 1))
 
     def _written_anyway(self, axis, device, exc, lost):
         """A position write that failed with a connection error (timeout...): it may have arrived. Wait until the
@@ -1410,11 +1417,26 @@ class ScanManager(object):
         return owner
 
     def _keep_lock(self, token, done):
-        """While the scan runs: the lock refreshed; a STOP from another program stops this scan."""
+        """While the scan runs: the lock refreshed; a STOP from another program stops this scan.
+        If another program holds the lock for 3 consecutive beats, stop this scan (transient NFS errors alone do not)."""
+        stolen = 0
         while not done.wait(scan_lock.BEAT_S):
-            if not scan_lock.beat(token):
-                self._log("WARNING: the scan lock was taken by another program (%s)"
-                          % scan_lock.describe(scan_lock.holder()))
+            if scan_lock.beat(token):
+                stolen = 0
+            else:
+                owner = scan_lock.holder()
+                if owner is not None and owner.get("token") != token:
+                    stolen += 1
+                    self._log("WARNING: the scan lock was taken by another program (%s) [%d/3]"
+                              % (scan_lock.describe(owner), stolen))
+                    if stolen >= 3:
+                        self._log("ERROR: scan lock lost to another program (%s): stopping scan"
+                                  % scan_lock.describe(owner))
+                        self.stop()
+                        return
+                else:
+                    stolen = 0
+                    self._log("WARNING: could not refresh scan lock (transient disk/NFS issue); retrying")
             by = scan_lock.stop_requested(token)
             if by:
                 self._log("STOP from another Data acquisition program (%s)" % by)
