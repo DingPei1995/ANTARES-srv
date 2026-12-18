@@ -45,14 +45,26 @@ class ViewerLink:
             env["BTA_ARPES_VIEWER_PATH"] = self.path
         if self.tools is not None:
             env["BTA_VIEWER_TOOLS"] = json.dumps(self.tools)
+        stale = True
         try:
-            os.remove(bridge.config_path())                     # the old port / token of a closed viewer
-        except OSError:
+            old = bridge.read_config()
+            pid = int(old.get("pid") or 0)
+            if pid > 0:
+                os.kill(pid, 0)
+                stale = False
+        except Exception:                                       # noqa: BLE001 (missing or dead process)
             pass
+        if stale:
+            try:
+                os.remove(bridge.config_path())                 # the old port / token of a closed viewer
+            except OSError:
+                pass
         self.proc = subprocess.Popen([self.python, "-m", "beamtime_assistant.viewer_app"], env=env)
         end = time.time() + wait_s
         while time.time() < end:
             if self.proc.poll() is not None:
+                if self.running():                              # handed off to an already-open ARPES viewer
+                    return "ARPES viewer is already open (with its agent bridge)."
                 raise RuntimeError("ARPES viewer stopped at once: is it installed (pip install arpes-viewer), or "
                                    "is 'arpes_viewer.path' in configs/assistant.json its folder?")
             if self.running():

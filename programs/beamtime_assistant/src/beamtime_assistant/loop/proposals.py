@@ -67,20 +67,25 @@ class ProposalQueue:
         return p
 
     def pending(self) -> list[Proposal]:
-        return [p for p in self.items.values() if p.status == "pending"]
+        with self._lock:
+            return [p for p in self.items.values() if p.status == "pending"]
 
     def get(self, pid: str) -> Proposal:
-        if pid not in self.items:
-            raise ValueError(f"No proposal {pid!r}")
-        return self.items[pid]
+        with self._lock:
+            if pid not in self.items:
+                raise ValueError(f"No proposal {pid!r}")
+            return self.items[pid]
 
     def decide(self, pid: str, approve: bool, by: str = "person", reason: str = "") -> Proposal:
         """A person's decision (the window). Only a pending proposal can be decided."""
-        p = self.get(pid)
-        if p.status != "pending":
-            raise ValueError(f"{pid} is {p.status}, not pending")
-        p.status = "approved" if approve else "rejected"
-        p.decided_by, p.reason = by, reason
+        with self._lock:
+            if pid not in self.items:
+                raise ValueError(f"No proposal {pid!r}")
+            p = self.items[pid]
+            if p.status != "pending":
+                raise ValueError(f"{pid} is {p.status}, not pending")
+            p.status = "approved" if approve else "rejected"
+            p.decided_by, p.reason = by, reason
         self.journal.add("decision", id=pid, status=p.status, by=by, reason=reason)
         self._changed(p)
         p._event.set()
@@ -88,22 +93,32 @@ class ProposalQueue:
 
     def reject_all(self, reason: str) -> None:
         for p in self.pending():
-            self.decide(p.id, False, "system", reason)
+            try:
+                self.decide(p.id, False, "system", reason)
+            except ValueError:                             # decided concurrently
+                pass
 
     def wait(self, p: Proposal, timeout_s: float) -> str:
         p._event.wait(timeout=max(0.0, float(timeout_s)))
-        return p.status
+        with self._lock:
+            return p.status
 
     def execute(self, p: Proposal) -> dict:
-        p.status = "running"
+        with self._lock:
+            if p.status not in ("approved", "auto"):
+                raise ValueError(f"{p.id} cannot execute in status {p.status!r}")
+            p.status = "running"
         self._changed(p)
         try:
-            p.result = p.run() or {}
+            result = p.run() or {}
             # "no_new_data": manual mode, the person measured but the file is not in the folder yet (asked later)
-            p.status = "done" if p.result.get("state", "finished") in ("finished", "done", "no_new_data") else "failed"
+            status = "done" if result.get("state", "finished") in ("finished", "done", "no_new_data") else "failed"
         except Exception as exc:                           # noqa: BLE001 (the error goes back to the agent as text)
-            p.result = {"error": f"{type(exc).__name__}: {exc}"}
-            p.status = "failed"
+            result = {"error": f"{type(exc).__name__}: {exc}"}
+            status = "failed"
+        with self._lock:
+            p.result = result
+            p.status = status
         self.journal.add("executed", id=p.id, status=p.status, result=p.result)
         self._changed(p)
         return p.result

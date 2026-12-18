@@ -37,7 +37,9 @@ class MovePlan:
         return not self.problems
 
     def describe(self) -> dict:
-        return {"steps": [f"{axis} {self.start.get(key, float('nan')):.4f} -> {value:.4f}"
+        def _fmt(val):
+            return float("nan") if val is None else float(val)
+        return {"steps": [f"{axis} {_fmt(self.start.get(key)):.4f} -> {value:.4f}"
                           for axis, value, key in self.steps],
                 "problems": self.problems, "warnings": self.warnings, "outside_envelope": self.outside_envelope}
 
@@ -61,10 +63,18 @@ def plan_move(current: dict, target: dict, stage, beamline, settings: dict, tol:
     optic_sign = getattr(stage.optics, "optic_sign", 1) or 1
     first, last = [], []
     if "sn" in changes:
-        (first if changes["sn"] > float(current.get("sn") or 0.0) else last).append("sn")
+        if current.get("sn") is None:
+            plan.problems.append("S-N current position could not be read: cannot order move safely")
+            last.append("sn")
+        else:
+            (first if changes["sn"] > float(current["sn"]) else last).append("sn")
     if "optic" in changes:
-        towards = (changes["optic"] - float(current.get("optic") or 0.0)) * optic_sign > 0
-        (last if towards else first).append("optic")
+        if current.get("optic") is None:
+            plan.problems.append(f"{beamline.optic_axis or 'optic'} current position could not be read: cannot order move safely")
+            last.append("optic")
+        else:
+            towards = (changes["optic"] - float(current["optic"])) * optic_sign > 0
+            (last if towards else first).append("optic")
     ordered = first + [k for k in ORDER if k in changes] + last
     for key in ordered:
         axis = beamline.optic_axis if key == "optic" else MOTOR_TO_AXIS[key]
@@ -78,7 +88,7 @@ def plan_move(current: dict, target: dict, stage, beamline, settings: dict, tol:
             label, lo, hi = MOTOR_SPECS[key][:3]
             if not lo <= value <= hi:
                 plan.problems.append(f"{label} = {value:.4f} outside QuickAlignment's range {lo:g} .. {hi:g}")
-    # anti-collision after every step
+    # anti-collision after every step (fail closed on errors)
     pos = {k: current.get(k) for k in ("st", "sz", "sn", "srn", "srz", "pix", "piy", "optic")}
     for axis, value, key in plan.steps:
         pos[key] = value
@@ -86,8 +96,8 @@ def plan_move(current: dict, target: dict, stage, beamline, settings: dict, tol:
             check = stage.collision_check({k: v for k, v in pos.items() if k != "optic" and v is not None},
                                           pos.get("optic"))
         except Exception as exc:                             # noqa: BLE001
-            plan.warnings.append(f"anti-collision not checked after {axis}: {exc}")
-            continue
+            plan.problems.append(f"anti-collision check failed after {axis}: {exc}")
+            break
         if check.get("collision"):
             plan.problems.append(f"after {axis} -> {value:.4f}: collision with {', '.join(check['collision'])}")
             break
@@ -98,8 +108,11 @@ def plan_move(current: dict, target: dict, stage, beamline, settings: dict, tol:
     for axis, value, key in plan.steps:
         limit = steps.get(key)
         start = current.get(key)
-        if limit is not None and start is not None and abs(value - float(start)) > float(limit):
-            plan.outside_envelope.append(f"{axis} moves {abs(value - float(start)):.4g} (> {limit:g})")
+        if limit is not None:
+            if start is None:
+                plan.outside_envelope.append(f"{axis} start position unknown (max step {limit:g})")
+            elif abs(value - float(start)) > float(limit):
+                plan.outside_envelope.append(f"{axis} moves {abs(value - float(start)):.4g} (> {limit:g})")
     plan.warnings = sorted(set(plan.warnings))
     return plan
 

@@ -373,10 +373,11 @@ def html_of(events, readings, namer=None):
 
 
 # ---- reading and sending -------------------------------------------------------------------------------------------
-def read_all(tango, rules, timeout_ms=3000):
+def read_all(tango, rules, timeout_ms=3000, proxies=None):
     """{attribute or device: value / state, or "ERROR ..."} of every rule, read now."""
     out = {}
-    proxies = {}
+    if proxies is None:
+        proxies = {}
     for rule in rules:
         for key in rule.keys:
             device, attribute = (key, None) if rule.kind == "state" else key.rsplit("/", 1)
@@ -390,6 +391,7 @@ def read_all(tango, rules, timeout_ms=3000):
                         pass
                 out[key] = str(proxy.state()) if attribute is None else proxy.read_attribute(attribute).value
             except Exception as exc:                    # noqa: BLE001
+                proxies.pop(device, None)               # reconnect cleanly on the next poll
                 out[key] = "ERROR %s" % alarms.first_line(exc)
     return out
 
@@ -463,12 +465,74 @@ def load_state(path=STATE_FILE):
 
 
 def save_state(state, path=STATE_FILE):
-    with open(path + ".tmp", "w", encoding="utf-8") as fh:
+    import socket
+    tmp = "%s.%s.%d.tmp" % (path, socket.gethostname().split(".")[0], os.getpid())
+    with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(state, fh, indent=1)
-    os.replace(path + ".tmp", path)
+    os.replace(tmp, path)
+
+
+LOCK_FILE = os.path.join(os.path.expanduser("~"), ".antares_alarm_notifier.lock")
+
+
+def _acquire_lock(path=LOCK_FILE, stale_s=120.0):
+    """Cross-host single-instance lock on the shared home folder. Returns token or None if held by another live run."""
+    import secrets
+    import socket
+    host = socket.gethostname().split(".")[0]
+    token = secrets.token_hex(8)
+    now = time.time()
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            owner = json.load(fh)
+    except (OSError, ValueError):
+        owner = None
+    if owner and now - float(owner.get("beat", 0)) < stale_s:
+        if owner.get("host") != host:
+            return None
+        try:
+            os.kill(int(owner.get("pid", 0)), 0)
+            return None
+        except (TypeError, ValueError, OSError):
+            pass
+    info = {"token": token, "host": host, "pid": os.getpid(), "beat": now}
+    tmp = "%s.%s.%d.tmp" % (path, host, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(info, fh)
+    os.replace(tmp, path)
+    return token
+
+
+def _beat_lock(token, path=LOCK_FILE):
+    import socket
+    host = socket.gethostname().split(".")[0]
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            owner = json.load(fh)
+        if owner.get("token") != token:
+            return False
+        owner["beat"] = time.time()
+        tmp = "%s.%s.%d.tmp" % (path, host, os.getpid())
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(owner, fh)
+        os.replace(tmp, path)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _release_lock(token, path=LOCK_FILE):
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            owner = json.load(fh)
+        if owner.get("token") == token:
+            os.remove(path)
+    except (OSError, ValueError):
+        pass
 
 
 def main(argv=None):
+    import copy
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     parser.add_argument("--rules", default=RULES_FILE)
     parser.add_argument("--dry-run", action="store_true", help="never send: print the email")
@@ -489,38 +553,55 @@ def main(argv=None):
         return 0
     if args.confirm_now:
         config = dict(config, timing=dict(config.get("timing") or {}, confirm_polls=1))
+    lock_token = None
+    if not args.dry_run and not args.once:
+        lock_token = _acquire_lock()
+        if lock_token is None:
+            print("Another alarm notifier instance is already running (lock: %s)." % LOCK_FILE)
+            return 0
     notifier = Notifier(config, rules, {} if args.dry_run else load_state())
     tango = None
     if not args.simulate:
         import tango                                    # noqa: F811
     namer = alarms.Namer()
-    while True:
-        if args.simulate:
-            with open(args.simulate, "r", encoding="utf-8") as fh:
-                readings = json.load(fh)
-        else:
-            readings = read_all(tango, rules)
-        events = sorted(notifier.step(readings), key=lambda ev: (ev["kind"] == "recovered", -max(
-            RANK[l] for l in ev["levels"].values())))
-        if events:
-            subject, text, body = subject_of(events, readings, namer), text_of(events, readings, namer), \
-                html_of(events, readings, namer)
-            if args.html:
-                with open(args.html, "w", encoding="utf-8") as fh:
-                    fh.write(body)
-            if args.dry_run:
-                print("Subject: %s\n\n%s" % (subject, text))
+    proxies = {}
+    try:
+        while True:
+            if lock_token is not None:
+                _beat_lock(lock_token)
+            if args.simulate:
+                with open(args.simulate, "r", encoding="utf-8") as fh:
+                    readings = json.load(fh)
             else:
-                try:
-                    log.info("%s: %s", subject, send(config, subject, text, body, tango))
-                except Exception as exc:                # noqa: BLE001 (the next episode tries again)
-                    log.error("not sent: %s (%s)", subject, exc)
+                readings = read_all(tango, rules, proxies=proxies)
+            prev_state = copy.deepcopy(notifier.state) if not args.dry_run else None
+            events = sorted(notifier.step(readings), key=lambda ev: (ev["kind"] == "recovered", -max(
+                RANK[l] for l in ev["levels"].values())))
+            if events:
+                subject, text, body = subject_of(events, readings, namer), text_of(events, readings, namer), \
+                    html_of(events, readings, namer)
+                if args.html:
+                    with open(args.html, "w", encoding="utf-8") as fh:
+                        fh.write(body)
+                if args.dry_run:
+                    print("Subject: %s\n\n%s" % (subject, text))
+                else:
+                    try:
+                        log.info("%s: %s", subject, send(config, subject, text, body, tango))
+                        save_state(notifier.state)
+                    except Exception as exc:            # noqa: BLE001 (keep previous state so the next poll retries)
+                        log.error("not sent: %s (%s)", subject, exc)
+                        notifier.state = prev_state
+            elif args.once and args.dry_run:
+                print("No rule is outside its limits now: no email.")
+            elif not args.dry_run:
                 save_state(notifier.state)
-        elif args.once and args.dry_run:
-            print("No rule is outside its limits now: no email.")
-        if args.once:
-            return 0
-        time.sleep(float(notifier.timing.get("poll_s", 10)))
+            if args.once:
+                return 0
+            time.sleep(float(notifier.timing.get("poll_s", 10)))
+    finally:
+        if lock_token is not None:
+            _release_lock(lock_token)
 
 
 if __name__ == "__main__":

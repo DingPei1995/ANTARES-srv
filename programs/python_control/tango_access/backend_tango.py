@@ -161,7 +161,8 @@ class TangoBackend(object):
 
     def _config(self, device, attribute):
         key = (device.lower(), attribute.lower())
-        cfg = self._configs.get(key)
+        with self._lock:
+            cfg = self._configs.get(key)
         if cfg is None:
             proxy = self._proxy(device)
             try:
@@ -174,16 +175,22 @@ class TangoBackend(object):
                                            "configuration nor when reading it (%s). Run tools/encoding_probe.py."
                                            % (device, attribute, again))
                 cfg = _FallbackConfig(data.name or attribute, data, self.tango, _latin1_text(exc))
-            self._configs[key] = cfg
+            with self._lock:
+                self._configs[key] = cfg
         return cfg
 
-    def _command_info(self, device, name):
+    def _command_table(self, device):
         key = device.lower()
-        table = self._commands.get(key)
+        with self._lock:
+            table = self._commands.get(key)
         if table is None:
             table = {c.cmd_name.lower(): c for c in self._proxy(device).command_list_query()}
-            self._commands[key] = table
-        return table.get(name.lower())
+            with self._lock:
+                self._commands[key] = table
+        return table
+
+    def _command_info(self, device, name):
+        return self._command_table(device).get(name.lower())
 
     def _type_name(self, data_type):
         """'DevDouble', 'DevVarLongArray', ... for a CmdArgType or its number."""
@@ -328,8 +335,7 @@ class TangoBackend(object):
         return list(self._proxy(device).get_attribute_list())
 
     def list_commands(self, device):
-        self._command_info(device, "state")
-        return [(c.cmd_name, self._type_name(c.in_type)) for c in self._commands[device.lower()].values()]
+        return [(c.cmd_name, self._type_name(c.in_type)) for c in self._command_table(device).values()]
 
     def read_property(self, device, name):
         values = self._proxy(device).get_property(name).get(name, [])
@@ -370,8 +376,9 @@ class TangoBackend(object):
         out = {}
         try:
             configs = list(self._proxy(device).attribute_list_query_ex())
-            for cfg in configs:
-                self._configs[(device.lower(), cfg.name.lower())] = cfg
+            with self._lock:
+                for cfg in configs:
+                    self._configs[(device.lower(), cfg.name.lower())] = cfg
         except UnicodeDecodeError:
             # one attribute of the device has a latin-1 text: take them one by one (see _FallbackConfig)
             configs = []
@@ -397,10 +404,9 @@ class TangoBackend(object):
         return out
 
     def command_infos(self, device):
-        self._command_info(device, "state")
         return {key: {"name": c.cmd_name, "in_type": self._type_name(c.in_type),
                       "out_type": self._type_name(c.out_type), "in_desc": str(c.in_type_desc or "")}
-                for key, c in self._commands[device.lower()].items()}
+                for key, c in self._command_table(device).items()}
 
     # ---- acting (two locks: Gateway, then _guard here) -------------------
     def command(self, device, name, argument=None):

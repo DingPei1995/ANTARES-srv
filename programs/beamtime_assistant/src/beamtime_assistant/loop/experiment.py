@@ -696,8 +696,6 @@ class Experiment:
     def do_spem_rough(self, wider: bool = False, small: bool = False, half_range_mm: float | None = None,
                       step_mm: float | None = None, dwell_s: float | None = None) -> dict:
         t = self._need_target()
-        if self.no_optic:
-            raise StepError("Macro mirror (Current optics): no optic to focus; skip_step to the map.")
         tpl = self.settings["scan_templates"]["spem_rough"]
         pos = self.positions()
         scale = 2.0 if wider else (0.5 if small else 1.0)

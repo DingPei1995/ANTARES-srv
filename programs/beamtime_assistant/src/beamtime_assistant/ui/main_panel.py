@@ -1031,6 +1031,12 @@ class MainPanel(QtWidgets.QMainWindow):
             self.storage.timer.stop()
         if self.acq is not None:
             self.acq.shutdown(forget=forget)               # Data acquisition, its scan loop, the data connection
+        if getattr(self, "move_measure", None) is not None and self.move_measure.running is not None \
+                and self.move_measure.running.is_alive():
+            try:
+                self.a.beamline.stop()
+            except Exception:                               # noqa: BLE001
+                pass
         self.positions.shutdown()
         self.server.close()
         self.link.close()                                  # ARPES viewer's process, with its AI assistant

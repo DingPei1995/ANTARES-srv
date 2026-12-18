@@ -1021,10 +1021,11 @@ class ScanContext(object):
 class ScanManager(object):
     """One per process. States: idle, running, paused, stopping, finished, stopped, failed."""
 
-    def __init__(self, gateway, config=None):
+    def __init__(self, gateway, config=None, results_dir=None):
         from . import scans
         self.gateway = gateway
         self.config = config or load_config()
+        self.results_dir = results_dir
         if "_mode" not in self.config:
             modes.apply_mode(self.config)
         self.scans = {s.id: s for s in scans.ALL}
@@ -1562,10 +1563,11 @@ class ScanManager(object):
         self.live.write("status", {"state": state, "message": message, "final": True})
 
     def _save(self, scan, params, state, points):
-        os.makedirs(RESULTS, exist_ok=True)
+        results_dir = self.results_dir or RESULTS
+        os.makedirs(results_dir, exist_ok=True)
         stem = "%s_%s" % (time.strftime("%Y%m%d_%H%M%S"), scan.id)
-        path = os.path.join(RESULTS, stem + ".json")
-        cuts_file = self._save_cuts(os.path.join(RESULTS, stem + ".npz"), points)
+        path = os.path.join(results_dir, stem + ".json")
+        cuts_file = self._save_cuts(os.path.join(results_dir, stem + ".npz"), points)
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"scan": scan.id, "title": scan.title, "view": scan.view, "state": state,
                        "backend": self.gateway.backend.name,

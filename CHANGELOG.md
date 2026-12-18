@@ -12,6 +12,21 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-17
 
+- **Safety gate, concurrency, and lifecycle fixes (M1-M12) on `test` branch**:
+  - `python_control`: fail-closed anti-collision preflight when required stage/optic axes are unreadable (`preflight.py`);
+    unconditional cross-process `scan_lock.request_stop()` on `STOP ALL MOTORS` (`emergency.py`); lock `_configs` and
+    `_commands` caches (`backend_tango.py`); atomic busy-check + thread launch in `SequenceRunner` (`motion.py`,
+    `presets.py`, `homing.py`) and cache locking in `mbs_tcp.py`; marshal `save_panel_pdf()` onto the Qt main thread
+    (`api/service.py`); instance-level `results_dir` in `ScanManager` (`engine.py`); proxy reuse, send-failure state
+    rollback, atomic temp files, and cross-host single-instance lock in `alarm_notifier.py`.
+  - `beamtime_assistant`: fail-closed `safety.plan_move()` on unreadable `sn`/`optic` and `collision_check` exceptions
+    plus `None`-safe `MovePlan.describe()` (`control/safety.py`); allow coarse SPEM in macro-mirror mode
+    (`loop/experiment.py`); pre/post-confirmation re-validation in `MoveMeasure.move()` and stop on `MainPanel.shutdown()`
+    (`ui/move_measure.py`, `ui/main_panel.py`); serialize acting MCP calls (`ui/agent_service.py`) and lock
+    `ProposalQueue` (`loop/proposals.py`); preserve live ARPES viewer bridge config and clean up fetched Ruche cache on
+    `SIGTERM` (`ui/viewer_link.py`, `viewer_side.py`); unregister listeners and stop timers in `MonitorWindow` and
+    `PositionsWindow` (`ui/monitor.py`, `ui/chamber.py`); stop clobbering global `engine.RESULTS` and `gateway.ROOT`
+    (`control/beamline.py`, `ui/chamber.py`).
 - **Pure-software bug fixes and small-LLM hardening on `test` branch** (no hardware-motion or analyser timing changes):
   - `python_control`: explicit unit conversion (`um`/`µm` <-> `mm`) and photon-energy number anchoring in
     `mcp_server/intent.py`; reject `NaN`/`Inf` in `config/motor_limits.py`; add hostname verification to

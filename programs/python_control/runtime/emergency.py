@@ -116,6 +116,13 @@ class EmergencyManager(object):
         if self.scans is not None and self.scans.is_busy():
             self.scans.stop()
             aborted.append("scan")
+        else:
+            try:
+                from acquisition import scan_lock
+                if scan_lock.request_stop("STOP ALL MOTORS") is not None:
+                    aborted.append("scan (another program)")
+            except Exception:
+                pass
         return aborted
 
     def _execute(self, kind):

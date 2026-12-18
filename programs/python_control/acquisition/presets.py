@@ -176,7 +176,8 @@ class PresetManager(Runner):
         self.gateway.log_action("PRESET start %s/%s (%s): %s" % (group_id, preset_id, plan["label"], ", ".join(
             "%s->%g" % (s["axis"], s["target"]) for s in plan["steps"])))
         self._launch(self._run, (plan,), {"state": "running", "group": group_id, "preset": preset_id,
-                                          "label": plan["label"], "steps": len(plan["steps"])})
+                                          "label": plan["label"], "steps": len(plan["steps"])},
+                     busy_error=lambda lbl: PresetError("A preset is already running (%s). Stop it first." % lbl))
         return plan
 
     def stop(self, force=False):

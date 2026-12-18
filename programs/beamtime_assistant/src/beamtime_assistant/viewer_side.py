@@ -487,6 +487,17 @@ def one_viewer(app_module):
         guard.show_requested.connect(lambda: bring_to_front(getattr(app_module, "win", None)))
         app_module._single_guard = guard
         app_module.app.aboutToQuit.connect(remove_fetched)      # the fetched copies go when ARPES viewer closes
+        import atexit
+        import signal
+        atexit.register(remove_fetched)
+
+        def _on_term(_signum, _frame):
+            remove_fetched()
+            sys.exit(0)
+        try:
+            signal.signal(signal.SIGTERM, _on_term)
+        except (OSError, ValueError):                           # not main thread / unsupported
+            pass
         return initialise(*args, **kwargs)
     app_module.InitializeUIWidgets = initialise_once
 

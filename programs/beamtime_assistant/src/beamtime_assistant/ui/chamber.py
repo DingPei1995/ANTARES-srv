@@ -146,7 +146,6 @@ class Chamber:
         from config import layout as layout_config
         from config import settings as pc_settings
         from ui.app import AppContext, _load_data
-        gw_module.ROOT = assistant.settings["data_folder"]      # its logs/ go to the data folder
         settings = pc_settings.DEFAULTS.copy()
         with open(os.path.join(path, "config", "settings.json"), "r", encoding="utf-8") as fh:
             settings.update({k: v for k, v in json.load(fh).items() if not k.startswith("_")})
@@ -292,14 +291,20 @@ class PositionsWindow(QtWidgets.QWidget):
         from .agent_service import AgentService
         self.agent = AgentService(assistant)                # the AI app's tools, through the MCP server
         self._approvals = None
-        self._bus = _Bus()
+        self._bus = _Bus(self)
         self._bus.waiting.connect(self.show_approvals)
         self._bus.by_hand.connect(self.show_by_hand)
-        assistant.proposals.listeners.append(lambda p: self._bus.waiting.emit())
+        self._listeners = [
+            (assistant.proposals.listeners, lambda p: self._bus.waiting.emit()),
+            (assistant.listeners, lambda kind, payload: kind == "question" and self._bus.waiting.emit()),
+        ]
         if assistant.beamline.manual:                       # the positions to set by hand, shown here
-            assistant.proposals.listeners.append(
-                lambda p: getattr(p, "status", "") == "pending" and self._bus.by_hand.emit(p))
-        assistant.listeners.append(lambda kind, payload: kind == "question" and self._bus.waiting.emit())
+            self._listeners.append((
+                assistant.proposals.listeners,
+                lambda p: getattr(p, "status", "") == "pending" and self._bus.by_hand.emit(p),
+            ))
+        for target_list, cb in self._listeners:
+            target_list.append(cb)
         self.status = QtWidgets.QLabel("ARPES viewer: starting …")
         self.status.setWordWrap(True)
         self.status.setStyleSheet("color: #555;")
@@ -394,6 +399,12 @@ class PositionsWindow(QtWidgets.QWidget):
     def shutdown(self):
         """The main panel closes: this window, the agent's window and the link with ARPES viewer end."""
         self._closed = True
+        for target_list, cb in getattr(self, "_listeners", ()):
+            try:
+                target_list.remove(cb)
+            except ValueError:
+                pass
+        self._listeners = []
         if self._approvals is not None:
             self._approvals.close()
             self._approvals = None

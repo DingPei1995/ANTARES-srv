@@ -62,6 +62,7 @@ class AgentService:
         self.paused = False
         self.log = True
         self._lock = threading.Lock()
+        self._act_lock = threading.Lock()
 
     # ------------------------------------------------------------------ for the MCP server
     def specs(self) -> list[dict]:
@@ -80,6 +81,12 @@ class AgentService:
             self._record(name, args, result, {}, 0.0)
             return {"result": result, "images": []}
         read_only = bool(getattr(tool, "read_only", False))
+        if not read_only and name != "stop":
+            with self._act_lock:
+                return self._run_tool(tool, name, args, read_only=False)
+        return self._run_tool(tool, name, args, read_only=read_only)
+
+    def _run_tool(self, tool, name: str, args: dict, read_only: bool) -> dict:
         before = {} if read_only else self._positions()
         t0 = time.time()
         try:

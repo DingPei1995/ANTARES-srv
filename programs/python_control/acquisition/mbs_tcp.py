@@ -392,13 +392,17 @@ class MbsTcpBackend(object):
             if fresh or time.time() - self._cache_time > self.cache_s:
                 self._cache = {k.lower(): v for k, v in self.client.get("*").items()}
                 self._cache_time = time.time()
-            return self._cache
+            return dict(self._cache)
 
     def _value(self, tcp_name, fresh=False):
         values = self._all(fresh)
-        if tcp_name.lower() not in values:                      # not part of 'GET *': ask for it alone
-            values.update({k.lower(): v for k, v in self.client.get(tcp_name).items()})
-        return values.get(tcp_name.lower())
+        low = tcp_name.lower()
+        if low not in values:                                   # not part of 'GET *': ask for it alone
+            fetched = {k.lower(): v for k, v in self.client.get(tcp_name).items()}
+            with self._lock:
+                self._cache.update(fetched)
+            values.update(fetched)
+        return values.get(low)
 
     def _check_device(self, device):
         pass                                                    # one device only: the route decides
@@ -456,7 +460,8 @@ class MbsTcpBackend(object):
             raise MbsTcpError("%s is read only" % key)
         self._allowed("write %s = %r" % (key, value))
         self.client.set(tcp, value)
-        self._cache_time = 0.0
+        with self._lock:
+            self._cache_time = 0.0
 
     def command(self, device, name, argument=None):
         key = {k.lower(): k for k in self.actions}.get(str(name).lower())
@@ -464,4 +469,5 @@ class MbsTcpBackend(object):
             raise MbsTcpError("Command '%s' has no TCP action (config direct.actions)" % name)
         self._allowed("command %s" % key)
         self.client.action(self.actions[key])
-        self._cache_time = 0.0
+        with self._lock:
+            self._cache_time = 0.0

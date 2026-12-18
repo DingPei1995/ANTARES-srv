@@ -724,13 +724,13 @@ class Service(object):
                              text, e.get("pressure_unit") or ""])
                 colours[(len(rows) - 1, 4)] = levels.get(e.get("pressure_level"), "#555555")
         from widgets import printing
-        _qt_application()
         columns = ["Section", "Equipment", "Type", "State", "Pressure", "Unit"] if found.get("kind") == "vacuum" \
             else printing.READINGS
         job = {"title": found["title"], "picture": None,
                "tables": [{"title": "Readings", "columns": columns, "rows": rows, "colours": colours}]}
         path = path or printing.default_path(job)
-        printing.save_pdf(job, path, printing.header_line(self, "Python Control (API)"), "readings")
+        header = printing.header_line(self, "Python Control (API)")
+        _run_on_qt_main(lambda: printing.save_pdf(job, path, header, "readings"))
         return {"path": path, "panel": found["panel"], "readings": len(rows)}
 
     # ---- the saved trends (config/trends/library/, runtime/trend_library.py) ----------------------------------
@@ -874,6 +874,38 @@ def _qt_application():
             os.environ["QT_QPA_PLATFORM"] = "offscreen"
         _qt_application.app = QApplication([])
     return QApplication.instance()
+
+
+def _run_on_qt_main(fn):
+    """Run `fn()` on the Qt main thread when a QApplication lives on another thread (e.g. HTTP API worker)."""
+    from PyQt5.QtCore import QObject, Qt, QThread, pyqtSignal
+    app = _qt_application()
+    if QThread.currentThread() == app.thread():
+        return fn()
+
+    class _Invoker(QObject):
+        call = pyqtSignal(object)
+
+        def __init__(self):
+            super().__init__()
+            self.moveToThread(app.thread())
+            self.call.connect(self._run, Qt.BlockingQueuedConnection)
+
+        def _run(self, box):
+            try:
+                box["result"] = box["fn"]()
+            except Exception as exc:                    # noqa: BLE001
+                box["error"] = exc
+
+    invoker = getattr(_run_on_qt_main, "_invoker", None)
+    if invoker is None or invoker.thread() != app.thread():
+        invoker = _Invoker()
+        _run_on_qt_main._invoker = invoker
+    box = {"fn": fn}
+    invoker.call.emit(box)
+    if "error" in box:
+        raise box["error"]
+    return box.get("result")
 
 
 def _choice(value, known, what):

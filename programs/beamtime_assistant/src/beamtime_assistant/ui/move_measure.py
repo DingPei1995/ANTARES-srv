@@ -159,6 +159,10 @@ class MoveMeasure:
             self.say(qa, "Manual mode: nothing is sent from this PC; set these positions by hand on the beamline PC: "
                      + ", ".join(f"{k.upper()} {v:.4f}" for k, v in target.items()))
             return None
+        busy = self.a.exp.busy_elsewhere()
+        if busy:
+            self.say(qa, f"<span style='color:#c00'>Not sent: {busy}.</span>")
+            return None
         ok, why = self.a.beamline.can_act()
         if not ok:
             self.say(qa, f"<span style='color:#c00'>Not sent: {why}.</span>")
@@ -184,6 +188,27 @@ class MoveMeasure:
             self.say(qa, "Cancelled: nothing moved.")
             self.a.journal.add("person_move", status="cancelled", target=details["target_positions"])
             return None
+        busy = self.a.exp.busy_elsewhere()
+        if busy:
+            self.say(qa, f"<span style='color:#c00'>Cancelled after confirmation: {busy}.</span>")
+            return None
+        try:
+            _, plan = self.plan(target)
+        except Exception as exc:                        # noqa: BLE001
+            self.say(qa, f"<span style='color:#c00'>Cancelled after confirmation (re-check failed): {exc}</span>")
+            return None
+        if not plan.ok:
+            self.say(qa, "<span style='color:#c00'>Refused after confirmation: "
+                     + "; ".join(plan.problems) + "</span>")
+            return None
+        if not plan.steps:
+            self.say(qa, "Already there: nothing to move.")
+            if then is not None:
+                then({"state": "finished", "done": []})
+            return None
+        steps = [(axis, value) for axis, value, _ in plan.steps]
+        details = dict(plan.describe(), source="Targets & positions",
+                       target_positions={k: round(v, 4) for k, v in target.items()})
         self.a.journal.add("person_move", status="confirmed", target=details["target_positions"],
                            steps=details["steps"])
         self.say(qa, f"Moving ({len(steps)} step(s)): " + "; ".join(details["steps"]))

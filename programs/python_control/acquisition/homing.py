@@ -182,7 +182,8 @@ class HomingManager(Runner):
         self.gateway.log_action("HOMING start %s/%s (%s)" % (procedure_id, variant_id, plan["label"]))
         self._launch(self._run, (plan,), {"state": "running", "group": procedure_id, "preset": variant_id,
                                           "label": "%s: %s" % (plan["title"], plan["label"]),
-                                          "steps": len(plan["steps"])})
+                                          "steps": len(plan["steps"])},
+                     busy_error=lambda lbl: HomingError("A homing is already running (%s). Stop it first." % lbl))
         return plan
 
     def _run(self, plan):

@@ -94,6 +94,8 @@ class Stage(object):
         self.now = dict(now)
         defaults = MotorPositions()
         self.missing = [name for key, name in STAGE_AXES if name not in now]
+        if self.optic_axis and self.optic_axis not in now:
+            self.missing.append(self.optic_axis)
         self.m0 = MotorPositions(**{key: now.get(name, getattr(defaults, key)) for key, name in STAGE_AXES})
         self.optic0 = now.get(self.optic_axis, self.cal.current_position) if self.optic_axis \
             else self.cal.current_position
@@ -163,6 +165,9 @@ def check_collisions(stage, entries, label=lambda i: "point %d" % (i + 1)):
     """Raise PreflightError at the first state that collides. entries: [state, ...]. Returns the number checked."""
     if not any(axis in MODEL_AXES for state in entries for axis in state):
         return 0
+    if stage.missing:
+        raise PreflightError("ANTI-COLLISION: cannot verify safety because these axes could not be read: %s.\n"
+                             "The motion was NOT started; nothing moved." % ", ".join(stage.missing))
     for i in range(len(entries)):
         hits = stage.collisions(entries[i])
         if hits:

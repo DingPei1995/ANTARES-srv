@@ -61,10 +61,8 @@ class Beamline:
         self.optic_axis = OPTIC_AXES.get(optic, "CAP S")
         results = os.path.join(settings["work_folder"] or settings["data_folder"], "assistant_scans")
         os.makedirs(results, exist_ok=True)
-        # the engine and the gateway take their folders from module constants: the result files go to ours. NOT the
-        # live folder: it is where the Data viewer (a program of its own) reads the scan in progress, and Data
-        # acquisition runs in this process (ui/acquisition_host.py): moved, the viewer showed no live data (2026-12-03)
-        engine.RESULTS = results
+        # the gateway takes its log folder from module constant; ScanManager gets its own results_dir so in-process
+        # Data acquisition (ui/acquisition_host.py) keeps writing to Python Control's scan_results/.
         gateway_module.ROOT = str(ROOT)
         self.world = world
         if settings["backend"] == "twin":
@@ -100,7 +98,7 @@ class Beamline:
         # order, limits). Its other checks (limits, size of 2D scans) stay.
         self.config.setdefault("collision_check", {})["enabled"] = False
         self.gateway = Gateway(backend, read_only=read_only, allow_unlock=allow_unlock)
-        self.scans = engine.ScanManager(self.gateway, self.config)
+        self.scans = engine.ScanManager(self.gateway, self.config, results_dir=results)
         self._stop = threading.Event()
         self._busy = threading.Lock()
         self.last_move = None

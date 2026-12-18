@@ -225,7 +225,8 @@ class Runner(object):
             return dict(self._status, log=list(self._status["log"]))
 
     def is_busy(self):
-        return self._thread is not None and self._thread.is_alive()
+        with self._lock:
+            return self._thread is not None and self._thread.is_alive()
 
     def abort(self):
         """Ends the list WITHOUT sending anything (program closing, emergency buttons, STOP of the group)."""
@@ -234,12 +235,14 @@ class Runner(object):
     def new_motion(self, settings):
         return Motion(self.gateway, settings, self._say, self._stop.is_set, self._waiting)
 
-    def _launch(self, target, args, status):
-        self._stop.clear()
+    def _launch(self, target, args, status, busy_error=None):
         with self._lock:
+            if busy_error is not None and self._thread is not None and self._thread.is_alive():
+                raise busy_error(self._status.get("label", ""))
+            self._stop.clear()
             self._status = dict(self.IDLE, log=[], **status)
-        self._thread = threading.Thread(target=target, args=args, name="one-key", daemon=True)
-        self._thread.start()
+            self._thread = threading.Thread(target=target, args=args, name="one-key", daemon=True)
+            self._thread.start()
 
 
 def short(exc):

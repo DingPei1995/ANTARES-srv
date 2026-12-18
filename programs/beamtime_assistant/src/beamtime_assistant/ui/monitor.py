@@ -149,9 +149,13 @@ class MonitorWindow(QtWidgets.QMainWindow):
         self.resize(1500, 950)
         self.bridge = Bridge()
         self.bridge.event.connect(self._on_event)
-        assistant.listeners.append(lambda kind, payload: self.bridge.event.emit(kind, payload))
-        assistant.proposals.listeners.append(lambda p: self.bridge.event.emit("proposal", p))
-        assistant.journal.listeners.append(lambda e: self.bridge.event.emit("journal", e))
+        self._listeners = [
+            (assistant.listeners, lambda kind, payload: self.bridge.event.emit(kind, payload)),
+            (assistant.proposals.listeners, lambda p: self.bridge.event.emit("proposal", p)),
+            (assistant.journal.listeners, lambda e: self.bridge.event.emit("journal", e)),
+        ]
+        for target_list, cb in self._listeners:
+            target_list.append(cb)
         if runner is not None:
             runner.on_event = lambda kind, text: self.bridge.event.emit("runner_" + kind, text)
         self._build()
@@ -495,6 +499,13 @@ class MonitorWindow(QtWidgets.QMainWindow):
                 QtWidgets.QMessageBox.warning(self, "Photo", str(exc))
 
     def closeEvent(self, ev):
+        self.timer.stop()
+        for target_list, cb in getattr(self, "_listeners", ()):
+            try:
+                target_list.remove(cb)
+            except ValueError:
+                pass
+        self._listeners = []
         if self.runner:
             self.runner.stop()
         super().closeEvent(ev)
