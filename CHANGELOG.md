@@ -12,6 +12,13 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-17
 
+- **Hardware-policy fixes (H1, H7) on `test` branch**:
+  - `beamtime_assistant` (H1): never auto-restore motors after a `stopped` or `failed` scan (`loop/experiment.py`);
+    motors remain in place for manual adjustment. On normal `finished` scans, route restore moves through
+    `safety.plan_move()` for safe anti-collision ordering.
+  - `python_control` (H7): enforce strict manual-over-automatic priority in `BeamWatch` (`acquisition/beam_watch.py`)
+    and `ScanManager` (`acquisition/engine.py`): guard `phase` and `_lost_at` under locks, yield immediately on manual
+    Resume or STOP, and skip redundant `VS.10` Open commands when the shutter was already opened by hand.
 - **Performance optimizations (Category 4) and local-LLM automation features (Category 5) on `test` branch**:
   - `python_control`: deduplicate failed-device emits in `Poller._loop()` (`poller.py`) and cache steady-state
     `proxy.status()` for 10 s (`backend_tango.py`); reuse a persistent folder-probe worker thread and support

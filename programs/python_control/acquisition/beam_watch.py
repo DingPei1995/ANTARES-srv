@@ -64,6 +64,7 @@ class BeamWatch(object):
         self.current_min = float(fe["current_min_mA"]) if fe.get("current_min_mA") is not None else None
         self.phase = "watching"                 # watching | down | recovering | manual
         self.last = None                        # the last reading: (state, current) or None
+        self._lock = threading.Lock()
         self._end = threading.Event()
         self._thread = None
 
@@ -77,6 +78,10 @@ class BeamWatch(object):
         self._end.set()
         if self._thread is not None:
             self._thread.join(5.0)
+
+    def _is_recovering(self):
+        with self._lock:
+            return self.phase == "recovering" and not self._end.is_set() and not self.manager._stop.is_set()
 
     def _read_state(self):
         try:
@@ -133,27 +138,37 @@ class BeamWatch(object):
             reading = self._read()
             if reading is None:
                 continue
-            if self.phase == "watching":
-                if self.is_down(reading) and not self.is_down(self.last):
-                    self.phase = "down"
-                    back_since = None
-                    self.manager._beam_lost("%s %s" % (self.label, self.describe(reading)))
-            elif self.phase == "down":
-                if self.is_down(reading):
-                    back_since = None
-                elif back_since is None:
-                    back_since = time.time()
-                    say("beam watch: %s %s (no longer %s): the front end is opened in %g s"
-                        % (self.label, self.describe(reading), self._criteria(), float(self.spec["back_settle_s"])))
-                elif time.time() - back_since >= float(self.spec["back_settle_s"]):
-                    self.phase = "recovering"
-                    self._recover()
-            self.last = reading
+            action = None
+            with self._lock:
+                phase = self.phase
+                last = self.last
+                if phase == "watching":
+                    if self.is_down(reading) and not self.is_down(last):
+                        self.phase = "down"
+                        back_since = None
+                        action = "lost"
+                elif phase == "down":
+                    if self.is_down(reading):
+                        back_since = None
+                    elif back_since is None:
+                        back_since = time.time()
+                        action = "settling"
+                    elif time.time() - back_since >= float(self.spec["back_settle_s"]):
+                        self.phase = "recovering"
+                        action = "recover"
+                self.last = reading
+            if action == "lost":
+                self.manager._beam_lost("%s %s" % (self.label, self.describe(reading)))
+            elif action == "settling":
+                say("beam watch: %s %s (no longer %s): the front end is opened in %g s"
+                    % (self.label, self.describe(reading), self._criteria(), float(self.spec["back_settle_s"])))
+            elif action == "recover":
+                self._recover()
 
     # ---- beam back ---------------------------------------------------------------------------------------
     def _wait_for(self, states, seconds):
         end = time.time() + float(seconds)
-        while time.time() < end and not self._end.is_set() and not self.manager._stop.is_set():
+        while time.time() < end and self._is_recovering():
             reading = self._read()
             if reading is not None and (reading[0] in states or self.is_down(reading)):
                 return reading
@@ -162,6 +177,8 @@ class BeamWatch(object):
 
     def _recover(self):
         say, spec = self.manager._log, self.spec
+        if not self._is_recovering():
+            return
         reading = self._read()
         state = reading[0] if reading else None
         if state in self.open_states:
@@ -169,7 +186,7 @@ class BeamWatch(object):
         for attempt in range(1, int(spec["open_attempts"]) + 1):
             if state in self.open_states:
                 break
-            if self.phase != "recovering" or self._end.is_set() or self.manager._stop.is_set():
+            if not self._is_recovering():       # manual resume or stop took priority
                 return
             say("beam back: %s %s (try %d of %d)" % (self.label, spec["front_end"]["open_command"], attempt,
                                                       int(spec["open_attempts"])))
@@ -178,37 +195,64 @@ class BeamWatch(object):
             except Exception as exc:            # noqa: BLE001 (read-only, refused: the log says so)
                 say("beam back: %s NOT opened: %s" % (self.label, " ".join(str(exc).split())[:200]))
             reading = self._wait_for(self.open_states, spec["open_wait_s"])
+            if not self._is_recovering():       # manual resume or stop took priority during wait
+                return
             state = reading[0] if reading else None
             if self.is_down(reading):           # lost again
                 say("beam watch: %s %s again: waiting for the beam" % (self.label, self.describe(reading)))
-                self.phase = "down"
+                with self._lock:
+                    if self.phase == "recovering":
+                        self.phase = "down"
                 return
             if state in self.open_states:
                 break
             if attempt < int(spec["open_attempts"]):
                 self._end.wait(float(spec["open_retry_s"]))
+        if not self._is_recovering():
+            return
         if state not in self.open_states:
-            self.phase = "manual"
+            with self._lock:
+                if self.phase == "recovering":
+                    self.phase = "manual"
             say("beam back, but %s is %s after %d tries: the scan STAYS PAUSED. Open the front end and %s by hand, "
                 "then press Resume (the last %d points are measured again)" % (
                     self.label, state, int(spec["open_attempts"]), self.manager.shutter_config()["label"],
                     int(spec["rewind_points"])))
             return
         say("beam back: %s is %s" % (self.label, state))
+        # Respect manual shutter opening: if VS.10 is already open, do not send a redundant Open
         try:
-            shutter = self.manager.open_beam_shutter()
-            say("beam back: %s is %s" % (shutter["label"], shutter["state"]))
+            shutter_now = self.manager.beam_shutter()
+            if shutter_now.get("open"):
+                say("beam back: %s is already %s" % (shutter_now["label"], shutter_now["state"]))
+            else:
+                if not self._is_recovering():
+                    return
+                shutter = self.manager.open_beam_shutter()
+                say("beam back: %s is %s" % (shutter["label"], shutter["state"]))
         except Exception as exc:                # noqa: BLE001
-            self.phase = "manual"
+            with self._lock:
+                if self.phase == "recovering":
+                    self.phase = "manual"
             say("beam back, but %s NOT opened (%s): the scan STAYS PAUSED. Open it by hand, then press Resume"
                 % (self.manager.shutter_config()["label"], " ".join(str(exc).split())[:200]))
             return
-        self.phase = "watching"
-        self.last = self._read()
+        with self._lock:
+            if self.phase != "recovering" or self._end.is_set() or self.manager._stop.is_set():
+                return                          # manual resume or stop won while shutter opened
+            self.phase = "watching"
+            self.last = self._read()
         self.manager._beam_back()
 
     def resumed_by_hand(self):
-        """Resume pressed during a beam loss: stop waiting; a new loss is seen when the front end changes again."""
-        if self.phase != "watching":
-            self.phase = "watching"
-            self.last = self._read()
+        """Resume pressed during a beam loss: manual priority wins immediately; stop waiting/recovering."""
+        with self._lock:
+            if self.phase != "watching":
+                self.phase = "watching"
+                self.last = self._read()
+
+    def stopped_by_hand(self):
+        """Stop pressed during a beam loss: manual priority wins immediately; abort recovery."""
+        with self._lock:
+            self._end.set()
+            self.phase = "manual"

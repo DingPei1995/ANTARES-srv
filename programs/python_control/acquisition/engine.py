@@ -1367,7 +1367,9 @@ class ScanManager(object):
     def resume(self):
         if self.is_busy():
             self._paused_by_user = False
-            if self._lost_at is not None:               # Resume by hand during a beam loss
+            with self._lock:
+                lost = self._lost_at is not None
+            if lost:                                    # Resume by hand during a beam loss: manual priority wins
                 if self._beam is not None:
                     self._beam.resumed_by_hand()
                 self._log("Resume by hand during the beam loss: the last points are measured again")
@@ -1380,6 +1382,8 @@ class ScanManager(object):
     def stop(self):
         """STOP SCAN: this program's scan; else the scan of another Data acquisition program (the lock)."""
         if self.is_busy():
+            if self._beam is not None:
+                self._beam.stopped_by_hand()
             self._stop.set()
             self._resume.set()
             self._set(state="stopping")
@@ -1628,18 +1632,20 @@ class ScanManager(object):
         self.live.write("status", {"state": "paused"})
 
     def _set_rewind(self):
-        if self._lost_at is None:
-            return
         back = int(beam_watch.config_of(self.config)["rewind_points"])
         with self._lock:
+            if self._lost_at is None:
+                return False
             self._rewind = max(0, self._lost_at - back)
-        self._lost_at = None
+            self._lost_at = None
+            return True
 
     def _beam_back(self):
-        """Front end and VS.10 open again: go back a few points and resume (unless paused by hand before)."""
-        if self._lost_at is None:                       # resumed by hand meanwhile
+        """Front end and VS.10 open again: go back a few points and resume (unless stopped or paused by hand)."""
+        if self._stop.is_set():
             return
-        self._set_rewind()
+        if not self._set_rewind():                      # already resumed by hand meanwhile
+            return
         if self._paused_by_user:
             self._log("beam back: the scan was paused by hand before: it stays paused (Resume)")
             self._set(message="beam back; paused by hand")

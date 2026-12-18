@@ -648,12 +648,13 @@ class Experiment:
             keys |= {"pix", "piy"} | ({"st", "sz"} if params.get("mode") == "rough" else set())
         elif scan_id == "focus":
             keys |= {"optic", motor_name(params.get("y_axis", ""))}
+        restore_target = {k: float(pos[k]) for k in keys if k and pos.get(k) is not None}
         restore = []
-        for key in sorted(k for k in keys if k and pos.get(k) is not None):
+        for key in sorted(restore_target):
             axis = self.beamline.optic_axis if key == "optic" else MOTOR_TO_AXIS[key]
-            restore.append((axis, float(pos[key])))
+            restore.append((axis, restore_target[key]))
         if restore:
-            details["afterwards"] = "back: " + ", ".join(f"{a} {v:.4f}" for a, v in restore)
+            details["afterwards"] = "back (only if finished): " + ", ".join(f"{a} {v:.4f}" for a, v in restore)
         if self.beamline.manual:
             from ..control.manual import KIND_OF_SCAN
             details["parameters"] = params                  # all of them: the person enters them on the beamline PC
@@ -662,7 +663,7 @@ class Experiment:
             details["by_hand"] = (f"Measure this {scan_id} scan yourself on the beamline PC with these parameters"
                                   + (", after the pre_moves" if pre_moves else "") + ", then press Done: this PC "
                                   f"waits for the new {KIND_OF_SCAN.get(scan_id, 'measurement')} file in "
-                                  f"{self.a.data.path}" + (f"; afterwards put back {details['afterwards'][6:]}"
+                                  f"{self.a.data.path}" + (f"; afterwards put back {details['afterwards'].split(': ', 1)[1]}"
                                                             if restore else "") + ".")
 
         known = {}
@@ -684,13 +685,26 @@ class Experiment:
             self.beamline.manual_known = known          # manual: the person's file is not in this snapshot
             self.beamline.start_scan(scan_id, params)
             status = self.beamline.wait_scan(timeout_s=max(600.0, minutes * 120.0))
-            if restore and (self.beamline.manual or status["state"] in ("finished", "stopped", "failed")):
-                self.beamline.move(restore)
+            msg = status["message"]
+            # H1: never auto-restore after STOP or failure — keep motors in place for manual adjustment
+            if restore_target and (self.beamline.manual or status["state"] == "finished"):
+                if self.beamline.manual:
+                    self.beamline.move(restore)
+                else:
+                    rplan = safety.plan_move(self.positions(), restore_target, self.stage, self.beamline, self.settings)
+                    if rplan.ok and rplan.steps:
+                        self.beamline.move([(a, v) for a, v, _ in rplan.steps])
+                    elif not rplan.ok:
+                        self.a.journal.add("restore_skipped", scan=scan_id, problems=rplan.problems)
+                        msg = (msg + " | restore skipped (adjust manually): " + "; ".join(rplan.problems)).strip(" |")
+            elif restore_target and status["state"] in ("stopped", "failed"):
+                self.a.journal.add("restore_skipped", scan=scan_id, reason=status["state"])
+                msg = (msg + " | motors kept in place (adjust manually)").strip(" |")
             self.positions()
             name = status["result_file"] or None
             if name and not self.beamline.manual:           # manual: the person's file, wherever it is
                 name = os.path.basename(name)
-            return {"state": status["state"], "message": status["message"], "result_file": name}
+            return {"state": status["state"], "message": msg, "result_file": name}
         return self._propose("scan", title, details, run, outside, after)
 
     def do_check_new_data(self) -> dict:
