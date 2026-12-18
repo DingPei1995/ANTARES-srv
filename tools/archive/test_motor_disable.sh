@@ -7,7 +7,7 @@
 # (queries only: I2t protection, amplifier, brake), then the moves - steps of 0.2 / 0.1 / 0.05 mm one after another,
 # one long move, steps with 5 s rests - with every change of State / Status logged and timed.
 # Refused when the access switch is READ or a scan runs. Report: reports/motor_disable_<server>_<time>.txt.
-REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 REPORTS="${ANTARES_REPORTS:-$REPO/reports}"
 mkdir -p "$REPORTS"
 REPORT="$REPORTS/motor_disable_$(hostname -s)_$(date +%F_%H%M%S).txt"
@@ -35,7 +35,7 @@ access=write                                                  # the access switc
     else
         (cd "$REPO/programs/python_control" && env -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
             PYTHONPATH="$REPO/site" PYTHONNOUSERSITE=1 QT_QPA_PLATFORM=offscreen ANTARES_SITE=srv ANTARES_ACCESS="$access" \
-            timeout 2400 "$PY" -u "$REPO/tools/motor_disable_check.py" --axis "$axis" "$@" 2>&1)
+            timeout 2400 "$PY" -u "$REPO/tools/archive/motor_disable_check.py" --axis "$axis" "$@" 2>&1)
         echo "exit code: $?"
     fi
 } 2>&1 | tee "$REPORT" | if [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; then

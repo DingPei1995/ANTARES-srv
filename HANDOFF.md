@@ -14,12 +14,10 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 at `~/.antares_supervision/scan_timing.jsonl`: lines whose "backend" is not "tango" came from tests (fixed since):
 remove them.
 
-**Three server tests waiting (2026-12-16), one double-click runs them all ("ANTARES server test"):**
-`test_m1a_lock.sh` (WITH beam; without, it only checks that nothing moves), `test_scan_timing.sh` (no beam; 15-40
-min: the analyser Fixed / Swept and rough SPEMs in 1 mm S-T windows at -4, -2, +2, +4), `test_motor_disable.sh` (no
-beam; S-T in the same windows with steps of 0.2 / 0.1 / 0.05 mm: why it goes DISABLE, and whether the negative side
-is slower). Upload the three reports; then the swept step count, the per-point times and the DISABLE rule
-go into the code, and the tests to `tools/archive/`.
+**Two server tests waiting (updated 2026-12-18), one double-click runs them ("ANTARES server test"):**
+- `test_m1a_lock.sh` (WITH beam; without, it only checks that nothing moves).
+- `test_scan_timing.sh` (no beam; defaults to `--motors-only` while the analyser is under maintenance: runs rough SPEMs in 1 mm S-T windows at -4, -2, +2, +4 and a 5 x 5 PI SPEM using `SimulatedAnalyser`, without contacting `i12-m-cx1/ex/mbs` or writing to `~/.antares_supervision/scan_timing.jsonl`; once the analyser is back, choose `all` or `analyser` to measure Fixed / Swept).
+- `test_motor_disable.sh` (done srv12 2026-12-18, archived to `tools/archive/`): `PowerPMAC` `Motor[10]` had `I2tSet = I2tTrip = I2tFault = 0` (not thermal I2t protection); S-T entered `DISABLE` after **every single move** (24/24 passes across 0.2 / 0.1 / 0.05 mm steps, and after 1 step even with 5 s rests). Negative side: 12.30 s/mm, mean DISABLE 20 s; positive side: 24.21 s/mm, mean DISABLE 29 s (range 5.1-78.7 s). Upload the `scan_timing` report next; then the swept step count (once the analyser returns), the per-point times and the DISABLE rule go into the code, and `test_scan_timing.sh` to `tools/archive/`.
 
 **Time budget and scan timing (2026-12-16):** try "Time budget" in Map/Cut and a fine SPEM (minutes, Fit: Nb
 scans changed, step time kept; Map/Cut asks the DeflX first); compare the time shown with the real one. Every real

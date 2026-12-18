@@ -198,6 +198,8 @@ def detector_now(gateway, config):
     (StartY..EndY, divided into NoSlices) is the angle direction and X (StartX..EndX) the energy direction (owner,
     2026-12-03); the energy channels are NoSteps, the energy steps of the last image (a scan that sets the X window
     itself: EndX - StartX + 1, generic.prepare)."""
+    if (config.get("analyser") or {}).get("type") == "simulated":
+        return None, None
     mode = config.get("_mode") or {}
     device = mode.get("analyser_device") or (config.get("modes", {}).get(config.get("acquisition_mode"), {})
                                              .get("analyser_device"))

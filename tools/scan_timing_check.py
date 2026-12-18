@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 import time
 import traceback
 
@@ -83,9 +84,15 @@ def run(manager, scan_id, params, label, timeout_s=1200):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-motors", action="store_true", help="the analyser only (parts 1 and 2)")
+    parser.add_argument("--motors-only", action="store_true",
+                        help="motors only (part 3): rough SPEMs and PI SPEM with a simulated analyser "
+                             "(real analyser is not contacted)")
     parser.add_argument("--st-step", type=float, default=0.2, choices=[0.2, 0.1, 0.05],
                         help="the S-T step of the rough SPEM (-5 .. +5)")
     args = parser.parse_args(argv)
+    if args.skip_motors and args.motors_only:
+        print("REFUSED: --skip-motors and --motors-only cannot be used together.")
+        return 2
     global ST_STEP, ST_CENTRES, ST_REPEATS
     ST_STEP = args.st_step
     if SIMULATE:                                                # the tool only: two short rough SPEMs
@@ -113,58 +120,73 @@ def main(argv=None):
     axes = config["motors"]["axes"]
     an = config["analyser"]
     device, attrs = an.get("device"), an.get("attributes", {})
-    lens = read(gw, device, attrs.get("lens_mode", "LensMode")) or "L4Ang0d8"
-    pe = read(gw, device, attrs.get("pass_energy", "PASSENERGY")) or "PE050"
-    centre = read(gw, device, attrs.get("center_ke", "CenterKE"))
-    try:
-        centre = float(centre)
-    except (TypeError, ValueError):
-        centre = 90.0
-    if not 5.0 < centre < 1500.0:
-        centre = 90.0
-    print("analyser: lens %s, pass energy %s, energies around %.2f eV (no beam needed: the timing only)" % (lens, pe,
-                                                                                                         centre))
+    temp_timing_file = None
+    if args.motors_only:
+        # Analyser under maintenance: use SimulatedAnalyser so i12-m-cx1/ex/mbs is never contacted,
+        # and keep these runs out of ~/.antares_supervision/scan_timing.jsonl.
+        an["type"] = "simulated"
+        if not os.environ.get("ANTARES_SCAN_TIMING_FILE"):
+            fd, temp_timing_file = tempfile.mkstemp(prefix="scan_timing_motors_only_", suffix=".jsonl")
+            os.close(fd)
+            config.setdefault("scan_timing", {})["file"] = temp_timing_file
+        lens, pe, centre = "L4Ang0d8", "PE050", 90.0
+        print("analyser: simulated (motors-only mode; real analyser %s not contacted)" % device)
+    else:
+        lens = read(gw, device, attrs.get("lens_mode", "LensMode")) or "L4Ang0d8"
+        pe = read(gw, device, attrs.get("pass_energy", "PASSENERGY")) or "PE050"
+        centre = read(gw, device, attrs.get("center_ke", "CenterKE"))
+        try:
+            centre = float(centre)
+        except (TypeError, ValueError):
+            centre = 90.0
+        if not 5.0 < centre < 1500.0:
+            centre = 90.0
+        print("analyser: lens %s, pass energy %s, energies around %.2f eV (no beam needed: the timing only)" % (
+            lens, pe, centre))
     base = {"enabled": True, "lens_mode": lens, "pass_energy": pe, "position": "All", "fix_energy": centre,
             "deflx_from": -0.5, "deflx_to": 0.5, "deflx_step": 0.5}
     fixed = dict(base, mode="Fixed", step_time_ms=100, n_scans=10)
     sweeps = [("21 steps of 0.05 eV", 1.0, 0.05), ("61 steps of 0.05 eV", 3.0, 0.05), ("31 steps of 0.1 eV", 3.0, 0.1)]
     swept_rows = []
     try:
-        print("=== 1. Analyser, Fixed: 100 ms x 10 frames, 3 DeflX points")
-        _status, record = run(manager, "map_cut", {"regions": [fixed], "positions": [{"enabled": True}]},
-                              "Map/Cut, Fixed")
-        if record and record["points"]:
-            per = record["analyser_s"] / record["points"]
-            print("RESULT Fixed: the analyser %.3f s per point for 1.000 s asked (Frames 100 x NoScans 10)" % per)
-        print("\n=== 2. Analyser, Swept: 100 ms x 1 frame, 3 DeflX points per region")
-        for label, width, step in sweeps:
-            region = dict(base, mode="Swept", step_time_ms=100, n_scans=1, low_energy=round(centre - width / 2, 4),
-                          high_energy=round(centre + width / 2, 4), energy_step=step)
-            _status, record = run(manager, "map_cut", {"regions": [region], "positions": [{"enabled": True}]},
-                                  "Map/Cut, Swept %s (%.4g .. %.4g eV)" % (label, region["low_energy"],
-                                                                           region["high_energy"]))
-            tot = read(gw, device, "TotSteps")
-            nos = read(gw, device, "NoSteps")
-            steps = int(round(width / step)) + 1
+        if not args.motors_only:
+            print("=== 1. Analyser, Fixed: 100 ms x 10 frames, 3 DeflX points")
+            _status, record = run(manager, "map_cut", {"regions": [fixed], "positions": [{"enabled": True}]},
+                                  "Map/Cut, Fixed")
             if record and record["points"]:
                 per = record["analyser_s"] / record["points"]
-                swept_rows.append((steps, tot, nos, per))
-                print("RESULT Swept %s: TotSteps %s, NoSteps %s; the analyser %.3f s per point; steps x 100 ms = "
-                      "%.3f s%s" % (label, tot, nos, per, steps * 0.1,
-                                    "; TotSteps x 100 ms = %.3f s" % (float(tot) * 0.1) if tot else ""))
-        if len(swept_rows) >= 2:
-            import numpy as np
-            x = np.array([r[0] for r in swept_rows], dtype=float)
-            y = np.array([r[3] for r in swept_rows], dtype=float)
-            a, b = np.polyfit(x, y, 1)
-            print("\nRESULT Swept fit: time per sweep = %.4f s x steps + %.3f s (100 ms per step asked: %.0f %%; the "
-                  "constant = %.1f steps of 100 ms)" % (a, b, 100 * a / 0.1, b / 0.1))
-            print("PROPOSED: %s" % (
-                "keep steps = |High - Low| / Step + 1" if abs(a / 0.1 - 1) < 0.1 and abs(b) < 0.3 else
-                "steps = |High - Low| / Step + 1 + %.0f (the sweep adds them), x %.2f" % (b / 0.1, a / 0.1)))
+                print("RESULT Fixed: the analyser %.3f s per point for 1.000 s asked (Frames 100 x NoScans 10)" % per)
+            print("\n=== 2. Analyser, Swept: 100 ms x 1 frame, 3 DeflX points per region")
+            for label, width, step in sweeps:
+                region = dict(base, mode="Swept", step_time_ms=100, n_scans=1, low_energy=round(centre - width / 2, 4),
+                              high_energy=round(centre + width / 2, 4), energy_step=step)
+                _status, record = run(manager, "map_cut", {"regions": [region], "positions": [{"enabled": True}]},
+                                      "Map/Cut, Swept %s (%.4g .. %.4g eV)" % (label, region["low_energy"],
+                                                                               region["high_energy"]))
+                tot = read(gw, device, "TotSteps")
+                nos = read(gw, device, "NoSteps")
+                steps = int(round(width / step)) + 1
+                if record and record["points"]:
+                    per = record["analyser_s"] / record["points"]
+                    swept_rows.append((steps, tot, nos, per))
+                    print("RESULT Swept %s: TotSteps %s, NoSteps %s; the analyser %.3f s per point; steps x 100 ms = "
+                          "%.3f s%s" % (label, tot, nos, per, steps * 0.1,
+                                        "; TotSteps x 100 ms = %.3f s" % (float(tot) * 0.1) if tot else ""))
+            if len(swept_rows) >= 2:
+                import numpy as np
+                x = np.array([r[0] for r in swept_rows], dtype=float)
+                y = np.array([r[3] for r in swept_rows], dtype=float)
+                a, b = np.polyfit(x, y, 1)
+                print("\nRESULT Swept fit: time per sweep = %.4f s x steps + %.3f s (100 ms per step asked: %.0f %%; the "
+                      "constant = %.1f steps of 100 ms)" % (a, b, 100 * a / 0.1, b / 0.1))
+                print("PROPOSED: %s" % (
+                    "keep steps = |High - Low| / Step + 1" if abs(a / 0.1 - 1) < 0.1 and abs(b) < 0.3 else
+                    "steps = |High - Low| / Step + 1 + %.0f (the sweep adds them), x %.2f" % (b / 0.1, a / 0.1)))
         if args.skip_motors:
             return 0
-        print("\n=== 3. Scans moving the rough motors (no beam needed), the analyser 50 ms x 1")
+        print("\n=== 3. Scans moving the rough motors (%s)" % (
+            "no beam needed; simulated analyser, real motors" if args.motors_only
+            else "no beam needed, the analyser 50 ms x 1"))
         now = {}
         if SIMULATE:                                            # the simulation's positions: inside the limits
             for axis in ("S-T", "S-Z", "PI X", "PI Y"):
@@ -226,6 +248,12 @@ def main(argv=None):
     except Exception:                                           # noqa: BLE001 (in the report)
         traceback.print_exc()
         return 1
+    finally:
+        if temp_timing_file:
+            try:
+                os.unlink(temp_timing_file)
+            except OSError:
+                pass
 
 
 if __name__ == "__main__":

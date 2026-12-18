@@ -18,20 +18,21 @@ NEXUS="${ANTARES_NEXUS_DIR:-$REPO/test_data/scan_timing}"
 mkdir -p "$REPORTS" "$NEXUS"
 REPORT="$REPORTS/scan_timing_$(hostname -s)_$(date +%F_%H%M%S).txt"
 PY="${ANTARES_PYTHON:-$HOME/miniforge3/envs/antares/bin/python}"
-which="all"
+which="motors"
 seen=""
 if [ -z "$ANTARES_NO_QUESTION" ] && [ -n "$DISPLAY" ] && command -v zenity >/dev/null 2>&1; then
-    which="$(zenity --list --radiolist --title="ANTARES scan timing test (MOVES THE SAMPLE STAGE)" --width=660 \
-        --height=330 --text="This test runs real scans to measure their time, WITHOUT BEAM (15-40 minutes).
-It sets the analyser and MOVES S-T in 1 mm windows at -4, -2, +2, +4 mm (rough SPEMs), S-Z by +-0.05 mm and PI X / PI Y by +-2 um,
+    which="$(zenity --list --radiolist --title="ANTARES scan timing test (MOVES THE SAMPLE STAGE)" --width=700 \
+        --height=360 --text="This test runs real scans to measure their time, WITHOUT BEAM (15-40 minutes).
+It MOVES S-T in 1 mm windows at -4, -2, +2, +4 mm (rough SPEMs), S-Z by +-0.05 mm and PI X / PI Y by +-2 um,
 then puts them back. The sample must be in a safe place (not close to the zone plate / capillary).
 No scan may run meanwhile.
 
 What to measure:" --column="" --column="Part" --column="" \
-        TRUE all "the analyser (Fixed, Swept) and rough SPEMs (S-T -4 .. +4)" \
+        TRUE motors "motors only: rough SPEMs (S-T -4 .. +4) and PI SPEM (simulated analyser; real analyser NOT used)" \
+        FALSE all "the analyser (Fixed, Swept) and rough SPEMs (S-T -4 .. +4)" \
         FALSE analyser "the analyser only (nothing moves but DeflX)" 2>/dev/null)"
     [ -z "$which" ] && exit 0                                 # Cancel: nothing sent
-    if [ "$which" = all ]; then
+    if [ "$which" = motors ] || [ "$which" = all ]; then
         step="$(zenity --list --radiolist --title="ANTARES scan timing test: the S-T step" --width=520 --height=260 \
             --text="The rough SPEMs: 1 mm S-T windows at -4, -2, +2, +4, two each, with the step:" --column="" --column="S-T step (mm)" \
             --column="" TRUE 0.2 "6 lines each" FALSE 0.1 "11 lines each" FALSE 0.05 "21 lines each (long)" \
@@ -41,6 +42,7 @@ What to measure:" --column="" --column="Part" --column="" \
 fi
 step="${step:-${ANTARES_ST_STEP:-0.2}}"
 extra="--st-step $step"
+[ "$which" = motors ] && extra="--motors-only --st-step $step"
 [ "$which" = analyser ] && extra="--skip-motors"
 access=write                                                  # the access switch, as run.sh
 [ "$(head -c 20 "$HOME/.antares_access" 2>/dev/null | tr -d '[:space:]')" = read ] && access=read

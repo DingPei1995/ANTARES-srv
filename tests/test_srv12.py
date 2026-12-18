@@ -208,7 +208,9 @@ def test_shell_scripts_parse():
                                                        "tools/lib/ruche_access_test.sh",
                                                        "tools/archive/test_alarms.sh", "tools/archive/test_servers.sh",
                                                        "tools/archive/test_pi_timing.sh", "tools/archive/test_beam_down.sh",
-                                                       "tools/archive/tango_scan.sh", "tools/archive/test_recording_config.sh")]
+                                                       "tools/archive/tango_scan.sh", "tools/archive/test_recording_config.sh",
+                                                       "tools/archive/test_motor_disable.sh",
+                                                       "tools/test_m1a_lock.sh", "tools/test_scan_timing.sh")]
                  + list(launchers()) + [SWITCH, SERVER_TEST]):
         subprocess.run(["bash", "-n", path], check=True)
 
@@ -270,17 +272,16 @@ def test_trend_is_the_atk_trend_on_the_servers(tmp_path):
 
 
 def test_the_current_server_tests_and_retained_archive_scripts(tmp_path):
-    """tools/ keeps only the current tests (owner 2026-12-07): the M1A correction test, the scan timing test and the
-    motor DISABLE test (2026-12-16); the double-click runs them, in simulation here (no display: no question), each
-    writing its report.
+    """tools/ keeps only the current tests (owner 2026-12-07): the M1A correction test and the scan timing test
+    (motors-only by default while the analyser is under maintenance); the double-click runs them, in simulation here
+    (no display: no question), each writing its report.
     Retained reusable archive scripts (alarm test, servers survey, recording config) still run without sending
     anything (no display here)."""
     assert os.access(SERVER_TEST, os.X_OK)
     assert os.access(os.path.join(REPO, "launchers", "Server_test.sh"), os.X_OK)    # started from launchers/
     top = sorted(os.listdir(os.path.join(REPO, "tools")))
     assert [n for n in top if n not in ("lib", "archive", "__pycache__")] == [
-        "m1a_lock_check.py", "motor_disable_check.py", "scan_timing_check.py", "test_m1a_lock.sh",
-        "test_motor_disable.sh", "test_scan_timing.sh"], top
+        "m1a_lock_check.py", "scan_timing_check.py", "test_m1a_lock.sh", "test_scan_timing.sh"], top
     assert '"$REPO"/tools/*.sh' in open(os.path.join(REPO, "tools", "lib", "server_test.sh")).read()
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "ANTARES_ACCESS", "ANTARES_TEST_LOGIN")}
     env.update(ANTARES_REPORTS=str(tmp_path), ANTARES_PYTHON=sys.executable, ANTARES_TEST_SIMULATE="1",
@@ -288,12 +289,14 @@ def test_the_current_server_tests_and_retained_archive_scripts(tmp_path):
                ANTARES_SCAN_TIMING_FILE=str(tmp_path / "scan_timing.jsonl"), HOME=str(tmp_path))
     out = subprocess.run([SERVER_TEST], env=env, capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stdout + out.stderr
-    for prefix, says in (("m1a_lock_", "RESULT"), ("scan_timing_", "RESULT Swept fit"),
-                         ("motor_disable_", "RESULT summary region")):
+    for prefix, says in (("m1a_lock_", "RESULT"), ("scan_timing_", "RESULT rough SPEM")):
         report = list(tmp_path.glob(prefix + "*.txt"))
         assert len(report) == 1, (prefix, out.stdout)
         text = report[0].read_text()
         assert "exit code: 0" in text and says in text, text
+        if prefix == "scan_timing_":
+            assert "analyser: simulated (motors-only mode" in text, text
+            assert "RESULT Swept fit" not in text, text
         report[0].unlink()
     env["HOME"] = os.environ.get("HOME", str(tmp_path))
     for script, prefix in (("test_alarms.sh", "alarms_"), ("test_servers.sh", "servers_")):

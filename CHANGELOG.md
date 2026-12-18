@@ -10,6 +10,27 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-18
+
+- **`scan_timing_check` motors-only mode (analyser under maintenance)**:
+  - `tools/scan_timing_check.py`: add `--motors-only` (skips analyser Fixed / Swept parts 1-2, sets
+    `config["analyser"]["type"] = "simulated"` so `i12-m-cx1/ex/mbs` is never contacted, and redirects
+    `scan_timing.file` to a temporary file so `~/.antares_supervision/scan_timing.jsonl` is not polluted by
+    simulated-analyser runs while still printing all motor/DISABLE timing summaries).
+  - `tools/test_scan_timing.sh`: default to `motors` (`--motors-only`) in both non-interactive runs and the zenity
+    dialog, keeping `all` and `analyser` selectable for when the analyser returns from maintenance.
+  - `programs/python_control/acquisition/preflight.py`: return `(None, None)` immediately in `detector_now()` when
+    `analyser.type == "simulated"` so preflight never attempts Tango reads against an offline analyser.
+- **S-T motor `DISABLE` server test completed (srv12, 2026-12-18) and archived**:
+  - `tools/test_motor_disable.sh` and `tools/motor_disable_check.py` moved to `tools/archive/` (updated `REPO` and
+    script paths, `tools/archive/README.md`, `tests/test_srv12.py`, `HANDOFF.md`).
+  - srv12 report (`motor_disable_srv12_2026-12-18_131647.txt`): `PowerPMAC` `Motor[10]` reports `I2tSet = I2tTrip =
+    I2tFault = 0` (not I2t thermal protection); S-T enters `DISABLE` after every single move (24/24 passes for 0.2 /
+    0.1 / 0.05 mm steps, and after 1 step even with 5 s rests). Negative side: 12.30 s/mm, mean DISABLE 20 s; positive
+    side: 24.21 s/mm, mean DISABLE 29 s (5.1-78.7 s).
+- **Merge `test` into `main`**: verified on srv12 (`test_motor_disable.sh` passed cleanly); merged `test` branch
+  updates into `main`.
+
 ## 2026-12-17
 
 - **Hardware-policy fixes (H3, H8) and obsolete test script cleanup on `test` branch**:
