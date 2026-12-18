@@ -115,10 +115,12 @@ def save(enabled, limits, by=""):
     folder = os.path.dirname(target)
     if folder:
         os.makedirs(folder, exist_ok=True)
-    with open(target + ".tmp", "w", encoding="utf-8") as fh:
+    import socket
+    tmp = "%s.%s.%d.tmp" % (target, socket.gethostname().split(".")[0], os.getpid())
+    with open(tmp, "w", encoding="utf-8") as fh:
         json.dump({"enabled": bool(enabled), "limits": clean, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "by": by},
                   fh, indent=1)
-    os.replace(target + ".tmp", target)
+    os.replace(tmp, target)
     _cache.pop(target, None)
     return load()
 
@@ -191,6 +193,7 @@ def entries(layout):
 def refusal(device, attribute, value):
     """Why a value typed for device/attribute is refused by the staff's limits, or None (allowed; also when they are
     off, when this entry has no limit or the value is not a number)."""
+    import math
     found = limits()
     name = key(device, attribute)
     if name not in found:
@@ -200,6 +203,9 @@ def refusal(device, attribute, value):
     except (TypeError, ValueError):
         return None
     low, high = found[name]
+    if math.isnan(x) or math.isinf(x):
+        return "%s/%s = %r is not a finite number (limits set by the staff: %s .. %s): not sent." % (
+            device, attribute, value, "-" if low is None else "%g" % low, "-" if high is None else "%g" % high)
     if (low is not None and x < low) or (high is not None and x > high):
         return "%s/%s = %g is outside the limits set by the staff (%s .. %s): not sent." % (
             device, attribute, x, "-" if low is None else "%g" % low, "-" if high is None else "%g" % high)

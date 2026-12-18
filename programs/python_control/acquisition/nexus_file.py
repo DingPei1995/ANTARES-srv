@@ -404,7 +404,7 @@ class NexusFile(object):
 
     def _apply(self, item):
         """One item of the queue; the folder is checked first when it touches the file."""
-        if item[0] in (self._point, self._drop):
+        if item[0] in (self._point, self._drop, self._note_correction):
             ok, why = folder_answers(self.folder, self.probe_timeout_s)
             if not ok:
                 raise FolderLost(why)
@@ -692,7 +692,8 @@ class NexusFile(object):
         return self.path
 
     def take_notices(self):
-        out, self.notices = self.notices, []
+        with self._wlock:
+            out, self.notices = self.notices, []
         return out
 
     # ---- helpers -------------------------------------------------------------------------------------

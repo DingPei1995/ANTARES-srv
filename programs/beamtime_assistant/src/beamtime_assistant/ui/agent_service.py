@@ -79,30 +79,32 @@ class AgentService:
                                                  "call status() again later."}
             self._record(name, args, result, {}, 0.0)
             return {"result": result, "images": []}
-        before = self._positions()
+        read_only = bool(getattr(tool, "read_only", False))
+        before = {} if read_only else self._positions()
         t0 = time.time()
         try:
             result = tool.function(**args)
         except Exception as exc:                                 # noqa: BLE001
-            self._record(name, args, {"status": "error", "why": str(exc)}, moved(before, self._positions()),
-                         time.time() - t0)
+            self._record(name, args, {"status": "error", "why": str(exc)},
+                         {} if read_only else moved(before, self._positions()), time.time() - t0)
             raise
         images = []
         if isinstance(result, list):
             images = [{"png_path": self._save_png(i), "caption": i.caption} for i in result if isinstance(i, Image)]
             result = [i for i in result if not isinstance(i, Image)]
             result = result[0] if len(result) == 1 else result
-        self._record(name, args, result, moved(before, self._positions()), time.time() - t0)
+        self._record(name, args, result, {} if read_only else moved(before, self._positions()), time.time() - t0)
         return {"result": json.loads(json.dumps(result, default=str)), "images": images}
 
     # ------------------------------------------------------------------ for the AI assistant window
     def since(self, n: int = 0) -> dict:
         with self._lock:
             rows = self.steps[int(n):]
+            count = len(self.steps)
             last = dict(self.steps[-1]) if self.steps else None
         if last:
             last["age_s"] = round(time.time() - last["t"], 1)
-        return {"steps": rows, "count": len(self.steps), "paused": self.paused, "log": self.log,
+        return {"steps": rows, "count": count, "paused": self.paused, "log": self.log,
                 "log_path": self.log_path(), "last": last}
 
     def log_path(self) -> str:
@@ -123,15 +125,15 @@ class AgentService:
 
     def _record(self, name, args, result, motors, seconds):
         ok, summary = _summary(result)
-        step = {"n": len(self.steps) + 1, "time": time.strftime("%H:%M:%S"), "t": time.time(), "tool": name,
-                "action": args.get("action") if name == "run_step" else None, "args": args, "ok": ok,
-                "summary": summary, "moved": motors, "seconds": round(seconds, 1),
-                "target": self.a.exp.target, "state": self.a.exp.state}
         with self._lock:
+            step = {"n": len(self.steps) + 1, "time": time.strftime("%H:%M:%S"), "t": time.time(), "tool": name,
+                    "action": args.get("action") if name == "run_step" else None, "args": args, "ok": ok,
+                    "summary": summary, "moved": motors, "seconds": round(seconds, 1),
+                    "target": self.a.exp.target, "state": self.a.exp.state}
             self.steps.append(step)
+            if self.log and (name in ACTING or motors):
+                self._write_log(step)
         self.a.journal.add("agent_step", tool=name, args=args, ok=ok, summary=summary, moved=motors)
-        if self.log and (name in ACTING or motors):
-            self._write_log(step)
 
     def _write_log(self, step):
         path = self.log_path()
@@ -139,10 +141,12 @@ class AgentService:
         what = step["action"] or step["tool"]
         if step["tool"] == "run_step" and step["args"].get("args"):
             what += " " + json.dumps(step["args"]["args"], default=str)
+        what = str(what).replace("|", "/")
         motors = ", ".join(f"{k} {b:.4f} → {a:.4f}" for k, (b, a) in step["moved"].items()) or "–"
         why = str(step["args"].get("why") or "").replace("|", "/")
+        summary = str(step["summary"]).replace("|", "/")
         line = (f"| {time.strftime('%Y-%m-%d')} {step['time']} | {step['target'] or ''} | {what} | {why} | {motors} | "
-                f"{'' if step['ok'] else '✗ '}{step['summary']} |\n")
+                f"{'' if step['ok'] else '✗ '}{summary} |\n")
         try:
             with open(path, "a", encoding="utf-8") as fh:
                 if new:

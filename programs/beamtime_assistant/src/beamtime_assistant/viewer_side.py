@@ -76,8 +76,9 @@ class ResultDialog(QtWidgets.QDialog):
             self.note.setText(reply.get("summary") or "")
             self.text.setHtml(reply.get("html") or "")
         else:
+            import html
             self.note.setText("")
-            self.text.setHtml(f"<span style='color:#c00'>{reply.get('error', 'failed')}</span>")
+            self.text.setHtml(f"<span style='color:#c00'>{html.escape(str(reply.get('error', 'failed')))}</span>")
         self.show()
         self.raise_()
 

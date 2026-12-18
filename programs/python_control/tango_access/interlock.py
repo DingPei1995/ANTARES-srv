@@ -37,7 +37,9 @@ class Interlock(object):
         try:
             mtime = os.path.getmtime(self.state_file)
         except OSError:
-            self._mtime = None
+            with self._lock:
+                self._selection = {}
+                self._mtime = None
             return
         if mtime == self._mtime:
             return
@@ -52,6 +54,7 @@ class Interlock(object):
             self._mtime = mtime
 
     def _save(self):
+        import socket
         data = {}
         try:
             with open(self.state_file, "r", encoding="utf-8") as fh:
@@ -61,14 +64,17 @@ class Interlock(object):
         data["exclusive"] = dict(self._selection)
         data["_comment"] = "Written by the program (selection of exclusive groups). See config/layout.json."
         data["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
-        with open(self.state_file, "w", encoding="utf-8") as fh:
+        tmp = "%s.%s.%d.tmp" % (self.state_file, socket.gethostname().split(".")[0], os.getpid())
+        with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(data, fh, indent=1)
+        os.replace(tmp, self.state_file)
         self._mtime = os.path.getmtime(self.state_file)
 
     # ---- questions -------------------------------------------------------
     def selected(self, group):
         self._load()
-        return self._selection.get(group)
+        with self._lock:
+            return self._selection.get(group)
 
     def option_of(self, device):
         """(group, option) the device belongs to, or (None, None)."""

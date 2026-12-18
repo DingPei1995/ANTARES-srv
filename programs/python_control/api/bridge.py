@@ -18,6 +18,7 @@ Nothing here imports Qt.
 import json
 import os
 import secrets
+import socket
 import urllib.error
 import urllib.request
 
@@ -37,14 +38,17 @@ def write_config(port, program="main", token=None, pid=None):
     """Write the port and the token (a new random one unless given), readable by this user only."""
     path = config_path(program)
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    host = socket.gethostname().split(".")[0]
     values = {"port": int(port), "token": token or secrets.token_hex(16), "pid": int(pid or os.getpid()),
-              "url": "http://127.0.0.1:%d/api/" % int(port)}
-    with open(path, "w", encoding="utf-8") as handle:
+              "host": host, "url": "http://127.0.0.1:%d/api/" % int(port)}
+    tmp = "%s.%s.%d.tmp" % (path, host, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(values, handle)
     try:
-        os.chmod(path, 0o600)
+        os.chmod(tmp, 0o600)
     except OSError:
         pass
+    os.replace(tmp, path)
     return values
 
 

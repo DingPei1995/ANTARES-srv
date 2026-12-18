@@ -145,11 +145,28 @@ class Chat(object):
             text = json.dumps({"error": str(exc) if not isinstance(exc, KeyError) else "missing argument %s" % exc})
         return text if len(text) <= MAX_RESULT else text[:MAX_RESULT] + " ...(cut)"
 
+    def _trimmed_messages(self, max_messages=40, max_chars=24000):
+        """Keep system prompt plus the most recent messages within a safe message/char budget."""
+        if len(self.messages) <= 1:
+            return list(self.messages)
+        head, rest = self.messages[0], self.messages[1:]
+        kept, total = [], len(str(head.get("content") or ""))
+        for msg in reversed(rest[-max_messages:]):
+            size = len(str(msg.get("content") or "")) + len(json.dumps(msg.get("tool_calls") or []))
+            if kept and total + size > max_chars:
+                break
+            kept.append(msg)
+            total += size
+        kept.reverse()
+        while kept and kept[0].get("role") == "tool":   # never orphan a tool reply without its assistant call
+            kept.pop(0)
+        return [head] + kept
+
     def send(self, text):
         """The person's message; the model's answer (after its tool calls)."""
         self.messages.append({"role": "user", "content": text})
         for _ in range(self.max_calls):
-            message = self.client.chat(self.messages, self.tools)
+            message = self.client.chat(self._trimmed_messages(), self.tools)
             answer = THINK.sub("", message.get("content") or "").strip()
             calls = message.get("tool_calls") or []
             self.messages.append({"role": "assistant", "content": answer,

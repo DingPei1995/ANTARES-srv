@@ -139,6 +139,7 @@ class Poller(QObject):
     # ---- reading (worker threads) ----------------------------------------
     def _loop(self):
         while not self._stop.is_set():
+            self._wake.clear()
             with self._lock:
                 keys = list(self._subs)
             by_device = {}
@@ -190,7 +191,6 @@ class Poller(QObject):
                 except Exception:
                     pass
             self._wake.wait(self.tick)
-            self._wake.clear()
 
     def _read_batch(self, group, batch):
         """The devices of one serial group, one after the other (the next batch of the group waits for this one)."""

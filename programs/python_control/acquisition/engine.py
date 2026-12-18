@@ -1456,12 +1456,14 @@ class ScanManager(object):
             self._ctx, self._lost_at = None, None
             self._last_corrections = self._position_lock.summary() if self._position_lock is not None else []
             self._position_lock = None
-            if dry and self._actions is not None:
-                try:
-                    self._actions.close()
-                except OSError:
-                    pass
-                self._actions = None
+            if dry:
+                with self._lock:
+                    fh, self._actions = self._actions, None
+                if fh is not None:
+                    try:
+                        fh.close()
+                    except OSError:
+                        pass
             if not dry and not self._quiet:
                 livedata.release(LIVE_DIR)
 
@@ -1664,11 +1666,13 @@ class ScanManager(object):
             except OSError:
                 pass
         self.live.write("log", {"line": line})
-        if self._actions is not None:
-            try:
-                self._actions.write(line + "\n")
-            except OSError:
-                pass
+        with self._lock:
+            fh = self._actions
+            if fh is not None:
+                try:
+                    fh.write(line + "\n")
+                except (OSError, ValueError):
+                    pass
         self._emit("status", self.status())
 
     def _set(self, **changes):

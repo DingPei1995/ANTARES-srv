@@ -291,9 +291,29 @@ def readings(text, service):
     axis, spec = _axis_of(t, service)
     move = _has(r"\b(move|set|go|drive|put|change|bring|turn|rotate)\b", t)
     if axis and move and not scan:
-        match = re.search(r"\bto\s+(%s)" % NUMBER, t) or re.search(r"(%s)\s*(mm|um|µm|deg|degrees?|ev)?\s*$" % NUMBER, t)
-        value = float(match.group(1)) if match else None
-        delta = re.search(r"\bby\s+(%s)" % NUMBER, t)
+        unit_pat = r"(mm|um|µm|deg|degrees?|ev)"
+        match = (re.search(r"\bto\s+(%s)\s*%s?" % (NUMBER, unit_pat), t)
+                 or re.search(r"(%s)\s*%s?\s*$" % (NUMBER, unit_pat), t))
+        delta = re.search(r"\bby\s+(%s)\s*%s?" % (NUMBER, unit_pat), t)
+
+        def _convert(raw_val, spoken):
+            if not spoken:
+                return raw_val
+            s = spoken.lower().replace("µ", "u").rstrip("s")
+            if s == "degree":
+                s = "deg"
+            a = (spec.get("unit") or "").strip().lower().replace("µ", "u").replace("°", "deg")
+            if a in ("degree", "degrees"):
+                a = "deg"
+            if not a or s == a:
+                return raw_val
+            if s == "um" and a == "mm":
+                return raw_val / 1000.0
+            if s == "mm" and a == "um":
+                return raw_val * 1000.0
+            return None
+
+        value = _convert(float(match.group(1)), match.group(2)) if match else None
         if value is not None and not delta:
             add(5, _call("write_attribute", "Move %s to %g %s (limits and anti-collision checked first)" % (
                 axis, value, spec.get("unit", "")), True, device=spec["device"], attribute=spec["attribute"],
@@ -301,8 +321,9 @@ def readings(text, service):
         else:
             choices = []
             now = _read(service, spec)
-            if delta and now is not None:              # relative: the absolute target, to be confirmed by the person
-                step = float(delta.group(1)) * (-1 if _has(r"\b(down|back|lower|minus|decrease|less)\b", t) else 1)
+            step_val = _convert(float(delta.group(1)), delta.group(2)) if delta else None
+            if delta and step_val is not None and now is not None:  # relative: absolute target, to be confirmed
+                step = step_val * (-1 if _has(r"\b(down|back|lower|minus|decrease|less)\b", t) else 1)
                 choices.append(_call("write_attribute", "Move %s from %g to %g %s (by %+g)" % (
                     axis, now, now + step, spec.get("unit", ""), step), True, device=spec["device"],
                     attribute=spec["attribute"], value=round(now + step, 6)))
@@ -314,7 +335,9 @@ def readings(text, service):
                      attribute=spec["attribute"]))
     # -- photon energy --
     if _has(r"photon energy|\bhv\b|beam(line)? energy", t) and not scan and move:
-        value = _number_after(t)
+        pe_m = (re.search(r"\b(?:to|at|=)\s*(%s)" % NUMBER, t)
+                or re.search(r"(%s)\s*ev\b" % NUMBER, t))
+        value = float(pe_m.group(1)) if pe_m else _number_after(t)
         try:
             pe = service.scan_manager.config["photon_energy"]
         except Exception:                               # noqa: BLE001

@@ -55,7 +55,7 @@ def opencode_config(llm: dict | None = None) -> dict:
         "model": f"llama.cpp/{model}",
         "instructions": [os.path.basename(WORKFLOW_FILE)],
         "mcp": {"beamtime-assistant": {"type": "local", "command": [python, "-m", "beamtime_assistant.agent"],
-                                       "environment": {"PYTHONPATH": SRC}, "enabled": True, "timeout": 30000}},
+                                       "environment": {"PYTHONPATH": SRC}, "enabled": True, "timeout": 600000}},
         "tools": {"bash": False, "edit": False, "write": False, "patch": False, "webfetch": False},
     }
 

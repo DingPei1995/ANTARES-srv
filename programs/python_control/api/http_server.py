@@ -88,8 +88,12 @@ def _make_handler(service, token):
                 body = {}
                 if method == "POST":
                     length = int(self.headers.get("Content-Length") or 0)
+                    if length < 0 or length > 4 * 1024 * 1024:
+                        raise ApiError("Request body too large", 413)
                     if length:
                         body = json.loads(self.rfile.read(length).decode("utf-8"))
+                        if not isinstance(body, dict):
+                            raise ApiError("JSON body must be an object", 400)
                 self._send(200, self._route(method, parts, query, body))
             except ApiError as exc:
                 self._send(exc.status, {"error": str(exc)})

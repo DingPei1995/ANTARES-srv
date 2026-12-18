@@ -236,8 +236,8 @@ class AssistantWindow(QtWidgets.QWidget):
             else "not done yet") + ("; window open" if p.samples is not None and p.samples.isVisible() else ""))
         m["viewer"].setText("starting …" if p._viewer_busy else "open, bridge connected" if p.viewer_up
                             else "not started")
-        m["motors"].setText("window open" if p.chamber.ctx.windows.get("panel:chamber") is not None
-                            else "window closed" + "; source: " + p.chamber.backend.host)
+        m["motors"].setText(("window open" if p.chamber.ctx.windows.get("panel:chamber") is not None
+                             else "window closed") + "; source: " + p.chamber.backend.host)
         m["positions"].setText(f"{len(st.target_names())} targets; " + goto_line(p))
         acq = getattr(p, "acq", None)
         other = p.other_scan() if hasattr(p, "other_scan") else ""
@@ -262,9 +262,10 @@ class AssistantWindow(QtWidgets.QWidget):
 
     # -- right -----------------------------------------------------------------------
     def poll(self):
+        import html
         r = self.call("steps", since=self.seen)
         if not r.get("ok"):
-            self.state.setText(f"<span style='color:#c00'>{r.get('error')}</span>")
+            self.state.setText(f"<span style='color:#c00'>{html.escape(str(r.get('error')))}</span>")
             return
         for step in r.get("steps") or []:
             self._add_row(step)
@@ -298,16 +299,22 @@ class AssistantWindow(QtWidgets.QWidget):
         self.table.scrollToBottom()
 
     def _show_step(self, row):
+        import html
         if not 0 <= row < len(self.steps):
             return
         s = self.steps[row]
-        motors = "".join(f"<tr><td>{k}</td><td align=right>{b:.4f}</td><td align=right>{a:.4f}</td>"
+        motors = "".join(f"<tr><td>{html.escape(str(k))}</td><td align=right>{b:.4f}</td><td align=right>{a:.4f}</td>"
                          f"<td align=right>{a - b:+.4f}</td></tr>" for k, (b, a) in (s.get("moved") or {}).items())
         table = ("<table border=1 cellspacing=0 cellpadding=3><tr><th>motor</th><th>before</th><th>after</th>"
                  f"<th>change</th></tr>{motors}</table>" if motors else "No motor moved.")
-        self.detail.setHtml(f"<b>{s['time']} — {s.get('action') or s['tool']}</b> ({s.get('seconds', 0)} s)<br>"
-                            f"Arguments: <code>{json.dumps(s.get('args'), default=str)}</code><br>"
-                            f"Result: {s.get('summary')}<br>State: {s.get('state')}, target {s.get('target')}"
+        title = html.escape(f"{s['time']} — {s.get('action') or s['tool']}")
+        args_html = html.escape(json.dumps(s.get("args"), default=str))
+        summary_html = html.escape(str(s.get("summary")))
+        state_html = html.escape(str(s.get("state")))
+        target_html = html.escape(str(s.get("target")))
+        self.detail.setHtml(f"<b>{title}</b> ({s.get('seconds', 0)} s)<br>"
+                            f"Arguments: <code>{args_html}</code><br>"
+                            f"Result: {summary_html}<br>State: {state_html}, target {target_html}"
                             f"<br><br>{table}")
 
     def toggle_pause(self):
@@ -315,9 +322,10 @@ class AssistantWindow(QtWidgets.QWidget):
         self.poll()
 
     def _do(self, action, **fields):
+        import html
         r = self.call(action, **fields)
         self.status.setText(r.get("summary", "done") if r.get("ok") else
-                            f"<span style='color:#c00'>{r.get('error')}</span>")
+                            f"<span style='color:#c00'>{html.escape(str(r.get('error')))}</span>")
         return r
 
     def showEvent(self, event):

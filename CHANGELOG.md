@@ -12,6 +12,18 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-17
 
+- **Pure-software bug fixes and small-LLM hardening on `test` branch** (no hardware-motion or analyser timing changes):
+  - `python_control`: explicit unit conversion (`um`/`µm` <-> `mm`) and photon-energy number anchoring in
+    `mcp_server/intent.py`; reject `NaN`/`Inf` in `config/motor_limits.py`; add hostname verification to
+    `api/bridge.py` + `mcp_server/server.py` (prevents cross-host PID collisions on shared NFS); require agent control
+    for `scan_control("resume")` and protect `config/`/dotfiles in `scan_list_file()` (`api/service.py`); validate
+    HTTP POST body size and dict type (`api/http_server.py`); atomic host+pid temp files and lock fixes in
+    `interlock.py`, `scan_lock.py`, `motor_limits.py`, `poller.py`, `engine.py`, `nexus_file.py`, `storage.py`,
+    `preflight.py`, `backend_tango.py`, `emergency.py`; add message/char history trimming to `mcp_server/local_chat.py`.
+  - `beamtime_assistant`: increase `opencode.json` MCP timeout from 30 s to 600 s (`ui/assistant_prompt.py`); skip
+    Tango motor reads for read-only MCP tools and fix locking/Markdown escaping in `ui/agent_service.py`; guard
+    malformed `tool_calls`, stop-after-pause, and char-budget trimming in `agent/runner.py`; fix ternary precedence and
+    HTML escaping in `ui/assistant_window.py`, `viewer_side.py`, and non-dict response handling in `ui/workbench_link.py`.
 - **Upstream sync on `test` branch (ANTARES-stage-alignment `f68dc41`, ARPES-viewer `v1.5.0` `9d0f8e2`).**
   - `ANTARES-stage-alignment` (`f68dc41`, was `6fe7fd1`): riser corner detection, device matching homography, and GJK
     collision solver optimizations synced into `beamtime_assistant/_vendor/quickalignment/` and

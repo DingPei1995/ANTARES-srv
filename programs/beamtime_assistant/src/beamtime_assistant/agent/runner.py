@@ -165,6 +165,8 @@ class Runner:
                 return
             while self._pause.is_set() and not self._stop.is_set():
                 time.sleep(0.2)
+            if self._stop.is_set():
+                return
             reply = self.client.chat(self._trimmed(), self.spec)
             msg = (reply.get("choices") or [{}])[0].get("message") or {}
             content = THINK.sub("", msg.get("content") or "").strip()
@@ -177,10 +179,13 @@ class Runner:
                 return
             images = []
             for call in calls:
+                if not isinstance(call, dict):
+                    continue
+                fn = call.get("function") if isinstance(call.get("function"), dict) else {}
                 result, imgs = self._call(call)
                 images += imgs
                 self.messages.append({"role": "tool", "tool_call_id": call.get("id", ""),
-                                      "name": call["function"]["name"], "content": result})
+                                      "name": fn.get("name", ""), "content": result})
             if images and self.cfg.get("vision", True):
                 parts = [{"type": "text", "text": "The figure(s) of the tool result above."}]
                 parts += [{"type": "image_url", "image_url": {"url": "data:image/png;base64," +
@@ -191,12 +196,13 @@ class Runner:
         self.on_event("assistant", "(stopped: too many tool calls in one turn; say 'continue' to go on)")
 
     def _call(self, call: dict) -> tuple[str, list]:
-        name = call.get("function", {}).get("name", "")
-        raw = call.get("function", {}).get("arguments") or "{}"
+        fn = call.get("function") if isinstance(call.get("function"), dict) else {}
+        name = fn.get("name", "")
+        raw = fn.get("arguments") or "{}"
         try:
             args = json.loads(raw) if isinstance(raw, str) else dict(raw)
-        except ValueError:
-            return f"error: the arguments are not JSON: {raw[:200]}", []
+        except (ValueError, TypeError):
+            return f"error: the arguments are not JSON: {str(raw)[:200]}", []
         tool = self.tools.get(name)
         if tool is None:
             return f"error: no tool called {name!r}; tools: {', '.join(self.tools)}", []
@@ -228,8 +234,8 @@ class Runner:
         return text[:8000], images
 
     def _trimmed(self) -> list:
-        """System prompt + the most recent messages (whole tool exchanges), at most ~60 messages; old images are
-        dropped (they cost the most context)."""
+        """System prompt + the most recent messages (whole tool exchanges), bounded by message count and character
+        budget; old images are dropped (they cost the most context)."""
         msgs = self.messages
         if len(msgs) > 60:
             tail = msgs[-50:]
@@ -242,4 +248,20 @@ class Runner:
             if isinstance(m.get("content"), list) and i != last_image:
                 m = {"role": m["role"], "content": "(a figure was shown here)"}
             out.append(m)
+        max_chars = int(self.cfg.get("max_context_chars", 48000))
+        if len(out) > 1 and max_chars > 0:
+            head, rest = out[0], out[1:]
+            kept, total = [], len(str(head.get("content") or ""))
+            for m in reversed(rest):
+                content = m.get("content")
+                size = 2000 if isinstance(content, list) else len(str(content or ""))
+                size += len(json.dumps(m.get("tool_calls") or []))
+                if kept and total + size > max_chars:
+                    break
+                kept.append(m)
+                total += size
+            kept.reverse()
+            while kept and kept[0].get("role") == "tool":
+                kept.pop(0)
+            out = [head] + kept
         return out

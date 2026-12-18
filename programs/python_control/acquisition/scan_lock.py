@@ -122,11 +122,16 @@ def beat(token):
     if not owner or owner.get("token") != token:
         return False
     owner["beat"] = time.time()
+    tmp = path + ".%s.tmp" % token
     try:
-        with open(path + ".%s.tmp" % token, "w", encoding="utf-8") as fh:
+        with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(owner, fh)
-        os.replace(path + ".%s.tmp" % token, path)
+        os.replace(tmp, path)
     except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
         return False
     return True
 
@@ -148,9 +153,11 @@ def request_stop(by=None):
         return None
     data = {"token": owner["token"], "by": by or "%s pid %d" % (host(), os.getpid()),
             "time": time.strftime("%Y-%m-%d %H:%M:%S")}
-    with open(stop_path() + ".tmp", "w", encoding="utf-8") as fh:
+    target = stop_path()
+    tmp = "%s.%s.%d.tmp" % (target, host(), os.getpid())
+    with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(data, fh)
-    os.replace(stop_path() + ".tmp", stop_path())
+    os.replace(tmp, target)
     return owner
 
 

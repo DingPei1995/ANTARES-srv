@@ -182,8 +182,12 @@ class LocalStorage(NoStorage):
         self._write_meta()
         if self._h5 is not None:
             try:
-                points = open(os.path.join(self.where, "points.jsonl"), "r", encoding="utf-8").read() \
-                    if os.path.isfile(os.path.join(self.where, "points.jsonl")) else ""
+                pts_path = os.path.join(self.where, "points.jsonl")
+                if os.path.isfile(pts_path):
+                    with open(pts_path, "r", encoding="utf-8") as fh:
+                        points = fh.read()
+                else:
+                    points = ""
                 self._h5["entry"].attrs["scan_json"] = json.dumps(self._meta)
                 self._h5["entry"].create_dataset("points_json", data=points)
                 self._h5.close()

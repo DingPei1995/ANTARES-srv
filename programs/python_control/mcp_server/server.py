@@ -215,12 +215,16 @@ PROCESS_STATE = {"get_acquisition_state", "set_acquisition_setup", "set_beam_los
 
 def forwarded(name, a):
     """The reply of the running Data acquisition program for a tool of ACQUISITION, or None when it does not run."""
+    import socket
     from api import bridge
     if name not in ACQUISITION:
         return None
     try:
         values = bridge.read_config("acquisition")
     except bridge.BridgeUnavailable:
+        return None
+    host = values.get("host")
+    if host and host != socket.gethostname().split(".")[0]:
         return None
     if not _alive(values.get("pid")):
         return None

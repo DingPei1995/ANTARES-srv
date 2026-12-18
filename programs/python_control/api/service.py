@@ -151,6 +151,8 @@ class Service(object):
     def scan_control(self, action):
         if action not in ("pause", "resume", "stop"):
             raise ApiError("Unknown scan action '%s'" % action, 404)
+        if action == "resume":
+            self._require_control("Resume scan")
         return getattr(self.scan_manager, action)()         # pausing or stopping is always allowed
 
     def scan_points(self, last=50):
@@ -667,6 +669,12 @@ class Service(object):
                                                 for s in content["steps"]]}
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 raise ApiError("Cannot use %s: %s" % (path, exc), 400)
+        self._require_control("Save scan list")
+        config_dir = os.path.abspath(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config"))
+        home = os.path.abspath(os.path.expanduser("~"))
+        base = os.path.basename(path)
+        if path.startswith(config_dir + os.sep) or (os.path.dirname(path) == home and base.startswith(".")):
+            raise ApiError("Refused: cannot overwrite configuration file %s" % path, 403)
         check = self.scan_list_check(steps)
         if not check["ok"]:
             raise ApiError("Not saved: a step is refused: %s" % [s for s in check["steps"] if not s["ok"]], 400)

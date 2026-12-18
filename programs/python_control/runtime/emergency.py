@@ -138,7 +138,9 @@ class EmergencyManager(object):
             except Exception as exc:
                 return target, errors.short(exc)
 
-        if len(targets) == 1:
+        if not targets:
+            answers = []
+        elif len(targets) == 1:
             answers = [send(targets[0])]
         else:
             with ThreadPoolExecutor(max_workers=min(16, len(targets))) as pool:

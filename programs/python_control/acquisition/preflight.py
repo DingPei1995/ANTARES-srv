@@ -211,7 +211,9 @@ def energy_channels(region, channels):
     """Energy channels of one cut: the swept steps, else the fixed-mode channels read now (NoSteps; 1000 when
     unknown)."""
     if str(region.get("mode") or "").lower() == "swept" and region.get("energy_step"):
-        return int(abs(float(region["high_energy"]) - float(region["low_energy"])) / float(region["energy_step"])) + 1
+        step = float(region["energy_step"])
+        if step > 0:
+            return int(abs(float(region["high_energy"]) - float(region["low_energy"])) / step) + 1
     return channels or 1000
 
 

@@ -16,6 +16,7 @@ Everything else only reads. Reading never changes the state of a device.
 Status: checked against real PyTango (10.x) with local test devices
 (tests/test_tango_backend.py). NOT yet run against the ANTARES control system.
 """
+import math
 import os
 import threading
 import time
@@ -256,7 +257,7 @@ class TangoBackend(object):
             if kind == "int":
                 if isinstance(value, str):
                     value = float(value.strip())
-                if isinstance(value, float) and value != int(value):
+                if isinstance(value, float) and (not math.isfinite(value) or value != int(value)):
                     raise TangoAccessError("BAD_VALUE", "%s needs an integer, got %r" % (what, value))
                 return int(value)
             if kind == "float":

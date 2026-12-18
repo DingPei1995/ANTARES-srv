@@ -105,6 +105,8 @@ class WorkbenchServer(QtCore.QObject):
             return {"ok": False, "error": str(exc)}
         if isinstance(out, Slow):
             return out
+        if not isinstance(out, dict):
+            return {"ok": False, "error": f"invalid handler response: {type(out).__name__}"}
         return dict(out, ok=out.get("ok", True))
 
     def close(self):
