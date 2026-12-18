@@ -84,6 +84,8 @@ class Poller(QObject):
         with self._lock:
             self._subs.setdefault(key, []).append(callback)
             self._due.add(key.split("|")[1].lower())
+            if hasattr(self, "_failed_emitted"):
+                self._failed_emitted.pop(key, None)
         self._wake.set()
 
     def unsubscribe(self, key, callback):
@@ -93,10 +95,14 @@ class Poller(QObject):
                 callbacks.remove(callback)
             if not callbacks:
                 self._subs.pop(key, None)
+                if hasattr(self, "_failed_emitted"):
+                    self._failed_emitted.pop(key, None)
 
     def refresh_now(self):
         with self._lock:
             self._failed.clear()
+            if hasattr(self, "_failed_emitted"):
+                self._failed_emitted.clear()
             self._due.update(self._last_read)
         self._wake.set()
 
@@ -138,6 +144,8 @@ class Poller(QObject):
 
     # ---- reading (worker threads) ----------------------------------------
     def _loop(self):
+        if not hasattr(self, "_failed_emitted"):
+            self._failed_emitted = {}
         while not self._stop.is_set():
             self._wake.clear()
             with self._lock:
@@ -153,9 +161,16 @@ class Poller(QObject):
                     fail = self._failed.get(device)
                 if fail and now - fail[0] < self.retry_after:
                     failed += 1
-                    for key in device_keys:    # keep new subscribers informed
+                    for key in device_keys:    # emit only to new subscribers or when the error text changes
+                        with self._lock:
+                            if self._failed_emitted.get(key) == fail[1]:
+                                continue
+                            self._failed_emitted[key] = fail[1]
                         self.updated.emit(key, {"ok": False, "error": fail[1]})
                     continue
+                with self._lock:
+                    for key in device_keys:
+                        self._failed_emitted.pop(key, None)
                 group = self.group_of(device)
                 with self._lock:
                     if device in self._busy or (group is not None and group in self._group_busy):

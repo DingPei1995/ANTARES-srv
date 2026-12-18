@@ -392,7 +392,11 @@ class GotoPanel(QtWidgets.QWidget):
         self._draw()
 
     def refresh(self):
-        """The three rows: now (read from the motors), go to, change."""
+        """The three rows: now (from the background reader when visible), go to, change."""
+        if self.isVisible():
+            self._draw()
+            self.read_live()
+            return
         try:
             self.now = self.read_now() or {}
         except Exception:                               # noqa: BLE001 (not readable now)

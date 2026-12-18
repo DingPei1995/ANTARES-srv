@@ -1675,6 +1675,11 @@ class ScanManager(object):
                     fh.write(line + "\n")
                 except (OSError, ValueError):
                     pass
+        if self._dry:
+            now = time.monotonic()
+            if now - getattr(self, "_last_dry_emit", 0.0) < 0.1:
+                return
+            self._last_dry_emit = now
         self._emit("status", self.status())
 
     def _set(self, **changes):

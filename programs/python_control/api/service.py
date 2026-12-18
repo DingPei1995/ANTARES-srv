@@ -846,6 +846,77 @@ class Service(object):
                            403)
         return checks + ["anti-collision: %d state(s) of %s checked, no contact (%s)" % (n, axis, stage.describe())]
 
+    def dry_run_write(self, device, attribute, value):
+        """Check whether writing `value` to `device/attribute` would pass interlock, scan_guard, motor limits, and
+        anti-collision WITHOUT sending anything to the beamline."""
+        from acquisition import scan_guard
+        out = {"ok": False, "device": device, "attribute": attribute, "value": value, "checks": []}
+        try:
+            self._device(device)
+            blocked = self.gateway.interlock.blocked_reason(device) if getattr(self.gateway, "interlock", None) else None
+            if blocked:
+                out["error"] = blocked
+                return out
+            out["checks"].append("interlock: allowed")
+            guard = scan_guard.refusal(device, "Write %s/%s" % (device, attribute))
+            if guard:
+                out["error"] = guard
+                return out
+            out["checks"].append("scan_guard: allowed")
+            out["checks"].extend(self.motion_checks(device, attribute, value))
+            out["ok"] = True
+            return out
+        except ApiError as exc:
+            out["error"] = str(exc)
+            return out
+
+    def beamline_snapshot(self):
+        """Compact single-call snapshot of the beamline for small local LLMs: status, optics, exclusive groups,
+        scan state, key stage/optic motors, photon energy, analyser state, and vacuum health summary."""
+        from config import current_optics
+        from acquisition import preflight
+        snap = {"status": self.status(), "current_optics": current_optics.read(), "exclusive": self.exclusive()}
+        try:
+            st = self.scan_manager.status()
+            snap["scan"] = {k: st.get(k) for k in ("state", "scan", "dry_run", "done", "total", "message")}
+        except Exception:                               # noqa: BLE001
+            snap["scan"] = {}
+        try:
+            snap["beamline_scan"] = self.scan_manager.beamline_scan()
+        except Exception:                               # noqa: BLE001
+            snap["beamline_scan"] = {}
+        try:
+            snap["motors"] = preflight.read_positions(self.gateway, self.scan_manager.config)
+        except Exception:                               # noqa: BLE001
+            snap["motors"] = {}
+        pe = (self.scan_manager.config.get("photon_energy") or {})
+        if pe.get("device") and pe.get("attribute"):
+            try:
+                snap["photon_energy_eV"] = self.gateway.read_attribute(pe["device"], pe["attribute"])["value"]
+            except Exception:                           # noqa: BLE001
+                snap["photon_energy_eV"] = None
+        try:
+            an = self.analyser()
+            snap["analyser"] = {k: an.get(k) for k in ("state", "mode", "pass_energy", "lens_mode", "kinetic_energy")
+                                if k in an}
+        except Exception:                               # noqa: BLE001
+            snap["analyser"] = {}
+        try:
+            vac = self.vacuum()
+            counts = {"good": 0, "warning": 0, "bad": 0}
+            alerts = []
+            for e in vac:
+                lvl = e.get("pressure_level")
+                if lvl in counts:
+                    counts[lvl] += 1
+                if lvl in ("warning", "bad"):
+                    alerts.append({"name": e.get("name"), "section": e.get("section"), "level": lvl,
+                                   "pressure": e.get("pressure"), "state": e.get("state")})
+            snap["vacuum"] = {"counts": counts, "alerts": alerts[:10]}
+        except Exception:                               # noqa: BLE001
+            snap["vacuum"] = {}
+        return snap
+
     # ---- helpers ---------------------------------------------------------
     def _device(self, device):
         key = str(device).strip().lower()

@@ -82,6 +82,8 @@ def shaped(exp, out: dict) -> dict:
     rest = {k: v for k, v in out.items() if k not in HEAVY}
     if j:
         rest["judgment_id"] = j.get("id")
+        if j.get("figure"):
+            rest["figure_path"] = j.get("figure")
     head.update(rest)
     return _small(head)
 
@@ -169,12 +171,13 @@ def build(a) -> list[Tool]:
                             "measures on the beamline PC).")
         return acq
 
-    def acquisition_scans():
+    def acquisition_scans(scan: str | None = None):
         try:
-            return _small({"scans": host().agent_scans(),
+            return _small({"scans": host().agent_scans(scan=scan),
                            "note": "propose_acquisition_scan(scan, parameters): parameters not given are those last "
-                                   "used in the scan's window (last_parameters), else the defaults."}, 12000)
-        except StepError as exc:
+                                   "used in the scan's window (last_parameters), else the defaults. Pass scan='<id>' "
+                                   "to fetch one scan's complete schema without truncation."}, 12000)
+        except (StepError, ValueError) as exc:
             return {"status": "refused", "why": str(exc)}
 
     def acquisition_state():
@@ -182,6 +185,75 @@ def build(a) -> list[Tool]:
             return host().agent_state()
         except StepError as exc:
             return {"status": "refused", "why": str(exc)}
+
+    def wait_acquisition_scan(timeout_s: float = 300.0):
+        try:
+            return host().agent_wait(timeout_s=float(timeout_s))
+        except StepError as exc:
+            return {"status": "refused", "why": str(exc)}
+
+    def inspect_nexus_file(path: str, open_in_viewer: bool = False):
+        """Read a NeXus (.nxs) or scan JSON file and return a compact summary for closed-loop decisions."""
+        import numpy as np
+        target = os.path.abspath(os.path.expanduser(str(path or "")))
+        if not os.path.isfile(target):
+            return {"status": "refused", "why": f"File not found: {target}"}
+        summary: dict = {"file": target, "size_mb": round(os.path.getsize(target) / 1e6, 3)}
+        try:
+            if target.lower().endswith(".json"):
+                with open(target, "r", encoding="utf-8") as fh:
+                    doc = json.load(fh)
+                pts = doc.get("points") or []
+                vals = [float(p["intensity"]) for p in pts if isinstance(p, dict) and p.get("intensity") is not None]
+                summary.update(scan=doc.get("scan"), title=doc.get("title"), state=doc.get("state"),
+                               points=len(pts))
+                if vals:
+                    arr = np.asarray(vals, dtype=float)
+                    summary["intensity"] = {"min": float(np.nanmin(arr)), "max": float(np.nanmax(arr)),
+                                            "mean": float(np.nanmean(arr)), "total": float(np.nansum(arr))}
+            else:
+                from .._vendor.arpes_viewer.loader.beamlines import antares as antares_loader
+                loaded = antares_loader.load(target)
+                scans = loaded if isinstance(loaded, list) else [loaded]
+                entries = []
+                for sc in scans[:8]:
+                    arr = np.asarray(sc.data, dtype=float)
+                    finite = arr[np.isfinite(arr)]
+                    stats = {}
+                    if finite.size:
+                        med = float(np.median(finite))
+                        p95 = float(np.percentile(finite, 95))
+                        mad = float(np.median(np.abs(finite - med))) + 1e-12
+                        stats = {"total": float(np.sum(finite)), "max": float(np.max(finite)),
+                                 "mean": float(np.mean(finite)), "p95": p95,
+                                 "snr_est": round((p95 - med) / (1.4826 * mad), 2)}
+                    axes = [{"name": getattr(ax, "label", ""), "unit": getattr(ax, "unit", ""),
+                             "n": len(ax.values), "min": float(ax.values[0]), "max": float(ax.values[-1])}
+                            for ax in (getattr(sc, "axes", None) or []) if len(getattr(ax, "values", ())) > 0]
+                    meta = getattr(sc, "meta", None) or {}
+                    entries.append({"name": getattr(sc, "name", ""), "kind": getattr(sc, "kind", ""),
+                                    "shape": list(arr.shape), "axes": axes, "counts": stats,
+                                    "hv_eV": meta.get("hv") or meta.get("photon_energy")})
+                summary["entries"] = entries
+        except Exception as exc:                                # noqa: BLE001
+            return {"status": "error", "why": f"Could not inspect {target}: {exc}"}
+        if open_in_viewer:
+            link = getattr(a, "viewer_link", None)
+            if link is not None:
+                try:
+                    link.open_newest(target)
+                    summary["opened_in_viewer"] = True
+                except Exception as exc:                        # noqa: BLE001
+                    summary["viewer_error"] = str(exc)
+            else:
+                summary["opened_in_viewer"] = False
+        return _small(summary, 6000)
+
+    def save_position_bookmark(name: str, note: str = ""):
+        return exp.save_bookmark(name, note=note)
+
+    def list_position_bookmarks():
+        return {"bookmarks": exp.list_bookmarks()}
 
     def propose_acquisition_scan(scan: str, parameters: dict | None = None, why: str = ""):
         if why:
@@ -191,12 +263,16 @@ def build(a) -> list[Tool]:
             checked = acq.agent_check(scan, parameters)
         except (StepError, ValueError) as exc:
             return {"status": "refused", "why": str(exc), "state_now": exp.state}
+        from ..control import safety
+        outside = safety.scan_outside_envelope(checked["points"], checked["measuring_minutes"] or 0.0, a.settings)
         details = {"scan": scan, "parameters": checked["parameters"], "points": checked["points"],
                    "measuring_minutes": checked["measuring_minutes"], "checks": checked["checks"],
+                   "outside_envelope": outside,
                    "where": "Data acquisition (Python Control), with the Data storage of the main panel"}
+        reasons = [ACQUISITION_APPROVAL] + outside
         try:
             out = exp._propose("scan", f"Data acquisition: {checked['title']} ({checked['points']} points)", details,
-                               lambda: acq.agent_start(scan, checked["parameters"]), [ACQUISITION_APPROVAL])
+                               lambda: acq.agent_start(scan, checked["parameters"]), reasons)
         except StepError as exc:
             return {"status": "refused", "why": str(exc), "state_now": exp.state}
         if out.get("status") == "pending":
@@ -230,10 +306,27 @@ def build(a) -> list[Tool]:
           read_only=True),
         T("stop", "STOP: the running scan and every axis now; pending proposals are rejected.", stop),
         T("acquisition_scans", "The scans of Data acquisition (Python Control) the agent may propose: their fields, "
-                               "tables and the parameters last used in their windows.", acquisition_scans,
+                               "tables and the parameters last used in their windows. Pass scan='<id>' for one scan.",
+          acquisition_scans, {"scan": _d("optional scan id to filter (e.g. map_cut, spem, focus)", **STR)},
           read_only=True),
         T("acquisition_state", "Data acquisition now: the scan running or the last one (state, points, result "
                                "file), its window, the data connection.", acquisition_state, read_only=True),
+        T("wait_acquisition_scan", "Wait until the running Data acquisition scan finishes (up to timeout_s) and "
+                                   "return its final state and result_file.", wait_acquisition_scan,
+          {"timeout_s": _d("maximum seconds to wait (default 300)", **NUM)}, read_only=True),
+        T("inspect_nexus_file", "Inspect a measured NeXus (.nxs) or scan JSON file: returns shape, axes, counts, "
+                                "estimated SNR and photon energy; optionally opens it in ARPES viewer.",
+          inspect_nexus_file,
+          {"path": _d("path to .nxs or .json file (e.g. result_file from acquisition_state)", **STR),
+           "open_in_viewer": _d("true: also open the file in ARPES viewer", type="boolean")},
+          ("path",), read_only=True),
+        T("save_position_bookmark", "Save the current stage and optic positions under a named bookmark for rollback "
+                                    "or later reference (reads only; sends nothing to the beamline).",
+          save_position_bookmark,
+          {"name": _d("bookmark label, e.g. before_focus", **STR),
+           "note": _d("optional note", **STR)}, ("name",), read_only=True),
+        T("list_position_bookmarks", "List saved stage/optic position bookmarks of this session.",
+          list_position_bookmarks, read_only=True),
         T("propose_acquisition_scan", "Propose a scan of Data acquisition: checked as there (limits, "
                                       "anti-collision), then it waits for the person's approval and runs in Data "
                                       "acquisition (its window, the Data viewer, the project's Data storage).",

@@ -187,9 +187,10 @@ class Runner:
                 self.messages.append({"role": "tool", "tool_call_id": call.get("id", ""),
                                       "name": fn.get("name", ""), "content": result})
             if images and self.cfg.get("vision", True):
+                max_px = int(self.cfg.get("image_max_px", 768) or 0)
                 parts = [{"type": "text", "text": "The figure(s) of the tool result above."}]
                 parts += [{"type": "image_url", "image_url": {"url": "data:image/png;base64," +
-                                                              base64.b64encode(png).decode("ascii")}}
+                                                              base64.b64encode(_resize_png(png, max_px)).decode("ascii")}}
                           for png in images]
                 self.messages.append({"role": "user", "content": parts})
             self._maybe_reset()
@@ -221,10 +222,13 @@ class Runner:
                 images.append(p.png)
             else:
                 texts.append(p if isinstance(p, str) else json.dumps(p, default=str))
-        if isinstance(out, dict) and isinstance(out.get("judgment"), dict) and out["judgment"].get("figure") \
-                and self.cfg.get("vision", True):
+        fig = None
+        if isinstance(out, dict):
+            fig = out.get("figure_path") or (out.get("judgment") or {}).get("figure") \
+                if isinstance(out.get("judgment"), dict) else out.get("figure_path")
+        if fig and self.cfg.get("vision", True):
             try:
-                with open(out["judgment"]["figure"], "rb") as fh:
+                with open(fig, "rb") as fh:
                     images.append(fh.read())
             except OSError:
                 pass
@@ -265,3 +269,22 @@ class Runner:
                 kept.pop(0)
             out = [head] + kept
         return out
+
+
+def _resize_png(png: bytes, max_px: int) -> bytes:
+    """Downscale a PNG image so its longest side is at most `max_px` pixels (unchanged if already smaller)."""
+    if not max_px or max_px <= 0:
+        return png
+    try:
+        import io
+        from PIL import Image as PILImage
+        with PILImage.open(io.BytesIO(png)) as img:
+            w, h = img.size
+            if max(w, h) <= max_px:
+                return png
+            img.thumbnail((max_px, max_px))
+            buf = io.BytesIO()
+            img.save(buf, format="PNG", optimize=True)
+            return buf.getvalue()
+    except Exception:                                           # noqa: BLE001 (fallback to original bytes)
+        return png

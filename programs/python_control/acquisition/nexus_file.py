@@ -251,17 +251,49 @@ def folder_answers(folder, timeout_s=10.0, to_make=False):
                     if not to_make or parent == path:
                         raise
                     path = parent
-            result["ok"] = True
+            return True, ""
         except OSError as exc:
-            result["error"] = exc
-    thread = threading.Thread(target=probe, name="nexus-folder-probe", daemon=True)
-    thread.start()
-    thread.join(float(timeout_s))
-    if thread.is_alive():
+            return False, "%s: %s" % (folder, exc)
+
+    req_q = _get_probe_queue()
+    reply_q = queue.Queue(maxsize=1)
+    req_q.put((probe, reply_q))
+    try:
+        return reply_q.get(timeout=float(timeout_s))
+    except queue.Empty:
+        _reset_probe_queue(req_q)
         return False, "%s does not answer (no reply for %g s)" % (folder, float(timeout_s))
-    if "error" in result:
-        return False, "%s: %s" % (folder, result["error"])
-    return True, ""
+
+
+_PROBE_LOCK = threading.Lock()
+_PROBE_QUEUE = None
+
+
+def _probe_loop(req_q):
+    while True:
+        fn, reply_q = req_q.get()
+        try:
+            reply_q.put(fn())
+        except Exception as exc:                            # noqa: BLE001
+            reply_q.put((False, str(exc)))
+
+
+def _get_probe_queue():
+    global _PROBE_QUEUE
+    with _PROBE_LOCK:
+        if _PROBE_QUEUE is None:
+            q = queue.Queue()
+            t = threading.Thread(target=_probe_loop, args=(q,), name="nexus-folder-probe", daemon=True)
+            t.start()
+            _PROBE_QUEUE = q
+        return _PROBE_QUEUE
+
+
+def _reset_probe_queue(old_q):
+    global _PROBE_QUEUE
+    with _PROBE_LOCK:
+        if _PROBE_QUEUE is old_q:
+            _PROBE_QUEUE = None
 
 
 def rescue_folders(config):
@@ -703,11 +735,12 @@ class NexusFile(object):
             del group[name]
         group.create_dataset(name, data=str(value))
 
-    @staticmethod
-    def _grow(group, name, value, shape=(), dtype="f8", attrs=None):
+    def _grow(self, group, name, value, shape=(), dtype="f8", attrs=None):
         """Append one row to a resizable dataset of rows of `shape`."""
         if name not in group:
-            extra = {"compression": "gzip", "compression_opts": 4} if shape else {}
+            level = int((self.config.get("nexus_file") or {}).get("compression_level", 4))
+            extra = ({"compression": "gzip", "compression_opts": max(1, min(9, level))}
+                     if shape and level > 0 else {})
             data = group.create_dataset(name, shape=(0,) + tuple(shape), maxshape=(None,) + tuple(shape),
                                         dtype=dtype, chunks=(1,) + tuple(shape) if shape else True, **extra)
             for key, item in (attrs or {}).items():

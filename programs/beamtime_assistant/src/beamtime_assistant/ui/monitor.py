@@ -341,6 +341,9 @@ class MonitorWindow(QtWidgets.QMainWindow):
             self._say("tool", payload)
         elif kind == "runner_error":
             self._say("error", payload)
+        elif kind == "positions":
+            self._reading_pos = False
+            self._show_positions(payload)
 
     def _say(self, who, text):
         colours = {"agent": "#03c", "you": "#000", "tool": "#777", "error": "#c00", "question": "#b50",
@@ -349,17 +352,30 @@ class MonitorWindow(QtWidgets.QMainWindow):
         self.chat.append(f"<span style='color:{colours.get(who, '#000')}'><b>{who}:</b> {esc}</span>")
 
     # ------------------------------------------------------------------ refresh
-    def _refresh_status(self):
-        try:
-            pos = self.a.beamline.positions()
-        except Exception:                                      # noqa: BLE001
-            pos = {}
+    def _show_positions(self, pos):
         a = self.a
         ok, why = a.beamline.can_act()
         self.info.setText(f"<b>{a.beamline.backend_name}</b> · {'can act' if ok else 'read only: ' + why} · "
                           f"data: {a.data.path}")
         self.positions.setText("\n".join(f"{k:6s} {v:10.4f}" if isinstance(v, float) else f"{k:6s} {v}"
-                                         for k, v in pos.items()))
+                                         for k, v in (pos or {}).items()))
+
+    def _refresh_status(self):
+        if getattr(self, "_reading_pos", False):
+            return
+        self._reading_pos = True
+
+        def _work():
+            try:
+                pos = self.a.beamline.positions()
+            except Exception:                                  # noqa: BLE001
+                pos = {}
+            try:
+                self.bridge.event.emit("positions", pos)
+            except RuntimeError:
+                pass
+        import threading
+        threading.Thread(target=_work, name="monitor-positions", daemon=True).start()
 
     def _refresh_all(self):
         exp = self.a.exp

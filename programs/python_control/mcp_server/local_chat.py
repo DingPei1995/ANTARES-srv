@@ -107,6 +107,22 @@ class Client(object):
             raise LLMError("unexpected answer of the model server: %s" % str(content)[:300])
 
 
+def policy_tier(tool, arguments):
+    """Return 'auto', 'approve', or 'blocked' for a local-chat tool call."""
+    args = arguments if isinstance(arguments, dict) else {}
+    if tool == "scan_dry_run":
+        return "auto"
+    if tool == "control_scan" and str(args.get("action") or "").lower() == "stop":
+        return "auto"
+    if tool == "start_homing":
+        return "blocked"
+    if tool == "emergency_action" and str(args.get("action") or "").lower() != "stop_all_motors":
+        return "blocked"
+    if tool in ACTING:
+        return "approve"
+    return "auto"
+
+
 class Chat(object):
     """One conversation. ask(question) -> bool is how the program asks the person before a call that acts."""
 
@@ -120,7 +136,7 @@ class Chat(object):
         self.calls = []                                 # (tool, arguments, sent?) of this conversation
 
     def run(self, tool, arguments):
-        """A call of the model, with the person's yes first when it acts. The result as text for the model."""
+        """A call of the model, governed by policy_tier (auto / approve / blocked). Returns JSON text for the model."""
         arguments = arguments if isinstance(arguments, dict) else {}
         if tool == "run_tool":
             tool, arguments = arguments.get("tool"), arguments.get("arguments") or {}
@@ -129,7 +145,12 @@ class Chat(object):
                     arguments = json.loads(arguments)
                 except ValueError:
                     arguments = {}
-        if tool in ACTING:
+        tier = policy_tier(tool, arguments)
+        if tier == "blocked":
+            self.calls.append((tool, arguments, False))
+            return json.dumps({"refused_by_policy": True, "sent": False,
+                               "note": "%s is blocked in automated chat (perform it by hand in Python Control)." % tool})
+        if tier == "approve":
             question = "Run %s %s? This acts (on the beamline or the program). [y/N] " % (
                 tool, json.dumps(arguments, ensure_ascii=False))
             if not self.ask(question):

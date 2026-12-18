@@ -23,13 +23,15 @@ commands and set-points the interface offers can be used.
 Working rules: call `get_status` first; run `scan_dry_run` before `start_scan`; an error says what
 was wrong -- read it rather than retrying; never go around the read-only switch.
 
-## 1. MCP tools (55)
+## 1. MCP tools (57)
 
 `*` = required. **acts**: changes something (beamline, interface state, a scan); the others only read.
 
 | Tool | | Arguments | What it does |
 |---|---|---|---|
 | `get_status` | reads | - | Backend (simulation or Tango), read-only switch, and whether agents may act. |
+| `get_beamline_snapshot` | reads | - | Single-call compact health snapshot for small LLMs: status, current optics, exclusive groups, scan state, key stage/optic motors, photon energy, analyser, and vacuum alerts. Read-only. |
+| `dry_run_write` | reads | `device*` (string), `attribute*` (string), `value*` | Check whether writing `value` to `device/attribute` would pass interlock, scan_guard, motor limits, and anti-collision WITHOUT sending anything to the beamline. Read-only. |
 | `get_read_errors` | reads | - | Reads that fail right now (device, item, cause, hint). Same as logs/tango_read_errors.log. Sends nothing. |
 | `get_connection_test` | reads | `all_devices` (boolean) | Result of the last read-only Tango test (tools/readonly_test.py): which devices, attributes and commands of the interface do not exist or cannot be read. Does not start the test. |
 | `get_tango_tools` | reads | - | Java tools used by the interface (ATK buttons, Jive, Astor): TangoRoot folder, Java, jars found, and the result of the last ATK connection test (tools/atk_test.py). Starts nothing. |
@@ -137,6 +139,7 @@ POST /api/devices/<domain>/<family>/<member>/attributes/<attribute>  body: {"val
 | `analyser_readings(image=False)` | Everything the Analyser page shows, read now (reading only), grouped as on the front panel of GenAcqTE.vi: acquisition, region parameters, deflectors, detector window and parameters, scales, lists. image=True adds the image now: shape (slices x energy steps), axes, total, EDC. |
 | `axis_of(device, attribute)` | The axis of config/acquisition.json (motors.axes) on device/attribute, or None. |
 | `beamline_scan()` | What runs on the beamline: the ScanServer state (busy = a scan this program did not start, e.g. from COOX; scans of this program are then refused). Read only. |
+| `beamline_snapshot()` | Compact single-call snapshot of the beamline for small local LLMs: status, optics, exclusive groups, scan state, key stage/optic motors, photon energy, analyser state, and vacuum health summary. |
 | `command(device, name, argument=None)` | - |
 | `connection_test_report(errors_only=True)` | Result of the last run of tools/readonly_test.py (it is not started from here). |
 | `data_browse(folder='')` | One folder of the connected project: its subfolders and its files (newest first). Read only. |
@@ -148,6 +151,7 @@ POST /api/devices/<domain>/<family>/<member>/attributes/<attribute>  body: {"val
 | `data_format_set(snapshot=None, per_point=None, add=None, remove=None)` | Change the lists for the next scans: snapshot / per_point replace a list (["device/attribute", ...]); add / remove: {"per_point": [...], "snapshot": [...]} change it item by item. Only attributes that exist are kept (checked by reading them once). Not during a scan (the file of a scan cannot change). |
 | `data_set_folder(folder, prefix=None)` | The folder of the new files inside the project (made if new, e.g. 2026/Run5/Sample_A) and the start of their names (default: the last part of the folder). |
 | `dry_run_actions(last=200)` | Every action of the last dry run (scan_dry_run / scan_list with dry_run), newest last. Dry runs no longer go to the Data viewer: this is where their list is. |
+| `dry_run_write(device, attribute, value)` | Check whether writing `value` to `device/attribute` would pass interlock, scan_guard, motor limits, and anti-collision WITHOUT sending anything to the beamline. |
 | `emergency()` | The two emergency actions (priority: close front end, then stop all motors) and their targets. |
 | `emergency_do(kind)` | ACTS: "close_front_end" or "stop_all_motors". Needs the same permission as any command. |
 | `equipment(section=None, type=None, vacuum_only=False)` | - |

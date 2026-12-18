@@ -27,7 +27,7 @@ date; hostname; echo "repository: $REPO ($(git -C "$REPO" log -1 --format='%h %a
     || echo "not a git clone: downloaded as a zip?"))"
 echo "TANGO_HOST=$TANGO_HOST DISPLAY=$DISPLAY"
 echo "access switch (~/.antares_access): $(head -c 20 "$HOME/.antares_access" 2>/dev/null | tr -d '[:space:]' || true)" \
-     "(missing or not 'write' = read only; check.sh itself always reads only)"
+     "(missing or 'write' = write, 'read' = read only; check.sh itself always reads only)"
 git -C "$REPO" status --short 2>/dev/null | head -20
 cat "$REPO/UPSTREAM.md" 2>/dev/null | grep '^| `programs'
 

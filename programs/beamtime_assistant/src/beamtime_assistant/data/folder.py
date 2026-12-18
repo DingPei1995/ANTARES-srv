@@ -84,7 +84,15 @@ class DataFolder:
     def guess_kind(path: str) -> str | None:
         """Kind of a file without reading its data (result files: their "scan"; NeXus: None = unknown)."""
         if path.lower().endswith(".json"):
+            import re
             try:
+                with open(path, "r", encoding="utf-8") as fh:
+                    chunk = fh.read(4096)
+                m = re.search(r'"scan"\s*:\s*"([^"]+)"', chunk)
+                if m:
+                    return SCAN_KIND.get(m.group(1))
+                if len(chunk) < 4096:
+                    return None
                 with open(path, "r", encoding="utf-8") as fh:
                     head = json.load(fh)
                 return SCAN_KIND.get(head.get("scan"))

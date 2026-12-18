@@ -243,11 +243,20 @@ class ProjectFiles(QtWidgets.QDialog):
 
     # ---- the data connection -----------------------------------------------------------------------------------
     def _ask(self, op, **fields):
+        if getattr(self, "_in_ask", False):
+            raise RuntimeError("A Ruche request is already in progress.")
+        self._in_ask = True
+        self.setEnabled(False)
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         try:
             return ruche_link().ask(self.state, op, timeout=120, tick=QtWidgets.QApplication.processEvents, **fields)
         finally:
             QtWidgets.QApplication.restoreOverrideCursor()
+            self._in_ask = False
+            try:
+                self.setEnabled(True)
+            except RuntimeError:                        # dialog closed while waiting
+                pass
 
     def load_folders(self):
         """Every folder of the project into the path line (one request; folders only)."""

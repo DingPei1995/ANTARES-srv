@@ -293,7 +293,20 @@ class TangoBackend(object):
     def read_state(self, device):
         proxy = self._proxy(device)
         self.stats["reads"] += 1
-        return str(proxy.state()), proxy.status()
+        state = str(proxy.state())
+        key = device.lower()
+        now = time.time()
+        with self._lock:
+            cache = getattr(self, "_status_cache", None)
+            if cache is None:
+                cache = self._status_cache = {}
+            cached = cache.get(key)
+        if cached is not None and cached[0] == state and now - cached[2] < 10.0:
+            return state, cached[1]
+        status = proxy.status()
+        with self._lock:
+            self._status_cache[key] = (state, status, now)
+        return state, status
 
     def read_attribute(self, device, attribute):
         tango = self.tango

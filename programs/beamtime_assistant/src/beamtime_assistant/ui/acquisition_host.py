@@ -242,15 +242,20 @@ class AcquisitionHost:
         return [c["key"] for c in window["cards"] if not c["key"].startswith("@") and not c["staff"]
                 and c["key"] in manager.scans and not manager.scans[c["key"]].queue_only]
 
-    def agent_scans(self) -> list:
+    def agent_scans(self, scan: str | None = None) -> list:
         """The scans with their fields (key, label, type, default, choices), their tables (columns) and the
-        parameters last used in their windows."""
+        parameters last used in their windows. Pass `scan` to return only that scan's full schema."""
         from ui.scan_page import remembered
         manager = self.context().scans
+        allowed = self.agent_scan_ids()
+        if scan is not None and scan not in allowed:
+            raise ValueError(f"No scan {scan!r} for the agent. Scans: {', '.join(allowed)}")
         last = remembered()
         out = []
         for schema in manager.describe(include_queue_only=False):
-            if schema["id"] not in self.agent_scan_ids():
+            if schema["id"] not in allowed:
+                continue
+            if scan is not None and schema["id"] != scan:
                 continue
             fields = [{k: f[k] for k in ("key", "label", "type", "default", "choices", "group") if k in f}
                       for f in schema["fields"]]
@@ -271,6 +276,16 @@ class AcquisitionHost:
         out.update(opened=self.is_open(), data_connected=self.connected(), data_required=self.required(),
                    log=list(status.get("log") or [])[-8:])
         return out
+
+    def agent_wait(self, timeout_s: float = 300.0, poll_s: float = 0.5) -> dict:
+        """Wait until the running Data acquisition scan finishes (or timeout_s expires) and return its state."""
+        import time as _time
+        deadline = _time.monotonic() + max(0.0, float(timeout_s))
+        while self.ctx is not None and self.ctx.scans.is_busy():
+            if _time.monotonic() >= deadline:
+                return dict(self.agent_state(), timed_out=True)
+            _time.sleep(max(0.05, float(poll_s)))
+        return dict(self.agent_state(), timed_out=False)
 
     def agent_check(self, scan_id: str, parameters: dict | None) -> dict:
         """The parameters of a proposed scan: those given, the others as last used in its window (else the
@@ -305,7 +320,7 @@ class AcquisitionHost:
         out = manager.start(scan_id, parameters)
         self.opener.show_scan.emit(scan_id)
         return {"state": "done", "started": scan_id, "total": out.get("total") if isinstance(out, dict) else None,
-                "note": "The scan runs in Data acquisition: follow it with acquisition_state."}
+                "note": "The scan runs in Data acquisition: follow it with wait_acquisition_scan or acquisition_state."}
 
     def agent_stop(self) -> dict:
         if self.ctx is not None and self.ctx.scans.is_busy():

@@ -12,6 +12,20 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-17
 
+- **Performance optimizations (Category 4) and local-LLM automation features (Category 5) on `test` branch**:
+  - `python_control`: deduplicate failed-device emits in `Poller._loop()` (`poller.py`) and cache steady-state
+    `proxy.status()` for 10 s (`backend_tango.py`); reuse a persistent folder-probe worker thread and support
+    configurable `nexus_file.compression_level` (`nexus_file.py`); throttle dry-run status emits to 10 Hz (`engine.py`);
+    align `check.sh` access-switch message with `run.sh`; add `get_beamline_snapshot` and read-only `dry_run_write`
+    tools (`api/service.py`, `mcp_server/server.py`, `mcp_server/API.md`); add 3-tier `policy_tier()` (`auto` /
+    `approve` / `blocked`) to `mcp_server/local_chat.py`.
+  - `beamtime_assistant`: move `MonitorWindow._refresh_status()` and `GotoPanel.refresh()` Tango reads off the Qt GUI
+    thread (`ui/monitor.py`, `ui/move_measure.py`); guard `ProjectFiles._ask()` against re-entrancy (`viewer_side.py`);
+    speed up `DataFolder.guess_kind()` with 4 KB head read (`data/folder.py`); add `acquisition_scans(scan=...)`
+    filter, `wait_acquisition_scan`, `inspect_nexus_file`, `save_position_bookmark`, `list_position_bookmarks`, and
+    envelope warnings in `propose_acquisition_scan` (`ui/acquisition_host.py`, `agent/tools.py`, `agent/API.md`);
+    implement `image_max_px` PNG downscaling and `figure_path` auto-attachment (`agent/runner.py`); add atomic
+    `save_checkpoint` / `load_checkpoint` and position bookmarks (`loop/experiment.py`).
 - **Safety gate, concurrency, and lifecycle fixes (M1-M12) on `test` branch**:
   - `python_control`: fail-closed anti-collision preflight when required stage/optic axes are unreadable (`preflight.py`);
     unconditional cross-process `scan_lock.request_stop()` on `STOP ALL MOTORS` (`emergency.py`); lock `_configs` and

@@ -52,6 +52,11 @@ def _tool(name, description, properties=None, required=()):
 
 TOOLS = [
     _tool("get_status", "Backend (simulation or Tango), read-only switch, and whether agents may act."),
+    _tool("get_beamline_snapshot", "Single-call compact health snapshot for small LLMs: status, current optics, "
+          "exclusive groups, scan state, key stage/optic motors, photon energy, analyser, and vacuum alerts. Read-only."),
+    _tool("dry_run_write", "Check whether writing `value` to `device/attribute` would pass interlock, scan_guard, "
+          "motor limits, and anti-collision WITHOUT sending anything to the beamline. Read-only.",
+          {"device": DEVICE, "attribute": {"type": "string"}, "value": {}}, ["device", "attribute", "value"]),
     _tool("get_read_errors", "Reads that fail right now (device, item, cause, hint). Same as logs/tango_read_errors.log. "
           "Sends nothing."),
     _tool("get_connection_test", "Result of the last read-only Tango test (tools/readonly_test.py): which devices, "
@@ -300,6 +305,10 @@ def _call(service, name, a):
         return service.scan_list_file(a["path"], a["steps"])
     if name == "get_status":
         return service.status()
+    if name == "get_beamline_snapshot":
+        return service.beamline_snapshot()
+    if name == "dry_run_write":
+        return service.dry_run_write(a["device"], a["attribute"], a["value"])
     if name == "get_read_errors":
         return service.read_errors()
     if name == "get_connection_test":
