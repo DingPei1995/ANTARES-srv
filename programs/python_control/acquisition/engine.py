@@ -705,15 +705,38 @@ class ScanContext(object):
             if getattr(self, "counter", None) is not None:
                 self.counter.off_wait_s += time.time() - began
 
+    def _moving_states(self):
+        return {s.upper() for s in self.config["motors"].get("moving_states", ["MOVING", "RUNNING"])}
+
+    def _wait_not_moving(self, axis, device, why):
+        """Waits until `device` leaves moving_states before a position write (e.g. PowerPMAC DISABLE -> MOVING)."""
+        motors = self.config["motors"]
+        limit = float(motors.get("move_timeout_s", 120))
+        start = time.time()
+        self.say("%s is MOVING (%s): waiting until it stops before writing, at most %.0f s" % (axis, why, limit))
+        while True:
+            self.checkpoint()
+            state = self._state_of(device)
+            if state is not None and state not in self._moving_states():
+                return state
+            if time.time() - start > limit:
+                raise ScanError("%s stayed MOVING for more than %.0f s before writing: the scan stopped here."
+                                % (axis, limit))
+            time.sleep(float(motors.get("poll_s", 0.2)))
+
     def _ready(self, axis, device, why):
-        """Before a write: OFF -> switched ON; DISABLE -> waited for (and switched ON if it goes OFF meanwhile)."""
+        """Before a write: OFF -> switched ON; DISABLE / MOVING -> waited for."""
         for _ in range(int(self.config["motors"].get("on_retries", 2)) + 1):
             state = self._state_of(device)
+            if state in self._moving_states():
+                state = self._wait_not_moving(axis, device, why)
             if state in self._off_states():
                 state = self._switch_on(axis, device)
             if state in self._disabled_states():
                 state = self._wait_enabled(axis, device, why)
-            if state not in self._off_states():
+            if state in self._moving_states():
+                state = self._wait_not_moving(axis, device, why)
+            if state not in self._off_states() and state not in self._disabled_states() and state not in self._moving_states():
                 return
         raise ScanError("%s keeps going OFF: the scan stopped here. Check the motor in its ATK panel." % axis)
 
@@ -777,12 +800,16 @@ class ScanContext(object):
                                         % (axis, value, transient_attempts, errors_short(exc)))
                     continue
                 text = str(exc)
-                off = self._state_of(device) in self._off_states()
-                if ("DISABLE" not in text.upper() and not off) or disable_attempts >= tries:
+                upper = text.upper()
+                state = self._state_of(device)
+                off = state in self._off_states()
+                moving = state in self._moving_states() or "IN MOVING STATE" in upper
+                if ("DISABLE" not in upper and not off and not moving) or disable_attempts >= tries:
                     raise
                 disable_attempts += 1
                 self._ready(axis, device, "refused the position: %s" % (
-                    "OFF" if off else "not writable in DISABLE state" if "not writable" in text else "DISABLE"))
+                    "OFF" if off else "MOVING" if moving
+                    else "not writable in DISABLE state" if "not writable" in text else "DISABLE"))
 
     def _written_anyway(self, axis, device, exc, lost):
         """A position write that failed with a connection error (timeout...): it may have arrived. Wait until the

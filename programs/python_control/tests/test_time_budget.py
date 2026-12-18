@@ -98,16 +98,23 @@ def budget_tests():
     cfg = m.config
     spem, mapcut = m.scans["spem"], m.scans["map_cut"]
     fine = spem.clean(dict(FINE), cfg)
-    check("open: Map/Cut and the PI SPEM; not the rough SPEM, Focus, Photon Energy",
-          time_budget.is_open(cfg, "map_cut") and time_budget.is_open(cfg, "spem", {"mode": "fine"})
+    check("open: Map/Cut only (SPEM shows Estimated time instead of Time budget)",
+          time_budget.is_open(cfg, "map_cut") and not time_budget.is_open(cfg, "spem", {"mode": "fine"})
           and not time_budget.is_open(cfg, "spem", {"mode": "rough"}) and not time_budget.is_open(cfg, "focus")
           and not time_budget.is_open(cfg, "photon_energy"))
     est = time_budget.estimate(spem, fine, cfg)
-    check("estimate: 441 points x (100 ms + 0.15 s default)", est["points"] == 441 and abs(est["total_s"] - 441 * 0.25)
-          < 1e-6 and est["source"] == "default", est)
+    check("estimate (fine SPEM): 441 points x (100 ms + 0.25 s default)", est["points"] == 441
+          and abs(est["total_s"] - 441 * 0.35) < 1e-6 and est["source"] == "default", est)
+    rough_params = spem.clean(dict(FINE, mode="rough", x_from=-1.0, x_to=1.0, x_step=0.2,
+                                   y_from=34.0, y_to=35.0, y_step=0.5), cfg)
+    est_r = time_budget.estimate(spem, rough_params, cfg)
+    check("estimate (rough SPEM): 11 S-T lines x 25 s + 33 pts x 0.4 s + 3.3 s measure",
+          est_r["lines"] == 11 and est_r["points"] == 33
+          and abs(est_r["total_s"] - (3.3 + 11 * 25.0 + 33 * 0.4)) < 1e-6
+          and est_r["source"] == "measured on srv12", est_r)
     changed, result, note = time_budget.fit(spem, fine, cfg, 3600, "n_scans")
     check("SPEM, 1 h: Nb scans (frames) raised, the step time stays 100 ms",
-          changed["step_time_ms"] == 100 and changed["n_scans"] == 80 and abs(result["total_s"] - 3600) < 60,
+          changed["step_time_ms"] == 100 and changed["n_scans"] == 79 and abs(result["total_s"] - 3600) < 60,
           (changed["step_time_ms"], changed["n_scans"], result["total_s"]))
     changed, result, note = time_budget.fit(spem, fine, cfg, 3600, "points")
     check("SPEM, 1 h by the points: finer steps, frames and step time unchanged", changed["step_time_ms"] == 100
@@ -263,27 +270,24 @@ def ui_tests():
     check("Map/Cut Fit, a region without its DeflX step: said, nothing changed", said and "region(s) 2" in said[0]
           and page.form.values()["regions"] == before, said)
     spem = win.ensure_page("spem")
+    check("SPEM: no Time budget row, has live Estimated time card instead",
+          not hasattr(spem, "budget_time") and hasattr(spem, "estimated_time_label"))
+    spem.form.set_values(dict(FINE, mode="rough", x_from=-1.0, x_to=1.0, x_step=0.2,
+                              y_from=34.0, y_to=35.0, y_step=0.5))
+    rough_est = spem.estimate()
+    check("SPEM rough: Estimated time shows S-T lines incl. DISABLE and step hint",
+          "S-T 11 lines incl. DISABLE" in rough_est
+          and "S-T 11 lines incl. DISABLE" in spem.estimated_time_label.text()
+          and "increase S-T step" in spem.estimated_time_label.text(),
+          (rough_est, spem.estimated_time_label.text()))
     spem.form.set_values(dict(FINE))
-    spem.budget_time.setValue(60)
-    spem.fit_budget()
-    values = spem.form.values()
-    check("SPEM (fine) Fit: Nb scans 80, step time 100", int(values["n_scans"]) == 80
-          and float(values["step_time_ms"]) == 100.0, (values["n_scans"], values["step_time_ms"]))
-    said = []
-    original = scan_page.QMessageBox.information
-    scan_page.QMessageBox.information = staticmethod(lambda *a, **k: said.append(a[2]))
-    try:
-        spem.form.set_values({"mode": "rough"})
-        result = spem.fit_budget()
-    finally:
-        scan_page.QMessageBox.information = original
-    check("SPEM rough: refused, said why (the rough motors are being recorded)", result is None and said
-          and "rough motors" in said[0], said)
-    spem.form.set_values(dict(FINE))
-    check("SPEM: the estimate line includes the moves and readout", "with the moves and readout" in spem.estimate(),
-          spem.estimate())
+    fine_est = spem.estimate()
+    check("SPEM fine: Estimated time includes moves and readout",
+          "with the moves and readout" in fine_est and "moves / readout" in spem.estimated_time_label.text(),
+          (fine_est, spem.estimated_time_label.text()))
     focus = win.ensure_page("focus")
-    check("Focus: no time budget (rough motors)", not hasattr(focus, "budget_time"))
+    check("Focus: no time budget and no SPEM estimated time card",
+          not hasattr(focus, "budget_time") and not hasattr(focus, "estimated_time_label"))
     win.force_close = True
     win.close()
     poller.stop()

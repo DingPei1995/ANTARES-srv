@@ -21,9 +21,10 @@ DISABLE during long scans: it is opened once scan_timing.py's records and tools/
 import copy
 import math
 
-SCANS = ("map_cut", "spem")                             # the only scans with a time budget
-DEFAULTS = {"open": ["map_cut", "spem:fine"],
-            "overhead_s": {"map_cut": 0.3, "spem:fine": 0.15, "spem:rough": 1.0, "default": 0.3}}
+SCANS = ("map_cut", "spem")                             # Map/Cut: time budget; SPEM: live estimated time
+DEFAULTS = {"open": ["map_cut"],
+            "overhead_s": {"map_cut": 0.3, "spem:fine": 0.25, "spem:rough": 0.4, "default": 0.3},
+            "rough_line_s": 25.0}                       # S-T move + DISABLE wait per line (srv12 2026-12-18)
 ADJUST = (("n_scans", "Nb scans"), ("points", "Points"))
 ADJUST_HELP = {"n_scans": "the number of frames (Nb scans); the step time stays as it is",
                "points": "the number of points (the steps of both axes); the ranges stay"}
@@ -56,16 +57,46 @@ def overhead(config, scan_id, params, records=()):
     from . import scan_timing
     learned = scan_timing.overhead_per_point(records, scan_id, params.get("mode") if scan_id == "spem" else None)
     if learned is not None:
-        n = sum(1 for r in records if r.get("scan") == scan_id and r.get("state") == "finished")
+        n = sum(1 for r in records if r.get("scan") == scan_id and r.get("state") == "finished"
+                and (scan_id != "spem" or r.get("mode") == params.get("mode")))
         return max(0.0, learned), "learned from %d scan(s)" % n
     spec = config_of(config)["overhead_s"]
     return float(spec.get(key_of(scan_id, params), spec.get(scan_id, spec["default"]))), "default"
 
 
+def rough_line_overhead(config, records=(), minimum=3):
+    """(seconds per S-T line including DISABLE waits, source) for a rough SPEM."""
+    values = []
+    for r in records:
+        if r.get("scan") == "spem" and r.get("mode") == "rough" and r.get("state") == "finished":
+            st = (r.get("rough") or {}).get("S-T") or {}
+            moves = int(st.get("moves") or 0)
+            if moves > 0:
+                values.append((float(st.get("seconds") or 0.0) + float(r.get("disable_wait_s") or 0.0)) / moves)
+    if len(values) >= minimum:
+        values.sort()
+        return max(0.0, values[len(values) // 2]), "learned from %d scan(s)" % len(values)
+    return float(config_of(config).get("rough_line_s", DEFAULTS["rough_line_s"])), "measured on srv12"
+
+
 def estimate(scan, params, config, records=()):
-    """{"points", "measure_s", "overhead_s", "per_point_s", "total_s", "source"} of the cleaned params."""
+    """{"points", "measure_s", "overhead_s", "per_point_s", "total_s", "source"} of the cleaned params.
+    For a rough SPEM, includes S-T line moves + DISABLE waits (lines x rough_line_s) plus S-Z point moves."""
     points = int(scan.count(params))
     measure = float(scan.acquisition_seconds(params, config) or 0.0)
+    if scan.id == "spem" and params.get("mode") == "rough":
+        from .scans import frange
+        lines = len(frange(params["x_from"], params["x_to"], params["x_step"]))
+        line_s, source = rough_line_overhead(config, records)
+        point_s = float(config_of(config)["overhead_s"].get("spem:rough", DEFAULTS["overhead_s"]["spem:rough"]))
+        line_total = lines * line_s
+        point_total = points * point_s
+        motor_total = line_total + point_total
+        return {"points": points, "lines": lines, "measure_s": measure,
+                "line_s": line_s, "line_total_s": line_total,
+                "point_s": point_s, "point_total_s": point_total,
+                "per_point_s": motor_total / max(1, points), "overhead_s": motor_total,
+                "total_s": measure + motor_total, "source": source}
     per, source = overhead(config, scan.id, params, records)
     return {"points": points, "measure_s": measure, "per_point_s": per, "overhead_s": per * points,
             "total_s": measure + per * points, "source": source}

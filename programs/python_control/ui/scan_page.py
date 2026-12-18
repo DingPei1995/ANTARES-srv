@@ -1119,9 +1119,14 @@ class ScanPage(QWidget):
             self._nexus_timer.start(2000)
             self._show_nexus_name()
         body.addWidget(self.run)
-        budget = self._budget_row()                     # the time budget (Map/Cut, the PI SPEM)
+        budget = self._budget_row()                     # Map/Cut: time budget; SPEM: live estimated time
         if budget is not None:
             body.addWidget(budget)
+            if hasattr(self, "estimated_time_label"):
+                try:
+                    self.estimate()
+                except Exception:                       # noqa: BLE001
+                    pass
         # 1. the analyser as it is now (the same panel in every analyser scan window)
         self.analyser_panel = None
         if analyser:
@@ -1417,17 +1422,32 @@ class ScanPage(QWidget):
         if seconds:
             text += ";  measuring alone about %s (the moves add to it; the time left is shown during the scan)" \
                 % hms(seconds)
-        try:                                            # the time budget's estimate: with the moves and readout
+        try:                                            # total time estimate: with moves, DISABLE waits and readout
             from acquisition import time_budget
-            if time_budget.is_open(self.manager.config, scan.id, params):
+            if scan.id == "spem" or time_budget.is_open(self.manager.config, scan.id, params):
                 est = time_budget.estimate(scan, params, self.manager.config, self._timing_records())
-                text += ";  with the moves and readout about %s (%.2f s per point, %s)" % (
-                    hms(est["total_s"]), est["per_point_s"], est["source"])
+                if scan.id == "spem" and params.get("mode") == "rough":
+                    detail = (
+                        "about %s  (measuring %s + S-T %d lines incl. DISABLE %s + S-Z moves %s; %.0f s/line, %s)"
+                        % (hms(est["total_s"]), hms(est["measure_s"]), est["lines"], hms(est["line_total_s"]),
+                           hms(est["point_total_s"]), est["line_s"], est["source"])
+                    )
+                    text += ";  estimated total %s" % detail
+                    if hasattr(self, "estimated_time_label"):
+                        self.estimated_time_label.setText(detail + " — increase S-T step to shorten")
+                else:
+                    detail = "about %s  (measuring %s + moves / readout %s; %.2f s/pt, %s)" % (
+                        hms(est["total_s"]), hms(est["measure_s"]), hms(est["overhead_s"]),
+                        est["per_point_s"], est["source"])
+                    text += ";  with the moves and readout about %s (%.2f s per point, %s)" % (
+                        hms(est["total_s"]), est["per_point_s"], est["source"])
+                    if hasattr(self, "estimated_time_label"):
+                        self.estimated_time_label.setText(detail)
         except Exception:                               # noqa: BLE001 (the line above stays)
             pass
         return text
 
-    # ---- the time budget (acquisition/time_budget.py): the scan set by the time it may take ---------------------
+    # ---- the time budget (Map/Cut) and live estimated time (SPEM) -----------------------------------------------
     def _timing_records(self):
         """The scan timing records (scan_timing.py), read again at most once a minute."""
         import time as _time
@@ -1439,10 +1459,23 @@ class ScanPage(QWidget):
         return cached[1]
 
     def _budget_row(self):
-        """'Time budget': the time the scan may take; Fit changes the number of frames (Nb scans; the step time
-        stays) or, for a SPEM, the number of points. Shown for the scans of time_budget.open only."""
+        """Map/Cut: 'Time budget' (Fit changes Nb scans). SPEM: read-only live 'Estimated time' including S-T moves
+        and DISABLE waits (owner 2026-12-18: rough SPEM duration is governed by S-T steps, not Nb scans)."""
         from acquisition import time_budget
         sid = self.schema["id"]
+        if sid == "spem":
+            frame = QFrame()
+            frame.setObjectName("card")
+            row = QHBoxLayout(frame)
+            row.setContentsMargins(10, 6, 10, 6)
+            row.setSpacing(8)
+            row.addWidget(label("Estimated time", "rowName",
+                                "Estimated total scan time including stage moves and S-T DISABLE waits "
+                                "(~25 s per S-T line measured on srv12) or PI moves and readout."))
+            self.estimated_time_label = label("", "muted")
+            self.estimated_time_label.setWordWrap(True)
+            row.addWidget(self.estimated_time_label, 1)
+            return frame
         if not any(k == sid or k.startswith(sid + ":") for k in time_budget.config_of(self.manager.config)["open"]):
             return None
         from PyQt5.QtWidgets import QSpinBox
@@ -1454,10 +1487,9 @@ class ScanPage(QWidget):
         row = QHBoxLayout()
         lines.addLayout(row)
         row.addWidget(label("Time budget", "rowName", "The time this scan may take, in minutes: 'Fit' sets the "
-                            "number of frames (Nb scans; the step time stays as it is)%s. Estimate: measuring time + "
-                            "the time per point of the moves and readout (learned from the scans made, else a "
-                            "default)." % (", or for a SPEM the number of points" if sid == "spem" else
-                                           "; the DeflX range and step are asked first")))
+                            "number of frames (Nb scans; the step time stays as it is); the DeflX range and step "
+                            "are asked first. Estimate: measuring time + the time per point of the moves and "
+                            "readout (learned from the scans made, else a default)."))
         self.budget_time = QSpinBox()                   # minutes, numbers only (owner 2026-12-16)
         self.budget_time.setRange(1, 6000)
         self.budget_time.setValue(60)

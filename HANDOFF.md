@@ -16,14 +16,10 @@ remove them.
 
 **Two server tests waiting (updated 2026-12-18), one double-click runs them ("ANTARES server test"):**
 - `test_m1a_lock.sh` (WITH beam; without, it only checks that nothing moves).
-- `test_scan_timing.sh` (no beam; defaults to `--motors-only` while the analyser is under maintenance: runs rough SPEMs in 1 mm S-T windows at -4, -2, +2, +4 and a 5 x 5 PI SPEM using `SimulatedAnalyser`, without contacting `i12-m-cx1/ex/mbs` or writing to `~/.antares_supervision/scan_timing.jsonl`; once the analyser is back, choose `all` or `analyser` to measure Fixed / Swept).
-- `test_motor_disable.sh` (done srv12 2026-12-18, archived to `tools/archive/`): `PowerPMAC` `Motor[10]` had `I2tSet = I2tTrip = I2tFault = 0` (not thermal I2t protection); S-T entered `DISABLE` after **every single move** (24/24 passes across 0.2 / 0.1 / 0.05 mm steps, and after 1 step even with 5 s rests). Negative side: 12.30 s/mm, mean DISABLE 20 s; positive side: 24.21 s/mm, mean DISABLE 29 s (range 5.1-78.7 s). Upload the `scan_timing` report next; then the swept step count (once the analyser returns), the per-point times and the DISABLE rule go into the code, and `test_scan_timing.sh` to `tools/archive/`.
+- `test_scan_timing.sh` (motors-only part done srv12 2026-12-18 across S-T steps 0.2 / 0.1 / 0.05 mm: rough SPEM averaged 34.8 / 12.6 / 26.5 s per S-T line including 10-39 s DISABLE per line, plus 0.36 s per S-Z point; PI SPEM 5 x 5 averaged 0.20-0.22 s per point with 0 s DISABLE; fixed `PowerPMACAxis::write_position` `MOVING`-state race in `engine.py`; kept in `tools/` until the analyser returns from maintenance so `analyser` Fixed / Swept can be measured).
+- `test_motor_disable.sh` (done srv12 2026-12-18, archived to `tools/archive/`): `PowerPMAC` `Motor[10]` had `I2tSet = I2tTrip = I2tFault = 0` (not thermal I2t protection); S-T entered `DISABLE` after **every single move** (24/24 passes across 0.2 / 0.1 / 0.05 mm steps, and after 1 step even with 5 s rests). Negative side: 12.30 s/mm, mean DISABLE 20 s; positive side: 24.21 s/mm, mean DISABLE 29 s (range 5.1-78.7 s). Check with SOLEIL motion/ECA staff whether the controller PLC / driver lockout on `pbr/ca/bai.1317-mos.2` `Motor[10]` can be safely shortened.
 
-**Time budget and scan timing (2026-12-16):** try "Time budget" in Map/Cut and a fine SPEM (minutes, Fit: Nb
-scans changed, step time kept; Map/Cut asks the DeflX first); compare the time shown with the real one. Every real
-scan now adds a record to `~/.antares_supervision/scan_timing.jsonl`; after some weeks of rough scans (rough SPEM,
-Focus, Motor scan, Photon Energy) run `cd programs/python_control && python -m acquisition.scan_timing`: when the
-conversion predicts well, add those scans to `time_budget.open` (and their per-point costs to the estimate).
+**Time budget and SPEM Estimated time (updated 2026-12-18):** Map/Cut keeps "Time budget" (minutes, Fit changes Nb scans, step time kept; DeflX asked first). On the SPEM page, "Time budget" is replaced by a live "Estimated time" card showing total duration including S-T moves + DISABLE waits (~25 s/line + 0.4 s/pt, from srv12) or PI moves/readout (~0.25 s/pt). Every real scan still adds a record to `~/.antares_supervision/scan_timing.jsonl`.
 
 **MEASURE THE GOLD FERMI-EDGE CALIBRATION (2026-12-16, owner's next step):** on gold, with the lens mode and pass
 energy of the photon-energy scans, the kinetic energy of the Fermi edge at several photon energies over their

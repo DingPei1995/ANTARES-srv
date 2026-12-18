@@ -12,6 +12,20 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ## 2026-12-18
 
+- **SPEM page: replace Time budget with live Estimated time (based on srv12 `scan_timing` results)**:
+  - `programs/python_control/config/acquisition.json` & `acquisition/time_budget.py`: remove `"spem:fine"` from
+    `time_budget.open` (Time budget + Fit stays on Map/Cut only); add `rough_line_s: 25.0` (S-T move + DISABLE wait
+    per line) and update `overhead_s` (`spem:fine: 0.25`, `spem:rough: 0.4`) from the three srv12 motors-only
+    `scan_timing` runs (step 0.2 / 0.1 / 0.05 mm: rough SPEM 34.8 / 12.6 / 26.5 s per S-T line, S-Z 0.36 s/pt;
+    PI SPEM 0.20-0.22 s/pt, 0 s DISABLE).
+  - `programs/python_control/ui/scan_page.py`: replace the Time budget row on the SPEM page with a read-only live
+    **Estimated time** card showing total scan duration including S-T line moves + DISABLE waits (with a hint to
+    increase S-T step to shorten) or PI moves and readout; update `tests/test_time_budget.py`.
+- **Fix `PowerPMACAxis` transient `MOVING`-state write failure during rough scans**:
+  - `programs/python_control/acquisition/engine.py`: wait for `moving_states` to clear in `ScanContext._ready()` and
+    retry in `_write_when_enabled()` when `PowerPMACAxis::write_position` refuses a write with
+    `Axis position is not writable in MOVING state!` (observed twice during the srv12 0.05 mm rough SPEM timing test
+    after S-T transitioned out of `DISABLE`).
 - **`scan_timing_check` motors-only mode (analyser under maintenance)**:
   - `tools/scan_timing_check.py`: add `--motors-only` (skips analyser Fixed / Swept parts 1-2, sets
     `config["analyser"]["type"] = "simulated"` so `i12-m-cx1/ex/mbs` is never contacted, and redirects
