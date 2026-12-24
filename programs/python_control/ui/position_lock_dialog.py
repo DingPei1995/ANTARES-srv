@@ -17,16 +17,16 @@ import glob
 import os
 
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-                             QHBoxLayout, QLabel, QPushButton, QVBoxLayout)
+from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
+                             QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout)
 
 from acquisition import position_lock
 
 from .imageview import ImageView
 
-PROMPT = ("Choose a FINE SPEM (PI X x PI Y) with CLEAR CONTRAST around the measurement point (an edge, a flake, a "
-          "particle): the drift is found by comparing small SPEM images with it. A flat area cannot be followed. "
-          "Then click the measurement point on the image and press 'Find the check area'.")
+PROMPT = ("Choose a FINE SPEM (PI X x PI Y) with CLEAR CONTRAST (an edge, a flake, a gold pad): click the "
+          "measurement point, optionally draw 2+ reference boundary lines across a reference feature (e.g. gold pad "
+          "edges), choose how the sample reacts to the beam, and press 'Find / verify check'.")
 
 
 def last_spem(results_dir=None):
@@ -49,6 +49,11 @@ class DriftReferenceDialog(QDialog):
         prompt.setWordWrap(True)
         prompt.setObjectName("warn")
         body.addWidget(prompt)
+
+        columns = QHBoxLayout()
+        left = QVBoxLayout()
+        right = QVBoxLayout()
+
         row = QHBoxLayout()
         self.choose = QPushButton("Choose a SPEM file ...")
         self.choose.clicked.connect(self._choose)
@@ -58,23 +63,115 @@ class DriftReferenceDialog(QDialog):
         row.addWidget(self.choose)
         row.addWidget(self.last)
         row.addStretch(1)
-        body.addLayout(row)
+        left.addLayout(row)
         self.source = QLabel("No reference chosen")
         self.source.setWordWrap(True)
         self.source.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        body.addWidget(self.source)
+        left.addWidget(self.source)
         self.view = ImageView("Choose a SPEM")
-        self.view.setMinimumSize(420, 360)
+        from PyQt5.QtWidgets import QSizePolicy
+        self.view.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.view.setMinimumSize(420, 340)
+        self.view.set_equal_aspect(True)
         self.view.clicked.connect(self._clicked)
-        body.addWidget(self.view, 1)
+        self.view.dragged.connect(self._line_drawn)
+        left.addWidget(self.view, 1)
+
+        # Reference boundary line tools (draw arbitrary lines across gold pad / crystal edges)
+        self.boundary_lines = []                        # list of (x0, y0, x1, y1) in axis units
+        tool_row = QHBoxLayout()
+        self.tool_group = QButtonGroup(self)
+        self.tool_group.setExclusive(True)
+        self.pick_point_btn = QPushButton("Click measurement point")
+        self.pick_point_btn.setCheckable(True)
+        self.pick_point_btn.setChecked(True)
+        self.pick_point_btn.setToolTip("Click on the SPEM image to mark the measurement point.")
+        self.draw_line_btn = QPushButton("Draw boundary line")
+        self.draw_line_btn.setCheckable(True)
+        self.draw_line_btn.setToolTip("Drag across a reference feature edge (e.g. gold pad) at any angle. Strictly "
+                                      "requires at least 2 nearly perpendicular boundaries (60..120 deg).")
+        self.tool_group.addButton(self.pick_point_btn)
+        self.tool_group.addButton(self.draw_line_btn)
+        self.pick_point_btn.toggled.connect(lambda on: self._tool_changed(False) if on else None)
+        self.draw_line_btn.toggled.connect(lambda on: self._tool_changed(True) if on else None)
+        self.undo_line_btn = QPushButton("Undo line")
+        self.undo_line_btn.clicked.connect(self._undo_line)
+        self.clear_lines_btn = QPushButton("Clear lines")
+        self.clear_lines_btn.clicked.connect(self._clear_lines)
+        tool_row.addWidget(self.pick_point_btn)
+        tool_row.addWidget(self.draw_line_btn)
+        tool_row.addWidget(self.undo_line_btn)
+        tool_row.addWidget(self.clear_lines_btn)
+        tool_row.addStretch(1)
+        left.addLayout(tool_row)
+        self.use_lines = QCheckBox("Use drawn reference boundary lines (fast 1D scans across e.g. a gold pad)")
+        self.use_lines.setToolTip("Ticked: tracks 2D drift using 1D scans along your drawn reference lines (much "
+                                  "faster and completely away from beam damage/clean at the measurement point).")
+        self.use_lines.toggled.connect(self._use_lines_toggled)
+        left.addWidget(self.use_lines)
+        self.lines_label = QLabel("Reference lines: none (using 2D small SPEM around the measurement point)")
+        self.lines_label.setWordWrap(True)
+        left.addWidget(self.lines_label)
+
+        # Beam effect mode tick boxes (mutually exclusive): Normal / Beam clean / Beam damage
+        effect_box = QGroupBox("Sample reaction to the beam (choose one)")
+        effect_layout = QVBoxLayout(effect_box)
+        self.mode_group = QButtonGroup(self)
+        self.mode_group.setExclusive(True)
+        self.mode_normal = QCheckBox(position_lock.BEAM_EFFECT_LABELS[position_lock.BEAM_EFFECT_NORMAL])
+        self.mode_normal.setToolTip(
+            "Standard mode: no beam-induced intensity change expected. Compensates sample drift and keeps the beam "
+            "on the same sample point.")
+        self.mode_clean = QCheckBox(position_lock.BEAM_EFFECT_LABELS[position_lock.BEAM_EFFECT_CLEAN])
+        self.mode_clean.setToolTip(
+            "Beam clean effect: irradiation raises intensity at the spot. Masks the irradiated spot and uses robust "
+            "correlation so the bright spot does not bias drift detection, and keeps the beam on this cleaned point.")
+        self.mode_damage = QCheckBox(position_lock.BEAM_EFFECT_LABELS[position_lock.BEAM_EFFECT_DAMAGE])
+        self.mode_damage.setToolTip(
+            "Beam damage effect: irradiation lowers intensity at the spot. Masks damaged spot(s) and uses robust "
+            "correlation so dark craters do not bias drift detection; when local intensity drops past the threshold, "
+            "moves to the nearest undamaged neighboring point on the same sample region.")
+        self._mode_boxes = {
+            position_lock.BEAM_EFFECT_NORMAL: self.mode_normal,
+            position_lock.BEAM_EFFECT_CLEAN: self.mode_clean,
+            position_lock.BEAM_EFFECT_DAMAGE: self.mode_damage,
+        }
+        for mode in position_lock.BEAM_EFFECT_MODES:
+            box = self._mode_boxes[mode]
+            self.mode_group.addButton(box)
+            effect_layout.addWidget(box)
+            box.toggled.connect(self._mode_toggled)
+        self.mode_normal.setChecked(True)
+        right.addWidget(effect_box)
+
         form = QFormLayout()
         self.max_drift = self._spin(0.5, 50.0, float(self.spec["max_drift_um"]), " um")
         self.max_drift.setToolTip("The largest drift between two checks that must still be found (the sample moves "
                                   "0..10 um in hours). Larger: a larger check area.")
+        self.max_drift.valueChanged.connect(lambda _v: self._forget())
         form.addRow("Largest drift between two checks", self.max_drift)
         self.every = self._spin(1.0, 240.0, float(self.spec["check_every_s"]) / 60.0, " min")
         form.addRow("Check every", self.every)
-        self.auto = QCheckBox("Automatic: the smallest area and coarsest step that still find the drift")
+        self.spot_radius = self._spin(0.5, 10.0, float(self.spec["spot_radius_um"]), " um")
+        self.spot_radius.setToolTip("Radius around the irradiated spot excluded during correlation in Beam clean / "
+                                    "Beam damage modes.")
+        self.spot_radius.valueChanged.connect(lambda _v: self._forget())
+        form.addRow("Beam spot mask radius", self.spot_radius)
+        self.damage_drop = self._spin(5.0, 80.0, 100.0 * float(self.spec["damage_threshold"]), " %")
+        self.damage_drop.setDecimals(1)
+        self.damage_drop.setToolTip("Local intensity drop at the spot (relative to undamaged baseline, after "
+                                    "compensating global flux) that triggers moving to a fresh neighbor.")
+        self.damage_drop.valueChanged.connect(lambda _v: self._forget())
+        form.addRow("Damage drop threshold", self.damage_drop)
+        self.avoid_dist = self._spin(0.5, 20.0, float(self.spec["avoid_distance_um"]), " um")
+        self.avoid_dist.setToolTip("Minimum distance from every damaged spot when choosing a fresh neighbor.")
+        self.avoid_dist.valueChanged.connect(lambda _v: self._forget())
+        form.addRow("Avoid damaged spot by", self.avoid_dist)
+        self.max_hop = self._spin(1.0, 30.0, float(self.spec["max_hop_radius_um"]), " um")
+        self.max_hop.setToolTip("Maximum distance from the original marked point when moving to a fresh neighbor.")
+        self.max_hop.valueChanged.connect(lambda _v: self._forget())
+        form.addRow("Max neighbor distance", self.max_hop)
+        self.auto = QCheckBox("Automatic: smallest area / coarsest step")
         self.auto.setChecked(True)
         self.auto.toggled.connect(self._auto_toggled)
         form.addRow("Check area", self.auto)
@@ -82,23 +179,45 @@ class DriftReferenceDialog(QDialog):
         self.step = self._spin(0.05, 10.0, 1.0, " um")
         form.addRow("Half width (not automatic)", self.half)
         form.addRow("Step (not automatic)", self.step)
-        body.addLayout(form)
-        self._auto_toggled(True)
-        find = QPushButton("Find the check area")
+        right.addLayout(form)
+        find = QPushButton("Find / verify check")
         find.clicked.connect(self._find)
-        body.addWidget(find)
+        right.addWidget(find)
         self.answer = QLabel("")
         self.answer.setWordWrap(True)
-        body.addWidget(self.answer)
+        right.addWidget(self.answer)
+        right.addStretch(1)
+
+        columns.addLayout(left, 3)
+        columns.addLayout(right, 2)
+        body.addLayout(columns, 1)
+
+        self._auto_toggled(True)
+        self._update_mode_controls()
+        self._update_lines_ui()
         self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.buttons.button(QDialogButtonBox.Ok).setText("Use this reference")
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(False)
         self.buttons.accepted.connect(self._accept)
         self.buttons.rejected.connect(self.reject)
         body.addWidget(self.buttons)
-        if settings and settings.get("reference"):
-            self.load(settings["reference"], settings.get("point"))
-        self.resize(640, 820)
+        if settings:
+            self.set_beam_effect_mode(settings.get("beam_effect") or self.spec.get("beam_effect"))
+            if settings.get("spot_radius_um") is not None:
+                self.spot_radius.setValue(float(settings["spot_radius_um"]))
+            if settings.get("damage_threshold") is not None:
+                self.damage_drop.setValue(100.0 * float(settings["damage_threshold"]))
+            if settings.get("avoid_distance_um") is not None:
+                self.avoid_dist.setValue(float(settings["avoid_distance_um"]))
+            if settings.get("max_hop_radius_um") is not None:
+                self.max_hop.setValue(float(settings["max_hop_radius_um"]))
+            if settings.get("reference"):
+                self.load(settings["reference"], settings.get("point"))
+            if settings.get("method") == "lines" and settings.get("lines"):
+                for ln in settings["lines"]:
+                    p0, p1 = ln["p0"], ln["p1"]
+                    self.add_boundary_line(p0[0], p0[1], p1[0], p1[1])
+        self.resize(1080, 740)
 
     @staticmethod
     def _spin(low, high, value, suffix):
@@ -109,8 +228,104 @@ class DriftReferenceDialog(QDialog):
         box.setSuffix(suffix)
         return box
 
+    def _tool_changed(self, draw_mode):
+        self.view.set_draw("free_line" if draw_mode else None)
+
+    def _line_drawn(self, x0, y0, x1, y1):
+        if self.ref is None:
+            return
+        self.view.clear_drawing()
+        self.add_boundary_line(x0, y0, x1, y1)
+
+    def add_boundary_line(self, x0, y0, x1, y1):
+        """Append a user-drawn reference boundary line (x0, y0) -> (x1, y1) in axis um."""
+        if abs(float(x1) - float(x0)) < 1e-6 and abs(float(y1) - float(y0)) < 1e-6:
+            return
+        self.boundary_lines.append((float(x0), float(y0), float(x1), float(y1)))
+        if not self.use_lines.isChecked():
+            self.use_lines.setChecked(True)
+        self._update_lines_ui()
+        self._forget()
+
+    def _undo_line(self):
+        if self.boundary_lines:
+            self.boundary_lines.pop()
+            if not self.boundary_lines and self.use_lines.isChecked():
+                self.use_lines.setChecked(False)
+            self._update_lines_ui()
+            self._forget()
+
+    def _clear_lines(self):
+        self.boundary_lines = []
+        if self.use_lines.isChecked():
+            self.use_lines.setChecked(False)
+        self._update_lines_ui()
+        self._forget()
+
+    def _use_lines_toggled(self, on):
+        self._update_lines_ui()
+        self._forget()
+
+    def _update_lines_ui(self):
+        overlays = [(x0, y0, x1, y1, "L%d" % k) for k, (x0, y0, x1, y1) in enumerate(self.boundary_lines, 1)]
+        self.view.set_overlay_lines(overlays)
+        has = bool(self.boundary_lines)
+        self.undo_line_btn.setEnabled(has)
+        self.clear_lines_btn.setEnabled(has)
+        if has:
+            parts = ["L%d (%.1f,%.1f)->(%.1f,%.1f)" % (k, x0, y0, x1, y1)
+                     for k, (x0, y0, x1, y1) in enumerate(self.boundary_lines, 1)]
+            prefix = "Reference lines (%d): " % len(self.boundary_lines)
+            if not self.use_lines.isChecked():
+                prefix += "[unticked, using 2D SPEM] "
+            self.lines_label.setText(prefix + "; ".join(parts))
+        else:
+            self.lines_label.setText("Reference lines: none (using 2D small SPEM around the measurement point)")
+        if hasattr(self, "half"):
+            use_l = self.use_lines.isChecked()
+            self.half.setEnabled((not self.auto.isChecked()) and (not use_l))
+            self.step.setEnabled(not self.auto.isChecked())
+
+    def beam_effect_mode(self):
+        for mode, box in self._mode_boxes.items():
+            if box.isChecked():
+                return mode
+        return position_lock.BEAM_EFFECT_NORMAL
+
+    def set_beam_effect_mode(self, mode):
+        target = mode if mode in self._mode_boxes else position_lock.BEAM_EFFECT_NORMAL
+        self._mode_boxes[target].setChecked(True)
+        self._update_mode_controls()
+
+    def _mode_toggled(self, checked):
+        if checked:
+            self._update_mode_controls()
+            self._forget()
+
+    def _update_mode_controls(self):
+        mode = self.beam_effect_mode()
+        is_beam = mode in (position_lock.BEAM_EFFECT_CLEAN, position_lock.BEAM_EFFECT_DAMAGE)
+        is_damage = mode == position_lock.BEAM_EFFECT_DAMAGE
+        if hasattr(self, "spot_radius"):
+            self.spot_radius.setEnabled(is_beam)
+            self.damage_drop.setEnabled(is_damage)
+            self.avoid_dist.setEnabled(is_damage)
+            self.max_hop.setEnabled(is_damage)
+
+    def _current_spec(self):
+        return dict(
+            self.spec,
+            max_drift_um=float(self.max_drift.value()),
+            beam_effect=self.beam_effect_mode(),
+            spot_radius_um=float(self.spot_radius.value()),
+            damage_threshold=float(self.damage_drop.value()) / 100.0,
+            avoid_distance_um=float(self.avoid_dist.value()),
+            max_hop_radius_um=float(self.max_hop.value()),
+        )
+
     def _auto_toggled(self, on):
-        self.half.setEnabled(not on)
+        use_l = hasattr(self, "use_lines") and self.use_lines.isChecked()
+        self.half.setEnabled((not on) and (not use_l))
         self.step.setEnabled(not on)
         self._forget()
 
@@ -189,40 +404,65 @@ class DriftReferenceDialog(QDialog):
         if self.ref is None or self.point is None:
             self.answer.setText("Choose a SPEM first.")
             return
-        spec = dict(self.spec, max_drift_um=float(self.max_drift.value()))
+        spec = self._current_spec()
+        mode = spec["beam_effect"]
         from PyQt5.QtWidgets import QApplication
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            if self.auto.isChecked():
-                area = position_lock.plan_region(self.ref, self.point, spec)
+            if self.use_lines.isChecked():
+                line_step = None if self.auto.isChecked() else float(self.step.value())
+                area = position_lock.plan_boundary_lines(self.ref, self.point, self.boundary_lines, spec,
+                                                         step_um=line_step, beam_effect=mode)
+            elif self.auto.isChecked():
+                area = position_lock.plan_region(self.ref, self.point, spec, beam_effect=mode)
             else:
                 area = position_lock.plan_region(self.ref, self.point, spec, float(self.half.value()),
-                                                 float(self.step.value()))
+                                                 float(self.step.value()), beam_effect=mode)
         finally:
             QApplication.restoreOverrideCursor()
         if not area["ok"]:
             self.area = None
-            self.answer.setText("NOT POSSIBLE: %s (contrast here %.2f)." % (area["why"], area["contrast"] or 0.0))
+            self.answer.setText("NOT POSSIBLE: %s (contrast %.2f)." % (area["why"], area["contrast"] or 0.0))
             self.answer.setStyleSheet("color: #d32f2f; font-weight: bold;")
             self.buttons.button(QDialogButtonBox.Ok).setEnabled(False)
             return
         self.area = area
-        settings = position_lock.drift_settings(self.ref, self.point, area, spec, self.every.value() * 60.0)
+        settings = position_lock.drift_settings(self.ref, self.point, area, spec, self.every.value() * 60.0,
+                                                beam_effect=mode)
         seconds = position_lock.check_seconds(area["points"], settings, spec)
-        n = int(round(area["points"] ** 0.5))
-        self.answer.setText("OK: each check is a small SPEM of %d x %d points, +-%g um around the point, step %g um "
-                            "(contrast %.2f), about %s, every %g min. A drift up to %g um between two checks is found."
-                            % (n, n, area["half_width_um"], area["step_um"], area["contrast"],
-                               "%.0f s" % seconds if seconds < 120 else "%.1f min" % (seconds / 60.0),
-                               self.every.value(), spec["max_drift_um"]))
+        dur = "%.0f s" % seconds if seconds < 120 else "%.1f min" % (seconds / 60.0)
+        extra = ""
+        if mode == position_lock.BEAM_EFFECT_DAMAGE:
+            extra = (" Fresh neighbor available on similar intensity." if area.get("neighbor_available")
+                     else " WARNING: no neighboring point within +-%.0f%% intensity nearby." % (
+                         100.0 * float(spec["intensity_tolerance"])))
+        elif mode == position_lock.BEAM_EFFECT_CLEAN:
+            extra = " Beam stays on this cleaned point."
+        if area.get("method") == "lines":
+            self.view.set_overlay_lines([(ln["p0"][0], ln["p0"][1], ln["p1"][0], ln["p1"][1], ln["label"])
+                                         for ln in area["lines"]])
+            self.answer.setText("OK: [%s] %d reference boundary lines (%d points total, step %g um, angle %.0f deg, "
+                                "cond %.2f, contrast %.2f), about %s, every %g min. A drift up to %g um between two "
+                                "checks is found.%s"
+                                % (mode.replace("_", " "), len(area["lines"]), area["points"], area["step_um"],
+                                   area.get("best_angle_deg") or 90.0, area["cond"], area["contrast"], dur,
+                                   self.every.value(), spec["max_drift_um"], extra))
+        else:
+            n = int(round(area["points"] ** 0.5))
+            self.answer.setText("OK: [%s] each check is a small SPEM of %d x %d points, +-%g um around the point, "
+                                "step %g um (contrast %.2f), about %s, every %g min. A drift up to %g um between two "
+                                "checks is found.%s"
+                                % (mode.replace("_", " "), n, n, area["half_width_um"], area["step_um"],
+                                   area["contrast"], dur, self.every.value(), spec["max_drift_um"], extra))
         self.answer.setStyleSheet("color: #2e7d32; font-weight: bold;")
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(True)
 
     def _accept(self):
         if self.area is None:
             return
-        spec = dict(self.spec, max_drift_um=float(self.max_drift.value()))
-        self.result = position_lock.drift_settings(self.ref, self.point, self.area, spec, self.every.value() * 60.0)
+        spec = self._current_spec()
+        self.result = position_lock.drift_settings(self.ref, self.point, self.area, spec, self.every.value() * 60.0,
+                                                   beam_effect=spec["beam_effect"])
         self.result["max_drift_um"] = float(self.max_drift.value())
         self.accept()
 
@@ -238,7 +478,7 @@ def ask_corrections(parent, manager, seconds):
     chosen here), False: go back."""
     from PyQt5.QtWidgets import QMessageBox
     spec = position_lock.config_of(manager.config)
-    offered = position_lock.drift_offered(manager.config)     # the drift correction: hidden since 2026-12-17
+    offered = position_lock.drift_offered(manager.config)
     box = QMessageBox(QMessageBox.Question, "Long scan: automatic correction%s?" % ("s" if offered else ""),
                       "This scan measures for about %.1f h (more than %g h; the moves add to it).\n\nDuring a long "
                       "scan the beam intensity changes (M1A heats)%s. Use the automatic correction%s? %s between two "
@@ -253,8 +493,13 @@ def ask_corrections(parent, manager, seconds):
     drift.setToolTip(position_lock.DRIFT_TITLE)
     drift.setChecked(bool(manager.drift_lock))
     holder = QVBoxLayout()
+    holder.setSpacing(6)
     holder.addWidget(m1a)
     if offered:
+        sep = QFrame()
+        sep.setFrameShape(QFrame.HLine)
+        sep.setStyleSheet("color: #cbd5e1;")
+        holder.addWidget(sep)
         holder.addWidget(drift)
     else:
         drift.setChecked(False)

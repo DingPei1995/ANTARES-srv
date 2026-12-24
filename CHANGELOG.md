@@ -10,6 +10,45 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-24
+
+- **Enable and upgrade automatic sample drift correction (`position_lock.drift`)**:
+  - **Beam-effect handling (Normal / Beam clean / Beam damage)** (`programs/python_control/acquisition/position_lock.py`,
+    `config/acquisition.json`):
+    - Added three mutually exclusive beam-effect modes (`normal`, `beam_clean`, `beam_damage`) to distinguish samples
+      whose local photoemission intensity stays stable, rises (beam cleaning: stay on the cleaned point), or drops
+      (beam damage: mark damaged coordinate and automatically hop `PI X / PI Y` to the nearest fresh neighboring point
+      with similar reference intensity, respecting `avoid_distance_um`, `max_hop_radius_um`, and `intensity_tolerance`).
+    - Upgraded 2D `register()` to a two-stage masked + symmetric IRLS Tukey-biweight normalised cross-correlation
+      (Stage 1 finds the shift robustly against beam-induced spot perturbations; Stage 2 masks outlier residuals and
+      refines the sub-pixel peak and second-peak margin with unbiased masked NCC), eliminating edge-shift bias.
+    - Added flux-compensated local intensity change detection (`detect_beam_effect()`, `find_fresh_neighbor()`,
+      `find_fresh_neighbor_ref()`) and consecutive-miss warning logging (`>= 3` missed checks).
+  - **Perpendicular reference boundary-line tracking (e.g., gold pad edges)** (`position_lock.py`, `ui/imageview.py`,
+    `ui/position_lock_dialog.py`):
+    - Added arbitrary-angle line drawing (`"free_line"`) and persistent overlay line rendering (`set_overlay_lines()`)
+      in `ui/imageview.py` so users can drag 2+ short strokes across reference feature edges on the reference SPEM.
+    - Strictly enforces at least one pair of nearly perpendicular edges (`60-120 deg`, Jacobian condition number
+      `<= 3.5`) to rule out 1D-edge / parallel-strip ambiguity; user strokes specify position and direction only and
+      are automatically extended to cover `+-max_drift_um` (and auto-rotated `90 deg` if traced along an edge).
+    - Solves 2D drift via weighted least squares with 1-step Huber reweighting and multi-line residual consistency
+      gating (`<= 1.0 um`), achieving fast checks (~7 s for 2 edges) with zero extra beam dose on the sample spot.
+  - **UI enabled & visually separated from M1A** (`config/acquisition.json`, `ui/acquisition.py`,
+    `ui/position_lock_dialog.py`):
+    - Enabled `position_lock.drift.offered = true` by default (long-scan prompt now offers both M1A and Drift).
+    - Grouped `Keep sample point (drift)` and `Reference SPEM ...` inside a distinct bordered container (`drift_group`)
+      with a vertical divider separating them from `Keep intensity (M1A)` in the Data acquisition *During scans* bar.
+    - Rebuilt `DriftReferenceDialog` as a spacious two-column dialog (`1080x740`, equal-aspect SPEM view) with point/line
+      toolbar, three mutually exclusive beam-effect tick boxes, and live auto-sized scan-line overlays on verification.
+  - **Documentation & tests**:
+    - Added an illustrated step-by-step user walkthrough with real UI screenshots (`19_drift_bar_states.png`,
+      `20_drift_dialog_setup.png`, `21_drift_modes_guide.png`, refreshed `17_data_acquisition.png` and
+      `20_acquisition.png`) to `docs/beamtime_assistant/USER_GUIDE.md` (section 8b).
+    - Updated `programs/python_control/README.md`, `HANDOFF.md`, and `docs/technical/tools/content_ui.py` (rebuilt
+      `docs/technical/ANTARES-srv_Technical_2_User_Interface_EN.pdf`).
+    - Expanded `programs/python_control/tests/test_position_lock.py` covering beam-effect registration, multi-hop damage
+      avoidance, perpendicular gold-pad boundary lines, UI grouping, and long-scan prompt behavior.
+
 ## 2026-12-18
 
 - **SPEM page: replace Time budget with live Estimated time (based on srv12 `scan_timing` results)**:

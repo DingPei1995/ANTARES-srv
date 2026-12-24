@@ -983,7 +983,7 @@ class AcquisitionWindow(BaseWindow):
         body.addWidget(self._mode_banner())
         setup_line = QHBoxLayout()                      # Setup and the beam loss watch side by side
         setup_line.setSpacing(6)
-        setup_line.addWidget(self._setup_row(), 1)
+        setup_line.addWidget(self._setup_row(), 0)
         beam_row = self._beam_row()
         if beam_row is not None:
             setup_line.addWidget(beam_row, 1)
@@ -1276,24 +1276,42 @@ class AcquisitionWindow(BaseWindow):
         self.m1a_lock.setChecked(bool(self.ctx.scans.m1a_lock))
         self.m1a_lock.toggled.connect(self._m1a_lock_toggled)
         row.addWidget(self.m1a_lock)
+        self.drift_sep = QFrame()
+        self.drift_sep.setFrameShape(QFrame.VLine)
+        self.drift_sep.setFixedSize(1, 22)
+        self.drift_sep.setStyleSheet("background: #cbd5e1; border: none;")
+        row.addWidget(self.drift_sep)
+        self.drift_group = QFrame()
+        self.drift_group.setObjectName("driftGroup")
+        self.drift_group.setStyleSheet(
+            "QFrame#driftGroup { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; }"
+        )
+        drift_row = QHBoxLayout(self.drift_group)
+        drift_row.setContentsMargins(8, 2, 6, 2)
+        drift_row.setSpacing(8)
         self.drift_lock = QCheckBox(position_lock.DRIFT_LABEL)
         self.drift_lock.setToolTip(
             position_lock.DRIFT_TITLE + ".\n"
-            "Ticked: asks for a reference: a fine SPEM WITH CONTRAST and the measurement point marked on it. The program\n"
-            "decides how small the checked area can be. At the first point a small SPEM around the piezo position is the\n"
-            "baseline; every few minutes (after the point being measured is saved) the same small SPEM is measured again\n"
-            "and compared (correlation): a reliable shift moves PI X / PI Y back onto the point. Noted in the data\n"
-            "(between which two points). Only in scans that stay on one point with the analyser (Map/Cut, Photon\n"
-            "energy...); stops when the sample stage moves.%s" % (
+            "Ticked: asks for a reference: a fine SPEM WITH CONTRAST, the measurement point marked on it, optional\n"
+            "perpendicular reference boundary lines (e.g. two edges of a gold pad), and how the sample reacts to\n"
+            "the beam (Normal: stay on the same point; Beam clean: mask bright spot and stay on this cleaned point;\n"
+            "Beam damage: mask dark spot(s) and hop to a fresh neighbor when local intensity drops).\n"
+            "At the first point a baseline check is recorded; every few minutes (after the point being measured is\n"
+            "saved) the check is repeated and compared: a reliable shift moves PI X / PI Y to compensate drift.\n"
+            "Noted in the data (between which two points). Only in scans that stay on one point with the analyser\n"
+            "(Map/Cut, Photon energy...); stops when the sample stage moves.%s" % (
                 "" if drift.get("verified") else "\nNOT VERIFIED on the beamline yet (config position_lock.drift)."))
         self.drift_lock.setChecked(bool(self.ctx.scans.drift_lock))
         self.drift_lock.toggled.connect(self._drift_lock_toggled)
-        row.addWidget(self.drift_lock)
-        self.drift_change = QPushButton("Reference ...")
-        self.drift_change.setToolTip("Choose or change the reference SPEM and the measurement point (drift)")
+        drift_row.addWidget(self.drift_lock)
+        self.drift_change = QPushButton("Reference SPEM ...")
+        self.drift_change.setToolTip("Choose or change the reference SPEM, boundary lines, beam-effect mode, and measurement point (drift)")
         self.drift_change.clicked.connect(self._drift_reference)
-        row.addWidget(self.drift_change)
-        offered = position_lock.drift_offered(self.ctx.scans.config)   # hidden since 2026-12-17 (owner)
+        drift_row.addWidget(self.drift_change)
+        row.addWidget(self.drift_group)
+        offered = position_lock.drift_offered(self.ctx.scans.config)
+        self.drift_sep.setVisible(offered)
+        self.drift_group.setVisible(offered)
         self.drift_lock.setVisible(offered)
         self.drift_change.setVisible(offered)
         row.addStretch(1)

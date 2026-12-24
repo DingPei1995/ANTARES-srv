@@ -135,6 +135,7 @@ class ImageView(QWidget):
         self.labels = ("", "")
         self.title = ""
         self.markers = {"x": None, "y": None}
+        self.overlay_lines = []                         # persistent [(x0, y0, x1, y1, label), ...] in axis units
         self.inverted = (False, False)                  # (horizontal, vertical) axis drawn reversed
         self.equal_aspect = False                       # one axis unit is as long on the screen in x as in y
         self.hover = ""
@@ -211,6 +212,11 @@ class ImageView(QWidget):
 
     def set_marker(self, y=None, x=None):
         self.markers = {"x": x, "y": y}
+        self.update()
+
+    def set_overlay_lines(self, lines):
+        """Persistent lines [(x0, y0, x1, y1, label), ...] drawn in axis coordinates."""
+        self.overlay_lines = [tuple(item) for item in (lines or [])]
         self.update()
 
     # ---- helpers -------------------------------------------------------------
@@ -326,7 +332,7 @@ class ImageView(QWidget):
 
     # ---- events --------------------------------------------------------------
     def set_draw(self, mode):
-        """The drawing tool: "box", "line" or None (no tool: a click selects a point, as before)."""
+        """The drawing tool: "box", "line", "free_line" or None (no tool: a click selects a point, as before)."""
         self.drag_mode = mode
         self._drag_start, self._drag_rect, self._drag_line = None, None, None
         self.setCursor(Qt.CrossCursor if mode else Qt.ArrowCursor)
@@ -357,6 +363,8 @@ class ImageView(QWidget):
             if (event.pos() - start).manhattanLength() > 6:
                 if self.drag_mode == "line":           # horizontal or vertical only (owner 2026-12-16)
                     self._drag_line = (QPointF(start), QPointF(self._snapped(start, event.pos())))
+                elif self.drag_mode == "free_line":    # arbitrary angle (e.g. drift reference boundary)
+                    self._drag_line = (QPointF(start), QPointF(event.pos()))
                 else:
                     self._drag_rect = QRectF(QPointF(start), QPointF(event.pos())).normalized()
                 self.update()
@@ -459,6 +467,25 @@ class ImageView(QWidget):
         if self.markers.get("x") is not None and x0 <= self.markers["x"] <= x1:
             px = self._px(area, self.markers["x"], x0, x1)
             p.drawLine(QPointF(px, area.top()), QPointF(px, area.bottom()))
+        if self.overlay_lines:
+            p.save()
+            p.setClipRect(area)
+            for item in self.overlay_lines:
+                lx0, ly0, lx1, ly1 = (float(item[0]), float(item[1]), float(item[2]), float(item[3]))
+                tag = str(item[4]) if len(item) > 4 and item[4] else ""
+                p0 = QPointF(self._px(area, lx0, x0, x1), self._py(area, ly0, y0, y1))
+                p1 = QPointF(self._px(area, lx1, x0, x1), self._py(area, ly1, y0, y1))
+                p.setPen(QPen(QColor("#76ff03"), 2.2))
+                p.drawLine(p0, p1)
+                p.drawEllipse(p0, 3.0, 3.0)
+                p.drawEllipse(p1, 3.0, 3.0)
+                if tag:
+                    mid = QPointF(0.5 * (p0.x() + p1.x()) + 4.0, 0.5 * (p0.y() + p1.y()) - 4.0)
+                    tbox = QRectF(mid.x(), mid.y() - fm.height(), fm.horizontalAdvance(tag) + 6, fm.height() + 2)
+                    p.fillRect(tbox, QColor(0, 0, 0, 165))
+                    p.setPen(QColor("#76ff03"))
+                    p.drawText(tbox, Qt.AlignCenter, tag)
+            p.restore()
         if getattr(self, "_drag_rect", None) is not None:
             p.setPen(QPen(QColor("#ffffff"), 1.5, Qt.DashLine))
             p.drawRect(self._drag_rect.intersected(area))

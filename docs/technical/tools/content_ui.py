@@ -176,7 +176,7 @@ BLOCKS = [
     ("table", ["Line", "Code", "Settings"], [
         ["Acquisition mode", "`_mode_banner`", "`acquisition_mode` (`tango` / `direct`) in `config/acquisition.json`"],
         ["Current optics", "`_setup_row`", "`config/current_optics.py` (the choices and titles); the same setting as the Beamtime Assistant's"],
-        ["During scans", "`_beam_row`, `_lock_rows`", "*Restart after beam loss*: `beam_loss`; *Keep intensity (M1A)*: `position_lock.m1a`; the drift box: `position_lock.drift` (hidden while `offered` is false)"],
+        ["During scans", "`_beam_row`, `_lock_rows`", "*Restart after beam loss*: `beam_loss`; *Keep intensity (M1A)*: `position_lock.m1a`; grouped *Keep sample point (drift)* + *Reference SPEM ...* box (visually separated from M1A): `position_lock.drift` (`offered` true by default)"],
         ["Data storage", "`_data_row`, `DataConnectionCard`", "`ruche_link` (`enabled`, `required`)"],
     ], [1.4, 1.7, 3.7]),
 
@@ -367,7 +367,7 @@ BLOCKS = [
     ("table", ["Function", "Code", "Settings (config/acquisition.json)"], [
         ["Restart after beam loss", "`acquisition/beam_watch.py`; `ScanRewind` in `generic._Runner`", "`beam_loss`"],
         ["Keep intensity (M1A from the photodiode), noted in the data", "`acquisition/position_lock.py` (`m1a_*`), `ScanContext.between_points`", "`position_lock.m1a`, `ask_above_h`"],
-        ["Keep sample point (drift with a reference SPEM): **hidden**", "`position_lock.py` (`register`, `plan_region`), `ui/position_lock_dialog.py`", "`position_lock.drift.offered` (false)"],
+        ["Keep sample point (drift with a reference SPEM): grouped with *Reference SPEM ...*, separated from M1A; Normal / Beam clean / Beam damage modes & perpendicular boundary lines", "`position_lock.py` (`register`, `plan_region`, `plan_boundary_lines`, `solve_boundary_drift`), `ui/position_lock_dialog.py`, `ui/imageview.py`", "`position_lock.drift` (`offered` true by default)"],
         ["Long scan question (> 4 h)", "`ui/scan_page.py` `check_long_scan`", "`position_lock.ask_above_h`"],
         ["Time budget (Map/Cut, PI SPEM)", "`acquisition/time_budget.py`; row in `ui/scan_page.py`", "`time_budget.open`, `overhead_s`"],
         ["Scan timing records (to open more budgets later)", "`acquisition/scan_timing.py` (`python -m acquisition.scan_timing`)", "`scan_timing`"],
@@ -391,11 +391,12 @@ BLOCKS = [
         ["Alarm emails", "`runtime/alarms.py`, `alarm_notifier.py`", "`config/alarm_names.json`, `alarm_rules.json`"],
     ], [2.2, 2.6, 2.0]),
     ("h2", "Switched off or waiting"),
-    ("p", "Functions that exist but are not offered are switched off in configuration, so they can be opened again "
-          "without code: the drift correction (`position_lock.drift.offered`), time budgets of other scans "
-          "(`time_budget.open`), the scans that change the photon energy with the zone plate "
-          "(`energy_dependent_scans`), the alarm notifier (`alarm_rules.json`), the AI assistant card (`ui.ai_assistant`, "
-          "Part 3). A setting `verified: false` means not yet checked on the beamline: the windows say so."),
+    ("p", "Functions that exist but are not offered are switched off in configuration, so they can be toggled "
+          "without code: time budgets of other scans (`time_budget.open`), the scans that change the photon energy "
+          "with the zone plate (`energy_dependent_scans`), the alarm notifier (`alarm_rules.json`), the AI assistant "
+          "card (`ui.ai_assistant`, Part 3); the drift correction can also be hidden by setting "
+          "`position_lock.drift.offered` to false. A setting `verified: false` means not yet checked on the beamline: "
+          "the windows say so."),
 
     # ------------------------------------------------------------------ 10
     ("h1", "Look and feel"),

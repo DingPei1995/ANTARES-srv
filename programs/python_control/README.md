@@ -347,26 +347,41 @@ when a check fails** (`acquisition/preflight.py`):
   measured again; they replace the old ones in the NeXus file, the local data, the result and the Data viewer) and
   goes on. Something does not open: the scan stays paused (open by hand, Resume: it goes back too). A scan paused by
   hand before stays paused. NOT VERIFIED on the beamline: the state of the front end at a beam loss.
-- **Automatic corrections during long scans** (`position_lock`, `acquisition/position_lock.py`): two check boxes
-  under the beam loss one, **off at every start**; the Start of a scan measuring longer than 4 h asks about them.
-  Both act between two points, after the point is measured and written to the file, and every correction is noted
-  with the two points it falls between (scan log; the next point's record `correction`; NeXus file attributes
-  `corrections`, `corrections_text`; result `.json`).
+- **Automatic corrections during long scans** (`position_lock`, `acquisition/position_lock.py`): check boxes in the
+  *During scans* bar of the Data acquisition window, **off at every start**; the Start of a scan measuring longer
+  than 4 h asks about them. Both act between two points, after the point is measured and written to the file, and
+  every correction (including beam-damage neighbor hops) is noted with the two points it falls between (scan log;
+  the next point's record `correction`; NeXus file attributes `corrections`, `corrections_text`; result `.json`).
   - *Keep intensity (M1A)* (keep the beam intensity constant, M1A corrected from the photodiode): the diode upstream of the main chamber
     (`C05`, read without moving it, divided by the ring current) at the first point is the reference; every 5 min it
     is read again; a change of more than 5 % (up or down) moves M1A, after a short M1A scan (7 x 20 UU), to where the
     diode gives the REFERENCE again (a constant intensity, not the maximum), on the same side of the peak as at the
     start; one correction moves M1A by at most 300 UU (never more than 1000 UU from the M1A of the start). Not in scans that move M1A or the photon energy.
-  - *Keep sample point (drift)* — **HIDDEN since 2026-12-17** (owner: too many cases not covered yet, e.g. beam
-    damage that changes the SPEM itself; `position_lock.drift.offered` false: no box, not asked, never used by a
-    scan; the code and its test are kept). When offered (the drift corrected with a reference SPEM; button "Reference ..."): ticking it asks for a fine SPEM
-    WITH CONTRAST (a file, or the last SPEM) and the measurement point clicked on it (`ui/position_lock_dialog.py`).
-    "Find the check area" decides, by testing on that image, the smallest area and coarsest step that still find a
-    drift up to 10 um (a flat image, or a point too close to the edge, is refused with the reason); the half width
-    and step can also be typed. At the first point a small SPEM around the piezo is the baseline; every 10 min (set
-    in the dialog) it is measured again and compared (normalised cross-correlation): a reliable shift moves PI X / PI Y
-    back onto the point; an unreliable one moves nothing (said in the log). Only in scans that stay on one point
-    with the analyser (Map/Cut, Photon energy...); stops when the sample stage moves.
+  - *Keep sample point (drift)* + **Reference SPEM ...** (grouped together inside a bordered box in *During scans*,
+    visually separated from the M1A tick box; controlled by `position_lock.drift.offered`, default `true`): ticking
+    it (or pressing *Reference SPEM ...*) opens `ui/position_lock_dialog.py` to choose a fine SPEM WITH CONTRAST (a
+    file or the last SPEM), mark the measurement point, and select one of three mutually exclusive beam-effect modes:
+    - *Normal*: stay on the same point.
+    - *Beam clean*: photoemission intensity rises at the irradiated spot — masks the bright spot and uses two-stage
+      robust correlation so drift detection is unbiased, keeping the beam on the cleaned point.
+    - *Beam damage*: intensity drops at the irradiated spot — masks damaged spot(s) and, when flux-compensated local
+      intensity drops past `damage_threshold` (default 15 %) and `min_effect_sigma`, records the damaged point and
+      automatically hops `PI X / PI Y` to the nearest undamaged neighboring point on the same sample region
+      (`avoid_distance_um`, `max_hop_radius_um`, `intensity_tolerance`).
+    Supports two tracking methods:
+    1. **Reference boundary lines** *(recommended)*: drag 2+ short strokes across at least two **nearly perpendicular
+       edges (`60°–120°`, `cond <= 3.5`)** of a reference feature (e.g., two adjacent edges of a gold pad). Strokes
+       indicate position and direction only — *Find / verify check* automatically extends them to cover `±max_drift_um`
+       (and rotates `90°` if traced along an edge). Each check performs fast 1D line scans away from the sample spot
+       and solves 2D drift via weighted least squares with multi-line residual consistency gating.
+    2. **2D small SPEM**: if no reference boundary lines are used, *Find / verify check* chooses the smallest 2D area
+       and coarsest step that reliably finds drifts up to `max_drift_um` using two-stage masked + robust normalised
+       cross-correlation.
+    At the first point the baseline is recorded; every 10 min (set in the dialog) the check repeats: a reliable shift
+    above `0.3 um` moves `PI X / PI Y` back onto target; an unreliable check moves nothing (logged; >=3 consecutive
+    misses logs a warning). Only in scans that stay on one point with the analyser (Map/Cut, Photon energy...); stops
+    when the sample stage moves. See `docs/beamtime_assistant/USER_GUIDE.md` (section 8b) for an illustrated
+    step-by-step walkthrough.
   **No beam, nothing moves**: before every check the front end is read (as the beam loss watch, ticked or not);
   no beam (not OPEN, ring current below 200 mA, or not read): no check and nothing moved, 5 min after the beam is
   back before the next M1A check; a diode fall of more than 50 % at once is not corrected; the beam lost during the

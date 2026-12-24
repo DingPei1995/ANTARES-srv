@@ -387,17 +387,121 @@ connection and *Show in the Beamtime Assistant* brings the main panel to the fro
 Above the cards:
 
 - **Current optics** — the same choice as the main panel's (section 2): changing it in one changes it in the other.
-- **During scans** — two boxes, off at every start (their tooltips explain them):
+- **During scans** — three controls, all **off at every start** (their tooltips explain them):
   - *Restart after beam loss*: a beam loss closes VS.10 and pauses the scan; when the beam is back the scan goes
-    back a few points and goes on;
+    back a few points and goes on.
   - *Keep intensity (M1A)*: the photodiode upstream of the main chamber is read every 5 min; a change of more than
-    5 % (up or down) is corrected by M1A (at most 300 UU at a time), after the point being measured is saved;
-  Without beam nothing is corrected. Every correction is written in the data with the two points it falls between.
-  A scan measuring for more than 4 h asks at its Start whether to use the M1A correction. (The drift correction
-  with a reference SPEM is hidden for now: cases such as beam damage changing the SPEM itself are not handled yet.)
+    5 % (up or down) is corrected by M1A (at most 300 UU at a time), after the point being measured is saved.
+  - *Keep sample point (drift)* + **Reference SPEM ...** (grouped inside their own bordered box on the right,
+    visually separated from the M1A tick box): tracks sample drift on `PI X / PI Y` using a reference fine SPEM
+    (either fast 1D scans across two nearly perpendicular reference edges such as a gold pad corner, or a small 2D
+    SPEM around the measurement point) and handles **Normal**, **Beam clean**, and **Beam damage** reactions.
+  Without beam nothing is corrected. Every correction (and every neighbor hop in *Beam damage* mode) is written in
+  the data with the two points it falls between. A scan measuring for more than 4 h asks at its Start whether to use
+  the automatic corrections (M1A and/or drift).
 - **While a scan runs** (here or on the other server) the main chamber motors (sample stage, piezo, zone plate, OSA,
   capillary, pinhole) cannot be moved by hand: a value set in Main Chamber Positions, a one-key position or *Go to
   position* is refused with the scan named. STOP always works.
+
+### Automatic sample drift correction — step by step
+
+During a multi-hour **Map/Cut** or **Photon Energy** scan at one sample point, thermal or mechanical drift can move
+the sample by several micrometres. Automatic drift correction periodically checks a reference feature between scan
+points (after the current point is saved) and moves `PI X / PI Y` to keep the beam on target.
+
+> **Note:** Drift correction is only used on scans that stay on one sample point with the analyser (such as
+> *Map/Cut* or *Photon Energy*). It stops automatically if the sample stage (`S-T`, `S-N`, `S-Z`, `S-Rn`, `S-Rz`,
+> `PI Z`) moves, and nothing moves when there is no beam. *(First-time check on the beamline: `position_lock.drift.verified` is still `false` until verified with beam.)*
+
+#### Step 1 — Take a fine SPEM covering your sample and a clear reference feature
+
+Before starting your long scan, take a **fine SPEM (`PI X × PI Y`)** that includes:
+- Your **sample measurement point** (e.g., on your 2D flake or crystal), and
+- A **high-contrast reference feature** with at least two nearly perpendicular edges (for example, two adjacent
+  edges of a nearby **gold pad**, or a sharp crystal corner).
+
+Using a nearby gold pad as the reference feature is strongly recommended: the periodic drift checks scan across the
+gold edges away from your sample point, so they add **zero extra beam dose** to your sample and are completely
+unaffected by beam damage or beam cleaning at the measurement spot.
+
+#### Step 2 — Open the Reference SPEM setup from the *During scans* bar
+
+In the **Data acquisition** window, look at the **During scans** card at the top right. The drift tick box
+(**Keep sample point (drift)**) and its **Reference SPEM ...** button are grouped together inside a bordered box,
+clearly separated from **Keep intensity (M1A)**.
+
+![During scans bar — before and after drift setup](images/19_drift_bar_states.png)
+
+- Click **Keep sample point (drift)** (or press **Reference SPEM ...**) to open the setup dialog.
+- If you cancel the dialog without confirming, the tick box stays unticked and no drift check runs.
+
+#### Step 3 — Configure the Reference SPEM dialog (steps ① to ⑥)
+
+Follow the numbered controls in the screenshot below:
+
+![Reference SPEM setup dialog with step callouts](images/20_drift_dialog_setup.png)
+
+1. **① Load your reference fine SPEM**: press **Choose a SPEM file ...** (accepts a `.nxs` NeXus file from this
+   program or COOX, or a saved `scan_results/*_spem.json`) or **Use the last SPEM of this program**. Only fine
+   (`PI X × PI Y`) SPEMs are accepted.
+2. **② Mark your measurement point**: keep **Click measurement point** selected and click your sample position on
+   the SPEM image (the dashed cyan crosshair moves there; initially it starts at the current piezo position if
+   inside the image).
+3. **③ Draw reference boundary lines *(recommended)* — or use 2D SPEM mode**:
+   - Press **Draw boundary line**, then drag **two or more short strokes** across at least two **nearly
+     perpendicular edges (`60°–120°`)** of a reference feature (for example, drag `L1` across the vertical left edge
+     of the gold pad and `L2` across its horizontal bottom edge).
+   - **Your drawn stroke sets only position and direction, not strict length**: when you verify in step ⑤, the
+     program automatically extends each scan line to cover `±Largest drift between two checks` (and even rotates a
+     stroke by `90°` if you accidentally traced along an edge instead of across it).
+   - **Why two nearly perpendicular edges are required**: a single edge — or multiple parallel strokes along one
+     long gold strip — cannot detect drift parallel to the edge (and could confuse adjacent samples along the strip).
+     The dialog strictly enforces at least one pair of boundaries at `60°–120°` and rejects parallel-only setups.
+   - *Alternative (no reference lines)*: if you leave **Use drawn reference boundary lines** unticked, the program
+     instead uses a small **2D SPEM** around your measurement point with two-stage masked robust correlation.
+4. **④ Choose how your sample reacts to the beam** (tick exactly one box):
+   - **Normal (stay on the same point)**: standard samples whose intensity does not change under the beam. The piezo
+     corrects drift to stay on the exact same spot.
+   - **Beam clean (intensity rises; stay on this cleaned point)**: samples whose photoemission intensity rises under
+     irradiation (surface cleaning / desorption). The bright spot is masked in 2D correlation so it never biases
+     drift detection, and the beam stays on this cleaned point.
+   - **Beam damage (intensity drops; avoid damaged point, move to neighbor)**: beam-sensitive samples whose intensity
+     drops under irradiation. After each drift check, the program checks local intensity at the measurement spot
+     (compensated for global flux changes). Once local intensity drops past **Damage drop threshold** (default
+     `15 %`), the damaged coordinate is added to an exclusion list and `PI X / PI Y` automatically hops to the
+     nearest undamaged point on the same sample region (at least **Avoid damaged spot by** away from every damaged
+     spot, within **Max neighbor distance**, and with similar reference intensity).
+   - Adjust **Largest drift between two checks** (default `10 um`; e.g. `4 um` for fast checks) and **Check every**
+     (default `10 min`) as needed.
+5. **⑤ Press *Find / verify check***: the program tests your lines (or 2D check area) directly on the reference SPEM
+   against simulated drifts up to `±Largest drift`.
+   - When ready, the green **OK:** line reports the number of scan points, step size, estimated time per check
+     (e.g., ~7 s for 2 boundary lines), edge angle and conditioning (`cond`), and whether a fresh neighbor is
+     available (in *Beam damage* mode). The SPEM image updates to display the auto-extended green scan lines (`L1`,
+     `L2`).
+   - If the check cannot uniquely lock 2D drift (e.g., flat contrast, only parallel edges, or edges too close to the
+     SPEM border), a red **NOT POSSIBLE:** message explains what to adjust and keeps **Use this reference** disabled.
+6. **⑥ Press *Use this reference***: the dialog closes, **Keep sample point (drift)** becomes ticked, and the live
+   summary line appears directly under the **During scans** bar (see image 2 of the bar above).
+
+![How Normal, Beam clean, Beam damage, and perpendicular reference boundaries work](images/21_drift_modes_guide.png)
+
+#### Step 4 — Start your scan and monitor corrections
+
+- Open **Map/Cut Scan** (or **Photon Energy Scan**) and press **Start** as usual.
+- At the first point, the program records the **baseline** (either the 1D edge profiles along `L1`, `L2`, … or the
+  small 2D baseline SPEM).
+- Every *Check every* minutes — always **between two points**, after the current spectrum is saved — the program
+  repeats the check, shifts `PI X / PI Y` if the measured drift is reliable and above `0.3 um`, and (in *Beam
+  damage* mode) hops to a fresh neighbor if local intensity dropped past the threshold.
+- Every drift correction and every beam-damage hop is recorded in:
+  - the **scan log**,
+  - the saved NeXus file attributes (`corrections` and `corrections_text`, naming the two scan points it fell
+    between), and
+  - the result `.json` file (`correction` field on the next point).
+- If a check cannot match reliably (e.g., drift exceeded `±Largest drift` or low contrast), **nothing moves** and
+  the reason is logged. After 3 consecutive missed checks, a clear warning is written in the scan log so you can
+  pause and re-centre on your reference feature.
 
 | Card | What |
 |---|---|

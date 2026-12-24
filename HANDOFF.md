@@ -44,16 +44,16 @@ scan running: it MOVES M1A (reference +-20 UU, an offset of 20 / 40 / 80 UU, the
 **Map/Cut "Add viewer cursor" (2026-12-16):** open a SPEM in the Data viewer, click a point, press
 the button in Map/Cut: the row must be that point (fine: PI X / PI Y; rough: S-T / S-Z, PI at 150).
 
-**Automatic corrections during long scans (2026-12-16, NOT VERIFIED):** with beam, on a Map/Cut at one point:
+**Automatic corrections during long scans (updated 2026-12-24, NOT VERIFIED):** with beam, on a Map/Cut at one point:
 (1) tick "Keep intensity (M1A)", set `position_lock.m1a.check_every_s` low for the
 test; check that diode C05 is read without moving anything, that the short M1A scan (7 x 20 UU) is a sensible size
 and that the diode comes back to the reference (compare with a Beamline Alignment scan); then the photon energy:
-does moving M1A shift it (Fermi edge)? (2) the drift correction is HIDDEN since 2026-12-17 (owner: cases such as
-beam damage changing the SPEM itself not handled; `position_lock.drift.offered` false). Before offering it again
-(set it true): tick "Keep sample point (drift)", choose a fine SPEM
-with contrast, mark the point; move PI X by +3 um by hand between two checks: the next check must bring it back
-(sign of the correction), and the note must name the two points. Open: the piezo's own hysteresis after a check
-(it goes back to the centre from the end of the small SPEM).
+does moving M1A shift it (Fermi edge)? (2) "Keep sample point (drift)" + "Reference SPEM ..." is now offered in the
+UI (`position_lock.drift.offered` true; grouped separately from M1A) with Normal / Beam clean / Beam damage modes
+and perpendicular reference boundary lines (60-120 deg, e.g. gold pad corner). On the first beamline check: choose a
+fine SPEM with contrast, mark the point (and optionally draw 2+ perpendicular edges across a gold pad); move PI X by
++3 um by hand between two checks: the next check must bring it back (sign of the correction), and the note must name
+the two points. Open: the piezo's own hysteresis after a check (it goes back to the centre from the end of the check).
 
 **Trend chooser (2026-12-16):** open Trend from Python Control on srv11 / srv12: the "what to read?" window, then the
 ATK Trend with the chosen file (the Keithley trends: their devices were not in the Tango library on 2026-12-07).
