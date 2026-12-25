@@ -1,4 +1,4 @@
-# Handoff: srv11 / srv12 (state of 2026-12-16)
+# Handoff: srv11 / srv12 (state of 2026-12-25)
 
 What is still open: the checks to do on srv11 / srv12 and the questions not decided yet. What was done, and why, is in
 CHANGELOG.md (newest first); how things work is in the READMEs and `docs/`. Remove an item here once it is checked
@@ -14,12 +14,11 @@ what was seen and writes `reports/<test>_<server>_<time>.txt`; the owner uploads
 at `~/.antares_supervision/scan_timing.jsonl`: lines whose "backend" is not "tango" came from tests (fixed since):
 remove them.
 
-**Two server tests waiting (updated 2026-12-18), one double-click runs them ("ANTARES server test"):**
+**Two server tests waiting (updated 2026-12-25), one double-click runs them ("ANTARES server test"):**
 - `test_m1a_lock.sh` (WITH beam; without, it only checks that nothing moves).
-- `test_scan_timing.sh` (motors-only part done srv12 2026-12-18 across S-T steps 0.2 / 0.1 / 0.05 mm: rough SPEM averaged 34.8 / 12.6 / 26.5 s per S-T line including 10-39 s DISABLE per line, plus 0.36 s per S-Z point; PI SPEM 5 x 5 averaged 0.20-0.22 s per point with 0 s DISABLE; fixed `PowerPMACAxis::write_position` `MOVING`-state race in `engine.py`; kept in `tools/` until the analyser returns from maintenance so `analyser` Fixed / Swept can be measured).
-- `test_motor_disable.sh` (done srv12 2026-12-18, archived to `tools/archive/`): `PowerPMAC` `Motor[10]` had `I2tSet = I2tTrip = I2tFault = 0` (not thermal I2t protection); S-T entered `DISABLE` after **every single move** (24/24 passes across 0.2 / 0.1 / 0.05 mm steps, and after 1 step even with 5 s rests). Negative side: 12.30 s/mm, mean DISABLE 20 s; positive side: 24.21 s/mm, mean DISABLE 29 s (range 5.1-78.7 s). Check with SOLEIL motion/ECA staff whether the controller PLC / driver lockout on `pbr/ca/bai.1317-mos.2` `Motor[10]` can be safely shortened.
+- `test_scan_timing.sh` (`analyser` Fixed / Swept part only — waiting until the analyser returns from maintenance; motors-only part done srv12 2026-12-18).
 
-**Time budget and SPEM Estimated time (updated 2026-12-18):** Map/Cut keeps "Time budget" (minutes, Fit changes Nb scans, step time kept; DeflX asked first). On the SPEM page, "Time budget" is replaced by a live "Estimated time" card showing total duration including S-T moves + DISABLE waits (~25 s/line + 0.4 s/pt, from srv12) or PI moves/readout (~0.25 s/pt). Every real scan still adds a record to `~/.antares_supervision/scan_timing.jsonl`.
+**Time budget and SPEM Estimated time (updated 2026-12-18):** once the analyser is back, compare Map/Cut "Time budget" (minutes, Fit changes Nb scans, step time kept; DeflX asked first) and SPEM live "Estimated time" against real scan durations. Every real scan adds a record to `~/.antares_supervision/scan_timing.jsonl`.
 
 **MEASURE THE GOLD FERMI-EDGE CALIBRATION (2026-12-16, owner's next step):** on gold, with the lens mode and pass
 energy of the photon-energy scans, the kinetic energy of the Fermi edge at several photon energies over their
@@ -58,27 +57,22 @@ the two points. Open: the piezo's own hysteresis after a check (it goes back to 
 **Trend chooser (2026-12-16):** open Trend from Python Control on srv11 / srv12: the "what to read?" window, then the
 ATK Trend with the chosen file (the Keithley trends: their devices were not in the Tango library on 2026-12-07).
 
-**Servers survey (done srv12 2026-12-16; archived):** the backup of the alarm configuration as it was before any
-edit is `~/.antares_backups/alarm_config_2026-12-16_125936.json` on the shared home: keep it. Run
-`tools/archive/test_servers.sh` again for a new backup after an edit. Open: srv5's TangoTest/1-3 are stopped (the test
-alarms of ALARM.1 then stay active), the other stopped servers (srv5, srv7, b1302-pci1h) and the hosts that do not
-answer (antares-pc1-3, b1303-srv2): known to the staff, or to look at?
+**Servers survey (2026-12-16, open staff check):** srv5's TangoTest/1-3 are stopped (the test alarms of ALARM.1 then
+stay active), the other stopped servers (srv5, srv7, b1302-pci1h) and the hosts that do not answer (antares-pc1-3,
+b1303-srv2): known to the staff, or to look at?
 
-**Alarm emails (2026-12-16):** only srv10's PyAlarm can send (srv12: direct SMTP refused, its postfix has no relay
-and no DNS for synchrotron-soleil.fr). The alarms stay with PANIC, plain text, one field per line; the notifier keeps
-`send.method "pyalarm"`. Colours only if IT gives srv11 / srv12 a relay (then `"sendmail"` or `"smtp"`). Two test
-emails to %DING are stuck in srv12's postfix queue (harmless; root could remove them: `postsuper -d ALL`).
-The review (sent 2026-12-16 13:48 to the four, archived): wait for the colleagues to confirm they received it.
-Idea (owner): the same sending can tell a user that a scan has finished (Data acquisition), once the path is known.
+**Alarm emails (2026-12-16):** wait for colleagues to confirm they received the review sent 2026-12-16 13:48. Optional
+cleanup on srv12: two stuck test emails to %DING in postfix queue (harmless; root could run `postsuper -d ALL`). Idea
+(owner): notify a user by email when a scan finishes in Data acquisition.
 
-**Alarm system (test done 2026-12-16, archived):** the PyAlarm path reaches %DING; srv12 may not relay mail.
-To decide with Stephane (owner of the alarm devices), then edit in Jive and Init (backup:
-`~/.antares_backups/alarm_config_2026-12-16_125936.json`): against the bursts `AlarmThreshold 3` and
-`MaxMessagesPerAlarm 3` (and `AlertOnRecovery` True or False); alarms for the empty devices (main chamber pressure,
-temperatures); the NaN gauge `i12-m-cx1/vi/jaull.4`; `Thrue` on MAINCHPRESSURE; TangoTest/1-3 stopped (ALARM.1). After
-the edit, run `tools/archive/test_alarms.sh` again. Not decided: an alarm line in Python Control (read only).
+**Alarm system (2026-12-16):** to decide with Stephane (owner of the alarm devices), then edit in Jive and Init
+(pre-edit backup on shared home: `~/.antares_backups/alarm_config_2026-12-16_125936.json`): against the bursts
+`AlarmThreshold 3` and `MaxMessagesPerAlarm 3` (and `AlertOnRecovery` True or False); alarms for the empty devices
+(main chamber pressure, temperatures); the NaN gauge `i12-m-cx1/vi/jaull.4`; `Thrue` on MAINCHPRESSURE;
+TangoTest/1-3 stopped (ALARM.1). After the edit, run `tools/archive/test_alarms.sh` (and `tools/archive/test_servers.sh`
+for a fresh backup). Not decided: an alarm line in Python Control (read only).
 
-**Stability check (2026-12-15; server test done on srv12, archived):**
+**Stability check (2026-12-15):**
 - The next time the PREVAC stage stops by itself while COOX moves it: note the time and read the axis's Status in ATK
   at once (limit switch, motor off, controller error); `operation_logs/` of that day shows whether a program of this
   repository sent anything then (it keeps one week: the first incident was older).
@@ -172,6 +166,9 @@ server (its line "waits: a scan runs in another Data acquisition program").
 
 ## 2. Not decided yet
 
+- S-T `DISABLE` lockout (2026-12-18): check with SOLEIL motion/ECA staff whether the controller PLC / driver lockout on
+  `pbr/ca/bai.1317-mos.2` `Motor[10]` (which enters `DISABLE` after every move, 20–29 s mean, not thermal I2t) can be
+  safely shortened.
 - ZP for photon-energy-dependent scans: the zone plate calibration against hv (ANTARES-stage-alignment
   `configs/optics_vs_hv.json`, then `optics.ZP.available` and the ZP S follow-up); HU60 vs HU256 (COOX's scanHU256
   moved only the mono for HU256); the optics set-up (M1 2.5 / 5 deg, grating) over the energy range.
