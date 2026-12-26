@@ -1,4 +1,4 @@
-# Handoff: srv11 / srv12 (state of 2026-12-25)
+# Handoff: srv11 / srv12 (state of 2026-12-26)
 
 What is still open: the checks to do on srv11 / srv12 and the questions not decided yet. What was done, and why, is in
 CHANGELOG.md (newest first); how things work is in the READMEs and `docs/`. Remove an item here once it is checked
@@ -43,16 +43,17 @@ scan running: it MOVES M1A (reference +-20 UU, an offset of 20 / 40 / 80 UU, the
 **Map/Cut "Add viewer cursor" (2026-12-16):** open a SPEM in the Data viewer, click a point, press
 the button in Map/Cut: the row must be that point (fine: PI X / PI Y; rough: S-T / S-Z, PI at 150).
 
-**Automatic corrections during long scans (updated 2026-12-24, NOT VERIFIED):** with beam, on a Map/Cut at one point:
-(1) tick "Keep intensity (M1A)", set `position_lock.m1a.check_every_s` low for the
-test; check that diode C05 is read without moving anything, that the short M1A scan (7 x 20 UU) is a sensible size
+**Automatic corrections during long scans (updated 2026-12-26, NOT VERIFIED):** with beam, on a Map/Cut at 1 to 3 piezo
+points (`P1..P3`, coarse stage fixed): (1) tick "Keep intensity (M1A)", set `position_lock.m1a.check_every_s` low for
+the test; check that diode C05 is read without moving anything, that the short M1A scan (7 x 20 UU) is a sensible size
 and that the diode comes back to the reference (compare with a Beamline Alignment scan); then the photon energy:
-does moving M1A shift it (Fermi edge)? (2) "Keep sample point (drift)" + "Reference SPEM ..." is now offered in the
-UI (`position_lock.drift.offered` true; grouped separately from M1A) with Normal / Beam clean / Beam damage modes
-and perpendicular reference boundary lines (60-120 deg, e.g. gold pad corner). On the first beamline check: choose a
-fine SPEM with contrast, mark the point (and optionally draw 2+ perpendicular edges across a gold pad); move PI X by
+does moving M1A shift it (Fermi edge)? (2) "Keep sample point (drift)" + "Reference SPEM ..." is offered in the UI
+(`position_lock.drift.offered` true; grouped separately from M1A) with Normal / Beam clean / Beam damage modes,
+perpendicular reference boundary lines (60-120 deg, e.g. gold pad corner), and multi-point tracking (up to 3 piezo
+points sharing one rigid drift vector, with independent per-point hop offsets). On the first beamline check: choose a
+fine SPEM with contrast, mark 1..3 points (and optionally draw 2+ perpendicular edges across a gold pad); move PI X by
 +3 um by hand between two checks: the next check must bring it back (sign of the correction), and the note must name
-the two points. Open: the piezo's own hysteresis after a check (it goes back to the centre from the end of the check).
+the two points. Open: the piezo's own hysteresis/repeatability after a check and when switching between P1..P3.
 
 **Trend chooser (2026-12-16):** open Trend from Python Control on srv11 / srv12: the "what to read?" window, then the
 ATK Trend with the chosen file (the Keithley trends: their devices were not in the Tango library on 2026-12-07).
@@ -176,6 +177,28 @@ server (its line "waits: a scan runs in another Data acquisition program").
   (staging of proposals) and the gzip CPU on srv11 for SPEM with 800 slices.
 - Salsa features kept for later (`docs/python_control/SALSA_REFERENCE.md` section 2): motor vs diode / Io scans,
   mono x undulator maps, gas cell, XIA, MCP ROI counters / parser for SigRay vs MCP. Not wanted now (owner 2026-12-16).
+
+### Pending hardware-sensitive items & local-LLM roadmap (2026-12-26 audit; full details in `docs/PENDING_HARDWARE_AND_AI_ITEMS.md`)
+
+**Hardware-sensitive bugs / edge cases to decide and verify on srv11 / srv12 (deferred — not modified in the 2026-12-26 software pass):**
+- **[HIGH] Photon-energy / undulator wait** (`beamtime_assistant/control/beamline.py` `set_photon_energy`): verify actual `State()` transitions of `i12-m-c04/op/mono1` and `HU60`/`HU256` on 5 eV and 40 eV steps to check whether transient `STANDBY`/`ON` or settling delays need an extra post-write `MOVING` wait.
+- **[HIGH] MBS analyser stall / timeout recovery** (`python_control/acquisition/analyser.py`, `mbs_tcp.py`): verify `Stop` and recovery behaviour on `GenAcqTE.vi` if an acquisition hangs or drops a TCP reply, ensuring the analyser is not left in `RUNNING` or `OverRange`.
+- **[HIGH] Coupled-axis move ordering & anti-collision clearance** (`acquisition/preflight.py`, `beamtime_assistant/control/safety.py`): any changes to `S-N` retract/approach order or trajectory sampling density require live beamline geometry verification.
+- **[HIGH] Undulator polarisation writes** (`acquisition/engine.py` `set_beam`, `config/acquisition.json` `polarisation`): live write semantics, `MOVING` duration, and interlock behaviour on `HU60`/`HU256` have not been tried yet.
+- **[MED] Exclusive-group interlock (`HU60` / `HU256`) cross-process locking** (`tango_access/interlock.py`): check `fcntl.flock` behaviour on the shared NFS home folder between `srv11` and `srv12` before adding file locks around state-file updates.
+- **[MED] Tango `DeviceProxy` eviction & poller retry bounding** (`tango_access/backend_tango.py`, `poller.py`): verify clean proxy recreation after Tango device-server restarts on `srv11`/`srv12`.
+
+**Hardware-sensitive performance optimizations (deferred):**
+- **[MED] Batched `DeviceProxy.read_attributes()`** (`tango_access/poller.py`, `acquisition/analyser_readout.py`): test on live `i12-m-cx1/ex/mbs` (`GenAcqTE.vi`) whether a single invalid/unserved attribute fails the whole batch before enabling batched reads.
+- **[MED] ScanServer / hardware-triggered fast SPEM** (`acquisition/scanserver.py`, `generic.py`): evaluate hardware stepping for `PI X`/`PI Y` to cut per-point Python overhead (~0.15 s/pt).
+
+**Future features for local small-LLM (7B–32B) autonomous experimentation (to design / prioritize):**
+1. **Structured Experiment Recipe DSL & end-to-end dry-run validator**: let the small LLM emit a single schema-validated multi-stage plan (`locate -> focus -> Fermi map -> cuts at P1..P3 -> hv series`) checked for limits, anti-collision, duration, and Ruche storage before one human approval.
+2. **Read-only deterministic ARPES / SPEM quality-scoring tools (< 300 tokens)**: Fermi-edge fit (`E_F`, FWHM, SNR), focus-edge sharpness metric, band/symmetry SNR sufficiency score, and `OverRange` saturation detector so the small model does not rely purely on vision tokens.
+3. **Small-model guardrails & loop recovery in `Runner`**: structured self-correction hints on tool errors (allowed enums/ranges), repetition/loop detection escalating to `ask_user`, and a compact persistent experiment memory injected after context trimming or target resets.
+4. **Multi-point (`P1..P3`) drift integration in `beamtime_assistant` / MCP**: expose `sample_points` (up to 3) through `propose_acquisition_scan` and `Service.scan_start`.
+5. **Automatic anomaly watchdog**: auto-pause the AI runner on ring-current drop, vacuum alerts, `OverRange`, or `>= 3` consecutive failed drift checks and notify the operator.
+6. **Offline mock-beamline benchmark harness**: 10–20 deterministic scenarios to benchmark tool-call accuracy, safety refusal compliance, and token usage across candidate local models before deploying on `srv11`/`srv12`.
 
 
 ## 3. Facts about srv11 / srv12
