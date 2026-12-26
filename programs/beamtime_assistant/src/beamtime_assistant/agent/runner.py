@@ -237,13 +237,26 @@ class Runner:
         self.on_event("tool", f"  -> {short}")
         return text[:8000], images
 
+    @staticmethod
+    def _is_orphan_tool_or_figure(msg: dict) -> bool:
+        if msg.get("role") == "tool":
+            return True
+        if msg.get("role") == "user":
+            content = msg.get("content")
+            if content == "(a figure was shown here)":
+                return True
+            if isinstance(content, list) and content and isinstance(content[0], dict) \
+                    and content[0].get("text") == "The figure(s) of the tool result above.":
+                return True
+        return False
+
     def _trimmed(self) -> list:
         """System prompt + the most recent messages (whole tool exchanges), bounded by message count and character
         budget; old images are dropped (they cost the most context)."""
         msgs = self.messages
         if len(msgs) > 60:
             tail = msgs[-50:]
-            while tail and tail[0]["role"] == "tool":
+            while tail and self._is_orphan_tool_or_figure(tail[0]):
                 tail = tail[1:]
             msgs = msgs[:1] + tail
         out = []
@@ -265,7 +278,7 @@ class Runner:
                 kept.append(m)
                 total += size
             kept.reverse()
-            while kept and kept[0].get("role") == "tool":
+            while kept and self._is_orphan_tool_or_figure(kept[0]):
                 kept.pop(0)
             out = [head] + kept
         return out

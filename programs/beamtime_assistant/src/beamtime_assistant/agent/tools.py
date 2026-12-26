@@ -15,6 +15,7 @@ judging other files, the data folder) is the person's, in the windows.
 from __future__ import annotations
 
 import json
+import os
 
 from ..loop.experiment import StepError
 from .protocol import Image, Tool
@@ -196,15 +197,30 @@ def build(a) -> list[Tool]:
         """Read a NeXus (.nxs) or scan JSON file and return a compact summary for closed-loop decisions."""
         import numpy as np
         target = os.path.abspath(os.path.expanduser(str(path or "")))
-        if not os.path.isfile(target):
-            return {"status": "refused", "why": f"File not found: {target}"}
-        summary: dict = {"file": target, "size_mb": round(os.path.getsize(target) / 1e6, 3)}
+        read_path = target
+        if not (os.path.isfile(read_path) and os.access(read_path, os.R_OK)):
+            try:
+                from .. import python_control
+                python_control.ensure(a.settings)
+                from acquisition import ruche_link
+                link = ruche_link.current()
+                root = (link.root or "").rstrip(os.sep)
+                if link.connected and root and target.startswith(root + os.sep):
+                    rel = target[len(root) + 1:].replace(os.sep, "/")
+                    read_path = link.fetch(rel)
+            except Exception:                               # noqa: BLE001
+                pass
+        if not (os.path.isfile(read_path) and os.access(read_path, os.R_OK)):
+            return {"status": "refused", "why": f"File not found or not readable: {target}"}
+        summary: dict = {"file": target, "size_mb": round(os.path.getsize(read_path) / 1e6, 3)}
         try:
-            if target.lower().endswith(".json"):
-                with open(target, "r", encoding="utf-8") as fh:
+            if read_path.lower().endswith(".json"):
+                with open(read_path, "r", encoding="utf-8") as fh:
                     doc = json.load(fh)
                 pts = doc.get("points") or []
-                vals = [float(p["intensity"]) for p in pts if isinstance(p, dict) and p.get("intensity") is not None]
+                vals = [float(p["total"] if p.get("total") is not None else p["intensity"])
+                        for p in pts if isinstance(p, dict)
+                        and (p.get("total") is not None or p.get("intensity") is not None)]
                 summary.update(scan=doc.get("scan"), title=doc.get("title"), state=doc.get("state"),
                                points=len(pts))
                 if vals:
@@ -213,7 +229,7 @@ def build(a) -> list[Tool]:
                                             "mean": float(np.nanmean(arr)), "total": float(np.nansum(arr))}
             else:
                 from .._vendor.arpes_viewer.loader.beamlines import antares as antares_loader
-                loaded = antares_loader.load(target)
+                loaded = antares_loader.load(read_path)
                 scans = loaded if isinstance(loaded, list) else [loaded]
                 entries = []
                 for sc in scans[:8]:
@@ -241,7 +257,7 @@ def build(a) -> list[Tool]:
             link = getattr(a, "viewer_link", None)
             if link is not None:
                 try:
-                    link.open_newest(target)
+                    link.open_newest(read_path)
                     summary["opened_in_viewer"] = True
                 except Exception as exc:                        # noqa: BLE001
                     summary["viewer_error"] = str(exc)

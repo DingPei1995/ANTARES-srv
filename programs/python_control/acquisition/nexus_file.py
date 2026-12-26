@@ -673,8 +673,7 @@ class NexusFile(object):
                     # two motors: on the grid of the sensors, [x (slow)][y (fast)][energy], NaN where not measured
                     if "edc" not in own:
                         own.create_dataset("edc", shape=(int(record["nx"]), int(record["ny"]), spec.size), dtype="f8",
-                                           fillvalue=float("nan"), chunks=(1, 1, spec.size), compression="gzip",
-                                           compression_opts=4)
+                                           fillvalue=float("nan"), chunks=(1, 1, spec.size), **self._gzip())
                     own["edc"][int(record["ix"]), int(record["iy"])] = spec
                 else:
                     self._grow(own, "edc", spec, spec.shape, "f8")
@@ -735,12 +734,14 @@ class NexusFile(object):
             del group[name]
         group.create_dataset(name, data=str(value))
 
+    def _gzip(self):
+        level = int((self.config.get("nexus_file") or {}).get("compression_level", 4))
+        return {"compression": "gzip", "compression_opts": max(1, min(9, level))} if level > 0 else {}
+
     def _grow(self, group, name, value, shape=(), dtype="f8", attrs=None):
         """Append one row to a resizable dataset of rows of `shape`."""
         if name not in group:
-            level = int((self.config.get("nexus_file") or {}).get("compression_level", 4))
-            extra = ({"compression": "gzip", "compression_opts": max(1, min(9, level))}
-                     if shape and level > 0 else {})
+            extra = self._gzip() if shape else {}
             data = group.create_dataset(name, shape=(0,) + tuple(shape), maxshape=(None,) + tuple(shape),
                                         dtype=dtype, chunks=(1,) + tuple(shape) if shape else True, **extra)
             for key, item in (attrs or {}).items():
@@ -843,7 +844,7 @@ class NexusFile(object):
             self._trajectory(g, 1, axes[0][0] if axes else "X", [float(v) for v in xs])
             self._trajectory(g, 2, axes[1][0] if len(axes) > 1 else "Y", [float(v) for v in ys])
             sd.create_dataset("data_12", shape=(ny, nx, na, ne), dtype=image.dtype, chunks=(1, 1, na, ne),
-                              compression="gzip", compression_opts=4)
+                              **self._gzip())
             sd.create_dataset("data_11", shape=(ny, nx, na), dtype="f8")
             sd.create_dataset("data_01", shape=(ny, nx, ne), dtype="f8")
             self._scales(sd, record, image)
@@ -863,7 +864,7 @@ class NexusFile(object):
     # case 6: one entry per photon energy
     def _phd_point(self, g, entry, record, image):
         mbs = g.require_group("MBS_0_0")
-        mbs.create_dataset("Image32_1", data=image, compression="gzip", compression_opts=4)
+        mbs.create_dataset("Image32_1", data=image, **self._gzip())
         e = _scale(record.get("energies"), image.shape[1])
         a = _scale(record.get("angles"), image.shape[0])
         for name, value in zip(("Escale_Min_1", "Escale_Mult_1", "Escale_Max_1", "Xscale_Min_1", "Xscale_Mult_1",

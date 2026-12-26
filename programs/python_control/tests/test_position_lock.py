@@ -646,6 +646,66 @@ def main():
           (hops_l, sample_pt, d_hop_l))
     STATE.update(drift=[0.0, 0.0], heat=0.0, spots=[], flux=1.0, gold_pad=False)
 
+    # ---- multi-point drift correction (up to 3 sample points): 3-point Map/Cut tracks shared drift & per-point damage; 4 points refused
+    backend, gw, manager, fake = setup()
+    STATE.update(drift=[0.0, 0.0], heat=0.0, spots=[], flux=1.0, gold_pad=False)
+    mp_pts = [(150.0, 150.0), (144.0, 146.0), (156.0, 144.0)]
+    mp_plan = position_lock.plan_region(ref, mp_pts[0], spec, extra_points=mp_pts[1:])
+    check("plan_region (multi-point): accepts 3 points (max_points=3)",
+          mp_plan["ok"] and len(mp_plan.get("sample_points") or []) == 3, mp_plan)
+    too_many = position_lock.plan_region(ref, mp_pts[0], spec, extra_points=mp_pts[1:] + [(145.0, 155.0)])
+    check("plan_region (multi-point): refuses 4 points (> max_points=3)",
+          not too_many["ok"] and "at most 3" in too_many["why"], too_many)
+    mp_settings = position_lock.drift_settings(ref, mp_pts[0], mp_plan, spec, sample_points=mp_pts)
+    check("describe (multi-point): lists all 3 marked points",
+          "3 points" in position_lock.describe(mp_settings, spec) and "P3" in position_lock.describe(mp_settings, spec),
+          position_lock.describe(mp_settings, spec))
+    manager.drift_lock = mp_settings
+    mp_map = json.loads(json.dumps(MAP))
+    mp_map["regions"][0].update(deflx_from=-1.0, deflx_to=1.0, deflx_step=1.0)  # 3 DeflX points per sample position -> 9 total
+    mp_map["positions"] = [
+        {"enabled": True, "rough": False, "PI X": 150.0, "PI Y": 150.0},
+        {"enabled": True, "rough": False, "PI X": 144.0, "PI Y": 146.0},
+        {"enabled": True, "rough": False, "PI X": 156.0, "PI Y": 144.0},
+    ]
+    orig_mp = manager._point
+    pos_at_p2 = []
+    pos_at_p3 = []
+
+    def mp_events(record, done, total):
+        orig_mp(record, done, total)
+        if done == 2:
+            STATE["drift"] = [2.0, -1.5]
+        elif done == 4:
+            pos_at_p2.append((float(backend._written[(PI, "x")]), float(backend._written[(PI, "y")])))
+            STATE["drift"] = [3.0, -2.0]
+        elif done == 7:
+            pos_at_p3.append((float(backend._written[(PI, "x")]), float(backend._written[(PI, "y")])))
+    manager._point = mp_events
+    manager.start("map_cut", mp_map)
+    status = wait_scan(manager, 300)
+    text_mp = log_text(manager)
+    px, py = float(backend._written[(PI, "x")]), float(backend._written[(PI, "y")])
+    check("3-point Map/Cut: P1 drift (+2, -1.5) carried to P2 outer move, then (+3, -2) tracked onto P3",
+          status["state"] == "finished" and len(manager.points) == 9
+          and pos_at_p2 and abs(pos_at_p2[0][0] - 146.0) < 0.35 and abs(pos_at_p2[0][1] - 144.5) < 0.35
+          and abs(px - 159.0) < 0.35 and abs(py - 142.0) < 0.35
+          and "drift correction: P2 piezo target adjusted" in text_mp,
+          (status["state"], pos_at_p2, pos_at_p3, (px, py), text_mp[-1200:]))
+    # 4 sample positions in Map/Cut -> drift disabled for this step with clear message
+    backend, gw, manager, fake = setup()
+    STATE.update(drift=[0.0, 0.0], heat=0.0, spots=[], flux=1.0)
+    manager.drift_lock = mp_settings
+    mp4_map = json.loads(json.dumps(mp_map))
+    mp4_map["positions"].append({"enabled": True, "rough": False, "PI X": 148.0, "PI Y": 152.0})
+    manager.start("map_cut", mp4_map)
+    status = wait_scan(manager, 300)
+    text_mp4 = log_text(manager)
+    check("4-point Map/Cut: drift correction automatically disabled for step (> 3 positions)",
+          status["state"] == "finished" and "at most 3 supported" in text_mp4
+          and "drift baseline" not in text_mp4, text_mp4[-800:])
+    STATE.update(drift=[0.0, 0.0], heat=0.0, spots=[], flux=1.0)
+
     ui_tests(gold_ref_path)
     failed = CHECKS.count(False)
     print("\n%d checks, %d failed" % (len(CHECKS), failed))
@@ -751,6 +811,18 @@ def ui_tests(gold_ref_path=None):
               and dialog.result and dialog.result.get("method") == "lines" and len(dialog.result.get("lines") or []) == 2
               and "2 boundary lines" in position_lock.describe(dialog.result, position_lock.config_of(scans.config)["drift"]),
               (dialog.answer.text(), dialog.result and {k: v for k, v in dialog.result.items() if k != "_reference"}))
+        # multi-point in UI: add P2 and P3 (4th refused), verify & save all 3 points
+        added2 = dialog.add_measurement_point(144.0, 146.0)
+        added3 = dialog.add_measurement_point(150.0, 144.0)
+        added4 = dialog.add_measurement_point(142.0, 142.0)
+        dialog._find()
+        dialog._accept()
+        check("reference dialog: up to 3 measurement points marked (4th refused), shown on overlay and saved",
+              added2 and added3 and (not added4) and len(dialog.points) == 3
+              and len(dialog.view.overlay_points) == 3 and not dialog.add_point_btn.isEnabled()
+              and dialog.result and len(dialog.result.get("sample_points") or []) == 3
+              and "3 points" in position_lock.describe(dialog.result, position_lock.config_of(scans.config)["drift"]),
+              (added2, added3, added4, len(dialog.points), dialog.answer.text()))
     dialog.close()
     check("Start: a scan of 5 h asks about the corrections, one of 1 h does not",
           scan_page.long_scan(scans, 5 * 3600.0) and not scan_page.long_scan(scans, 3600.0))

@@ -179,7 +179,9 @@ class Service(object):
         if number not in numbers:
             raise ApiError("Point %s has no cut (points with a cut: %s)" % (number, numbers[:20]), 404)
         record = points[number - 1]
-        arr = livedata.load_array(os.path.join(engine.LIVE_DIR, record["cut"]))
+        live_real = getattr(self.scan_manager, "_live_real", None)
+        live_dir = os.path.dirname(live_real.path) if getattr(live_real, "path", None) else engine.LIVE_DIR
+        arr = livedata.load_array(os.path.join(live_dir, record["cut"]))
         if arr is None:
             raise ApiError("The cut file %s is gone (a new scan was started)" % record["cut"], 410)
         energies = livedata.axis_values(record.get("energies"), arr.shape[1])
@@ -232,6 +234,15 @@ class Service(object):
         except Exception as exc:
             raise ApiError("Cannot read %s/%s: %s" % (device, attribute, _first_line(exc)), 502)
         value = payload.get("value")
+        if hasattr(value, "ndim"):
+            if value.ndim >= 2:
+                value = ({"shape": list(value.shape), "dtype": str(value.dtype),
+                          "total": float(value.sum()), "max": float(value.max())}
+                         if value.size > 200 else value.tolist())
+            elif value.ndim == 1:
+                value = value.tolist()
+            else:
+                value = value.item()
         if isinstance(value, (list, tuple)) and len(value) > 200:
             value = {"length": len(value), "first": list(value[:20])}
         return {"device": device, "attribute": attribute, "value": value, "unit": payload.get("unit", ""),
@@ -647,13 +658,25 @@ class Service(object):
                 if points <= 0:
                     raise ScanError("no point (check the enabled rows and the ranges)")
                 total += points
-                out.append({"step": number, "scan": scan.id, "title": scan.title, "ok": True, "points": points,
-                            "in_a_list": bool(scan.in_queue)})
+                in_list = bool(scan.in_queue)
+                step_row = {"step": number, "scan": scan.id, "title": scan.title, "ok": in_list, "points": points,
+                            "in_a_list": in_list}
+                if not in_list:
+                    step_row["problem"] = "'%s' cannot be put in a scan list" % scan.title
+                out.append(step_row)
             except (ScanError, ValueError, TypeError, KeyError) as exc:
                 out.append({"step": number, "scan": scan.id, "title": scan.title, "ok": False, "problem": str(exc)})
-        ok = bool(out) and all(s["ok"] and s["in_a_list"] for s in out)
-        return {"steps": out, "points": total, "ok": ok,
-                "warnings": self.scan_manager.beam_warnings(steps or [])}
+        max_pts = int(self.scan_manager.config.get("max_points", 20000))
+        warnings = list(self.scan_manager.beam_warnings(steps or []))
+        problem = None
+        if total > max_pts:
+            problem = "%d points: more than max_points (%d)" % (total, max_pts)
+            warnings.append(problem)
+        ok = bool(out) and all(s["ok"] and s.get("in_a_list", False) for s in out) and problem is None
+        res = {"steps": out, "points": total, "ok": ok, "warnings": warnings}
+        if problem:
+            res["problem"] = problem
+        return res
 
     def scan_list_file(self, path, steps=None):
         """Read a scan list saved by the window's Save (steps not given), or save `steps` there (.json)."""
@@ -677,7 +700,8 @@ class Service(object):
             raise ApiError("Refused: cannot overwrite configuration file %s" % path, 403)
         check = self.scan_list_check(steps)
         if not check["ok"]:
-            raise ApiError("Not saved: a step is refused: %s" % [s for s in check["steps"] if not s["ok"]], 400)
+            why = [s for s in check["steps"] if not s["ok"]] or check.get("problem") or "empty scan list"
+            raise ApiError("Not saved: refused: %s" % (why,), 400)
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"type": "antares-scan-list", "steps": steps}, fh, indent=1)
         return {"file": path, "saved": len(steps)}
@@ -896,9 +920,17 @@ class Service(object):
             except Exception:                           # noqa: BLE001
                 snap["photon_energy_eV"] = None
         try:
-            an = self.analyser()
-            snap["analyser"] = {k: an.get(k) for k in ("state", "mode", "pass_energy", "lens_mode", "kinetic_energy")
-                                if k in an}
+            rd = self.analyser_readings(image=False)
+            by_attr = {row.get("attribute"): row.get("value")
+                       for rows in (rd.get("sections") or {}).values()
+                       for row in (rows or []) if isinstance(row, dict) and row.get("attribute")}
+            an_snap = {"state": rd.get("state"), "mode": rd.get("mode")}
+            for out_key, attr_name in (("acq_mode", "Acquisition"), ("lens_mode", "LensMode"),
+                                       ("pass_energy", "PASSENERGY"), ("kinetic_energy", "CenterKE"),
+                                       ("over_range", "OverRange")):
+                if by_attr.get(attr_name) is not None:
+                    an_snap[out_key] = by_attr[attr_name]
+            snap["analyser"] = an_snap
         except Exception:                               # noqa: BLE001
             snap["analyser"] = {}
         try:

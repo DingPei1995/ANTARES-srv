@@ -136,6 +136,7 @@ class ImageView(QWidget):
         self.title = ""
         self.markers = {"x": None, "y": None}
         self.overlay_lines = []                         # persistent [(x0, y0, x1, y1, label), ...] in axis units
+        self.overlay_points = []                        # persistent [(x, y, label), ...] in axis units
         self.inverted = (False, False)                  # (horizontal, vertical) axis drawn reversed
         self.equal_aspect = False                       # one axis unit is as long on the screen in x as in y
         self.hover = ""
@@ -217,6 +218,11 @@ class ImageView(QWidget):
     def set_overlay_lines(self, lines):
         """Persistent lines [(x0, y0, x1, y1, label), ...] drawn in axis coordinates."""
         self.overlay_lines = [tuple(item) for item in (lines or [])]
+        self.update()
+
+    def set_overlay_points(self, points):
+        """Persistent labelled points [(x, y, label), ...] drawn in axis coordinates."""
+        self.overlay_points = [tuple(item) for item in (points or [])]
         self.update()
 
     # ---- helpers -------------------------------------------------------------
@@ -485,6 +491,24 @@ class ImageView(QWidget):
                     p.fillRect(tbox, QColor(0, 0, 0, 165))
                     p.setPen(QColor("#76ff03"))
                     p.drawText(tbox, Qt.AlignCenter, tag)
+            p.restore()
+        if self.overlay_points:
+            p.save()
+            p.setClipRect(area)
+            palette = ("#22d3ee", "#f59e0b", "#ec4899")
+            for idx, item in enumerate(self.overlay_points):
+                px_val, py_val = float(item[0]), float(item[1])
+                tag = str(item[2]) if len(item) > 2 and item[2] else ("P%d" % (idx + 1))
+                col = QColor(palette[idx % len(palette)])
+                pt = QPointF(self._px(area, px_val, x0, x1), self._py(area, py_val, y0, y1))
+                p.setPen(QPen(col, 2.0))
+                p.drawEllipse(pt, 5.0, 5.0)
+                p.drawLine(QPointF(pt.x() - 8.0, pt.y()), QPointF(pt.x() + 8.0, pt.y()))
+                p.drawLine(QPointF(pt.x(), pt.y() - 8.0), QPointF(pt.x(), pt.y() + 8.0))
+                tbox = QRectF(pt.x() + 7.0, pt.y() - fm.height() - 2.0, fm.horizontalAdvance(tag) + 6, fm.height() + 2)
+                p.fillRect(tbox, QColor(0, 0, 0, 175))
+                p.setPen(col)
+                p.drawText(tbox, Qt.AlignCenter, tag)
             p.restore()
         if getattr(self, "_drag_rect", None) is not None:
             p.setPen(QPen(QColor("#ffffff"), 1.5, Qt.DashLine))

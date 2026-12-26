@@ -224,11 +224,15 @@ class QueuePage(QWidget):
         names = list(undulators[chosen]["values"]) if chosen in undulators else \
             [n for u in undulators.values() for n in u.get("values", {})]
         names = list(dict.fromkeys(names))              # one each, in the order of the undulator
-        now = self.manager.current_polarisation(chosen) if chosen in undulators else None
         known = {n.upper(): n for n in names}
-        now = known.get(str(now or "").strip().upper())
+        async_tango = chosen in undulators and getattr(self.manager.gateway.backend, "name", "") == "tango"
+        now = None
+        if chosen in undulators and not async_tango:
+            now = known.get(str(self.manager.current_polarisation(chosen) or "").strip().upper())
         # the first item: the polarisation now (read from the undulator in use): choosing it changes nothing
-        polarisation.addItem("%s (now)" % now if now else "(now: not read) - unchanged", "")
+        first_text = ("(reading current polarisation...) - unchanged" if async_tango
+                      else ("%s (now)" % now if now else "(now: not read) - unchanged"))
+        polarisation.addItem(first_text, "")
         for name in names:
             if name != now:
                 polarisation.addItem(name, name)
@@ -254,6 +258,30 @@ class QueuePage(QWidget):
             if not model.item(polarisation.currentIndex()).isEnabled():
                 polarisation.setCurrentIndex(0)
         energy.textChanged.connect(grey)
+        if async_tango:
+            import threading
+            from PyQt5.QtCore import QObject, pyqtSignal
+
+            class _PolReader(QObject):
+                ready = pyqtSignal(object)
+
+            reader = _PolReader(dialog)
+
+            def _apply_pol(raw_val):
+                try:
+                    found = known.get(str(raw_val or "").strip().upper())
+                    polarisation.setItemText(0, "%s (now)" % found if found else "(now: not read) - unchanged")
+                    if found:
+                        idx = polarisation.findData(found)
+                        if idx > 0 and polarisation.currentIndex() != idx:
+                            polarisation.removeItem(idx)
+                            grey()
+                except RuntimeError:                    # dialog already closed
+                    pass
+
+            reader.ready.connect(_apply_pol)
+            threading.Thread(target=lambda: reader.ready.emit(self.manager.current_polarisation(chosen)),
+                             name="read-polarisation", daemon=True).start()
         form.addRow("Polarisation", polarisation)
         self.beam_dialog = (dialog, energy, polarisation)     # the tests reach the widgets here
         accepted = "undulator in use: %s" % (chosen or "NONE SELECTED (Beamline window): all names listed")

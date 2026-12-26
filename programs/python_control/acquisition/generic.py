@@ -500,7 +500,11 @@ class _Runner(object):
         plan, ctx = self.plan, self.ctx
         if item.get("say"):
             ctx.say(item["say"])
-        for axis, value in item.get("moves") or []:
+        moves = list(item.get("moves") or [])
+        lock = getattr(ctx.manager, "_position_lock", None)
+        if lock is not None and not ctx.dry:
+            moves = lock.prepare_outer_item(ctx, plan, item)
+        for axis, value in moves:
             if item.get("skip_if_there") and ctx.is_there(axis, value):
                 continue                                # Map/Cut: an axis already at its position is not written
             ctx.move(axis, value)

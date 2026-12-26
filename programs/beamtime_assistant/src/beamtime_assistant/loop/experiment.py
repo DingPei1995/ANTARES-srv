@@ -23,6 +23,7 @@ templates come from configs/assistant.json.
 from __future__ import annotations
 
 import os
+import threading
 import time
 
 import numpy as np
@@ -61,6 +62,7 @@ class StepError(ValueError):
 class Experiment:
     def __init__(self, assistant):
         self.a = assistant
+        self._ckpt_lock = threading.RLock()
         self.state = "SETUP"
         self.target_index = 0
         self.iterations: dict = {}
@@ -105,59 +107,61 @@ class Experiment:
         """Atomically persist experiment state machine progress & bookmarks for crash recovery / reproducibility."""
         import json
         import socket
-        target_path = path or self.checkpoint_path()
-        os.makedirs(os.path.dirname(target_path), exist_ok=True)
-        cal_label = getattr(getattr(self.stage, "record", None), "label", None)
-        payload = {
-            "version": 1,
-            "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "state": self.state,
-            "target_index": self.target_index,
-            "plate_located": self.plate_located,
-            "session_loaded": self.session_loaded,
-            "done": self.done,
-            "focused": sorted(self.focused),
-            "rotated": sorted(self.rotated),
-            "sn_by_eye": self.sn_by_eye,
-            "measured": self.measured,
-            "goals": self.goals,
-            "measure_plan": self.measure_plan,
-            "applied": sorted(self.applied),
-            "bookmarks": self.bookmarks,
-            "metadata": {
-                "optic": self.settings.get("optic"),
-                "calibration_label": cal_label,
-                "backend": self.beamline.backend_name,
-            },
-        }
-        tmp = f"{target_path}.{socket.gethostname().split('.')[0]}.{os.getpid()}.tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(payload, fh, indent=2, default=str)
-        os.replace(tmp, target_path)
-        return target_path
+        with self._ckpt_lock:
+            target_path = path or self.checkpoint_path()
+            os.makedirs(os.path.dirname(target_path), exist_ok=True)
+            cal_label = getattr(getattr(self.stage, "record", None), "label", None)
+            payload = {
+                "version": 1,
+                "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "state": self.state,
+                "target_index": self.target_index,
+                "plate_located": self.plate_located,
+                "session_loaded": self.session_loaded,
+                "done": {k: list(v) for k, v in self.done.items()},
+                "focused": sorted(self.focused),
+                "rotated": sorted(self.rotated),
+                "sn_by_eye": dict(self.sn_by_eye),
+                "measured": dict(self.measured),
+                "goals": dict(self.goals),
+                "measure_plan": list(self.measure_plan),
+                "applied": sorted(self.applied),
+                "bookmarks": dict(self.bookmarks),
+                "metadata": {
+                    "optic": self.settings.get("optic"),
+                    "calibration_label": cal_label,
+                    "backend": self.beamline.backend_name,
+                },
+            }
+            tmp = f"{target_path}.{socket.gethostname().split('.')[0]}.{os.getpid()}.{threading.get_ident()}.tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh, indent=2, default=str)
+            os.replace(tmp, target_path)
+            return target_path
 
     def load_checkpoint(self, path: str | None = None) -> dict:
         """Restore saved experiment progress from a checkpoint file."""
         import json
-        target_path = path or self.checkpoint_path()
-        with open(target_path, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
-        self.state = str(data.get("state") or "SETUP")
-        self.target_index = int(data.get("target_index") or 0)
-        self.plate_located = bool(data.get("plate_located", False))
-        self.session_loaded = bool(data.get("session_loaded", False))
-        self.done = dict(data.get("done") or {})
-        self.focused = set(data.get("focused") or ())
-        self.rotated = set(data.get("rotated") or ())
-        self.sn_by_eye = dict(data.get("sn_by_eye") or {})
-        self.measured = dict(data.get("measured") or {})
-        self.goals = dict(data.get("goals") or {})
-        self.measure_plan = list(data.get("measure_plan") or [])
-        self.applied = set(data.get("applied") or ())
-        self.bookmarks = dict(data.get("bookmarks") or {})
-        self.a.journal.add("checkpoint_loaded", path=target_path, state=self.state, target_index=self.target_index)
-        return {"loaded": target_path, "state": self.state, "target_index": self.target_index,
-                "bookmarks": len(self.bookmarks)}
+        with self._ckpt_lock:
+            target_path = path or self.checkpoint_path()
+            with open(target_path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            self.state = str(data.get("state") or "SETUP")
+            self.target_index = int(data.get("target_index") or 0)
+            self.plate_located = bool(data.get("plate_located", False))
+            self.session_loaded = bool(data.get("session_loaded", False))
+            self.done = dict(data.get("done") or {})
+            self.focused = set(data.get("focused") or ())
+            self.rotated = set(data.get("rotated") or ())
+            self.sn_by_eye = dict(data.get("sn_by_eye") or {})
+            self.measured = dict(data.get("measured") or {})
+            self.goals = dict(data.get("goals") or {})
+            self.measure_plan = list(data.get("measure_plan") or [])
+            self.applied = set(data.get("applied") or ())
+            self.bookmarks = dict(data.get("bookmarks") or {})
+            self.a.journal.add("checkpoint_loaded", path=target_path, state=self.state, target_index=self.target_index)
+            return {"loaded": target_path, "state": self.state, "target_index": self.target_index,
+                    "bookmarks": len(self.bookmarks)}
 
     def save_bookmark(self, name: str, note: str = "") -> dict:
         """Save current stage and optic positions under `name` (read-only; sends nothing to the beamline)."""
@@ -165,18 +169,20 @@ class Experiment:
         if not key:
             raise StepError("Bookmark name cannot be empty.")
         pos = self.positions()
-        entry = {"name": key, "positions": {k: _r(v) for k, v in pos.items() if v is not None},
-                 "note": str(note or "")[:200], "target": self.target, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
-        self.bookmarks[key] = entry
-        self.a.journal.add("bookmark", **entry)
-        try:
-            self.save_checkpoint()
-        except OSError:
-            pass
+        with self._ckpt_lock:
+            entry = {"name": key, "positions": {k: _r(v) for k, v in pos.items() if v is not None},
+                     "note": str(note or "")[:200], "target": self.target, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+            self.bookmarks[key] = entry
+            self.a.journal.add("bookmark", **entry)
+            try:
+                self.save_checkpoint()
+            except OSError:
+                pass
         return entry
 
     def list_bookmarks(self) -> list[dict]:
-        return list(self.bookmarks.values())
+        with self._ckpt_lock:
+            return list(self.bookmarks.values())
 
     def _set_state(self, state: str, why: str) -> None:
         if state != self.state:

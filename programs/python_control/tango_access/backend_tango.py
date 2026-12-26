@@ -226,12 +226,18 @@ class TangoBackend(object):
         return "other"
 
     def _plain(self, value):
-        """numpy / tango values -> plain Python values (JSON friendly)."""
+        """numpy / tango values -> plain Python scalars/1D lists, keeping 2D+ image arrays as numpy.ndarray."""
         if value is None or isinstance(value, (bool, int, float, str)):
             return value
         if isinstance(value, self.tango.DevState):
             return str(value)
-        if hasattr(value, "tolist"):                   # numpy scalar or array
+        if hasattr(value, "ndim"):                      # numpy scalar or array
+            if value.ndim == 0:
+                return value.item()
+            if value.ndim == 1:
+                return value.tolist()
+            return value                                # 2D+ image (Image32, camera): zero-copy ndarray
+        if hasattr(value, "tolist"):
             return value.tolist()
         if isinstance(value, bytes):
             return "<%d bytes>" % len(value)

@@ -139,10 +139,21 @@ def readings(text, service):
             add(5, _call("scan_dry_run", "Dry run of a %s: list every action, send nothing" % title, True, scan=scan,
                          parameters={}))
         elif start:
-            add(4, _call("start_scan", "Start a %s with the parameters of its form (defaults); it moves the axes and "
-                                       "measures" % title, True, scan=scan, parameters={}))
-            add(2, _call("scan_dry_run", "Dry run of a %s first: list every action, send nothing" % title, True,
-                         scan=scan, parameters={}))
+            custom = (_has(NUMBER, t)
+                      or _has(r"\b(fine|rough|coarse|from|step|dwell|pass energy|swept|fixed|range|width|around)\b", t))
+            if custom:
+                add(3, _call("scan_dry_run",
+                             "Dry run of a %s first (custom values in words are not filled automatically)" % title,
+                             True, scan=scan, parameters={}))
+                add(3, _call("start_scan",
+                             "Start a %s with the parameters currently in its form (defaults)" % title,
+                             True, scan=scan, parameters={}))
+                add(2, _call("list_scans", "Show the parameters of %s so they can be passed explicitly" % title))
+            else:
+                add(4, _call("start_scan", "Start a %s with the parameters of its form (defaults); it moves the axes "
+                                           "and measures" % title, True, scan=scan, parameters={}))
+                add(2, _call("scan_dry_run", "Dry run of a %s first: list every action, send nothing" % title, True,
+                             scan=scan, parameters={}))
         elif _has(r"\b(parameters?|settings?|options?|fields?|how)\b", t):
             add(4, _call("list_scans", "Show the scans and their parameters"))
         else:
@@ -291,20 +302,35 @@ def readings(text, service):
     axis, spec = _axis_of(t, service)
     move = _has(r"\b(move|set|go|drive|put|change|bring|turn|rotate)\b", t)
     if axis and move and not scan:
-        unit_pat = r"(mm|um|µm|deg|degrees?|ev)"
-        match = (re.search(r"\bto\s+(%s)\s*%s?" % (NUMBER, unit_pat), t)
-                 or re.search(r"(%s)\s*%s?\s*$" % (NUMBER, unit_pat), t))
-        delta = re.search(r"\bby\s+(%s)\s*%s?" % (NUMBER, unit_pat), t)
+        unit_pat = r"(mm|millimeters?|millimetres?|um|µm|microns?|micrometers?|micrometres?|deg|degrees?|ev)\b"
+        connectors = {"and", "or", "then", "please", "now", "first"}
+        match = (re.search(r"\bto\s+(%s)(?:\s*%s)?" % (NUMBER, unit_pat), t)
+                 or re.search(r"(%s)(?:\s*%s)?\s*$" % (NUMBER, unit_pat), t))
+        delta = re.search(r"\bby\s+(%s)(?:\s*%s)?" % (NUMBER, unit_pat), t)
+
+        def _has_unknown_trailing_unit(m):
+            if not m or m.group(2):
+                return False
+            rem = re.match(r"\s*([a-zµ°]+)", t[m.end():])
+            return bool(rem and rem.group(1) not in connectors)
+
+        def _norm_unit(u):
+            s = (u or "").strip().lower().replace("µ", "u").replace("°", "deg")
+            if s in ("mm", "millimeter", "millimeters", "millimetre", "millimetres"):
+                return "mm"
+            if s in ("um", "micron", "microns", "micrometer", "micrometers", "micrometre", "micrometres"):
+                return "um"
+            if s in ("deg", "degree", "degrees"):
+                return "deg"
+            if s == "ev":
+                return "ev"
+            return s
 
         def _convert(raw_val, spoken):
             if not spoken:
                 return raw_val
-            s = spoken.lower().replace("µ", "u").rstrip("s")
-            if s == "degree":
-                s = "deg"
-            a = (spec.get("unit") or "").strip().lower().replace("µ", "u").replace("°", "deg")
-            if a in ("degree", "degrees"):
-                a = "deg"
+            s = _norm_unit(spoken)
+            a = _norm_unit(spec.get("unit") or "")
             if not a or s == a:
                 return raw_val
             if s == "um" and a == "mm":
@@ -313,7 +339,8 @@ def readings(text, service):
                 return raw_val * 1000.0
             return None
 
-        value = _convert(float(match.group(1)), match.group(2)) if match else None
+        value = (_convert(float(match.group(1)), match.group(2))
+                 if (match and not _has_unknown_trailing_unit(match)) else None)
         if value is not None and not delta:
             add(5, _call("write_attribute", "Move %s to %g %s (limits and anti-collision checked first)" % (
                 axis, value, spec.get("unit", "")), True, device=spec["device"], attribute=spec["attribute"],
@@ -321,9 +348,13 @@ def readings(text, service):
         else:
             choices = []
             now = _read(service, spec)
-            step_val = _convert(float(delta.group(1)), delta.group(2)) if delta else None
+            step_val = (_convert(float(delta.group(1)), delta.group(2))
+                        if (delta and not _has_unknown_trailing_unit(delta)) else None)
             if delta and step_val is not None and now is not None:  # relative: absolute target, to be confirmed
-                step = step_val * (-1 if _has(r"\b(down|back|lower|minus|decrease|less)\b", t) else 1)
+                if step_val < 0:
+                    step = step_val
+                else:
+                    step = -step_val if _has(r"\b(down|back|backward|lower|minus|decrease)\b", t) else step_val
                 choices.append(_call("write_attribute", "Move %s from %g to %g %s (by %+g)" % (
                     axis, now, now + step, spec.get("unit", ""), step), True, device=spec["device"],
                     attribute=spec["attribute"], value=round(now + step, 6)))

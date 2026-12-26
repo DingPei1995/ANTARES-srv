@@ -3,7 +3,7 @@
 # (main panel, every panel, Data acquisition with its motors and scans) between
 #   READ   locked read only, nothing can be sent to the beamline (the default);
 #   WRITE  they start with control enabled: Sets, commands, motor moves and scans are sent (each one still
-#          confirmed and logged by Python Control; the switch in the window can lock it again).
+#          confirmed and logged by Python Control).
 #
 #     launchers/Access_switch.sh          shows the current mode and asks whether to change it
 #     launchers/Access_switch.sh read     sets READ  without asking
@@ -56,7 +56,7 @@ their mode until restarted."
             text="Now: WRITE (control enabled).
 
 Switch back to READ ONLY? The programs started from now on can send nothing to the beamline.
-Windows already open keep WRITE until they are closed: close them, or lock them with their read-only switch."
+Windows already open keep WRITE until they are closed: close them and start them again."
         fi
         ask "$text" || exit 0 ;;
     *) echo "usage: $0 [read|write]" >&2; exit 2 ;;

@@ -18,8 +18,8 @@ exec > >(tee "$REPORT") 2>&1
 
 section() { echo; echo "=================== $*"; }
 clean() {   # the environment as run.sh gives it to the programs
-    env -u ANTARES_ACCESS -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD -u QT_PLUGIN_PATH PYTHONPATH="$REPO/site$1" \
-        PYTHONNOUSERSITE=1 "${@:2}"
+    env -u ANTARES_ACCESS -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD -u QT_PLUGIN_PATH ANTARES_SITE=srv \
+        PYTHONPATH="$REPO/site$1" PYTHONNOUSERSITE=1 "${@:2}"
 }
 
 section "Server"
@@ -93,7 +93,7 @@ start() {   # title, folder, extra PYTHONPATH, command...
     snap="$(mktemp)"
     find "$PC/logs" "$BA/logs" -name '*.log' -printf '%p %s\n' 2>/dev/null >"$snap"
     (cd "$dir" && QT_QPA_PLATFORM=offscreen timeout 25 env -u ANTARES_ACCESS -u PYTHONHOME -u LD_LIBRARY_PATH -u LD_PRELOAD \
-        PYTHONPATH="$REPO/site$extra" PYTHONNOUSERSITE=1 "$@" >"$log" 2>&1)
+        ANTARES_SITE=srv PYTHONPATH="$REPO/site$extra" PYTHONNOUSERSITE=1 "$@" >"$log" 2>&1)
     local code=$?
     local news
     news="$(find "$PC/logs" "$BA/logs" -name '*.log' -printf '%p %s\n' 2>/dev/null | while read -r f size; do

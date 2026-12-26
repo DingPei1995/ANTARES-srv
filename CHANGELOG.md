@@ -10,6 +10,52 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-26
+
+- **Multi-point (up to 3 sample points) automatic drift correction** (`programs/python_control/acquisition/position_lock.py`,
+  `acquisition/generic.py`, `ui/imageview.py`, `ui/position_lock_dialog.py`, `tests/test_position_lock.py`):
+  - Added `MAX_DRIFT_POINTS = 3` (`position_lock.drift.max_points = 3`) so multi-position `Map/Cut` measurements on the
+    same rigid piezo frame (`PI X x PI Y`, with coarse stage axes unchanged) can track shared sample drift across up to
+    3 measurement points (`P1..P3`), while keeping independent per-point beam-damage hop offsets, damaged-spot lists,
+    and intensity baselines.
+  - Added `PositionLock.prepare_outer_item()` hooked into `generic._Runner.run_item()` so moving to `P2` or `P3`
+    immediately applies the current cumulative drift and per-point hop offset to the piezo move targets; plans visiting
+    more than 3 piezo positions or moving coarse stage axes automatically disable drift correction for that step.
+  - Extended `plan_region()`, `plan_boundary_lines()`, `drift_settings()`, `describe()`, `ImageView.set_overlay_points()`,
+    and `DriftReferenceDialog` (`+ Add point (max 3)`, `Remove point`, `P1..P3` overlays) with full backward compatibility
+    for single-point setups.
+- **Pure-software bug fixes**:
+  - `programs/beamtime_assistant/src/beamtime_assistant/agent/tools.py`: added missing `import os`, fixed
+    `inspect_nexus_file()` to read Python Control's `total` point key (with fallback to `intensity`), and added
+    `ruche_link` fetch fallback for proposal paths.
+  - `programs/beamtime_assistant/src/beamtime_assistant/loop/experiment.py`: added `threading.RLock` around
+    `save_checkpoint`, `load_checkpoint`, `save_bookmark`, and `list_bookmarks` with thread-unique temp filenames.
+  - `programs/beamtime_assistant/src/beamtime_assistant/agent/runner.py`: dropped orphaned synthetic figure user
+    messages when their preceding tool messages are trimmed from the context window.
+  - `programs/beamtime_assistant/src/beamtime_assistant/agent/API.md`: regenerated via `beamtime_assistant.agent.catalog --write`.
+  - `programs/python_control/api/service.py`: fixed `beamline_snapshot()` to read analyser state via
+    `analyser_readings(image=False)` instead of nonexistent `self.analyser()`, fixed `scan_cut()` to use the scan
+    manager's live directory, and updated `scan_list_check()` / `scan_list_file()` to report non-queueable scans and
+    `max_points` overflow clearly.
+  - `programs/python_control/mcp_server/intent.py`: prevented `start_scan` from silently ignoring custom numeric/range
+    words, added spoken unit aliases (`micron`/`millimeter`), rejected unknown trailing units (e.g. `nm`), and fixed
+    double negation on negative relative steps.
+  - `check.sh` and `launchers/Access_switch.sh`: passed `ANTARES_SITE=srv` in `check.sh` and removed stale mention of
+    the removed in-window read-only switch in `Access_switch.sh`.
+- **Pure-software performance optimizations**:
+  - `programs/python_control/tango_access/backend_tango.py`, `widgets/base.py`, `api/service.py`: kept 2D+ detector and
+    camera arrays as zero-copy `numpy.ndarray` in `TangoBackend._plain()` instead of converting every pixel to nested
+    Python lists, with compact formatting in `format_value()` and `Service.read_attribute()`.
+  - `programs/python_control/acquisition/nexus_file.py`: applied configurable `nexus_file.compression_level` uniformly
+    across all compressed NeXus datasets (`data_12`, `Image32_1`, `edc`, and `_grow()`).
+  - `programs/python_control/ui/acquisition.py`: moved live Tango undulator polarisation readout in `QueuePage.add_beam()`
+    to a background thread so opening the dialog never blocks the Qt UI.
+- **Pending hardware-sensitive & local-LLM roadmap**:
+  - Added `docs/PENDING_HARDWARE_AND_AI_ITEMS.md` documenting all deferred hardware-sensitive (`[MED]`/`[HIGH]`) items
+    and planned local small-LLM automation features for further review.
+
+---
+
 ## 2026-12-24
 
 - **Enable and upgrade automatic sample drift correction (`position_lock.drift`)**:

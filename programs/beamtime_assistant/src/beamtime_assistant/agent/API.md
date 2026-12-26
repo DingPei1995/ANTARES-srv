@@ -109,19 +109,19 @@ Say: "FlakeA is 42 um off: I correct and move onto it." and make that call.
 | `finish` | - | - |
 | `focus_scan` | `centre`, `axis`, `half_range_mm`, `step_mm`, `dwell_s` | - |
 | `go_to_target` | `correct_sn` | - |
-| `hv_cuts` | `hv`, `deflx`, `binding_eV`, `step_time_ms` | A photon-energy series: at every hv, the energy set, the optic refocused (zone plate: its focal length follows hv), one cut at E_F - binding. |
+| `hv_cuts` | `hv`, `deflx`, `binding_eV`, `step_time_ms` | A photon-energy series: at every hv, the energy set, the optic refocused (Capillary / Macro mirror only), one cut at E_F - binding. |
 | `load_session` | `path` | - |
 | `map` | `binding_eV`, `deflx_from`, `deflx_to`, `deflx_step`, `step_time_ms`, `symmetry` | - |
 | `measure` | - | - |
 | `move` | `motors` | - |
 | `next_target` | - | - |
-| `photon_energy_scan` | `hv_start`, `hv_end`, `hv_step`, `deflx`, `binding_eV`, `step_time_ms` | Python Control's Photon Energy Scan (one region, the optic NOT following hv: for a zone plate prefer hv_cuts). |
+| `photon_energy_scan` | `hv_start`, `hv_end`, `hv_step`, `deflx`, `binding_eV`, `step_time_ms` | Python Control's Photon Energy Scan (Capillary / Macro mirror only; Zone plate is refused). |
 | `read_positions` | `file` | Manual mode: the positions now are those of the newest measurement in the data folder (or of `file`): its experiment info. Use it when the person moved by hand to other positions than proposed. |
 | `register_photo` | `path`, `corners_px` | - |
 | `rotate_to_goal` | - | - |
 | `set_measure_plan` | `steps` | steps: [{"kind": "map", ...map template overrides}, {"kind": "cut", "deflx": 0}, {"kind": "hv_cuts", "hv": [80, 90, 100], "deflx": 0}, {"kind": "photon_energy", "hv_start": .., "hv_end": .., "hv_step": ..}] |
 | `set_orientation_goal` | `family`, `axis_deg`, `symmetry`, `target` | The direction to put along the slit: family "A" / "B" of the last orientation judgment, "brighter", an angle on the plate (axis_deg), or "skip". |
-| `set_photon_energy` | `hv`, `refocus` | The beamline's photon energy (Python Control's beamline energy device), and the optic refocused for it (QuickAlignment's photon-energy model / measured points). |
+| `set_photon_energy` | `hv`, `refocus` | The beamline's photon energy (Python Control's beamline energy device), and the optic refocused for it (Capillary or Macro mirror only; Zone plate is refused). |
 | `set_sn_by_eye` | `sn` | The SN the person set by eye (sample surface on the camera reference line, SRn ref, SRz 0) when the height is not known exactly: the height follows from it, and go_to_target keeps that SN. |
 | `set_targets` | `names` | - |
 | `setup_demo` | - | - |

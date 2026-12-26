@@ -24,9 +24,9 @@ from acquisition import position_lock
 
 from .imageview import ImageView
 
-PROMPT = ("Choose a FINE SPEM (PI X x PI Y) with CLEAR CONTRAST (an edge, a flake, a gold pad): click the "
-          "measurement point, optionally draw 2+ reference boundary lines across a reference feature (e.g. gold pad "
-          "edges), choose how the sample reacts to the beam, and press 'Find / verify check'.")
+PROMPT = ("Choose a FINE SPEM (PI X x PI Y) with CLEAR CONTRAST (an edge, a flake, a gold pad): click 1 to 3 "
+          "measurement points (P1..P3), optionally draw 2+ reference boundary lines across a reference feature "
+          "(e.g. gold pad edges), choose how the sample reacts to the beam, and press 'Find / verify check'.")
 
 
 def last_spem(results_dir=None):
@@ -43,7 +43,11 @@ class DriftReferenceDialog(QDialog):
         self.setWindowTitle("Drift correction: the reference SPEM")
         self.manager = manager
         self.spec = position_lock.config_of(manager.config)["drift"]
-        self.ref, self.point, self.area, self.result = None, None, None, None
+        self.max_points = max(1, int(self.spec.get("max_points", position_lock.MAX_DRIFT_POINTS)))
+        self.ref, self.area, self.result = None, None, None
+        self.points = []                                # 1..max_points [(x, y), ...] in axis um
+        self.active_point = 0
+        self._adding_point = False
         body = QVBoxLayout(self)
         prompt = QLabel(PROMPT)
         prompt.setWordWrap(True)
@@ -77,7 +81,7 @@ class DriftReferenceDialog(QDialog):
         self.view.dragged.connect(self._line_drawn)
         left.addWidget(self.view, 1)
 
-        # Reference boundary line tools (draw arbitrary lines across gold pad / crystal edges)
+        # Reference boundary line & multi-point tools (up to 3 measurement points)
         self.boundary_lines = []                        # list of (x0, y0, x1, y1) in axis units
         tool_row = QHBoxLayout()
         self.tool_group = QButtonGroup(self)
@@ -85,7 +89,8 @@ class DriftReferenceDialog(QDialog):
         self.pick_point_btn = QPushButton("Click measurement point")
         self.pick_point_btn.setCheckable(True)
         self.pick_point_btn.setChecked(True)
-        self.pick_point_btn.setToolTip("Click on the SPEM image to mark the measurement point.")
+        self.pick_point_btn.setToolTip("Click on the SPEM image to mark the active measurement point (up to %d points)."
+                                       % self.max_points)
         self.draw_line_btn = QPushButton("Draw boundary line")
         self.draw_line_btn.setCheckable(True)
         self.draw_line_btn.setToolTip("Drag across a reference feature edge (e.g. gold pad) at any angle. Strictly "
@@ -94,16 +99,28 @@ class DriftReferenceDialog(QDialog):
         self.tool_group.addButton(self.draw_line_btn)
         self.pick_point_btn.toggled.connect(lambda on: self._tool_changed(False) if on else None)
         self.draw_line_btn.toggled.connect(lambda on: self._tool_changed(True) if on else None)
+        self.add_point_btn = QPushButton("+ Add point (max %d)" % self.max_points)
+        self.add_point_btn.setToolTip("Add another measurement point on the reference SPEM (at most %d points share "
+                                      "the same rigid sample drift)." % self.max_points)
+        self.add_point_btn.clicked.connect(self._arm_add_point)
+        self.remove_point_btn = QPushButton("Remove point")
+        self.remove_point_btn.setToolTip("Remove the last extra measurement point (keeps at least P1).")
+        self.remove_point_btn.clicked.connect(self._remove_last_point)
         self.undo_line_btn = QPushButton("Undo line")
         self.undo_line_btn.clicked.connect(self._undo_line)
         self.clear_lines_btn = QPushButton("Clear lines")
         self.clear_lines_btn.clicked.connect(self._clear_lines)
         tool_row.addWidget(self.pick_point_btn)
+        tool_row.addWidget(self.add_point_btn)
+        tool_row.addWidget(self.remove_point_btn)
         tool_row.addWidget(self.draw_line_btn)
         tool_row.addWidget(self.undo_line_btn)
         tool_row.addWidget(self.clear_lines_btn)
         tool_row.addStretch(1)
         left.addLayout(tool_row)
+        self.points_label = QLabel("Measurement points: none (click on the SPEM; up to %d points)" % self.max_points)
+        self.points_label.setWordWrap(True)
+        left.addWidget(self.points_label)
         self.use_lines = QCheckBox("Use drawn reference boundary lines (fast 1D scans across e.g. a gold pad)")
         self.use_lines.setToolTip("Ticked: tracks 2D drift using 1D scans along your drawn reference lines (much "
                                   "faster and completely away from beam damage/clean at the measurement point).")
@@ -212,12 +229,22 @@ class DriftReferenceDialog(QDialog):
             if settings.get("max_hop_radius_um") is not None:
                 self.max_hop.setValue(float(settings["max_hop_radius_um"]))
             if settings.get("reference"):
-                self.load(settings["reference"], settings.get("point"))
+                saved_pts = settings.get("sample_points") or (
+                    [settings["point"]] if settings.get("point") else None)
+                if saved_pts:
+                    self.load(settings["reference"], saved_pts[0], extra_points=saved_pts[1:])
+                else:
+                    self.load(settings["reference"], None)
             if settings.get("method") == "lines" and settings.get("lines"):
                 for ln in settings["lines"]:
                     p0, p1 = ln["p0"], ln["p1"]
                     self.add_boundary_line(p0[0], p0[1], p1[0], p1[1])
+        self._update_points_ui()
         self.resize(1080, 740)
+
+    @property
+    def point(self):
+        return self.points[0] if self.points else None
 
     @staticmethod
     def _spin(low, high, value, suffix):
@@ -230,6 +257,60 @@ class DriftReferenceDialog(QDialog):
 
     def _tool_changed(self, draw_mode):
         self.view.set_draw("free_line" if draw_mode else None)
+        if draw_mode:
+            self._adding_point = False
+
+    def _arm_add_point(self):
+        if self.ref is None or len(self.points) >= self.max_points:
+            return
+        self.pick_point_btn.setChecked(True)
+        self._adding_point = True
+        self.answer.setText("Click on the SPEM image to place measurement point P%d (max %d)." % (
+            len(self.points) + 1, self.max_points))
+        self.answer.setStyleSheet("")
+
+    def add_measurement_point(self, x, y):
+        """Programmatically append a measurement point (up to max_points = 3); returns True if added."""
+        if self.ref is None or len(self.points) >= self.max_points:
+            return False
+        self._forget()
+        self.points.append((float(x), float(y)))
+        self.active_point = len(self.points) - 1
+        self._adding_point = False
+        self._update_points_ui()
+        return True
+
+    def _remove_last_point(self):
+        if len(self.points) <= 1:
+            return
+        self._forget()
+        self.points.pop()
+        self.active_point = min(self.active_point, len(self.points) - 1)
+        self._adding_point = False
+        self._update_points_ui()
+
+    def _update_points_ui(self):
+        has_ref = self.ref is not None
+        if hasattr(self, "add_point_btn"):
+            self.add_point_btn.setEnabled(has_ref and len(self.points) < self.max_points)
+            self.remove_point_btn.setEnabled(has_ref and len(self.points) > 1)
+        if not self.points:
+            self.view.set_marker(y=None, x=None)
+            self.view.set_overlay_points([])
+            if hasattr(self, "points_label"):
+                self.points_label.setText("Measurement points: none (click on the SPEM; up to %d points)" % self.max_points)
+            return
+        act = self.points[min(self.active_point, len(self.points) - 1)]
+        self.view.set_marker(y=act[1], x=act[0])
+        if len(self.points) > 1:
+            self.view.set_overlay_points([(p[0], p[1], "P%d" % i) for i, p in enumerate(self.points, 1)])
+            parts = ["P%d (%.4g, %.4g)" % (i, p[0], p[1]) for i, p in enumerate(self.points, 1)]
+            self.points_label.setText("Measurement points (%d/%d): %s um" % (
+                len(self.points), self.max_points, "; ".join(parts)))
+        else:
+            self.view.set_overlay_points([])
+            self.points_label.setText("Measurement point (1/%d): P1 %s = %.4g, %s = %.4g um" % (
+                self.max_points, self.spec["axes"][0], act[0], self.spec["axes"][1], act[1]))
 
     def _line_drawn(self, x0, y0, x1, y1):
         if self.ref is None:
@@ -348,15 +429,17 @@ class DriftReferenceDialog(QDialog):
         if path:
             self.load(path)
 
-    def load(self, path, point=None):
-        """Read the SPEM; the point at `point`, else the piezo read now (inside the image), else the centre."""
+    def load(self, path, point=None, extra_points=None):
+        """Read the SPEM; the point(s) at `point` (+ `extra_points`, max 3), else the piezo read now, else the centre."""
         self._forget()
         try:
             self.ref = position_lock.load_reference(path, tuple(self.spec["axes"]))
         except Exception as exc:                        # noqa: BLE001 (the reason is shown)
             self.ref = None
+            self.points = []
             self.source.setText("NOT usable: %s" % exc)
             self.view.clear("Choose a fine SPEM (PI X x PI Y)")
+            self._update_points_ui()
             return False
         ref = self.ref
         settings = ref.params or {}
@@ -373,7 +456,16 @@ class DriftReferenceDialog(QDialog):
             point = self._piezo_now()
         if point is None or not (min(a) <= point[0] <= max(a) and min(b) <= point[1] <= max(b)):
             point = (float((a[0] + a[-1]) / 2.0), float((b[0] + b[-1]) / 2.0))
-        self._set_point(point)
+        pts = [(float(point[0]), float(point[1]))]
+        for ep in (extra_points or []):
+            if len(pts) >= self.max_points:
+                break
+            if ep is not None and (min(a) <= ep[0] <= max(a) and min(b) <= ep[1] <= max(b)):
+                pts.append((float(ep[0]), float(ep[1])))
+        self.points = pts
+        self.active_point = 0
+        self._adding_point = False
+        self._set_point(pts[0])
         return True
 
     def _piezo_now(self):
@@ -388,36 +480,54 @@ class DriftReferenceDialog(QDialog):
         return tuple(out)
 
     def _clicked(self, x, y):
-        if self.ref is not None:
-            self._set_point((float(x), float(y)))
+        if self.ref is None:
+            return
+        pt = (float(x), float(y))
+        if self._adding_point and len(self.points) < self.max_points:
+            self.add_measurement_point(pt[0], pt[1])
+            self.answer.setText("Added measurement point P%d (%.4g, %.4g um). Press 'Find / verify check'." % (
+                len(self.points), pt[0], pt[1]))
+            return
+        self._set_point(pt)
 
     def _set_point(self, point):
         self._forget()
-        self.point = point
-        self.view.set_marker(y=point[1], x=point[0])
-        self.answer.setText("Measurement point %s = %.4g, %s = %.4g um. Press 'Find the check area'." % (
-            self.spec["axes"][0], point[0], self.spec["axes"][1], point[1]))
+        pt = (float(point[0]), float(point[1]))
+        if not self.points:
+            self.points = [pt]
+            self.active_point = 0
+        else:
+            self.active_point = min(self.active_point, len(self.points) - 1)
+            self.points[self.active_point] = pt
+        self._update_points_ui()
+        if len(self.points) > 1:
+            self.answer.setText("Measurement points (%d): %s um. Press 'Find / verify check'." % (
+                len(self.points), ", ".join("P%d (%.4g, %.4g)" % (i, p[0], p[1]) for i, p in enumerate(self.points, 1))))
+        else:
+            self.answer.setText("Measurement point %s = %.4g, %s = %.4g um. Press 'Find / verify check'." % (
+                self.spec["axes"][0], pt[0], self.spec["axes"][1], pt[1]))
         self.answer.setObjectName("")
 
     # ---- the check area --------------------------------------------------------------------------------------
     def _find(self):
-        if self.ref is None or self.point is None:
+        if self.ref is None or not self.points:
             self.answer.setText("Choose a SPEM first.")
             return
         spec = self._current_spec()
         mode = spec["beam_effect"]
+        extras = self.points[1:] or None
         from PyQt5.QtWidgets import QApplication
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             if self.use_lines.isChecked():
                 line_step = None if self.auto.isChecked() else float(self.step.value())
-                area = position_lock.plan_boundary_lines(self.ref, self.point, self.boundary_lines, spec,
-                                                         step_um=line_step, beam_effect=mode)
+                area = position_lock.plan_boundary_lines(self.ref, self.points[0], self.boundary_lines, spec,
+                                                         step_um=line_step, beam_effect=mode, extra_points=extras)
             elif self.auto.isChecked():
-                area = position_lock.plan_region(self.ref, self.point, spec, beam_effect=mode)
+                area = position_lock.plan_region(self.ref, self.points[0], spec, beam_effect=mode, extra_points=extras)
             else:
-                area = position_lock.plan_region(self.ref, self.point, spec, float(self.half.value()),
-                                                 float(self.step.value()), beam_effect=mode)
+                area = position_lock.plan_region(self.ref, self.points[0], spec, float(self.half.value()),
+                                                 float(self.step.value()), beam_effect=mode, extra_points=extras)
         finally:
             QApplication.restoreOverrideCursor()
         if not area["ok"]:
@@ -427,17 +537,19 @@ class DriftReferenceDialog(QDialog):
             self.buttons.button(QDialogButtonBox.Ok).setEnabled(False)
             return
         self.area = area
-        settings = position_lock.drift_settings(self.ref, self.point, area, spec, self.every.value() * 60.0,
-                                                beam_effect=mode)
+        settings = position_lock.drift_settings(self.ref, self.points[0], area, spec, self.every.value() * 60.0,
+                                                beam_effect=mode, sample_points=self.points)
         seconds = position_lock.check_seconds(area["points"], settings, spec)
         dur = "%.0f s" % seconds if seconds < 120 else "%.1f min" % (seconds / 60.0)
         extra = ""
+        if len(self.points) > 1:
+            extra += " Tracking %d points (P1..P%d)." % (len(self.points), len(self.points))
         if mode == position_lock.BEAM_EFFECT_DAMAGE:
-            extra = (" Fresh neighbor available on similar intensity." if area.get("neighbor_available")
-                     else " WARNING: no neighboring point within +-%.0f%% intensity nearby." % (
-                         100.0 * float(spec["intensity_tolerance"])))
+            extra += (" Fresh neighbor available on similar intensity." if area.get("neighbor_available")
+                      else " WARNING: no neighboring point within +-%.0f%% intensity nearby." % (
+                          100.0 * float(spec["intensity_tolerance"])))
         elif mode == position_lock.BEAM_EFFECT_CLEAN:
-            extra = " Beam stays on this cleaned point."
+            extra += " Beam stays on this cleaned point."
         if area.get("method") == "lines":
             self.view.set_overlay_lines([(ln["p0"][0], ln["p0"][1], ln["p1"][0], ln["p1"][1], ln["label"])
                                          for ln in area["lines"]])
@@ -449,7 +561,7 @@ class DriftReferenceDialog(QDialog):
                                    self.every.value(), spec["max_drift_um"], extra))
         else:
             n = int(round(area["points"] ** 0.5))
-            self.answer.setText("OK: [%s] each check is a small SPEM of %d x %d points, +-%g um around the point, "
+            self.answer.setText("OK: [%s] each check is a small SPEM of %d x %d points, +-%g um around the anchor, "
                                 "step %g um (contrast %.2f), about %s, every %g min. A drift up to %g um between two "
                                 "checks is found.%s"
                                 % (mode.replace("_", " "), n, n, area["half_width_um"], area["step_um"],
@@ -461,8 +573,8 @@ class DriftReferenceDialog(QDialog):
         if self.area is None:
             return
         spec = self._current_spec()
-        self.result = position_lock.drift_settings(self.ref, self.point, self.area, spec, self.every.value() * 60.0,
-                                                   beam_effect=spec["beam_effect"])
+        self.result = position_lock.drift_settings(self.ref, self.points[0], self.area, spec, self.every.value() * 60.0,
+                                                   beam_effect=spec["beam_effect"], sample_points=self.points)
         self.result["max_drift_um"] = float(self.max_drift.value())
         self.accept()
 

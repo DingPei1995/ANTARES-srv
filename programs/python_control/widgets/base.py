@@ -29,6 +29,12 @@ def format_value(payload):
         except (TypeError, ValueError):
             text = "%g" % value
         return text.strip()
+    if hasattr(value, "ndim"):
+        if value.ndim >= 2:
+            return "[%s image]" % "x".join(str(n) for n in value.shape)
+        if value.ndim == 1:
+            return "[%d values]" % len(value)
+        value = value.item()
     if isinstance(value, (list, tuple)):
         return "[%d values]" % len(value)
     return str(value)

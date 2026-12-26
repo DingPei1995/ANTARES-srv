@@ -63,9 +63,11 @@ DEFAULTS = {
               "noise_fraction": 0.05, "point_overhead_s": 0.15,
               "beam_effect": "normal", "spot_radius_um": 1.5, "damage_threshold": 0.15, "clean_threshold": 0.15,
               "min_effect_sigma": 2.5, "avoid_distance_um": 2.5, "max_hop_radius_um": 8.0,
-              "intensity_tolerance": 0.25, "max_hops": 20,
+              "intensity_tolerance": 0.25, "max_hops": 20, "max_points": 3,
               "stage_axes": ["S-T", "S-N", "S-Z", "S-Rn", "S-Rz", "PI Z"], "verified": False},
 }
+
+MAX_DRIFT_POINTS = 3
 
 M1A_TITLE = "Keep the beam intensity constant (M1A correction from the photodiode)"
 DRIFT_TITLE = "Keep the beam on the same sample point (drift correction with a reference SPEM)"
@@ -82,6 +84,28 @@ BEAM_EFFECT_LABELS = {
     BEAM_EFFECT_CLEAN: "Beam clean (intensity rises; stay on this cleaned point)",
     BEAM_EFFECT_DAMAGE: "Beam damage (intensity drops; avoid damaged point, move to neighbor)",
 }
+
+
+def _normalize_sample_points(point, extra_points=None, max_points=MAX_DRIFT_POINTS):
+    """Validate 1..max_points sample measurement points -> ([[x1, y1], ...], error_text_or_empty)."""
+    pts = []
+    if point is not None:
+        pts.append([float(point[0]), float(point[1])])
+    for p in (extra_points or []):
+        if p is not None:
+            pts.append([float(p[0]), float(p[1])])
+    if not pts:
+        return [], "mark at least 1 measurement point on the reference SPEM"
+    limit = max(1, int(max_points or MAX_DRIFT_POINTS))
+    if len(pts) > limit:
+        return [], "at most %d measurement points are supported for drift correction (got %d)" % (limit, len(pts))
+    return pts, ""
+
+
+def _point_inside_ref(ref, pt):
+    xmin, xmax = float(min(ref.a)), float(max(ref.a))
+    ymin, ymax = float(min(ref.b)), float(max(ref.b))
+    return xmin - 1e-9 <= float(pt[0]) <= xmax + 1e-9 and ymin - 1e-9 <= float(pt[1]) <= ymax + 1e-9
 
 
 def config_of(config):
@@ -666,21 +690,30 @@ def _auto_size_line(ref, x0, y0, x1, y1, d_max, step):
     return chosen[:4], rotated
 
 
-def plan_boundary_lines(ref, point, lines, spec, step_um=None, beam_effect=None):
+def plan_boundary_lines(ref, point, lines, spec, step_um=None, beam_effect=None, extra_points=None):
     """Validate arbitrary user-drawn reference boundary lines [(x0, y0, x1, y1), ...] on `ref` (e.g. crossing edges
     of a gold pad or crystal boundary). Each drawn line indicates boundary location and direction (not strict length):
     the 1D scan length is automatically sized to cover +-max_drift_um, and if a line was traced along an edge it is
     automatically scanned perpendicularly across it. Strictly requires at least two nearly perpendicular boundaries
     (60..120 deg, cond <= 3.5), computes each line's 2D sensitivity vector a_k, and tests 2D drifts up to max_drift_um
-    with realistic noise on `ref` itself.
+    with realistic noise on `ref` itself. Supports 1..max_points (default 3) measurement points.
     Returns {"ok", "method": "lines", "lines": [...], "points", "step_um", "cond", "best_angle_deg", "contrast",
-    "why", "tests", "beam_effect", "neighbor_available"}."""
+    "why", "tests", "beam_effect", "neighbor_available", "sample_points"}."""
     mode = str(beam_effect or spec.get("beam_effect") or BEAM_EFFECT_NORMAL)
     if mode not in BEAM_EFFECT_MODES:
         mode = BEAM_EFFECT_NORMAL
+    max_pts = int(spec.get("max_points", MAX_DRIFT_POINTS))
+    sample_pts, pts_err = _normalize_sample_points(point, extra_points=extra_points, max_points=max_pts)
     out = {"ok": False, "method": "lines", "lines": [], "points": 0, "step_um": None, "cond": None,
            "best_angle_deg": 0.0, "contrast": 0.0, "why": "", "tests": 0, "beam_effect": mode,
-           "neighbor_available": None}
+           "neighbor_available": None, "sample_points": sample_pts}
+    if pts_err:
+        out["why"] = pts_err
+        return out
+    for idx_p, pt in enumerate(sample_pts, 1):
+        if not _point_inside_ref(ref, pt):
+            out["why"] = "measurement point P%d (%.4g, %.4g um) is outside the reference SPEM" % (idx_p, pt[0], pt[1])
+            return out
     if not lines or len(lines) < 2:
         out["why"] = "draw at least 2 nearly perpendicular reference boundary lines (60..120 deg, e.g. two orthogonal " \
                      "edges of a gold pad)"
@@ -689,7 +722,7 @@ def plan_boundary_lines(ref, point, lines, spec, step_um=None, beam_effect=None)
     step = float(step_um) if step_um else max(ref.step, min(float(spec["max_step_um"]), max(ref.step, 0.5)))
     sigma = pixel_noise(ref.z)
     noise = float(spec["noise_fraction"])
-    p0_mark = (float(point[0]), float(point[1]))
+    p0_mark = (float(sample_pts[0][0]), float(sample_pts[0][1]))
     prepared = []
     contrasts = []
     for idx, seg in enumerate(lines, 1):
@@ -779,8 +812,9 @@ def plan_boundary_lines(ref, point, lines, spec, step_um=None, beam_effect=None)
     total_pts = sum(ln["n_points"] for ln in clean_lines) + 1   # +1 for the spot intensity check
     neighbor_ok = None
     if mode == BEAM_EFFECT_DAMAGE:
-        neighbor_ok = find_fresh_neighbor_ref(ref, p0_mark, [(0.0, 0.0)], spec) is not None
-    out.update(ok=True, lines=clean_lines, points=total_pts, step_um=step, why="", neighbor_available=neighbor_ok)
+        neighbor_ok = all(find_fresh_neighbor_ref(ref, pt, [(0.0, 0.0)], spec) is not None for pt in sample_pts)
+    out.update(ok=True, lines=clean_lines, points=total_pts, step_um=step, why="", neighbor_available=neighbor_ok,
+               sample_points=sample_pts, anchor_point=list(sample_pts[0]), anchor_index=0)
     return out
 
 
@@ -1128,16 +1162,8 @@ def _inject_beam_spot(image, step_um, centre_offset_um, radius_um, rel_amp):
     return out
 
 
-def plan_region(ref, point, spec, half_width_um=None, step_um=None, beam_effect=None):
-    """How small the checked area (half width, um) and how coarse its step (um) may be around `point` (PI X, PI Y)
-    while a drift up to max_drift_um is still found within accuracy_um, tested on the reference itself: the area is
-    cut out of the reference around the point (the baseline) and again around the point moved by test drifts (the
-    check), with noise; every test drift must be found, reliably. When `beam_effect` is "beam_damage" or "beam_clean",
-    the test images also include a simulated beam-altered spot and registration runs with spot masking and robust
-    IRLS correlation so the chosen window has enough contrast OUTSIDE the irradiated spot. The candidates are tried
-    from the fewest points up: the first that passes is the shortest check. half_width_um / step_um given: only that
-    one is tested. Returns {"ok", "half_width_um", "step_um", "points", "contrast", "seconds", "why", "tests",
-    "beam_effect", "neighbor_available"}."""
+def _plan_region_one(ref, point, spec, half_width_um=None, step_um=None, beam_effect=None):
+    """Single-point implementation of plan_region() around `point` (PI X, PI Y)."""
     s = ref.step
     d_max = float(spec["max_drift_um"])
     mode = str(beam_effect or spec.get("beam_effect") or BEAM_EFFECT_NORMAL)
@@ -1232,6 +1258,43 @@ def plan_region(ref, point, spec, half_width_um=None, step_um=None, beam_effect=
     return out
 
 
+def plan_region(ref, point, spec, half_width_um=None, step_um=None, beam_effect=None, extra_points=None):
+    """How small the checked area (half width, um) and how coarse its step (um) may be around `point` (PI X, PI Y)
+    while a drift up to max_drift_um is still found within accuracy_um, tested on the reference itself. Supports
+    1..max_points (default 3) measurement points via `extra_points`: uses P1 as the 2D check-area anchor when valid,
+    falling back to another marked point if P1 lacks contrast or is near the border."""
+    mode = str(beam_effect or spec.get("beam_effect") or BEAM_EFFECT_NORMAL)
+    if mode not in BEAM_EFFECT_MODES:
+        mode = BEAM_EFFECT_NORMAL
+    max_pts = int(spec.get("max_points", MAX_DRIFT_POINTS))
+    sample_pts, pts_err = _normalize_sample_points(point, extra_points=extra_points, max_points=max_pts)
+    if pts_err:
+        return {"ok": False, "half_width_um": None, "step_um": None, "points": None, "contrast": None, "seconds": None,
+                "why": pts_err, "tests": 0, "beam_effect": mode, "neighbor_available": None, "sample_points": sample_pts}
+    for idx_p, pt in enumerate(sample_pts, 1):
+        if not _point_inside_ref(ref, pt):
+            return {"ok": False, "half_width_um": None, "step_um": None, "points": None, "contrast": None,
+                    "seconds": None, "why": "measurement point P%d (%.4g, %.4g um) is outside the reference SPEM" % (
+                        idx_p, pt[0], pt[1]),
+                    "tests": 0, "beam_effect": mode, "neighbor_available": None, "sample_points": sample_pts}
+    first_fail = None
+    for idx_p, pt in enumerate(sample_pts):
+        res = _plan_region_one(ref, pt, spec, half_width_um=half_width_um, step_um=step_um, beam_effect=mode)
+        if res["ok"]:
+            if mode == BEAM_EFFECT_DAMAGE and len(sample_pts) > 1:
+                others_ok = all(find_fresh_neighbor_ref(ref, sample_pts[j], [(0.0, 0.0)], spec) is not None
+                                for j in range(len(sample_pts)) if j != idx_p)
+                res["neighbor_available"] = bool(res.get("neighbor_available")) and others_ok
+            res["sample_points"] = sample_pts
+            res["anchor_point"] = list(pt)
+            res["anchor_index"] = idx_p
+            return res
+        if first_fail is None:
+            first_fail = res
+    first_fail["sample_points"] = sample_pts
+    return first_fail
+
+
 def check_seconds(points, settings, spec):
     """The time of one check: points x (step time x Nb scans + the time per point besides the analyser)."""
     params = settings.get("params") or {}
@@ -1297,15 +1360,86 @@ class PositionLock(object):
         if self.drift_mode not in BEAM_EFFECT_MODES:
             self.drift_mode = BEAM_EFFECT_NORMAL
         self.drift_estimate = [0.0, 0.0]                # cumulative sample drift from t=0 (um)
-        self.target_offset = [0.0, 0.0]                 # sample offset from original point P0 (um; non-zero after hop)
-        self.damaged_spots = []                         # damaged sample offsets [ox, oy] relative to P0 (um)
-        self.hop_count = 0
+        self.target_offset = [0.0, 0.0]                 # active point's hop offset from its nominal position (um)
+        self.damaged_spots = []                         # active point's damaged offsets [ox, oy] (um)
+        self.hop_count = 0                              # active point's hop count
+        self.current_spot_base = 0.0                    # active point's undamaged spot intensity (lines / off-window)
+        self.point_slots = []                           # up to max_points per-point tracking slots
+        self.active_slot = 0                            # index into self.point_slots
         self.consecutive_misses = 0
         self.drift_last = 0.0
         self.drift_off = None                           # why the drift correction stopped (the sample stage moved)
         self.pending_note = None                        # the text put into the next point's record
         self.no_beam = None                             # why there is no beam now (said once), or None
         self.beam_back_at = None                        # when the beam came back (M1A: a quiet time after it)
+
+    def _max_points(self):
+        return max(1, int(self.spec["drift"].get("max_points", MAX_DRIFT_POINTS)))
+
+    def _active_slot(self, centre=None):
+        """Return the active per-point slot dict, creating slot 0 from `centre` if none exists yet."""
+        if not self.point_slots:
+            nom = list(centre) if centre is not None else [0.0, 0.0]
+            ref_pts = (self.drift or {}).get("sample_points") or ([(self.drift or {}).get("point")] if (self.drift or {}).get("point") else [])
+            ref_pt = list(ref_pts[0]) if ref_pts else list(nom)
+            self.point_slots.append({
+                "index": 0, "label": "P1", "nominal": [float(nom[0]), float(nom[1])],
+                "ref_point": [float(ref_pt[0]), float(ref_pt[1])],
+                "target_offset": [0.0, 0.0], "damaged_spots": [], "hop_count": 0, "spot_base": None,
+            })
+            self.active_slot = 0
+            self._sync_from_slot()
+        return self.point_slots[self.active_slot]
+
+    def _sync_from_slot(self):
+        if not self.point_slots:
+            return
+        slot = self.point_slots[self.active_slot]
+        self.target_offset = slot["target_offset"]
+        self.damaged_spots = slot["damaged_spots"]
+        self.hop_count = slot["hop_count"]
+        self.current_spot_base = float(slot["spot_base"] or 0.0)
+
+    def _sync_to_slot(self):
+        if not self.point_slots:
+            return
+        slot = self.point_slots[self.active_slot]
+        slot["target_offset"] = list(self.target_offset)
+        slot["damaged_spots"] = self.damaged_spots
+        slot["hop_count"] = int(self.hop_count)
+        if self.current_spot_base:
+            slot["spot_base"] = float(self.current_spot_base)
+        self.target_offset = slot["target_offset"]
+
+    def _select_or_create_slot(self, nominal):
+        """Match `nominal` [PI X, PI Y] to an existing slot (within 0.05 um) or allocate a new one (up to max_points)."""
+        nom = [float(nominal[0]), float(nominal[1])]
+        for idx, slot in enumerate(self.point_slots):
+            if math.hypot(slot["nominal"][0] - nom[0], slot["nominal"][1] - nom[1]) <= 0.05:
+                self.active_slot = idx
+                self._sync_from_slot()
+                return slot
+        if len(self.point_slots) >= self._max_points():
+            return None
+        idx = len(self.point_slots)
+        ref_pts = (self.drift or {}).get("sample_points") or []
+        if ref_pts:
+            # Pick the closest marked reference point to `nom` (exact match when user marked P1..Pk on the SPEM)
+            ref_pt = min(ref_pts, key=lambda p: math.hypot(float(p[0]) - nom[0], float(p[1]) - nom[1]))
+            ref_pt = [float(ref_pt[0]), float(ref_pt[1])]
+        else:
+            ref_pt = list(nom)
+        slot = {
+            "index": idx, "label": "P%d" % (idx + 1), "nominal": nom, "ref_point": ref_pt,
+            "target_offset": [0.0, 0.0], "damaged_spots": [], "hop_count": 0, "spot_base": None,
+        }
+        self.point_slots.append(slot)
+        self.active_slot = idx
+        self._sync_from_slot()
+        return slot
+
+    def _point_tag(self, slot):
+        return ("[%s] " % slot["label"]) if len(self.point_slots) > 1 else ""
 
     # ---- what a plan allows --------------------------------------------------------------------------------------
     def _usable(self, ctx, plan):
@@ -1329,8 +1463,82 @@ class PositionLock(object):
             elif moved:
                 ctx.say("drift correction: not in this step (it moves %s)" % ", ".join(sorted(set(moved))))
                 drift = False
+            elif plan.outer:
+                piezo_axes = tuple(drift_spec["axes"])
+                stage_vals = {}
+                optic_moved = set()
+                piezo_positions = []
+                for item in plan.outer:
+                    mv = {ax: float(val) for ax, val in (item.get("moves") or []) if val is not None}
+                    for ax, val in mv.items():
+                        if ax in ("ZP S", "CAP S", "ZP X", "ZP Z"):
+                            optic_moved.add(ax)
+                        elif ax in drift_spec["stage_axes"]:
+                            stage_vals.setdefault(ax, set()).add(round(val, 6))
+                    if piezo_axes[0] in mv or piezo_axes[1] in mv:
+                        pos = (round(mv.get(piezo_axes[0], float("nan")), 4),
+                               round(mv.get(piezo_axes[1], float("nan")), 4))
+                        if pos not in piezo_positions:
+                            piezo_positions.append(pos)
+                varying_stage = sorted(ax for ax, vals in stage_vals.items() if len(vals) > 1)
+                if optic_moved:
+                    ctx.say("drift correction: not in this step (it moves %s)" % ", ".join(sorted(optic_moved)))
+                    drift = False
+                elif varying_stage:
+                    ctx.say("drift correction: not in this step (sample positions move coarse stage %s)"
+                            % ", ".join(varying_stage))
+                    drift = False
+                elif len(piezo_positions) > self._max_points():
+                    ctx.say("drift correction: not in this step (it visits %d sample positions; at most %d supported)"
+                            % (len(piezo_positions), self._max_points()))
+                    drift = False
         self._plans[key] = (m1a, drift)
         return m1a, drift
+
+    def prepare_outer_item(self, ctx, plan, item):
+        """Called before executing an outer-loop item's moves (e.g. Map/Cut sample position table).
+        Tracks up to max_points (3) piezo positions and applies the current cumulative drift + per-point hop
+        offset directly to the piezo move targets once a baseline exists."""
+        moves = list(item.get("moves") or [])
+        _m1a, drift = self._usable(ctx, plan)
+        if not drift:
+            return moves
+        piezo_axes = tuple(self.spec["drift"]["axes"])
+        mv_map = {ax: float(val) for ax, val in moves if val is not None}
+        if piezo_axes[0] not in mv_map and piezo_axes[1] not in mv_map:
+            return moves
+        nom = [
+            mv_map[piezo_axes[0]] if piezo_axes[0] in mv_map else (
+                self._axis_value(ctx, piezo_axes[0]) - self.drift_estimate[0]),
+            mv_map[piezo_axes[1]] if piezo_axes[1] in mv_map else (
+                self._axis_value(ctx, piezo_axes[1]) - self.drift_estimate[1]),
+        ]
+        slot = self._select_or_create_slot(nom)
+        if slot is None:
+            self.drift_off = "more than %d sample positions visited" % self._max_points()
+            self._plans.clear()
+            ctx.say("drift correction: OFF for the rest of the scan: %s" % self.drift_off)
+            return moves
+        if self.base is None:
+            return moves
+        dx = self.drift_estimate[0] + slot["target_offset"][0]
+        dy = self.drift_estimate[1] + slot["target_offset"][1]
+        if math.hypot(dx, dy) < 1e-6:
+            return moves
+        adjusted = []
+        for ax, val in moves:
+            if val is not None and ax == piezo_axes[0]:
+                adjusted.append((ax, float(val) + dx))
+            elif val is not None and ax == piezo_axes[1]:
+                adjusted.append((ax, float(val) + dy))
+            else:
+                adjusted.append((ax, val))
+        ctx.say("drift correction: %s piezo target adjusted by drift (%+.2f, %+.2f um)%s -> %s=%.4g, %s=%.4g" % (
+            slot["label"], self.drift_estimate[0], self.drift_estimate[1],
+            " + hop (%+.2f, %+.2f um)" % (slot["target_offset"][0], slot["target_offset"][1])
+            if math.hypot(*slot["target_offset"]) > 1e-6 else "",
+            piezo_axes[0], nom[0] + dx, piezo_axes[1], nom[1] + dy))
+        return adjusted
 
     # ---- called between two points -------------------------------------------------------------------------------
     def between_points(self, ctx, plan):
@@ -1613,101 +1821,158 @@ class PositionLock(object):
             if plan.follow_energy:
                 ctx.set_exit_slit_for(self.base_hv)
         centre = [self._axis_value(ctx, a) for a in spec["axes"]]
+        slot = self._active_slot(centre)
+        self._sync_from_slot()
         if self.drift.get("method") == "lines":
-            return self._drift_lines(ctx, plan, centre)
-        check_centre = centre if self.base is None else [centre[k] - self.target_offset[k] for k in range(2)]
+            return self._drift_lines(ctx, plan, centre, slot)
+        if self.base is None:
+            anchor_ref = self.drift.get("anchor_point") or self.drift.get("point") or slot["ref_point"]
+            anchor_off = [float(anchor_ref[k]) - float(slot["ref_point"][k]) for k in range(2)]
+            check_centre = [centre[k] + anchor_off[k] for k in range(2)]
+        else:
+            check_centre = [self.base_centre[k] + (centre[k] - slot["nominal"][k] - slot["target_offset"][k])
+                            for k in range(2)]
         image = self._image(ctx, plan, check_centre, return_to=centre)
         self.drift_last = time.time()
         if image is None:
             return True
         if self.base is None:
-            self.base, self.base_centre, self.base_stage = image, centre, self._stage(ctx)
+            self.base, self.base_centre, self.base_stage = image, list(check_centre), self._stage(ctx)
             self.base_hv = self._hv(ctx)
             self.drift_estimate = [0.0, 0.0]
-            self.target_offset = [0.0, 0.0]
-            self.damaged_spots = []
-            self.hop_count = 0
-            self._compare_reference(ctx, centre, image)
+            slot["target_offset"] = [0.0, 0.0]
+            slot["damaged_spots"] = []
+            slot["hop_count"] = 0
+            self._sync_from_slot()
+            self._compare_reference(ctx, check_centre, image)
             self._record(ctx, "drift baseline", "small SPEM %d x %d (+-%g um, step %g um, mode %s) around %s = %.4g, "
                          "%s = %.4g" % (image.shape[0], image.shape[1], self.drift["half_width_um"],
-                                        self.drift["step_um"], self.drift_mode, spec["axes"][0], centre[0],
-                                        spec["axes"][1], centre[1]),
-                         centre=centre, beam_effect=self.drift_mode)
+                                        self.drift["step_um"], self.drift_mode, spec["axes"][0], check_centre[0],
+                                        spec["axes"][1], check_centre[1]),
+                         centre=check_centre, beam_effect=self.drift_mode)
             return True
         step = float(self.drift["step_um"])
         spot_r = float(spec.get("spot_radius_um", 1.5))
         use_beam_robust = self.drift_mode in (BEAM_EFFECT_CLEAN, BEAM_EFFECT_DAMAGE)
         sign = -1 if self.drift_mode == BEAM_EFFECT_DAMAGE else (1 if self.drift_mode == BEAM_EFFECT_CLEAN else 0)
+        half_w = float(self.drift.get("half_width_um") or 0.0)
+        slot_rel_base = [slot["nominal"][k] - self.base_centre[k] for k in range(2)]
+        spot_in_base = [slot_rel_base[k] + slot["target_offset"][k] for k in range(2)]
+        inside_window = (abs(spot_in_base[0]) <= max(0.0, half_w - step)
+                         and abs(spot_in_base[1]) <= max(0.0, half_w - step))
         bmask = imask = None
         if use_beam_robust:
-            base_spots = list(self.damaged_spots) + [list(self.target_offset)]
+            base_spots = []
+            for s_item in self.point_slots:
+                rel = [s_item["nominal"][k] - self.base_centre[k] for k in range(2)]
+                for d in s_item["damaged_spots"]:
+                    base_spots.append([rel[0] + d[0], rel[1] + d[1]])
+                base_spots.append([rel[0] + s_item["target_offset"][0], rel[1] + s_item["target_offset"][1]])
             bmask = spot_mask(self.base.shape, step, base_spots, spot_r)
-            imask = spot_mask(image.shape, step, [self.target_offset], spot_r)
+            imask = spot_mask(image.shape, step, [spot_in_base], spot_r) if inside_window else None
         res = register(self.base, image, int(math.ceil(float(spec["max_drift_um"]) / step)) + 1,
                        float(spec["min_overlap"]), base_mask=bmask, image_mask=imask,
                        robust=use_beam_robust, outlier_sign=sign)
         # image(u) = base(u + e): the baseline origin has drifted by -e * step relative to check_centre
         delta_drift = [-res["shift"][k] * step for k in range(2)]
         total = [check_centre[k] - self.base_centre[k] + delta_drift[k] for k in range(2)]
-        stay_target = [self.base_centre[k] + total[k] + self.target_offset[k] for k in range(2)]
+        stay_target = [slot["nominal"][k] + total[k] + slot["target_offset"][k] for k in range(2)]
         moved = math.hypot(stay_target[0] - centre[0], stay_target[1] - centre[1])
+        ptag = self._point_tag(slot)
         values = dict(centre_before=centre, score=res["score"], margin=res["margin"],
                       drift_um=[round(v, 3) for v in total], beam_effect=self.drift_mode,
-                      target_offset_um=[round(v, 3) for v in self.target_offset])
+                      target_offset_um=[round(v, 3) for v in slot["target_offset"]],
+                      point_label=slot["label"])
         if not reliable(res, spec):
             self._move_centre(ctx, centre)
-            self._record(ctx, "drift NOT corrected", "the check image does not match the baseline reliably "
+            self._record(ctx, "drift NOT corrected", "%sthe check image does not match the baseline reliably "
                          "(correlation %.2f, margin %.2f; needed %g, %g): the piezo stays at %.4g, %.4g. Contrast lost, "
-                         "beam lost, or the sample changed?" % (res["score"], res["margin"],
+                         "beam lost, or the sample changed?" % (ptag, res["score"], res["margin"],
                                                                float(spec["min_correlation"]), float(spec["min_margin"]),
                                                                centre[0], centre[1]), **values)
             return True
         if math.hypot(*total) > float(spec["max_total_um"]):
             self._move_centre(ctx, centre)
-            self._record(ctx, "drift NOT corrected", "the drift found (%.2f, %.2f um from the baseline) is more than "
+            self._record(ctx, "drift NOT corrected", "%sthe drift found (%.2f, %.2f um from the baseline) is more than "
                          "%g um: the piezo stays at %.4g, %.4g. Check the sample" % (
-                             total[0], total[1], float(spec["max_total_um"]), centre[0], centre[1]), **values)
+                             ptag, total[0], total[1], float(spec["max_total_um"]), centre[0], centre[1]), **values)
             return True
 
-        # Local beam-effect inspection after aligning check image onto baseline
+        # Local beam-effect inspection: inside 2D baseline window -> aligned image; outside -> 1-point spot check
         aligned = align_image(image, self.base.shape, res["shift"])
-        last_beam_offset = [self.target_offset[k] + res["shift"][k] * step for k in range(2)]
-        excluded = list(self.damaged_spots) + [list(self.target_offset), last_beam_offset]
-        spot_info = detect_beam_effect(self.base, image, res["shift"], step, self.target_offset, spec,
-                                       excluded_spots_um=excluded, aligned=aligned)
+        if inside_window:
+            last_beam_offset = [spot_in_base[k] + res["shift"][k] * step for k in range(2)]
+            slot_damaged_in_base = [[slot_rel_base[0] + d[0], slot_rel_base[1] + d[1]] for d in slot["damaged_spots"]]
+            excluded = slot_damaged_in_base + [list(spot_in_base), last_beam_offset]
+            spot_info = detect_beam_effect(self.base, image, res["shift"], step, spot_in_base, spec,
+                                           excluded_spots_um=excluded, aligned=aligned)
+            if self.drift_mode == BEAM_EFFECT_DAMAGE and math.hypot(*delta_drift) > 0.5 * spot_r:
+                last_info = detect_beam_effect(self.base, image, res["shift"], step, last_beam_offset, spec,
+                                               excluded_spots_um=excluded, aligned=aligned)
+                if last_info["effect"] == BEAM_EFFECT_DAMAGE:
+                    self._add_damaged_spot([last_beam_offset[k] - slot_rel_base[k] for k in range(2)])
+        else:
+            # Active point is outside the 2D check window (multi-point scan): estimate gain from aligned window + 1-pt check
+            bg_info = detect_beam_effect(self.base, image, res["shift"], step, [0.0, 0.0], spec, aligned=aligned)
+            gain_bg = float(bg_info["gain"])
+            sigma_bg = float(bg_info["sigma_bg"])
+            spot_meas = self._acquire_spot(ctx, plan, stay_target)
+            if spot_meas is None:
+                self._move_centre(ctx, centre)
+                ctx.say("drift check: the beam was lost during %sspot check: nothing moved" % ptag)
+                self.drift_last = 0.0
+                return True
+            if not slot["spot_base"]:
+                slot["spot_base"] = spot_meas / max(gain_bg, 1e-6)
+                self._sync_from_slot()
+            exp_val = gain_bg * float(slot["spot_base"])
+            rel_c, z_s, eff = 0.0, 0.0, "none"
+            if exp_val > 0.0:
+                di = spot_meas - exp_val
+                rel_c = di / exp_val
+                z_s = di / max(sigma_bg, 0.02 * exp_val, 1e-9)
+                if rel_c <= -float(spec.get("damage_threshold", 0.15)) and z_s <= -float(spec.get("min_effect_sigma", 2.5)):
+                    eff = BEAM_EFFECT_DAMAGE
+                elif rel_c >= float(spec.get("clean_threshold", 0.15)) and z_s >= float(spec.get("min_effect_sigma", 2.5)):
+                    eff = BEAM_EFFECT_CLEAN
+            spot_info = {"valid": True, "effect": eff, "rel_change": rel_c, "z_score": z_s,
+                         "gain": gain_bg, "sigma_bg": sigma_bg, "expected": exp_val, "measured": spot_meas}
         values.update(spot_rel_change=round(spot_info["rel_change"], 4), spot_z=round(spot_info["z_score"], 2),
                       spot_effect=spot_info["effect"], bg_gain=round(spot_info["gain"], 4))
-        # If drift moved the beam off target_offset and burned last_beam_offset, remember that burned spot too
-        if self.drift_mode == BEAM_EFFECT_DAMAGE and math.hypot(*delta_drift) > 0.5 * spot_r:
-            last_info = detect_beam_effect(self.base, image, res["shift"], step, last_beam_offset, spec,
-                                           excluded_spots_um=excluded, aligned=aligned)
-            if last_info["effect"] == BEAM_EFFECT_DAMAGE:
-                self._add_damaged_spot(last_beam_offset)
 
         # Mode 1: Beam damage -> avoid damaged point and move to a fresh neighboring point
         if self.drift_mode == BEAM_EFFECT_DAMAGE and spot_info["effect"] == BEAM_EFFECT_DAMAGE:
-            self._add_damaged_spot(self.target_offset)
+            self._add_damaged_spot(slot["target_offset"])
             neighbor = None
-            if self.hop_count < int(spec.get("max_hops", 20)):
-                neighbor = find_fresh_neighbor(self.base, step, self.damaged_spots, spec,
-                                               aligned=aligned, gain=spot_info["gain"])
+            if slot["hop_count"] < int(spec.get("max_hops", 20)):
+                if inside_window and math.hypot(*slot_rel_base) < 1e-6:
+                    neighbor = find_fresh_neighbor(self.base, step, slot["damaged_spots"], spec,
+                                                   aligned=aligned, gain=spot_info["gain"])
+                elif self.drift.get("_reference") is not None:
+                    neighbor = find_fresh_neighbor_ref(self.drift["_reference"], slot["ref_point"],
+                                                       slot["damaged_spots"], spec)
             if neighbor is not None:
-                old_offset = list(self.target_offset)
-                self.target_offset = list(neighbor["offset_um"])
-                self.hop_count += 1
+                old_offset = list(slot["target_offset"])
+                slot["target_offset"] = list(neighbor["offset_um"])
+                slot["hop_count"] += 1
                 self.drift_estimate = list(total)
-                hop_target = [self.base_centre[k] + total[k] + self.target_offset[k] for k in range(2)]
+                hop_target = [slot["nominal"][k] + total[k] + slot["target_offset"][k] for k in range(2)]
+                if not inside_window:
+                    new_spot = self._acquire_spot(ctx, plan, hop_target)
+                    if new_spot is not None and new_spot > 0.0:
+                        slot["spot_base"] = new_spot / max(float(spot_info["gain"]), 1e-6)
+                self._sync_from_slot()
                 self._move_centre(ctx, hop_target)
                 self._record(ctx, "beam damage avoidance",
-                             "beam damage at spot (%+.1f %%, z=%.1f): avoiding damaged offset (%.2f, %.2f) um -> "
+                             "%sbeam damage at spot (%+.1f %%, z=%.1f): avoiding damaged offset (%.2f, %.2f) um -> "
                              "fresh neighbor offset (%.2f, %.2f) um (%.2f um from start); %s %.4g -> %.4g, "
                              "%s %.4g -> %.4g (drift %.2f, %.2f um; correlation %.2f)" % (
-                                 100.0 * spot_info["rel_change"], spot_info["z_score"],
-                                 old_offset[0], old_offset[1], self.target_offset[0], self.target_offset[1],
+                                 ptag, 100.0 * spot_info["rel_change"], spot_info["z_score"],
+                                 old_offset[0], old_offset[1], slot["target_offset"][0], slot["target_offset"][1],
                                  neighbor["distance_um"], spec["axes"][0], centre[0], hop_target[0],
                                  spec["axes"][1], centre[1], hop_target[1], total[0], total[1], res["score"]),
-                             centre_after=hop_target, hop_count=self.hop_count,
-                             new_offset_um=list(self.target_offset), damaged_spots=list(self.damaged_spots), **values)
+                             centre_after=hop_target, hop_count=slot["hop_count"],
+                             new_offset_um=list(slot["target_offset"]), damaged_spots=list(slot["damaged_spots"]), **values)
                 return True
             # No suitable fresh neighbor: still compensate drift (if above threshold), but warn clearly
             dest = stay_target if moved >= float(spec["correct_above_um"]) else centre
@@ -1715,12 +1980,12 @@ class PositionLock(object):
             if moved >= float(spec["correct_above_um"]):
                 self.drift_estimate = list(total)
             self._record(ctx, "beam damage (no fresh neighbor)",
-                         "beam damage detected (%+.1f %%, z=%.1f) but no undamaged neighbor found within %g um "
+                         "%sbeam damage detected (%+.1f %%, z=%.1f) but no undamaged neighbor found within %g um "
                          "(intensity +-%.0f %%, avoid %g um): piezo at %.4g, %.4g (drift %.2f, %.2f um; correlation %.2f)"
-                         % (100.0 * spot_info["rel_change"], spot_info["z_score"], float(spec["max_hop_radius_um"]),
+                         % (ptag, 100.0 * spot_info["rel_change"], spot_info["z_score"], float(spec["max_hop_radius_um"]),
                             100.0 * float(spec["intensity_tolerance"]), float(spec["avoid_distance_um"]),
                             dest[0], dest[1], total[0], total[1], res["score"]),
-                         centre_after=dest, hop_count=self.hop_count, damaged_spots=list(self.damaged_spots), **values)
+                         centre_after=dest, hop_count=slot["hop_count"], damaged_spots=list(slot["damaged_spots"]), **values)
             return True
 
         # Mode 2 & Mode 3: Beam clean (keep beam on this cleaned point) or Normal (keep beam on same point)
@@ -1729,19 +1994,19 @@ class PositionLock(object):
             clean_note = " [beam clean %+.1f %% at spot: keeping beam on cleaned point]" % (
                 100.0 * spot_info["rel_change"])
         elif self.drift_mode == BEAM_EFFECT_NORMAL and spot_info["effect"] != "none":
-            ctx.say("drift check: local intensity change %+.1f %% at spot (%s detected; mode is normal, staying on "
-                    "same point)" % (100.0 * spot_info["rel_change"], spot_info["effect"].replace("_", " ")))
+            ctx.say("drift check: %slocal intensity change %+.1f %% at spot (%s detected; mode is normal, staying on "
+                    "same point)" % (ptag, 100.0 * spot_info["rel_change"], spot_info["effect"].replace("_", " ")))
 
         if moved < float(spec["correct_above_um"]):
             self._move_centre(ctx, centre)
-            ctx.say("drift check: shift %.2f um (correlation %.2f): below %g um, the piezo stays%s" % (
-                moved, res["score"], float(spec["correct_above_um"]), clean_note))
+            ctx.say("drift check: %sshift %.2f um (correlation %.2f): below %g um, the piezo stays%s" % (
+                ptag, moved, res["score"], float(spec["correct_above_um"]), clean_note))
             return True
         self._move_centre(ctx, stay_target)
         self.drift_estimate = list(total)
-        self._record(ctx, "drift correction", "sample moved %.2f um: %s %.4g -> %.4g, %s %.4g -> %.4g (drift since "
+        self._record(ctx, "drift correction", "%ssample moved %.2f um: %s %.4g -> %.4g, %s %.4g -> %.4g (drift since "
                      "the baseline %.2f, %.2f um; correlation %.2f)%s" % (
-                         moved, spec["axes"][0], centre[0], stay_target[0], spec["axes"][1], centre[1], stay_target[1],
+                         ptag, moved, spec["axes"][0], centre[0], stay_target[0], spec["axes"][1], centre[1], stay_target[1],
                          total[0], total[1], res["score"], clean_note), centre_after=stay_target, **values)
         return True
 
@@ -1888,12 +2153,20 @@ class PositionLock(object):
             return None
         return val
 
-    def _drift_lines(self, ctx, plan, centre):
+    def _drift_lines(self, ctx, plan, centre, slot=None):
         """Drift correction via arbitrary user-drawn reference boundary lines (e.g. gold pad edges) + 1-point
-        local beam-effect check at the measurement spot."""
+        local beam-effect check at the active measurement spot (supports up to 3 sample points)."""
         spec = self.spec["drift"]
         lines = self.drift.get("lines") or []
-        check_centre = centre if self.base is None else [centre[k] - self.target_offset[k] for k in range(2)]
+        slot = slot or self._active_slot(centre)
+        self._sync_from_slot()
+        if self.base is None:
+            anchor_ref = self.drift.get("anchor_point") or self.drift.get("point") or slot["ref_point"]
+            anchor_off = [float(anchor_ref[k]) - float(slot["ref_point"][k]) for k in range(2)]
+            check_centre = [centre[k] + anchor_off[k] for k in range(2)]
+        else:
+            check_centre = [self.base_centre[k] + (centre[k] - slot["nominal"][k] - slot["target_offset"][k])
+                            for k in range(2)]
         profiles, spot_val = self._scan_lines(ctx, plan, check_centre, return_to=centre,
                                               also_spot=centre if self.base is None else None)
         self.drift_last = time.time()
@@ -1901,22 +2174,28 @@ class PositionLock(object):
             return True
         if self.base is None:
             self.base = {"lines": profiles, "spot_base": spot_val}
-            self.current_spot_base = float(spot_val or 0.0)
-            self.base_centre, self.base_stage = centre, self._stage(ctx)
+            slot["spot_base"] = float(spot_val or 0.0)
+            self.base_centre, self.base_stage = list(check_centre), self._stage(ctx)
             self.base_hv = self._hv(ctx)
             self.drift_estimate = [0.0, 0.0]
-            self.target_offset = [0.0, 0.0]
-            self.damaged_spots = []
-            self.hop_count = 0
+            slot["target_offset"] = [0.0, 0.0]
+            slot["damaged_spots"] = []
+            slot["hop_count"] = 0
+            self._sync_from_slot()
             self._record(ctx, "drift baseline", "%d boundary lines (%d points total, mode %s) anchored to %s = %.4g, "
                          "%s = %.4g" % (len(lines), int(self.drift["points"]), self.drift_mode,
-                                        spec["axes"][0], centre[0], spec["axes"][1], centre[1]),
-                         centre=centre, beam_effect=self.drift_mode, method="lines", n_lines=len(lines))
+                                        spec["axes"][0], check_centre[0], spec["axes"][1], check_centre[1]),
+                         centre=check_centre, beam_effect=self.drift_mode, method="lines", n_lines=len(lines))
             return True
 
         spot_r = float(spec.get("spot_radius_um", 1.5))
         use_beam_mask = self.drift_mode in (BEAM_EFFECT_CLEAN, BEAM_EFFECT_DAMAGE)
-        base_spots = list(self.damaged_spots) + [list(self.target_offset)]
+        base_spots = []
+        for s_item in self.point_slots:
+            rel = [s_item["nominal"][k] - self.base_centre[k] for k in range(2)]
+            for d in s_item["damaged_spots"]:
+                base_spots.append([rel[0] + d[0], rel[1] + d[1]])
+            base_spots.append([rel[0] + s_item["target_offset"][0], rel[1] + s_item["target_offset"][1]])
         obs = []
         aligned_b, aligned_c = [], []
         for ln, b_prof, c_prof in zip(lines, self.base["lines"], profiles):
@@ -1943,27 +2222,29 @@ class PositionLock(object):
         solved = solve_boundary_drift(obs, spec)
         delta_drift = solved["drift_um"]
         total = [check_centre[k] - self.base_centre[k] + delta_drift[k] for k in range(2)]
-        stay_target = [self.base_centre[k] + total[k] + self.target_offset[k] for k in range(2)]
+        stay_target = [slot["nominal"][k] + total[k] + slot["target_offset"][k] for k in range(2)]
         moved = math.hypot(stay_target[0] - centre[0], stay_target[1] - centre[1])
+        ptag = self._point_tag(slot)
         values = dict(centre_before=centre, score=solved["score"], margin=solved["margin"],
                       drift_um=[round(v, 3) for v in total], beam_effect=self.drift_mode,
-                      target_offset_um=[round(v, 3) for v in self.target_offset],
+                      target_offset_um=[round(v, 3) for v in slot["target_offset"]],
+                      point_label=slot["label"],
                       method="lines", used_lines=solved["used_lines"], cond=round(solved["cond"], 2))
         if not solved["ok"]:
             self.consecutive_misses += 1
             self._move_centre(ctx, centre)
             extra = (" — WARNING: %d consecutive checks failed; boundary may have drifted out of line window or onto "
                      "a different feature" % self.consecutive_misses) if self.consecutive_misses >= 3 else ""
-            self._record(ctx, "drift NOT corrected", "boundary lines did not give a reliable 2D drift (%s): the piezo "
-                         "stays at %.4g, %.4g%s" % (solved["why"], centre[0], centre[1], extra),
+            self._record(ctx, "drift NOT corrected", "%sboundary lines did not give a reliable 2D drift (%s): the piezo "
+                         "stays at %.4g, %.4g%s" % (ptag, solved["why"], centre[0], centre[1], extra),
                          consecutive_misses=self.consecutive_misses, **values)
             return True
         if math.hypot(*total) > float(spec["max_total_um"]):
             self.consecutive_misses += 1
             self._move_centre(ctx, centre)
-            self._record(ctx, "drift NOT corrected", "the drift found (%.2f, %.2f um from the baseline) is more than "
+            self._record(ctx, "drift NOT corrected", "%sthe drift found (%.2f, %.2f um from the baseline) is more than "
                          "%g um: the piezo stays at %.4g, %.4g. Check the sample" % (
-                             total[0], total[1], float(spec["max_total_um"]), centre[0], centre[1]),
+                             ptag, total[0], total[1], float(spec["max_total_um"]), centre[0], centre[1]),
                          consecutive_misses=self.consecutive_misses, **values)
             return True
         self.consecutive_misses = 0
@@ -1996,10 +2277,13 @@ class PositionLock(object):
         spot_meas = self._acquire_spot(ctx, plan, stay_target)
         if spot_meas is None:
             self._move_centre(ctx, centre)
-            ctx.say("drift check: the beam was lost during spot check: nothing moved")
+            ctx.say("drift check: the beam was lost during %sspot check: nothing moved" % ptag)
             self.drift_last = 0.0
             return True
-        exp_val = gain * float(self.current_spot_base)
+        if not slot["spot_base"]:
+            slot["spot_base"] = spot_meas / max(gain, 1e-6)
+            self._sync_from_slot()
+        exp_val = gain * float(slot["spot_base"])
         rel_change, z_score, spot_effect = 0.0, 0.0, "none"
         if exp_val > 0.0:
             delta_i = spot_meas - exp_val
@@ -2015,62 +2299,63 @@ class PositionLock(object):
 
         # Mode 1: Beam damage -> avoid damaged spot and hop to nearest fresh neighbor on reference SPEM
         if self.drift_mode == BEAM_EFFECT_DAMAGE and spot_effect == BEAM_EFFECT_DAMAGE:
-            self._add_damaged_spot(self.target_offset)
+            self._add_damaged_spot(slot["target_offset"])
             ref = self.drift.get("_reference")
             neighbor = None
-            if ref is not None and self.hop_count < int(spec.get("max_hops", 20)):
-                neighbor = find_fresh_neighbor_ref(ref, self.drift["point"], self.damaged_spots, spec)
+            if ref is not None and slot["hop_count"] < int(spec.get("max_hops", 20)):
+                neighbor = find_fresh_neighbor_ref(ref, slot["ref_point"], slot["damaged_spots"], spec)
             if neighbor is not None:
-                old_offset = list(self.target_offset)
-                self.target_offset = list(neighbor["offset_um"])
-                self.hop_count += 1
+                old_offset = list(slot["target_offset"])
+                slot["target_offset"] = list(neighbor["offset_um"])
+                slot["hop_count"] += 1
                 self.drift_estimate = list(total)
-                hop_target = [self.base_centre[k] + total[k] + self.target_offset[k] for k in range(2)]
+                hop_target = [slot["nominal"][k] + total[k] + slot["target_offset"][k] for k in range(2)]
                 new_spot = self._acquire_spot(ctx, plan, hop_target)
                 if new_spot is not None and new_spot > 0.0:
-                    self.current_spot_base = new_spot / max(gain, 1e-6)
+                    slot["spot_base"] = new_spot / max(gain, 1e-6)
+                self._sync_from_slot()
                 self._move_centre(ctx, hop_target)
                 self._record(ctx, "beam damage avoidance",
-                             "beam damage at spot (%+.1f %%, z=%.1f; %d boundary lines): avoiding damaged offset "
+                             "%sbeam damage at spot (%+.1f %%, z=%.1f; %d boundary lines): avoiding damaged offset "
                              "(%.2f, %.2f) um -> fresh neighbor offset (%.2f, %.2f) um (%.2f um from start); "
                              "%s %.4g -> %.4g, %s %.4g -> %.4g (drift %.2f, %.2f um; correlation %.2f)" % (
-                                 100.0 * rel_change, z_score, solved["used_lines"],
-                                 old_offset[0], old_offset[1], self.target_offset[0], self.target_offset[1],
+                                 ptag, 100.0 * rel_change, z_score, solved["used_lines"],
+                                 old_offset[0], old_offset[1], slot["target_offset"][0], slot["target_offset"][1],
                                  neighbor["distance_um"], spec["axes"][0], centre[0], hop_target[0],
                                  spec["axes"][1], centre[1], hop_target[1], total[0], total[1], solved["score"]),
-                             centre_after=hop_target, hop_count=self.hop_count,
-                             new_offset_um=list(self.target_offset), damaged_spots=list(self.damaged_spots), **values)
+                             centre_after=hop_target, hop_count=slot["hop_count"],
+                             new_offset_um=list(slot["target_offset"]), damaged_spots=list(slot["damaged_spots"]), **values)
                 return True
             dest = stay_target if moved >= float(spec["correct_above_um"]) else centre
             self._move_centre(ctx, dest)
             if moved >= float(spec["correct_above_um"]):
                 self.drift_estimate = list(total)
             self._record(ctx, "beam damage (no fresh neighbor)",
-                         "beam damage detected (%+.1f %%, z=%.1f) but no undamaged neighbor found within %g um "
+                         "%sbeam damage detected (%+.1f %%, z=%.1f) but no undamaged neighbor found within %g um "
                          "(intensity +-%.0f %%, avoid %g um): piezo at %.4g, %.4g" % (
-                             100.0 * rel_change, z_score, float(spec["max_hop_radius_um"]),
+                             ptag, 100.0 * rel_change, z_score, float(spec["max_hop_radius_um"]),
                              100.0 * float(spec["intensity_tolerance"]), float(spec["avoid_distance_um"]),
-                             dest[0], dest[1]), centre_after=dest, hop_count=self.hop_count,
-                         damaged_spots=list(self.damaged_spots), **values)
+                             dest[0], dest[1]), centre_after=dest, hop_count=slot["hop_count"],
+                         damaged_spots=list(slot["damaged_spots"]), **values)
             return True
 
         clean_note = ""
         if self.drift_mode == BEAM_EFFECT_CLEAN and spot_effect == BEAM_EFFECT_CLEAN:
             clean_note = " [beam clean %+.1f %% at spot: keeping beam on cleaned point]" % (100.0 * rel_change)
         elif self.drift_mode == BEAM_EFFECT_NORMAL and spot_effect != "none":
-            ctx.say("drift check: local intensity change %+.1f %% at spot (%s detected; mode is normal, staying on "
-                    "same point)" % (100.0 * rel_change, spot_effect.replace("_", " ")))
+            ctx.say("drift check: %slocal intensity change %+.1f %% at spot (%s detected; mode is normal, staying on "
+                    "same point)" % (ptag, 100.0 * rel_change, spot_effect.replace("_", " ")))
 
         if moved < float(spec["correct_above_um"]):
             self._move_centre(ctx, centre)
-            ctx.say("drift check (%d boundary lines): shift %.2f um (correlation %.2f): below %g um, the piezo stays%s"
-                    % (solved["used_lines"], moved, solved["score"], float(spec["correct_above_um"]), clean_note))
+            ctx.say("drift check (%d boundary lines): %sshift %.2f um (correlation %.2f): below %g um, the piezo stays%s"
+                    % (solved["used_lines"], ptag, moved, solved["score"], float(spec["correct_above_um"]), clean_note))
             return True
         self._move_centre(ctx, stay_target)
         self.drift_estimate = list(total)
-        self._record(ctx, "drift correction", "sample moved %.2f um (%d boundary lines): %s %.4g -> %.4g, "
+        self._record(ctx, "drift correction", "%ssample moved %.2f um (%d boundary lines): %s %.4g -> %.4g, "
                      "%s %.4g -> %.4g (drift since the baseline %.2f, %.2f um; correlation %.2f)%s" % (
-                         moved, solved["used_lines"], spec["axes"][0], centre[0], stay_target[0],
+                         ptag, moved, solved["used_lines"], spec["axes"][0], centre[0], stay_target[0],
                          spec["axes"][1], centre[1], stay_target[1], total[0], total[1], solved["score"], clean_note),
                      centre_after=stay_target, **values)
         return True
@@ -2079,18 +2364,28 @@ class PositionLock(object):
         return [dict(e) for e in self.events]
 
 
-def drift_settings(ref, point, plan, spec, check_every_s=None, beam_effect=None):
+def drift_settings(ref, point, plan, spec, check_every_s=None, beam_effect=None, sample_points=None):
     """The settings ScanManager.drift_lock keeps (the reference dialog's result)."""
     mode = str(beam_effect or plan.get("beam_effect") or spec.get("beam_effect") or BEAM_EFFECT_NORMAL)
     if mode not in BEAM_EFFECT_MODES:
         mode = BEAM_EFFECT_NORMAL
     method = str(plan.get("method") or "spem")
-    out = {"reference": ref.source, "point": [float(point[0]), float(point[1])],
+    max_pts = int(spec.get("max_points", MAX_DRIFT_POINTS))
+    raw_pts = sample_points if sample_points else plan.get("sample_points")
+    if raw_pts:
+        pts, _err = _normalize_sample_points(raw_pts[0], extra_points=raw_pts[1:], max_points=max_pts)
+    else:
+        pts = [[float(point[0]), float(point[1])]]
+    out = {"reference": ref.source, "point": [float(pts[0][0]), float(pts[0][1])],
+           "sample_points": pts,
            "method": method,
            "half_width_um": plan.get("half_width_um"),
            "step_um": plan["step_um"], "points": plan["points"], "params": dict(ref.params or {}),
            "check_every_s": float(check_every_s or spec["check_every_s"]), "contrast": plan["contrast"],
            "beam_effect": mode, "_reference": ref}
+    if plan.get("anchor_point") is not None:
+        out["anchor_point"] = [float(plan["anchor_point"][0]), float(plan["anchor_point"][1])]
+        out["anchor_index"] = int(plan.get("anchor_index") or 0)
     if method == "lines":
         out["lines"] = [dict(ln) for ln in (plan.get("lines") or [])]
     for key in ("spot_radius_um", "damage_threshold", "clean_threshold", "avoid_distance_um",
@@ -2101,7 +2396,7 @@ def drift_settings(ref, point, plan, spec, check_every_s=None, beam_effect=None)
 
 
 def describe(settings, spec):
-    """One line for the window: the reference, the point, the area/lines, the mode, the time of a check."""
+    """One line for the window: the reference, the point(s), the area/lines, the mode, the time of a check."""
     if not settings:
         return ""
     seconds = check_seconds(settings.get("points") or 0, settings, spec)
@@ -2115,14 +2410,20 @@ def describe(settings, spec):
     }.get(mode, mode)
     dur = "%.0f s" % seconds if seconds < 120 else "%.1f min" % (seconds / 60.0)
     step_s = "%g" % settings["step_um"] if settings.get("step_um") is not None else "?"
+    pts = settings.get("sample_points") or [settings["point"]]
+    if len(pts) > 1:
+        pt_text = "%d points (%s)" % (
+            len(pts), ", ".join("P%d %.4g, %.4g" % (i, p[0], p[1]) for i, p in enumerate(pts, 1)))
+    else:
+        pt_text = "point %.4g, %.4g um" % (pts[0][0], pts[0][1])
     if settings.get("method") == "lines":
         n_lines = len(settings.get("lines") or [])
-        return ("reference %s, point %.4g, %.4g um [%s]; checked every %g min: %d boundary lines (%d points, step %s "
-                "um), about %s each" % (os.path.basename(settings.get("reference") or "?"), settings["point"][0],
-                                        settings["point"][1], mode_text, settings["check_every_s"] / 60.0,
+        return ("reference %s, %s [%s]; checked every %g min: %d boundary lines (%d points, step %s "
+                "um), about %s each" % (os.path.basename(settings.get("reference") or "?"), pt_text,
+                                        mode_text, settings["check_every_s"] / 60.0,
                                         n_lines, int(settings.get("points") or 0), step_s, dur))
     hw_s = "%g" % settings["half_width_um"] if settings.get("half_width_um") is not None else "?"
-    return ("reference %s, point %.4g, %.4g um [%s]; checked every %g min: %d x %d points (+-%s um, step %s um), about "
-            "%s each" % (os.path.basename(settings.get("reference") or "?"), settings["point"][0], settings["point"][1],
+    return ("reference %s, %s [%s]; checked every %g min: %d x %d points (+-%s um, step %s um), about "
+            "%s each" % (os.path.basename(settings.get("reference") or "?"), pt_text,
                          mode_text, settings["check_every_s"] / 60.0, int(round(math.sqrt(settings["points"]))),
                          int(round(math.sqrt(settings["points"]))), hw_s, step_s, dur))
