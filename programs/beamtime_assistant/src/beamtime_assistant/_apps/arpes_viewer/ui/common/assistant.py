@@ -29,21 +29,59 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 
 from arpes_viewer.ui.common.paths import native
 
 from PyQt5.QtCore import Qt, QTimer, QUrl
-from PyQt5.QtGui import QDesktopServices
-from PyQt5.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QDialog,
-                             QFileDialog, QGridLayout, QGroupBox, QHBoxLayout,
-                             QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                             QPushButton, QRadioButton, QScrollArea,
-                             QSplitter, QTextEdit, QVBoxLayout, QWidget)
+from PyQt5.QtGui import QDesktopServices, QPixmap
+from PyQt5.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
+                             QDialog, QFileDialog, QGridLayout, QGroupBox,
+                             QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                             QListWidgetItem, QPushButton, QRadioButton,
+                             QScrollArea, QSplitter, QTextEdit, QVBoxLayout,
+                             QWidget)
 
-__all__ = ["AssistantDialog", "OPTIONS", "build_prompt", "mcp_settings",
-           "command_folder_of"]
+__all__ = ["AssistantDialog", "OPTIONS", "MCP_PROFILES", "TASK_TEMPLATES",
+           "build_prompt", "mcp_settings", "command_folder_of"]
+
+#: MCP tool-set profiles selectable in Section 3: ``(key, label, tooltip)``.
+MCP_PROFILES = (
+    ("full", "Frontier (full — all tools)",
+     "All headless, viewer_* and op_* tools. Best for frontier models "
+     "(Claude Opus/Sonnet, GPT-5, Gemini Pro) with large context windows."),
+    ("small", "Small 7B–14B (small — ~44 live tools)",
+     "Curated live-viewer tool set with no duplicate headless tools. "
+     "Recommended for Helium, Qwen-7B/14B, Llama-8B, or smaller cloud models."),
+    ("nano", "Nano 3B–4B (nano — ~26 compact tools)",
+     "Ultra-lean tool set with 1-sentence descriptions and minimal context "
+     "footprint for 3B–4B local models (Qwen-4B, Phi-3.5/4-mini, Gemma-4B)."),
+)
+
+#: One-click ARPES workflow templates for Section 2: ``(button label, prompt text)``.
+TASK_TEMPLATES = (
+    ("Iso-energy + BZ",
+     "Process the 3-D map: fit E_F on raw data, convert to k-space (Γ at "
+     "deflector __°, slit __°), overlay the Brillouin zone (SG __, a=__ Å, "
+     "c=__ Å), and build a 4x2 constant-energy contour figure from E_F down "
+     "to -0.7 eV (blue reversed colormap, black dashed BZ, Nature double column)."),
+    ("Dichroism (LD/CD)",
+     "Batch-process the LH, LV, CR, CL cuts (fit E_F, normalise, convert to k). "
+     "Compute linear dichroism (LH vs LV asymmetry) and circular dichroism "
+     "(CR vs CL asymmetry). Build a publication figure with LH/LV/LD and "
+     "CR/CL/CD (diverging RdBu_r colormap with symmetric levels for LD/CD)."),
+    ("Temp series + MDC fit",
+     "Batch-process the temperature-dependent cuts, extract the MDC at E - E_F "
+     "= __ eV for each temperature, fit the band peaks with fit_peaks, and build "
+     "a two-panel figure showing a representative cut (with the MDC line marked) "
+     "beside the fitted peak splitting Δk vs T with error bars."),
+    ("kz Dispersion",
+     "Align the photon-energy scan (kz map) on E_F with kz_align_fermi, convert "
+     "to (kz, k_∥, E) with kz_to_k (SG __, a=__ Å, c=__ Å, V0=__ eV), and plot "
+     "the kz–k_∥ Fermi surface and high-symmetry dispersion cuts."),
+)
 
 #: The options, ``(key, label, on by default, what the prompt then says)``.
 OPTIONS = (
@@ -81,6 +119,23 @@ OPTIONS = (
      "files on disk are not touched); remove nothing I have not agreed to."),
 )
 
+_PNG_RE = re.compile(
+    r"""(?:[A-Za-z]:\\|/)?[^\s"'<>|?*]+\.png\b""",
+    re.IGNORECASE,
+)
+
+
+def _extract_png_path(text: str) -> str:
+    """Return the last existing ``.png`` path mentioned in ``text``, or ``""``."""
+    if not text:
+        return ""
+    found = ""
+    for match in _PNG_RE.finditer(text):
+        candidate = match.group(0).strip(".,;:()[]{}")
+        if os.path.isfile(candidate):
+            found = candidate
+    return found
+
 
 def command_folder_of(results: str) -> str:
     """Where the agent's command folder goes: inside the results folder,
@@ -88,18 +143,24 @@ def command_folder_of(results: str) -> str:
     return os.path.join(results, "_agent")
 
 
-def mcp_settings() -> str:
-    """The MCP server entry for an app's settings, with this Python."""
+def mcp_settings(profile: str = "full") -> str:
+    """The MCP server entry for an app's settings, with this Python.
+    ``profile`` is ``"full"`` (default), ``"small"`` or ``"nano"``."""
     python = sys.executable.replace("pythonw.exe", "python.exe")
-    return json.dumps({"mcpServers": {"arpes-viewer": {
-        "command": python, "args": ["-m", "arpes_viewer.agent"]}}}, indent=2)
+    prof = (profile or "full").strip().lower()
+    args = ["-m", "arpes_viewer.agent"]
+    entry = {"command": python, "args": args}
+    if prof in ("small", "nano"):
+        entry["env"] = {"ARPES_VIEWER_MCP_TOOLS": prof}
+    return json.dumps({"mcpServers": {"arpes-viewer": entry}}, indent=2)
 
 
 def build_prompt(mode: str, data: str, results: str, options=(),
-                 extra: str = "") -> str:
+                 extra: str = "", mcp_profile: str = "full") -> str:
     """The prompt to paste into the AI app. ``mode`` is ``"folders"``
     (route 3) or ``"mcp"`` (route 1); ``options`` the keys of
-    :data:`OPTIONS` ticked; ``extra`` the person's own requests."""
+    :data:`OPTIONS` ticked; ``extra`` the person's own requests;
+    ``mcp_profile`` selects ``"full"`` (default), ``"small"`` or ``"nano"``."""
     from arpes_viewer.agent.catalog import path as reference_path
     from arpes_viewer.ui.common.paths import native
     # the system's own separators throughout: a folder from a dialog (or
@@ -108,6 +169,7 @@ def build_prompt(mode: str, data: str, results: str, options=(),
     results = native(results) or "<the results folder>"
     commands = command_folder_of(results)
     reference = reference_path()
+    prof = (mcp_profile or "full").strip().lower()
     places = {"usage_log": os.path.join(results, "usage_log.md"),
               "report": os.path.join(results, "report"),
               "slides": os.path.join(results, "slides", "summary.pptx"),
@@ -125,25 +187,44 @@ def build_prompt(mode: str, data: str, results: str, options=(),
               f"- Results (write everything here, figures and files): {results}"]
     if mode == "mcp":
         python = sys.executable.replace("pythonw.exe", "python.exe")
-        lines += ["", "Connect (once): the program offers its operations as an "
-                  "MCP server, and its agent bridge is already on.",
-                  "- If you are Claude Code, run:  claude mcp add arpes-viewer "
-                  f"-- \"{python}\" -m arpes_viewer.agent",
-                  "- Otherwise tell me to add this to your MCP settings and "
-                  "restart you:",
-                  mcp_settings(),
-                  "Then call viewer_status (it must show the program and its "
-                  "rows) and viewer_api_help: it lists every operation the "
-                  "program has (the same list as " + reference + "). Call them "
-                  "with viewer_api(operation, args). Use these operations, not "
-                  "viewer_python, wherever one exists; "
-                  "viewer_api_help(\"name\") explains one. If your app loads "
-                  "tool definitions on demand, load all the arpes-viewer tools "
-                  "in one search.",
-                  "", "Start: viewer_api(\"add_files\", "
-                  + json.dumps({"paths": data}, ensure_ascii=False)
-                  + "), then viewer_api(\"rows\", {\"compact\": true}); tell "
-                  "me what is there and propose a plan."]
+        flags = f" --tools {prof}" if prof in ("small", "nano") else ""
+        if prof in ("small", "nano"):
+            lines += [
+                "", f"Connect (once, {prof} profile): the agent bridge is already on.",
+                "- Claude Code:  claude mcp add arpes-viewer "
+                f"-- \"{python}\" -m arpes_viewer.agent{flags}",
+                "- Other MCP apps (add to MCP settings and restart):",
+                mcp_settings(prof),
+                "First call viewer_status and viewer_api_help(\"quick\") for the "
+                "compact workflow cheat sheet. Call op_* tools directly (e.g. "
+                "op_add_files, op_rows, op_batch_process_cuts, op_slice_series, "
+                "op_figure_style, op_panel_set, op_panel_annotate); use "
+                "viewer_api(operation, args) for any operation not listed as op_*.",
+                "", "Start: call op_add_files with "
+                + json.dumps({"paths": data}, ensure_ascii=False)
+                + ", then op_rows with {\"compact\": true}. Tell me what files "
+                "are loaded and propose a short numbered plan.",
+            ]
+        else:
+            lines += ["", "Connect (once): the program offers its operations as an "
+                      "MCP server, and its agent bridge is already on.",
+                      "- If you are Claude Code, run:  claude mcp add arpes-viewer "
+                      f"-- \"{python}\" -m arpes_viewer.agent",
+                      "- Otherwise tell me to add this to your MCP settings and "
+                      "restart you:",
+                      mcp_settings("full"),
+                      "Then call viewer_status (it must show the program and its "
+                      "rows) and viewer_api_help: it lists every operation the "
+                      "program has (the same list as " + reference + "). Call them "
+                      "with viewer_api(operation, args). Use these operations, not "
+                      "viewer_python, wherever one exists; "
+                      "viewer_api_help(\"name\") explains one. If your app loads "
+                      "tool definitions on demand, load all the arpes-viewer tools "
+                      "in one search.",
+                      "", "Start: viewer_api(\"add_files\", "
+                      + json.dumps({"paths": data}, ensure_ascii=False)
+                      + "), then viewer_api(\"rows\", {\"compact\": true}); tell "
+                      "me what is there and propose a plan."]
     else:
         lines += [f"- Commands: {commands}", "",
                   "How to drive the program: write one small Python file per "
@@ -161,51 +242,68 @@ def build_prompt(mode: str, data: str, results: str, options=(),
                   "propose a plan.",
                   "", "If a command file stays unrun for more than a minute, I "
                   "have paused you to work by hand: wait, and ask me."]
-    rules = ["Everything stays on this computer.",
-             "Never delete or overwrite anything: every result is a new row "
-             "in the program's list or a new file in the results folder.",
-             "Check pictures and figures with the program's own operations "
-             "(picture, figure_describe, figure_render), not by reading my "
-             "screen.",
-             "After adding the data, compare the rows with the folder and "
-             "tell me what add_files left out, did not recognise or warned "
-             "about. When you rename rows, say which part of each name comes "
-             "from the file name and which from the recorded metadata; mark "
-             "guesses, and ask me about files whose names do not say what "
-             "they are.",
-             "Use the operations. Before computing anything yourself, look "
-             "for it in L.help(), L.tools() and L.functions(); if you compute "
-             "it yourself anyway, say so. Never edit the program's internal "
-             "tables: if no operation does what is needed, stop, tell me "
-             "which operation is missing, and ask before working around it.",
-             "Fermi level: fit the raw data, before any normalisation. Every "
-             "row has its own energy axis: read it, and choose the window "
-             "for that row (fermi_edge_search), never another row's. Pass "
-             "picture=... so I can check each fit. Rows of the same photon "
-             "and pass energy should agree within a few meV; if they do not, "
-             "or two edges fit, show me and ask once, then apply the answer "
-             "to the rest.",
-             "Name processed rows the program's way: the source's name, then "
-             "one tag in square brackets per step, oldest first, from the "
-             "table of L.naming() (e.g. 'Map80eV [norm] [E-E_F] [k]'); a "
-             "new_name of your own follows the same rule, so the list sorts "
-             "by what was last done.",
-             "Keep the list readable: do chains of steps in one call where "
-             "the operation offers it (map_to_k / cut_to_k with ef= and "
-             "normalise_axes=), so only final rows are listed, named clearly; "
-             "remove intermediate rows only after I agree.",
-             "Figures: try them in {check}; publish one final version per "
-             "figure in {figures}<N>; when I ask for a change, move the old "
-             "version to {superseded} rather than keeping v1/v2 files. Signed "
-             "quantities (dichroism, differences) get a diverging colour map "
-             "with symmetric levels.".format(
-                 check=os.path.join(results, "check"),
-                 figures=os.path.join(results, "figures", "Figure"),
-                 superseded=os.path.join(results, "_superseded")),
-             "Keep outputs small: rows(compact=True), profile(..., "
-             "summary=True) or to a file; large arrays go to files. Write "
-             "code files as UTF-8 and non-ASCII characters as \\u escapes. "
-             "Say what you are doing before a long step."] + chosen
+    if mode == "mcp" and prof in ("small", "nano"):
+        rules = [
+            "Work in small steps (one figure or one processing group per turn) "
+            "and check every figure with op_figure_describe + viewer_render_figure.",
+            "Never delete or overwrite files; always save figures into "
+            + os.path.join(results, "figures") + " (check plots in "
+            + os.path.join(results, "check") + ").",
+            "Fermi level: always fit RAW data before normalising. Use "
+            "op_fermi_edge_search -> op_fermi_edge (or op_batch_process_cuts "
+            "for multiple cuts).",
+            "Publication colormaps: use colormap='blue' with flip=True for "
+            "white-background ARPES maps/cuts; use colormap='RdBu_r' with "
+            "flip=False and symmetric levels for signed dichroism (LD/CD).",
+            "Use op_figure_style(journal='nature_2col' or 'prb_1col', ...) and "
+            "op_panel_set(index=[...], panel_title=[...], ...) for batch styling.",
+        ] + chosen
+    else:
+        rules = ["Everything stays on this computer.",
+                 "Never delete or overwrite anything: every result is a new row "
+                 "in the program's list or a new file in the results folder.",
+                 "Check pictures and figures with the program's own operations "
+                 "(picture, figure_describe, figure_render), not by reading my "
+                 "screen.",
+                 "After adding the data, compare the rows with the folder and "
+                 "tell me what add_files left out, did not recognise or warned "
+                 "about. When you rename rows, say which part of each name comes "
+                 "from the file name and which from the recorded metadata; mark "
+                 "guesses, and ask me about files whose names do not say what "
+                 "they are.",
+                 "Use the operations. Before computing anything yourself, look "
+                 "for it in L.help(), L.tools() and L.functions(); if you compute "
+                 "it yourself anyway, say so. Never edit the program's internal "
+                 "tables: if no operation does what is needed, stop, tell me "
+                 "which operation is missing, and ask before working around it.",
+                 "Fermi level: fit the raw data, before any normalisation. Every "
+                 "row has its own energy axis: read it, and choose the window "
+                 "for that row (fermi_edge_search), never another row's. Pass "
+                 "picture=... so I can check each fit. Rows of the same photon "
+                 "and pass energy should agree within a few meV; if they do not, "
+                 "or two edges fit, show me and ask once, then apply the answer "
+                 "to the rest.",
+                 "Name processed rows the program's way: the source's name, then "
+                 "one tag in square brackets per step, oldest first, from the "
+                 "table of L.naming() (e.g. 'Map80eV [norm] [E-E_F] [k]'); a "
+                 "new_name of your own follows the same rule, so the list sorts "
+                 "by what was last done.",
+                 "Keep the list readable: do chains of steps in one call where "
+                 "the operation offers it (map_to_k / cut_to_k with ef= and "
+                 "normalise_axes=), so only final rows are listed, named clearly; "
+                 "remove intermediate rows only after I agree.",
+                 "Figures: try them in {check}; publish one final version per "
+                 "figure in {figures}<N>; when I ask for a change, move the old "
+                 "version to {superseded} rather than keeping v1/v2 files. Signed "
+                 "quantities (dichroism, differences) get a diverging colour map "
+                 "with symmetric levels.".format(
+                     check=os.path.join(results, "check"),
+                     figures=os.path.join(results, "figures", "Figure"),
+                     superseded=os.path.join(results, "_superseded")),
+                 "Keep outputs small: rows(compact=True), profile(..., "
+                 "summary=True) or to a file; large arrays go to files. Write "
+                 "code files as UTF-8 and non-ASCII characters as \\u escapes. "
+                 "Say what you are doing before a long step."] + chosen
     lines += ["", "Rules:"] + [f"{i}. {rule}" for i, rule in enumerate(rules, 1)]
     if extra.strip():
         lines += ["", "What I want:", extra.strip()]
@@ -386,6 +484,18 @@ class AssistantDialog(QDialog):
             check.setChecked(key in chosen if chosen is not None else default)
             column.addWidget(check)
             self.option_boxes[key] = check
+        column.addWidget(QLabel("Quick ARPES templates (click to fill below):"))
+        tmpl_grid = QGridLayout()
+        tmpl_grid.setSpacing(4)
+        self.template_buttons = {}
+        for idx_t, (t_label, t_text) in enumerate(TASK_TEMPLATES):
+            btn = QPushButton(t_label)
+            btn.setToolTip(t_text)
+            btn.clicked.connect(
+                lambda _=False, txt=t_text: self.extra_edit.setPlainText(txt))
+            tmpl_grid.addWidget(btn, idx_t // 2, idx_t % 2)
+            self.template_buttons[t_label] = btn
+        column.addLayout(tmpl_grid)
         column.addWidget(QLabel("Anything else, in your own words:"))
         self.extra_edit = QTextEdit()
         self.extra_edit.setPlaceholderText(
@@ -393,24 +503,42 @@ class AssistantDialog(QDialog):
             "deflector -1.5°. Make Fig. 1: constant-energy maps at E_F, -0.2, "
             "-0.4 eV with the Brillouin zone, and the cut along Γ-M.")
         self.extra_edit.setPlainText(saved.get("extra", ""))
-        self.extra_edit.setFixedHeight(80)
+        self.extra_edit.setFixedHeight(70)
         column.addWidget(self.extra_edit)
         layout.addWidget(box)
 
         # -- how the AI app connects -------------------------------------------
         box = QGroupBox("3. Your AI app")
         column = QVBoxLayout(box)
-        self.mode_folders = QRadioButton("Works in folders (recommended)")
+        self.mode_folders = QRadioButton("Works in folders (frontier models)")
         self.mode_folders.setToolTip("The Claude desktop app, Claude Code, "
-                                     "Cursor, any agent that reads and "
-                                     "writes files.")
-        self.mode_mcp = QRadioButton("Uses MCP tools")
-        self.mode_mcp.setToolTip("Claude Desktop with MCP servers, other "
-                                 "MCP apps.")
+                                     "Cursor, any frontier agent that reads "
+                                     "and writes Python files.")
+        self.mode_mcp = QRadioButton("Uses MCP tools (best for small/local models)")
+        self.mode_mcp.setToolTip("Claude Desktop, Claude Code, LM Studio, "
+                                 "Open WebUI, Cursor, or any MCP-capable app.")
         modes = QButtonGroup(self)
         for radio in (self.mode_folders, self.mode_mcp):
             modes.addButton(radio)
             column.addWidget(radio)
+        tier_row = QHBoxLayout()
+        tier_row.addSpacing(22)
+        tier_row.addWidget(QLabel("MCP model tier:"))
+        self.mcp_profile_combo = QComboBox()
+        self.mcp_profile_combo.setSizeAdjustPolicy(
+            QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.mcp_profile_combo.setMinimumContentsLength(18)
+        for key, label, tip in MCP_PROFILES:
+            idx = self.mcp_profile_combo.count()
+            self.mcp_profile_combo.addItem(label, key)
+            self.mcp_profile_combo.setItemData(idx, tip, Qt.ToolTipRole)
+        saved_profile = str(saved.get("mcp_profile", "full")).strip().lower()
+        for idx in range(self.mcp_profile_combo.count()):
+            if self.mcp_profile_combo.itemData(idx) == saved_profile:
+                self.mcp_profile_combo.setCurrentIndex(idx)
+                break
+        tier_row.addWidget(self.mcp_profile_combo, stretch=1)
+        column.addLayout(tier_row)
         (self.mode_mcp if saved.get("mode") == "mcp"
          else self.mode_folders).setChecked(True)
         self.permissions = QLabel("")
@@ -441,13 +569,11 @@ class AssistantDialog(QDialog):
 
         about = QLabel(
             "<b>Folders or MCP?</b> <i>Folders</i>: the agent writes small "
-            "Python files into the results folder's <i>_agent</i> folder and "
-            "this program runs them -- any AI app that can read and write "
-            "files, nothing to set up, a record of every step. <i>MCP</i>: "
-            "the AI app calls the program's operations as tools through the "
-            "agent bridge -- the app is configured once (the prompt tells the "
-            "agent how). Both reach the same operations, and in both you see "
-            "everything here.")
+            "Python files into <i>_agent</i> — zero setup, best for frontier "
+            "models. <i>MCP</i>: typed tools through the agent bridge — "
+            "choose <b>small</b> (7B–14B / Helium) or <b>nano</b> (3B–4B, "
+            "8k–16k context) so smaller models stay within context limits and "
+            "avoid Python syntax errors. Both reach the same operations.")
         about.setWordWrap(True)
         about.setStyleSheet("color: rgb(90, 90, 110);")
         layout.addWidget(about)
@@ -499,15 +625,34 @@ class AssistantDialog(QDialog):
         split = QSplitter(Qt.Vertical)
         self.steps = QListWidget()
         self.steps.setToolTip("The agent's steps, newest last; click one to "
-                              "see what it printed.")
+                              "see what it printed (and any PNG it wrote).")
         self.steps.currentItemChanged.connect(self._show_step)
+        detail_pane = QSplitter(Qt.Horizontal)
         self.step_log = QTextEdit()
         self.step_log.setReadOnly(True)
         self.step_log.setLineWrapMode(QTextEdit.NoWrap)
+        preview_box = QWidget()
+        preview_layout = QVBoxLayout(preview_box)
+        preview_layout.setContentsMargins(4, 0, 0, 0)
+        self.step_preview_caption = QLabel("")
+        self.step_preview_caption.setWordWrap(True)
+        self.step_preview_caption.setStyleSheet("color: rgb(80, 80, 95); font-size: 11px;")
+        self.step_preview = QLabel("")
+        self.step_preview.setAlignment(Qt.AlignCenter)
+        self.step_preview.setMinimumSize(180, 140)
+        self.step_preview.setStyleSheet(
+            "QLabel { background: #ffffff; border: 1px solid #d0d4dc; padding: 4px; }")
+        preview_layout.addWidget(self.step_preview_caption)
+        preview_layout.addWidget(self.step_preview, stretch=1)
+        self._preview_box = preview_box
+        self._preview_box.setVisible(False)
+        detail_pane.addWidget(self.step_log)
+        detail_pane.addWidget(preview_box)
+        detail_pane.setSizes([340, 240])
         split.addWidget(self.steps)
-        split.addWidget(self.step_log)
+        split.addWidget(detail_pane)
         split.setMinimumHeight(300)
-        split.setSizes([260, 400])
+        split.setSizes([240, 420])
         column.addWidget(split, stretch=1)
         columns.addWidget(box, stretch=6)
 
@@ -523,6 +668,7 @@ class AssistantDialog(QDialog):
             check.toggled.connect(self.refresh_prompt)
         for radio in (self.mode_folders, self.mode_mcp):
             radio.toggled.connect(self.refresh_prompt)
+        self.mcp_profile_combo.currentIndexChanged.connect(self.refresh_prompt)
         # MCP: the bridge is on as soon as it is chosen, so the AI app can
         # connect while the person is still setting it up
         self.mode_mcp.toggled.connect(
@@ -547,6 +693,7 @@ class AssistantDialog(QDialog):
         data, results = self.folders()
         values = {"data": data, "results": results,
                   "options": self.options(), "mode": self.mode(),
+                  "mcp_profile": self.mcp_profile(),
                   "extra": self.extra_edit.toPlainText()}
         try:
             os.makedirs(os.path.dirname(_settings_path()), exist_ok=True)
@@ -575,22 +722,31 @@ class AssistantDialog(QDialog):
     def mode(self) -> str:
         return "mcp" if self.mode_mcp.isChecked() else "folders"
 
+    def mcp_profile(self) -> str:
+        return str(self.mcp_profile_combo.currentData() or "full")
+
     def options(self) -> list:
         return [key for key, box in self.option_boxes.items() if box.isChecked()]
 
     def prompt(self) -> str:
         data, results = self.folders()
         return build_prompt(self.mode(), data, results, self.options(),
-                            self.extra_edit.toPlainText())
+                            self.extra_edit.toPlainText(),
+                            mcp_profile=self.mcp_profile())
 
     def refresh_prompt(self, *_):
+        self.mcp_profile_combo.setEnabled(self.mode() == "mcp")
         self.prompt_view.setPlainText(self.prompt())
         if self.mode() == "mcp":
+            prof = self.mcp_profile()
+            tier_note = (
+                f" Selected tier: '{prof}' (sets ARPES_VIEWER_MCP_TOOLS={prof})."
+                if prof in ("small", "nano") else "")
             self.permissions.setText(
                 "Your AI app will ask to add and run the MCP server, and "
                 "may ask before each tool call: allow them for this session. "
                 "Give it read access to the data folder and write access to "
-                "the results folder only.")
+                "the results folder only." + tier_note)
         else:
             self.permissions.setText(
                 "Your AI app will ask for access: give it the results folder "
@@ -735,18 +891,41 @@ class AssistantDialog(QDialog):
             if entries:
                 self.steps.setCurrentRow(len(entries) - 1)
 
+    def _update_step_preview(self, text: str):
+        path = _extract_png_path(text)
+        if not path:
+            self._preview_box.setVisible(False)
+            self.step_preview.clear()
+            self.step_preview_caption.setText("")
+            return
+        pix = QPixmap(path)
+        if pix.isNull():
+            self._preview_box.setVisible(False)
+            return
+        scaled = pix.scaled(260, 220, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        self.step_preview.setPixmap(scaled)
+        self.step_preview_caption.setText(os.path.basename(path))
+        self.step_preview.setToolTip(native(path))
+        self._preview_box.setVisible(True)
+
     def _show_step(self, item, _previous=None):
         if item is None:
+            self._update_step_preview("")
             return
         log = item.data(Qt.UserRole)
         if not log:
-            self.step_log.setPlainText(item.text())
+            text = item.text()
+            self.step_log.setPlainText(text)
+            self._update_step_preview(text)
             return
         try:
             with open(log, encoding="utf-8", errors="replace") as handle:
-                self.step_log.setPlainText(handle.read()[-20000:])
+                text = handle.read()[-20000:]
+            self.step_log.setPlainText(text)
+            self._update_step_preview(text)
         except OSError:
             self.step_log.setPlainText("(no output yet)")
+            self._update_step_preview("")
 
     # -- helpers ------------------------------------------------------------------------
     def _browse(self, edit):

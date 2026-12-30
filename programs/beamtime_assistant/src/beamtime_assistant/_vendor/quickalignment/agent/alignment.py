@@ -29,8 +29,9 @@ from pathlib import Path
 import numpy as np
 
 from ..alignment.photo import (
-    PX_PER_MM, apply_homography, camera_matrix, check_corners, check_mirror_3d, corner_points, detect_samples, homography,
-    line_transform, pair_transform, plane_homography, plate_view_bounds, rectify, reference_points_3d, rgb_to_lab,
+    PX_PER_MM, apply_homography, camera_diagnostics, camera_matrix, check_corners, check_mirror_3d, corner_points,
+    detect_samples, homography, line_transform, pair_transform, plane_homography, plate_view_bounds, rectify,
+    reference_points_3d, rgb_to_lab,
 )
 from ..alignment.rotation import pull_back_to_focus, recentre_piezo, relocate, wrap180
 from ..core.calibration import CalibrationRecord, CalibrationStore
@@ -338,19 +339,20 @@ class AlignmentSession:
                 used.append((n, xyz, px))
             else:
                 raise APIError(f"point {i + 1}: unknown name {p.get('name')!r}; see photo_points_3d.")
-        try:
-            cam, rms, res = camera_matrix([u for _, u, _ in used], [x for _, _, x in used])
-            top = self.layout.plate.total_thickness
-            check_mirror_3d(cam, top)
-        except ValueError as exc:
-            raise APIError(str(exc)) from None
-        h = plane_homography(cam, top)
         rgb, size = None, None
         if path:
             rgb = read_image(path)
             size = (int(rgb.shape[1]), int(rgb.shape[0]))
         elif image_size is not None:
             size = (int(number(image_size[0], "width")), int(number(image_size[1], "height")))
+        try:
+            cam, rms, res = camera_matrix([u for _, u, _ in used], [x for _, _, x in used], image_size=size)
+            top = self.layout.plate.total_thickness
+            check_mirror_3d(cam, top)
+        except ValueError as exc:
+            raise APIError(str(exc)) from None
+        h = plane_homography(cam, top)
+        diag = camera_diagnostics(cam, [u for _, u, _ in used], [x for _, _, x in used], w_ref=top)
         corners = apply_homography(h, [uv for _, uv in corner_points(self.layout.plate)])
         pid = photo_id or (Path(path).stem if path else f"photo{len(self.photos) + 1}")
         self.photos[pid] = _Photo(pid, "plate", np.linalg.inv(h), str(Path(path).expanduser()) if path else None, size,
@@ -359,20 +361,25 @@ class AlignmentSession:
         warn = [f"'{n}' is {r:.1f} px off the camera model: check it." for r, n in worst
                 if r > max(8.0, 3 * float(np.median(res)))]
         return {"photo_id": pid, "3d_correction": True, "points_used": len(used), "rms_px": rounded(rms, 2),
+                "tilt_deg": rounded(diag["tilt_deg"], 1) if np.isfinite(diag["tilt_deg"]) else None,
+                "height_shift_mm_per_mm": rounded(diag["height_shift_per_mm"], 3) if np.isfinite(diag["height_shift_per_mm"]) else None,
                 "residual_px": {n: rounded(float(r), 1) for r, n in worst}, "warnings": warn,
                 "next": "Check with photo_overlay (back plate outline at its own height, samples at theirs)."}
 
     def register_device_photo(self, pairs, path: str | None = None, photo_id: str | None = None,
-                              plate_photo_id: str | None = None, direction: dict | None = None) -> dict:
+                              plate_photo_id: str | None = None, direction: dict | None = None,
+                              height: float | None = None) -> dict:
         """A close-up (microscope) photo of a substrate, mapped onto the plate. Recommended: `direction`, the same
         direction on both, as two points A -> B along a substrate edge or a long pattern line on each, {"photo":
         [[x, y], [x, y]], "plate_mm": [[x, y], [x, y]] or "plate_photo_px": [...]} (only the direction counts: A and B
         need not be the same places on both): it sets the in-plane orientation, and the point `pairs` (>= 2) then set
         the scale and the shift by least squares, without distorting the photo. `pairs`: the same feature (substrate
         corner, mark) seen on this photo (`photo` px) and on the plate (`plate_mm`, or `plate_photo_px` on the
-        registered plate photo). Without `direction` (former way): 2 pairs similarity, 3 affine, >= 4 perspective."""
+        registered plate photo; pass `height` of the substrate in mm when the plate photo was registered in 3D).
+        Without `direction` (former way): 2 pairs similarity, 3 affine, >= 4 perspective."""
         self._need_start()
         plate_photo = None
+        surface_w = None if height is None else self.layout.plate.total_thickness + number(height, "height")
 
         def plate_point(p, what):
             nonlocal plate_photo
@@ -380,7 +387,7 @@ class AlignmentSession:
                 return [number(p["plate_mm"][0], "x"), number(p["plate_mm"][1], "y")]
             if "plate_photo_px" in p:
                 plate_photo = plate_photo or self._photo(plate_photo_id, "plate")
-                return plate_photo.plate([p["plate_photo_px"]])[0].tolist()
+                return plate_photo.plate([p["plate_photo_px"]], w=surface_w)[0].tolist()
             raise APIError(f"{what}: give 'plate_mm' or 'plate_photo_px'.")
 
         src, dst = [], []
@@ -1134,9 +1141,13 @@ class AlignmentSession:
 
     def bz_angles(self, lattice_a: float, hv_map: float, gamma: list, ref_point: list, ref_label: str = "K",
                   feature: str = "K", line: int = 0, hv: float | None = None, map_srn: float | None = None,
-                  map_srz: float | None = None, binding: float = 0.0) -> dict:
+                  map_srz: float | None = None, binding: float = 0.0, lens_mode: str | None = None,
+                  pass_energy: float | str | None = None, center_ke: float | None = None,
+                  angle_scales: list | None = None) -> dict:
         """SRn / SRz putting a 2-D hexagonal Brillouin-zone point (Γ, K, K', M) at the slit centre with the slit
-        along a high-symmetry line, from a measured map (ARPES viewer angles θ = deflector, φ = along the slit)."""
+        along a high-symmetry line, from a measured map (ARPES viewer angles θ = deflector, φ = along the slit).
+        If angles were read from a raw (uncalibrated) ANTARES L4Ang0d8 map, pass lens_mode='L4Ang0d8' and
+        pass_energy (plus center_ke for Fixed mode) or angle_scales=[s_defl, s_slit]."""
         self._need_start()
         from ..alignment import bz_target as bt
         from ..alignment.rotation import AnalyzerGeometry
@@ -1148,10 +1159,13 @@ class AlignmentSession:
         base = self._base_motors()
         measured = MotorPositions(srn=base.srn if map_srn is None else number(map_srn, "map SRn"),
                                   srz=base.srz if map_srz is None else number(map_srz, "map SRz"))
+        scales = None if angle_scales is None else (number(angle_scales[0], "s_defl"), number(angle_scales[1], "s_slit"))
+        cke = None if center_ke is None else number(center_ke, "center_ke")
         t = bt.HexTarget(a=number(lattice_a, "lattice constant"), hv_map=number(hv_map, "hv of the map"),
                          gamma=(number(gamma[0], "Γ θ"), number(gamma[1], "Γ φ")), ref_label=str(ref_label).upper()[:1],
                          ref=(number(ref_point[0], "θ"), number(ref_point[1], "φ")), measured=measured, feature=feat,
-                         line=int(line), binding=number(binding, "binding"))
+                         line=int(line), binding=number(binding, "binding"),
+                         lens_mode=lens_mode, pass_energy=pass_energy, center_ke=cke, angle_scales=scales)
         if t.ref_label not in ("K", "M"):
             raise APIError("ref_label: 'K' or 'M' (the point whose angles you read besides Γ).")
         try:
@@ -1159,21 +1173,35 @@ class AlignmentSession:
         except ValueError as exc:
             raise APIError(str(exc)) from None
         lines = [label for label, _ in bt.LINES[bt.feature_kind(feat)]]
-        return {"reachable": adv.ok, "lines": lines, "line_used": lines[t.line] if t.line < len(lines) else None,
-                "best": None if adv.best is None else self._candidate(adv.best),
-                "candidates": [self._candidate(c) for c in adv.candidates[:6]], "messages": adv.messages,
-                "check": {"gamma_to_ref_measured": rounded(adv.frame.ref_k), "from_lattice": rounded(adv.frame.ref_k_expected),
-                          "gamma_from_normal_deg": rounded(adv.frame.tilt, 2)},
-                "next": "rotate(srn=..., srz=...) gives the stage positions for the chosen angles."}
+        out = {"reachable": adv.ok, "lines": lines, "line_used": lines[t.line] if t.line < len(lines) else None,
+               "best": None if adv.best is None else self._candidate(adv.best),
+               "candidates": [self._candidate(c) for c in adv.candidates[:6]], "messages": adv.messages,
+               "check": {"gamma_to_ref_measured": rounded(adv.frame.ref_k), "from_lattice": rounded(adv.frame.ref_k_expected),
+                         "gamma_from_normal_deg": rounded(adv.frame.tilt, 2)},
+               "next": "rotate(srn=..., srz=...) gives the stage positions for the chosen angles."}
+        if adv.frame.angle_scale is not None:
+            sc = adv.frame.angle_scale
+            out["angle_scale"] = {
+                "version": sc.version, "lens_mode": sc.lens_mode,
+                "s_defl": rounded(sc.s_defl, 4), "s_slit": rounded(sc.s_slit, 4),
+                "r_ek_ep": None if sc.r_ek_ep is None else rounded(sc.r_ek_ep, 4),
+                "extrapolated": sc.extrapolated,
+                "gamma_true_deg": [rounded(adv.frame.gamma_true[0], 2), rounded(adv.frame.gamma_true[1], 2)],
+                "ref_true_deg": [rounded(adv.frame.ref_true[0], 2), rounded(adv.frame.ref_true[1], 2)],
+            }
+        return out
 
     def bz_point_to(self, lattice_a: float, hv_map: float, ref_point: list, map_srn: float, map_srz: float,
                     ref_label: str = "K", hv: float | None = None, target_angles: list | None = None,
                     gamma: list | None = None, keep_srn: bool = False, binding: float = 0.0,
-                    sample: str | None = None) -> dict:
+                    sample: str | None = None, lens_mode: str | None = None,
+                    pass_energy: float | str | None = None, center_ke: float | None = None,
+                    angle_scales: list | None = None) -> dict:
         """SRn / SRz putting a K or M point read on a map (θ = deflector, φ = slit, ARPES viewer) at chosen analyzer
         angles at another photon energy. Γ is optional: without it the surface tilt is estimated from |Γ–point|.
         keep_srn: keep the in-plane orientation (slit already along Γ–K / Γ–M) and turn SRz only. With `sample`, also
-        the ST / SZ / SN putting it at the analyzer focus there."""
+        the ST / SZ / SN putting it at the analyzer focus there. Pass lens_mode='L4Ang0d8' and pass_energy (plus
+        optional center_ke) or angle_scales=[s_defl, s_slit] when angles were read from a raw uncalibrated map."""
         self._need_start()
         from ..alignment import bz_target as bt
         from ..alignment.rotation import AnalyzerGeometry
@@ -1190,9 +1218,12 @@ class AlignmentSession:
         g = None if gamma is None else (number(gamma[0], "Γ θ"), number(gamma[1], "Γ φ"))
         hv_map_v = number(hv_map, "hv of the map")
         hv_v = hv_map_v if hv is None else number(hv, "hv")
+        scales = None if angle_scales is None else (number(angle_scales[0], "s_defl"), number(angle_scales[1], "s_slit"))
+        cke = None if center_ke is None else number(center_ke, "center_ke")
         geo = AnalyzerGeometry()
         try:
-            frame = bt.point_frame(self.model, geo, measured, ref, ref_k, hv_map_v, g, number(binding, "binding"))
+            frame = bt.point_frame(self.model, geo, measured, ref, ref_k, hv_map_v, g, number(binding, "binding"),
+                                   lens_mode=lens_mode, pass_energy=pass_energy, center_ke=cke, angle_scales=scales)
             moves = bt.move_point(self.model, geo, measured, frame, ref_k, hv_v, tgt, bool(keep_srn),
                                   number(binding, "binding"))
         except ValueError as exc:
@@ -1208,14 +1239,31 @@ class AlignmentSession:
                               "phi": rounded(m.phi, 2),
                               "gamma_at": {"theta": rounded(m.gamma[0], 2), "phi": rounded(m.gamma[1], 2)}}
                              for m in moves[:4]]}
+        if frame.angle_scale is not None:
+            sc = frame.angle_scale
+            out["angle_scale"] = {
+                "version": sc.version, "lens_mode": sc.lens_mode,
+                "s_defl": rounded(sc.s_defl, 4), "s_slit": rounded(sc.s_slit, 4),
+                "r_ek_ep": None if sc.r_ek_ep is None else rounded(sc.r_ek_ep, 4),
+                "extrapolated": sc.extrapolated,
+            }
         notes = []
+        if frame.angle_scale is not None and frame.angle_scale.extrapolated:
+            notes.append(f"R = Ek/Ep = {frame.angle_scale.r_ek_ep:.3f} is outside the experimentally anchored range "
+                         "[0.40, 1.50] for L4Ang0d8; verify against a crystal reference.")
         if not frame.gamma_given:
             notes.append(f"Γ was not given: the surface is taken as tilted {frame.tilt:.1f}° from the plate towards the "
                          f"{label} point (the smallest tilt that puts it at its lattice angle). A tilt across that "
                          "direction is not seen with one point; give Γ when it is on a map.")
         elif abs(frame.measured_angle - frame.expected_angle) > 1.0:
+            extra = (
+                " — or raw ANTARES L4Ang0d8 map angles without angular-scale correction "
+                "(pass lens_mode='L4Ang0d8' and pass_energy, or calibrate in ARPES viewer first)"
+                if (frame.angle_scale is None and frame.measured_angle < frame.expected_angle - 1.0)
+                else ""
+            )
             notes.append(f"The {label} point is {frame.measured_angle:.1f}° from Γ on the map but {frame.expected_angle:.1f}° "
-                         "is expected from the lattice and hv: check the angles, hv_map or lattice_a.")
+                         f"is expected from the lattice and hv: check the angles, hv_map or lattice_a{extra}.")
         if keep_srn and moves:
             notes.append(f"SRn kept: SRz sets φ; θ stays at {moves[0].theta:.2f}° (use the deflector for it).")
         if not moves:
@@ -1346,8 +1394,15 @@ class AlignmentSession:
         return out
 
     def _riser_photo(self) -> RiserPhoto | None:
-        """The plate photo registered last, resampled on the riser (to keep inside the session file)."""
-        plates = [p for p in self.photos.values() if p.kind == "plate"]
+        """The near-top-view plate photo registered last, resampled on the riser (to keep inside the session file).
+        Oblique 3D photos (tilt > 15 deg) are skipped."""
+        def near_top(photo) -> bool:
+            if photo.camera is None:
+                return True
+            tilt = camera_diagnostics(photo.camera).get("tilt_deg", float("inf"))
+            return bool(np.isfinite(tilt) and tilt <= 15.0)
+
+        plates = [p for p in self.photos.values() if p.kind == "plate" and near_top(p)]
         if not plates:
             return None
         p = plates[-1]

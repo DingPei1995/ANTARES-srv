@@ -100,10 +100,13 @@ _MOVED = {
     "kz_to_k.": "a kz conversion (resampled onto momentum)",
     "cutops.": "cut arithmetic (no longer a single measured image)",
     "degrid.": "de-gridding already",
+    "detcorr.": "a detector correction (de-grid the raw data first)",
+    "det.angle_scale.": "an angular-scale calibration (de-grid the raw data first)",
 }
 #: Processing steps after which the image is no longer I = S·G.
 _PROCESSED = ("smooth", "derivative", "curvature", "gradient", "background",
-              "symmetry", "cut_arithmetic", "kz_align", "kz_to_k", "degrid")
+              "symmetry", "cut_arithmetic", "kz_align", "kz_to_k", "degrid",
+              "detector")
 
 
 class GridNotFound(ValueError):

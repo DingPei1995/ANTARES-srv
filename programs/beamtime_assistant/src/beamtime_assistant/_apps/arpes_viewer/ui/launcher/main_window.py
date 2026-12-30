@@ -573,10 +573,12 @@ TOOLS = {
               "neighbours of a 2-D or 3-D lattice. Step by step; the model's "
               "contours go back onto the map and its band into the list."),
     "detcorr": ("Detector corrections...",
-                "Before anything else, on the detector's own pixels: make a "
-                "trapezoidal (keystone) image rectangular again, and patch "
-                "dead or bad regions of the detector from their "
-                "neighbours. A cut, or every slice of a map at once."),
+                "Run after de-gridding (if needed), before Fermi-surface "
+                "correction or k conversion. Choose one of three independent "
+                "corrections: angular scale calibration [angle] (SOLEIL "
+                "ANTARES MBS A-1 L4Ang0d8 Ek/Ep model or manual factors), "
+                "keystone straightening [keystone], or bad-region patching "
+                "[badpx]. A cut, or every slice of a map at once."),
     "lattice": ("Crystal structure...",
                 "The crystal in real space, in 3-D: typed in (the space "
                 "group first, then the cell it allows, then the atoms), or "

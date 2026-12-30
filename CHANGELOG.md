@@ -10,6 +10,21 @@ QuickAlignment) are recorded with the upstream commit in UPSTREAM.md and named h
 
 ---
 
+## 2026-12-30
+
+- **Synced `ARPES-viewer` v1.5.1 (`2375810`) into Beamtime Assistant** (`programs/beamtime_assistant/_apps/arpes_viewer`,
+  `_vendor/arpes_viewer`, `devtools/sync_upstream.py`, `viewer_app.py`, `settings.py`, `configs/assistant.json`,
+  `agent/API.md`, `tests/test_ui_apps.py`):
+  - Bundled `Detector corrections...` (`detcorr`, including `processing/antares_angle_calib.py`, `processing/detector.py`,
+    and `ui/panels/detector.py`) in the live Beamtime Assistant viewer right after `degrid` so users can apply
+    SOLEIL ANTARES MBS A-1 `L4Ang0d8` angular-scale calibration (`[angle]`), keystone (`[keystone]`), or bad-region
+    patching (`[badpx]`) directly during beamtime (de-grid first, then detector corrections, then k conversion).
+- **Synced `ANTARES-stage-alignment` (`a159131`) into Beamtime Assistant and Python Control**
+  (`programs/beamtime_assistant/_vendor/quickalignment`, `programs/python_control/stage_model`):
+  - Added optional ANTARES MBS A-1 `L4Ang0d8` `Ek/Ep` angular-scale calibration (`lens_mode`, `pass_energy`,
+    `center_ke`, `angle_scales`) to `bz_target.py` and `AlignmentSession.bz_angles` / `bz_point_to`, plus
+    uncalibrated-compression hints when measured Γ–K/M is smaller than the lattice value.
+
 ## 2026-12-26
 
 - **Multi-point (up to 3 sample points) automatic drift correction** (`programs/python_control/acquisition/position_lock.py`,

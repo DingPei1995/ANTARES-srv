@@ -46,6 +46,7 @@ class CachedPhoto:
     two_corners: tuple[int, int] | None = None  # top view showing two neighbouring corners only (their indices)
     pairs: list = field(default_factory=list)  # photo at an angle: plate corners paired [(name, (u, v, w), (x, y))]
     h: np.ndarray | None = None  # plate -> photo homography of the sample-area plane (plate photos)
+    camera: np.ndarray | None = None  # 3 x 4 camera matrix when registered in 3D (photo at an angle)
 
     @property
     def label(self) -> str:
@@ -92,7 +93,7 @@ class PhotoCache:
 
     def remember_registration(self, source: str, plate: str | None, corners, use_3d: bool,
                               h: np.ndarray | None, two_corners: tuple[int, int] | None = None,
-                              pairs=()) -> CachedPhoto | None:
+                              pairs=(), camera: np.ndarray | None = None) -> CachedPhoto | None:
         """A plate photo and the points clicked on it (with the registration they give). Two-corner mode: the two
         corners, then the point of each side edge (None: that edge is not on the photo)."""
         entry = self.add(PLATE, source)
@@ -102,6 +103,7 @@ class PhotoCache:
             entry.two_corners = None if two_corners is None else tuple(two_corners)
             entry.pairs = [(str(n), tuple(map(float, xyz)), tuple(map(float, px))) for n, xyz, px in pairs]
             entry.h = None if h is None else np.array(h, float)
+            entry.camera = None if camera is None else np.array(camera, float)
         return entry
 
     def of_kind(self, kind: str, plate: str | None = None, registered: bool = False) -> list[CachedPhoto]:
@@ -120,6 +122,7 @@ class PhotoCache:
         remove_old_photo_folders(session_path.parent)
         entries = store_photos(session_path, [(c.path, SessionPhoto(
             c.kind, "", source=c.source, plate=c.plate, h=None if c.h is None else np.array(c.h, float),
+            camera=None if c.camera is None else np.array(c.camera, float),
             corners=list(c.corners), use_3d=c.use_3d, two_corners=c.two_corners, pairs=list(c.pairs)))
             for c in photos])
         if entries:
@@ -164,6 +167,7 @@ class PhotoCache:
                 entry.two_corners = e.two_corners
                 entry.pairs = list(e.pairs)
                 entry.h = None if e.h is None else np.array(e.h, float)
+                entry.camera = None if e.camera is None else np.array(e.camera, float)
             n += 1
         return n
 

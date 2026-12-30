@@ -36,10 +36,11 @@ Results are plain dicts, lists and strings. An error says what was wrong
 | Fermi level, E - E_F | `L.fermi_edge_search(row)` (the candidate edges on that row's axis), `L.fermi_edge(row, window, picture=path)`, `L.shift_energy(row, ef)`; kz map: `L.kz_align_fermi(...)` |
 | Clean up | `L.crop`, `L.bin`, `L.normalise` (after the Fermi fit), `L.smooth`, `L.background` |
 | Second derivative, curvature, minimum gradient, symmetrise | `L.derivative`, `L.curvature`, `L.minimum_gradient`, `L.symmetrise` |
-| Dichroism, difference, ratio of two cuts | `L.cut_arithmetic(a, b, operation="asymmetry", normalise="total")` |
+| Dichroism, difference, ratio of two cuts; cut from a map | `L.cut_arithmetic(a, b, operation="asymmetry", normalise="total")`, `L.extract_cut(map, axis=0, value=...)` |
+| Single MDC/EDC peak fit | `L.fit_peaks(row, along="k", centres=[-0.8, -0.6], ranges={"energy": [-0.11, -0.09]})` |
 | To momentum | `L.cut_to_k`, `L.map_to_k` (both take `ef=` and `normalise_axes=`: one call, one row), `L.kz_to_k` (V0 from `gamma_hv`) |
 | The Brillouin zone | `L.brillouin_zone`, `L.bz_overlay(row, ...)`, `L.bz3d_picture(path, ..., labels="G, L")` |
-| A figure | `L.slice_series(row, values=...)`, several maps side by side: `L.slice_grid(rows, values=...)`; `L.figure_from(rows)`, `L.panel_set`, `L.panel_picture`, `L.figure_arrange`, `L.figure_describe`, `L.figure_render`, `L.figure_export`, `L.figure_save` |
+| A figure | `L.slice_series(row, values=...)`, several maps side by side: `L.slice_grid(rows, values=...)`; `L.figure_from(rows)`, `L.figure_add_panel`, `L.panel_set`, `L.panel_annotate`, `L.panel_picture`, `L.figure_arrange`, `L.figure_describe`, `L.figure_render`, `L.figure_export`, `L.figure_save` |
 | MDC/EDC fits, core levels, tight-binding, calculated bands, 3-D views ... | `L.tools()`, `L.run_tool(action, row)` (section 2) |
 | Anything else | `L.data(row)` + the program's functions (section 4) + `L.add(...)` |
 
@@ -418,19 +419,51 @@ and ``temperature``. ``bounds`` (lo, hi) limits the lines;
 ``step`` takes every n-th. Returns per band the positions, centres,
 their errors and widths (and writes them to ``save_csv``).
 
-#### `L.detector_correction(name, keystone=None, regions=None, find_bad=False, method='smooth (harmonic)', conserve=True, threshold=0.3, new_name='')`
+#### `L.fit_peaks(name, along, centres, ranges=None, fit_range=None, width=0.08, shape='lorentzian', background='linear', resolution=0.0, fermi=False, ef=0.0, temperature=30.0, weighting='none')`
 
-Detector corrections (tool panel, Detector corrections), on the
-detector's own pixels -- a cut, or every (slit, energy) slice of a
-map or kz map: ``keystone``, four (angle, energy) corners of the
-trapezoidal image, made a rectangle (``conserve`` keeps each line's
-counts); ``regions``, rectangles [x0, x1, y0, y1] (angle, energy) of
-dead or bad pixels, patched from their surroundings by ``method``
-("linear along x", "linear along y", "smooth (harmonic)"); or
-``find_bad`` to find them (pixels off their neighbourhood's median
-by more than ``threshold``). Before a de-grid's neighbours, a k
-conversion or a Fermi-surface correction. Returns the new row and
-the regions patched.
+Fit one or more peaks on a single 1-D MDC or EDC (extracted along
+``along``, averaged over ``ranges`` of the other axes, optionally
+cropped to ``fit_range`` (lo, hi)). ``centres`` is a list of starting
+peak positions (e.g. ``[-0.85, -0.64]``); ``width`` is the initial
+FWHM (one number, or one per peak); ``shape`` is "lorentzian",
+"gaussian" or "voigt"; ``background`` is "linear", "constant", "none"
+or "shirley"; ``weighting`` is "none" (unweighted) or "poisson". Uses
+the program's fit engine (``peaks.fit_line``). Returns each peak's
+centre, centre_error, width, width_error, height and area, plus
+``delta`` and ``delta_error`` (|c2 - c1| and quadrature error) when
+two peaks are fitted.
+
+#### `L.extract_cut(name, axis=0, value=None, half_width=0.0, points=None, new_name='')`
+
+Extract a 2-D cut from a 3-D map (angle map, k-map or kz map) and
+add it to the list. Two modes: (1) pass ``value`` (and optional
+``half_width``) along ``axis`` (0 = deflector/kx/hv -> slit cut,
+1 = slit/ky -> deflector cut) to take a real constant-axis slice;
+(2) pass ``points`` (a list of 2..6 ``[x, y]`` waypoints in the map's
+first two axes) to take an arbitrary cut along a high-symmetry path.
+Returns the new cut row's name.
+
+#### `L.detector_correction(name, keystone=None, regions=None, find_bad=False, method='smooth (harmonic)', conserve=True, threshold=0.3, new_name='', angle_scale=None)`
+
+Detector corrections (tool panel, Detector corrections) on a cut,
+map or kz map (after de-gridding if needed, before Fermi-surface
+correction or k conversion):
+
+- ``angle_scale``: analyzer angular scale calibration on the angle
+  axes (no intensity resampling) -- ``"auto"`` (SOLEIL ANTARES MBS A-1
+  ``L4Ang0d8`` ``Ek/Ep`` model from ``MBS.*`` metadata), ``(s_slit,
+  s_defl)``, a single float ``s_slit``, or a dict; tags ``[angle]``.
+- ``keystone``: four ``(angle, energy)`` corners of a trapezoidal
+  image stretched to a rectangle (``conserve`` keeps each line's
+  counts); tags ``[keystone]``.
+- ``regions``: rectangles ``[x0, x1, y0, y1]`` of dead or bad pixels
+  patched from surroundings by ``method`` (``"linear along x"``,
+  ``"linear along y"``, ``"smooth (harmonic)"``); or ``find_bad=True``
+  (pixels off their neighbourhood's median by more than
+  ``threshold``); tags ``[badpx]``.
+
+Returns the new row, regions patched, keystone dict, and
+``angle_scale`` dict.
 
 #### `L.derivative(name, axis=1, order=2, window=None, new_name='')`
 
@@ -501,6 +534,18 @@ and ``incidence_deg``. A cut already on E - E_F stays on it. ``ef``
 ``normalise``) do the E - E_F shift and the normalisation in the same
 call, so the list gets only the final row; the history records every
 step. Returns the new row.
+
+#### `L.batch_process_cuts(names, energy_window=None, temperature=None, gamma_slit_deg=0.0, deflector_deg=0.0, gamma_deflector_deg=None, azimuth_deg=0.0, normalise_axes=(0, 1), geometry='polar', n_k=None, picture_dir='')`
+
+Process a batch of 2-D cut rows in one step: for each row in
+``names``, find the Fermi window (when ``energy_window`` is None),
+fit the Fermi edge on raw data, and run ``cut_to_k`` with E - E_F
+shift and ``normalise_axes`` (default ``(0, 1)``; pass None to skip
+normalisation). ``temperature`` is a single number (K), a dict
+``{row_name: K}``, or None to read each row's metadata temperature
+(default 30 K). ``picture_dir`` writes one Fermi-fit PNG per row.
+Returns ``rows`` (the new k-space row names in order), per-row fit
+results, ``ef_spread_meV``, and any ``warnings``.
 
 #### `L.map_to_k(name, gamma_deflector_deg=0.0, gamma_slit_deg=0.0, azimuth_deg=0.0, n_kx=None, n_ky=None, new_name='', ef=None, normalise_axes=None, geometry='polar', photon_momentum=False, hv_eV=0.0, incidence_deg=45.0)`
 
@@ -656,7 +701,7 @@ camera (degrees); ``colormap``, ``levels`` (lo, hi). ``figure`` also
 adds the view to a new figure composer; ``keep_open`` leaves the
 window on screen. Never overwrites ``path``.
 
-#### `L.slice_series(name, values, *, axis=2, half_width=0.0, cols=3, nominal_titles=True, shared=True, colormap=None, flip=None, percentiles=(0.0, 100.0), gamma=1.0, zone=True, zone_style='solid', title='', high_factor=1.0, zone_color=None, zone_width=0.6)`
+#### `L.slice_series(name, values, *, axis=2, half_width=0.0, cols=3, nominal_titles=True, shared=True, colormap=None, flip=None, percentiles=(0.0, 100.0), gamma=1.0, zone=True, zone_style='solid', title='', high_factor=1.0, zone_color=None, zone_width=0.6, zone_labels=True)`
 
 A page of slices through a map (Slice series figure): one panel
 per value along ``axis`` (2 = energy), each the planes within
@@ -666,23 +711,39 @@ so the strongest intensity is not saturated; ``shared=False`` keeps
 each panel's own), gamma at creation; the row's Brillouin zone on
 constant-energy panels, in ``zone_style`` ("solid", "dashed"),
 ``zone_color`` ("#RRGGBB", or "#AARRGGBB" for a see-through line,
-e.g. "#B8D62020") and ``zone_width`` (pt). Several maps side by
-side: ``slice_grid``. Returns the figure in numbers (its title names
-it for the other figure operations).
+e.g. "#B8D62020"), ``zone_width`` (pt) and ``zone_labels`` (False
+hides high-symmetry point text). Several maps side by side:
+``slice_grid``. Returns the figure in numbers (its title names it
+for the other figure operations).
 
-#### `L.slice_grid(names, values, *, axis=2, half_width=0.0, column_titles=None, colormap='gray', flip=False, percentiles=(0.0, 100.0), high_factor=1.0, gamma=1.0, shared=False, zone=True, zone_style='solid', zone_color=None, zone_width=0.6, width_mm=0.0, title='Slice grid')`
+#### `L.slice_grid(names, values, *, axis=2, half_width=0.0, column_titles=None, colormap='gray', flip=False, percentiles=(0.0, 100.0), high_factor=1.0, gamma=1.0, shared=False, zone=True, zone_style='solid', zone_color=None, zone_width=0.6, zone_labels=True, width_mm=0.0, title='Slice grid')`
 
-One figure of the same slices through several maps: a column per
-map (``names``; ``column_titles`` to name them, e.g. "LH", "LV"), a
-row per value along ``axis`` (2 = energy) -- a polarisation or
-temperature series. Each panel is titled "<column>, <value> <unit>";
-colour, levels, gamma and the Brillouin zone as in
-``slice_series``. Returns the figure in numbers.
+One figure of the same slices through several 3-D maps: a column
+per map (``names``; ``column_titles`` to name them, e.g. "LH", "LV"),
+a row per value along ``axis`` (2 = energy) -- a polarisation or
+temperature series of 3-D maps (for 2-D cuts, use ``figure_from``).
+Each panel is titled "<column>, <value> <unit>"; colour, levels,
+gamma and the Brillouin zone as in ``slice_series``. Returns the
+figure in numbers.
 
 #### `L.figure_from(*names, title='')`
 
-A figure composer with these rows as panels (as "Plot as
-figure"). Returns the figure in numbers.
+A figure composer with these 2-D cut or curve rows as panels, in
+the exact order given (as "Plot as figure"). Pass row names as
+arguments or as a list ``names=[...]``; omit for a blank 4-panel
+figure. Returns the figure in numbers.
+
+#### `L.figure_add_panel(title='', name='', axis=2, value=None, half_width=0.0, colormap=None, flip=None, percentiles=(0.0, 100.0), gamma=1.0, zone=True, zone_style='dashed', zone_color=None, zone_width=0.6, zone_labels=True, span=None, position=None, panel_title='')`
+
+Add a panel to an existing figure window (or mix a 3-D map contour
+with 2-D cuts in one figure): (1) ``name`` is a 2-D cut/curve row;
+(2) ``name`` is a 3-D map and ``value`` gives the slice position along
+``axis`` (2 = energy, with ``half_width`` and saved Brillouin zone);
+(3) ``name=""`` adds a blank XY plot panel (for scatter/error-bar
+curves via ``panel_annotate(overlays=...)``). ``position`` inserts at
+that index (0 = panel (a); None appends); ``span`` (rows, cols) sets
+how many grid cells the panel takes at the next ``figure_arrange``.
+Returns the figure in numbers.
 
 #### `L.figures()`
 
@@ -695,19 +756,42 @@ A figure in numbers: page size, each panel's frame (mm), title,
 axis names, colour scale, text sizes. Check a layout with this, not
 with a picture.
 
-#### `L.figure_style(title='', **style)`
+#### `L.figure_style(title='', journal='', **style)`
 
-Set the figure's style: width_mm, height_mm, font_pt, gap_x_mm,
+Set the figure's style: ``journal`` preset ("nature_1col",
+"nature_2col", "prb_1col", "prb_2col", "science_1col",
+"elsevier_1col", "elsevier_2col", "slide") sets width_mm and font_pt
+in one step; explicit width_mm, height_mm, font_pt, gap_x_mm,
 gap_y_mm, edge_labels_only, inner_tick_numbers, shared_levels,
-equal_aspect, panel_label_position ... (FigureStyle). Returns the
-figure in numbers.
+equal_aspect, panel_label_position ... (FigureStyle) override it.
+Returns the figure in numbers.
 
-#### `L.panel_set(title='', index=0, **attributes)`
+#### `L.panel_set(title='', index=0, panel_title=None, **attributes)`
 
-Set panel ``index`` of a figure: colormap, flip, levels (lo, hi),
-gamma, title, x_label, y_label, x_range, y_range, colorbar, span
-(rows, cols), font_pt ... (figure Panel). Returns the figure in
-numbers.
+Set attributes on panel ``index`` (an integer, a list of indices
+such as ``[0, 1, 3, 4]``, or ``"all"``) of figure window ``title``:
+``panel_title`` (the heading above the panel -- a single string, or a
+list of strings matching ``index``; do not confuse with the figure
+window's ``title``), colormap (e.g. "blue" with flip=True for white
+background; "RdBu_r" with flip=False or "redwhiteblue" with flip=True
+for red=positive, blue=negative), flip, levels (lo, hi), gamma,
+smooth, label, x_label, y_label, x_range, y_range, invert_x,
+invert_y, colorbar, colorbar_position ("right" or "below"),
+colorbar_ends ("values", "high-low" or "none"), colorbar_label,
+colorbar_length, span (rows, cols), font_pt ... (figure Panel). For
+lines, text notes, arrows or curve overlays, use ``panel_annotate``.
+Returns the figure in numbers.
+
+#### `L.panel_annotate(title='', index=0, lines=None, texts=None, arrows=None, overlays=None, clear=False)`
+
+Add (or replace when ``clear=True``) publication annotations on
+panel ``index`` (int, list of ints, or ``"all"``):
+``lines``: list of dicts ``{"axis": "y"|"x", "value": 0.0, "color": "#d62020", "width_pt": 0.8, "style": "dashed"|"solid", "label": ""}``;
+``texts``: list of dicts ``{"x": 0.0, "y": 0.0, "text": "Γ", "color": "#000000", "size_pt": 0, "anchor": "center", "bold": True}``;
+``arrows``: list of dicts ``{"x0": 0, "y0": 0, "x1": 1, "y1": 1, "color": "#000000", "width_pt": 0.8, "head_mm": 1.6}``;
+``overlays``: list of dicts ``{"xs": [...], "ys": [...], "color": "#1f4fa8", "width_pt": 0.9, "style": "solid", "marker": "o"|"s"|"", "marker_mm": 1.2, "line": True, "y_errors": [...], "x_errors": [...], "name": ""}``.
+On a blank XY (``stack``) panel, the data extent automatically fits
+all added overlays. Returns the figure in numbers.
 
 #### `L.panel_picture(title='', index=0, path='', span=None)`
 
@@ -715,28 +799,32 @@ Fill panel ``index`` with a picture file (a schematic, a 3D BZ
 picture); it keeps its own shape. ``span`` (rows, cols) lets it take
 several grid cells at the next arrange.
 
-#### `L.figure_arrange(title='', rows=1, cols=1)`
+#### `L.figure_arrange(title='', rows=1, cols=1, width_mm=0.0)`
 
 Put the panels on a rows x cols grid (each taking its span), the
-page height following. Returns the figure in numbers.
+page height following. Optional ``width_mm`` sets the page width first.
+Subsequent ``figure_style`` or ``panel_set`` changes automatically
+reflow the grid. Returns the figure in numbers.
 
 #### `L.figure_render(title='', path='', dpi=0)`
 
 Write the figure as a PNG, as it will print (not a screenshot),
-and return its numbers. Never overwrites ``path``.
+and return its numbers. Creates missing parent folders; never
+overwrites ``path``.
 
 #### `L.figure_export(title='', path='')`
 
 Write the figure as PDF, SVG, PNG or TIFF (from the extension).
-Never overwrites. Returns the files written.
+Creates missing parent folders; never overwrites. Returns the files
+written.
 
 #### `L.figure_save(title='', path='', with_data=True)`
 
 Save the figure as an .afig file to open and edit again, with
 (``with_data``) the data of each panel in "data for <name>" beside
-it -- leave that out of anything shared. Never overwrites. The window
-keeps its title, so the other figure operations still find it by
-the same name.
+it -- leave that out of anything shared. Creates missing parent
+folders; never overwrites. The window keeps its title, so the other
+figure operations still find it by the same name.
 
 ### Tool windows
 
@@ -797,7 +885,7 @@ The tool panel's buttons, for what has no operation of its own above. The window
 | `fermi` | Fermi edge fit... | a cut or a map | Fit the Fermi edge: E_F and the resolution, then offset the energy axis to E - E_F. A cut opens with its viewer; a map with its slit cut, whose slider picks the cut to fit -- one E_F for the whole map, or one per cut, interpolated between them. |
 | `fscorr` | Fermi surface correction... | a cut, or a map or kz map before its k conversion | Straighten a Fermi edge the analyser bends, step by step: first how its curve is found -- clicked on the data viewer where the Fermi edge is, or fitted channel by channel on a reference cut or map of the main list (gold; a reference fitted before is not fitted again) -- then a polynomial through it, and every angle column shifted to flatten it. A map is corrected whole, from its slit cut. |
 | `degrid` | Remove detector grid... | a cut, or a map or kz map before its k conversion | Remove the detector's grid pattern. From a whole map (or kz map), using the map itself as the reference -- do this first, before a k conversion or Fermi-surface correction. From a cut, with a grid found on a map with the same settings if one is in the list, by notching the cut's own grid peaks otherwise. |
-| `detcorr` | Detector corrections... | a cut, or a map or kz map before its k conversion | Before anything else, on the detector's own pixels: make a trapezoidal (keystone) image rectangular again, and patch dead or bad regions of the detector from their neighbours. A cut, or every slice of a map at once. |
+| `detcorr` | Detector corrections... | a cut, or a map or kz map before its k conversion | Run after de-gridding (if needed), before Fermi-surface correction or k conversion. Choose one of three independent corrections: angular scale calibration [angle] (SOLEIL ANTARES MBS A-1 L4Ang0d8 Ek/Ep model or manual factors), keystone straightening [keystone], or bad-region patching [badpx]. A cut, or every slice of a map at once. |
 | `background` | Background subtraction... | cuts | Remove the intensity that is not the bands: Shirley or Tougaard inelastic background, a floor common to every angle, a smooth polynomial -- or divide out the Fermi cut-off. |
 | `kcut` | k conversion (cut)... | a cut in angle | Convert a cut to momentum. By default a vertical line on the cut picks Γ's slit angle (Γ taken to lie on the cut); Advanced inherits Γ from a converted map. Starts from the last conversion of a cut of the same size. |
 | `corelevel` | Core-level check... | a cut | The angle-integrated EDC on a binding-energy scale (E_F fitted): click the peaks, and a window beside it guesses their elements, doublets included -- the sample's or contamination; a zoom window fits overlapping peaks together. |
@@ -894,7 +982,9 @@ The tool panel's buttons, for what has no operation of its own above. The window
 - **`op_degrid`** -- [Processing] Remove the detector's grid pattern (tool panel, Remove detector grid): a map or kz map with the grid fitted on the map itself, a cut by notching its own grid peaks. Before a k conversion or a Fermi-surface correction. Returns the new row and the grid power before and after (1 = no more than noise). (Needs the program open with --agent-bridge.)
 - **`op_ridges`** -- [Processing] Ridge detection (tool panel, Ridge detection): the bands as the ridges of the smoothed intensity (``kind`` "max"; "min" for valleys), ``sigma_x``/``sigma_y`` the smoothing widths in the axes' units (default two steps), ridges flatter than ``threshold`` of the sharpest dropped. A cut, or a map plane by plane at constant energy. Adds the ridge image as a row; the points (x, y, strength; a map's with the energy first) go to ``save_csv`` if given. Returns the row and the number of points. (Needs the program open with --agent-bridge.)
 - **`op_line_fit`** -- [Processing] Fit a cut line by line (tool panel, MDC fit / EDC fit): ``direction`` "mdc" (each line at one energy, the peaks' centres in angle or k) or "edc" (each line at one angle or k, centres in energy). ``bands`` is a list of {"name", "seeds": [[position, centre, width], ...], "shape": "lorentzian"|"gaussian"|"voigt"}: a seed says where the band is at one line (``position`` along the lines, e.g. the energy of an MDC). ``background`` "none", "constant", "linear" or "shirley"; ``resolution`` Gaussian FWHM; ``fermi`` multiplies an EDC model by the Fermi function at ``ef`` and ``temperature``. ``bounds`` (lo, hi) limits the lines; ``step`` takes every n-th. Returns per band the positions, centres, their errors and widths (and writes them to ``save_csv``). (Needs the program open with --agent-bridge.)
-- **`op_detector_correction`** -- [Processing] Detector corrections (tool panel, Detector corrections), on the detector's own pixels -- a cut, or every (slit, energy) slice of a map or kz map: ``keystone``, four (angle, energy) corners of the trapezoidal image, made a rectangle (``conserve`` keeps each line's counts); ``regions``, rectangles [x0, x1, y0, y1] (angle, energy) of dead or bad pixels, patched from their surroundings by ``method`` ("linear along x", "linear along y", "smooth (harmonic)"); or ``find_bad`` to find them (pixels off their neighbourhood's median by more than ``threshold``). Before a de-grid's neighbours, a k conversion or a Fermi-surface correction. Returns the new row and the regions patched. (Needs the program open with --agent-bridge.)
+- **`op_fit_peaks`** -- [Processing] Fit one or more peaks on a single 1-D MDC or EDC (extracted along ``along``, averaged over ``ranges`` of the other axes, optionally cropped to ``fit_range`` (lo, hi)). ``centres`` is a list of starting peak positions (e.g. ``[-0.85, -0.64]``); ``width`` is the initial FWHM (one number, or one per peak); ``shape`` is "lorentzian", "gaussian" or "voigt"; ``background`` is "linear", "constant", "none" or "shirley"; ``weighting`` is "none" (unweighted) or "poisson". Uses the program's fit engine (``peaks.fit_line``). Returns each peak's centre, centre_error, width, width_error, height and area, plus ``delta`` and ``delta_error`` (|c2 - c1| and quadrature error) when two peaks are fitted. (Needs the program open with --agent-bridge.)
+- **`op_extract_cut`** -- [Processing] Extract a 2-D cut from a 3-D map (angle map, k-map or kz map) and add it to the list. Two modes: (1) pass ``value`` (and optional ``half_width``) along ``axis`` (0 = deflector/kx/hv -> slit cut, 1 = slit/ky -> deflector cut) to take a real constant-axis slice; (2) pass ``points`` (a list of 2..6 ``[x, y]`` waypoints in the map's first two axes) to take an arbitrary cut along a high-symmetry path. Returns the new cut row's name. (Needs the program open with --agent-bridge.)
+- **`op_detector_correction`** -- [Processing] Detector corrections (tool panel, Detector corrections) on a cut, map or kz map (after de-gridding if needed, before Fermi-surface correction or k conversion): - ``angle_scale``: analyzer angular scale calibration on the angle axes (no intensity resampling) -- ``"auto"`` (SOLEIL ANTARES MBS A-1 ``L4Ang0d8`` ``Ek/Ep`` model from ``MBS.*`` metadata), ``(s_slit, s_defl)``, a single float ``s_slit``, or a dict; tags ``[angle]``. - ``keystone``: four ``(angle, energy)`` corners of a trapezoidal image stretched to a rectangle (``conserve`` keeps each line's counts); tags ``[keystone]``. - ``regions``: rectangles ``[x0, x1, y0, y1]`` of dead or bad pixels patched from surroundings by ``method`` (``"linear along x"``, ``"linear along y"``, ``"smooth (harmonic)"``); or ``find_bad=True`` (pixels off their neighbourhood's median by more than ``threshold``); tags ``[badpx]``. Returns the new row, regions patched, keystone dict, and ``angle_scale`` dict. (Needs the program open with --agent-bridge.)
 - **`op_derivative`** -- [Processing] The (negated) ``order``-th derivative along ``axis`` (index), by local polynomial fit over ``window`` (axis units). Returns the new row. (Needs the program open with --agent-bridge.)
 - **`op_curvature`** -- [Processing] Curvature of a 2-D cut or map plane: ``mode`` "2d" (isotropic), "x" or "y" (one-dimensional along that axis); ``a0`` the dimensionless free parameter. Returns the new row. (Needs the program open with --agent-bridge.)
 - **`op_minimum_gradient`** -- [Processing] The minimum-gradient picture of a cut, or of every constant-energy plane of a map: bands are where the intensity's gradient is smallest. ``form`` "ratio" is I/|grad I| (the usual one: slow intensity changes cancel, empty regions stay dark), "inverse" 1/|grad I|, "modulus" |grad I| itself (bands dark). ``floor`` caps the brightness of flat patches (a fraction of the gradient's RMS; lower it on smoothed data); ``ratio`` above 1 weighs the second axis less. First derivatives only, so less noisy than ``derivative`` or ``curvature`` -- but smooth noisy data first (``smooth``). A picture to find bands on, not a quantity: take numbers from a fit. Returns the new row. (Needs the program open with --agent-bridge.)
@@ -902,6 +992,7 @@ The tool panel's buttons, for what has no operation of its own above. The window
 - **`op_symmetrise`** -- [Processing] Average a constant-energy map (each energy plane of a k-map, or a 2-D map) over ``fold``-fold rotations, mirrors at ``mirror_angles`` (degrees) and inversion, about ``centre`` -- which is yours to give, never guessed. Returns the new row and the residual. (Needs the program open with --agent-bridge.)
 - **`op_cut_arithmetic`** -- [Processing] Combine two cuts as the Cut arithmetic window does -- dichroism (LH vs LV, CR vs CL), a difference, a ratio: ``operation`` "asymmetry" (A − B)/(A + B), "difference", "ratio" or "sum"; ``normalise`` "total" (B scaled to A's total over the common area), "region" (over ``region`` (x0, y0, x1, y1)) or "none"; ``intensity_floor`` hides points where A + B is below that fraction of its maximum. Both cuts are first cropped to the range they share (and to ``ranges``, ((x_lo, x_hi), (E_lo, E_hi)), if given); B is resampled onto A's grid. Use the same kind of cuts (both in k, both on E - E_F). The result is signed: show it with a diverging colour map ("redwhiteblue", flipped for red = positive) and symmetric levels. Returns the new row, B's scale factor, the summary and any polarisation warning. (Needs the program open with --agent-bridge.)
 - **`op_cut_to_k`** -- [Momentum] A cut in momentum (k conversion, cut): normal emission at slit angle ``gamma_slit_deg``; the deflector or polar angle the cut was taken at and where Γ is on it, if off normal. ``geometry`` is ``"polar"`` (default), ``"da30"`` or ``"mbs"``. ``photon_momentum`` (default False) subtracts the in-plane photon momentum using ``hv_eV`` and ``incidence_deg``. A cut already on E - E_F stays on it. ``ef`` (the fitted E_F on the row's own axis) and ``normalise_axes`` (as ``normalise``) do the E - E_F shift and the normalisation in the same call, so the list gets only the final row; the history records every step. Returns the new row. (Needs the program open with --agent-bridge.)
+- **`op_batch_process_cuts`** -- [Momentum] Process a batch of 2-D cut rows in one step: for each row in ``names``, find the Fermi window (when ``energy_window`` is None), fit the Fermi edge on raw data, and run ``cut_to_k`` with E - E_F shift and ``normalise_axes`` (default ``(0, 1)``; pass None to skip normalisation). ``temperature`` is a single number (K), a dict ``{row_name: K}``, or None to read each row's metadata temperature (default 30 K). ``picture_dir`` writes one Fermi-fit PNG per row. Returns ``rows`` (the new k-space row names in order), per-row fit results, ``ef_spread_meV``, and any ``warnings``. (Needs the program open with --agent-bridge.)
 - **`op_map_to_k`** -- [Momentum] An angle map in momentum, (kx, ky, E) (k conversion, map): Γ at deflector/polar ``gamma_deflector_deg`` and slit ``gamma_slit_deg``, turned by ``azimuth_deg``. ``geometry`` is ``"polar"`` (default), ``"da30"`` (Scienta DA30 deflector) or ``"mbs"`` (MBS deflector). ``photon_momentum`` (default False) subtracts the in-plane photon momentum using ``hv_eV`` and ``incidence_deg``. Convert a map already on E - E_F, so the result is too -- or give ``ef`` (the fitted E_F on the row's own axis) and, if wanted, ``normalise_axes`` ((1, 2): every cut of the map by its own total), and the shift, the normalisation and the conversion are one call that lists only the k-map. The kx grid defaults to twice the scanned angles, at most 100 points (never fewer than the scan has): one point per scan step gives streaks; ky to the slit's points. Returns the new row (a k-map). (Needs the program open with --agent-bridge.)
 - **`op_kz_to_k`** -- [Momentum] A photon-energy scan (on E - E_F) in (k_z, k//, E), as the kz conversion window does it. Give ``inner_potential`` (V0, eV), or ``gamma_hv``: the photon energy at which normal emission passes through Γ, from which V0 is set. The lattice decides the zone and the period; ``surface_hkl`` the surface normal; k// runs along a* (or the first reciprocal axis not along the normal) turned by ``kpar_rotation_deg``. ``theta_offset_deg`` only to correct a manipulator offset from Γ; ``calibrate_hv`` uses each photon energy's fitted E_F (after kz_align_fermi). Grid: from the measurement unless given. Returns the new row, V0 and the k ranges. (Needs the program open with --agent-bridge.)
 - **`op_fermi_pocket`** -- [Momentum] UNDER TEST, and ONLY FOR QUASI-TWO-DIMENSIONAL SAMPLES (surface states, layered materials with negligible k_z dispersion): for a three-dimensional Fermi surface the area of a contour in one map is not a carrier density -- ask the person which it is, and say so with the numbers. The contour of one Fermi pocket of a k-map (``name``) and its area: rays from ``centre`` (kx, ky; any point inside the pocket) find the band between ``r_min`` and ``r_max`` (a ring holding this band only), on the plane at ``energy`` +- ``half_width`` (default: E_F = ``ef``, the map's own energy step and a half). The contour is a Fourier series up to ``harmonics``, with an n-fold ``symmetry`` about the centre if given; ``recentre`` moves the centre to the contour's middle and traces again. Returns ``area`` (A^-2) and ``area_error`` (statistical only), ``k_f`` and its extremes, ``rays_kept`` of ``rays`` (many dropped: look at the ``picture`` and close the ring), and for a quasi-2D sample ``density`` (cm^-2, ``spin`` states per k, ``pockets`` equivalent pockets in the zone), ``frequency`` (T, of quantum oscillations), and with ``cell`` = (a, b, gamma_deg) of the plane ``zone_fraction`` and ``per_cell (Needs the program open with --agent-bridge.)
@@ -913,18 +1004,20 @@ The tool panel's buttons, for what has no operation of its own above. The window
 - **`op_bz_overlay`** -- [Crystal and Brillouin zone] Draw the Brillouin zone on a k-map (or a converted kz map) and keep it with the row, as BZ overlap does: the cut of the 3-D zone by the plane normal to ``hkl`` at ``offset`` (Å⁻¹ along it), turned by ``azimuth_deg``; for a kz map, ``hkl`` is the surface normal and ``kpar_hkl`` the k// direction. ``layer_2d`` uses a plane lattice (a, b, gamma) instead. The zone then goes into slice series and exports. Returns what was drawn. (Needs the program open with --agent-bridge.)
 - **`op_bz3d_picture`** -- [Crystal and Brillouin zone] A picture of the 3-D Brillouin zone (the 3D BZ window), for a schematic panel: ``planes`` as (h, k, l, height) with height in units of the reciprocal vector (0 through Γ, 0.5 the zone top); ``paths`` like "G-M-K-G"; axes in the crystal frame (k_a, k_b, k_c) or, with ``frame="sample"``, the data's (k_x, k_y, k_z: k_z along ``surface_hkl``, k_x turned by ``azimuth_deg``); ``view`` "oblique", an axis name or a vector; ``labels`` True (every high-symmetry point), False (none) or the ones to show ("G, L" or ["Γ", "L"]); labels sized for a ``panel_mm`` wide panel at ``text_pt`` if given. Never overwrites ``path``. (Needs the program open with --agent-bridge.)
 - **`op_view3d`** -- [Figures] A 3-D picture of a map (tool panel, 3D slices / Notched cube / Volume projection / Stacked slices), written to ``path`` (.png, .pdf, .svg). ``mode`` "slices", "notch", "projection" or "stack"; ``positions`` one per axis (data units; None leaves it) -- the slices, or the notch's corner point; ``corner`` the index of the corner removed; ``projection`` "Maximum intensity", "Sum along the view", "Alpha composite" or "Isosurface (shaded)"; for "stack", ``stack_axis`` and ``stack_positions``, and ``marks`` [(x, y, E), ...] a curve through the layers; ``azimuth``/``elevation`` the camera (degrees); ``colormap``, ``levels`` (lo, hi). ``figure`` also adds the view to a new figure composer; ``keep_open`` leaves the window on screen. Never overwrites ``path``. (Needs the program open with --agent-bridge.)
-- **`op_slice_series`** -- [Figures] A page of slices through a map (Slice series figure): one panel per value along ``axis`` (2 = energy), each the planes within ``half_width``, titled with the value asked for; colour map, levels (each panel's ``percentiles``, the span stretched by ``high_factor`` so the strongest intensity is not saturated; ``shared=False`` keeps each panel's own), gamma at creation; the row's Brillouin zone on constant-energy panels, in ``zone_style`` ("solid", "dashed"), ``zone_color`` ("#RRGGBB", or "#AARRGGBB" for a see-through line, e.g. "#B8D62020") and ``zone_width`` (pt). Several maps side by side: ``slice_grid``. Returns the figure in numbers (its title names it for the other figure operations). (Needs the program open with --agent-bridge.)
-- **`op_slice_grid`** -- [Figures] One figure of the same slices through several maps: a column per map (``names``; ``column_titles`` to name them, e.g. "LH", "LV"), a row per value along ``axis`` (2 = energy) -- a polarisation or temperature series. Each panel is titled "<column>, <value> <unit>"; colour, levels, gamma and the Brillouin zone as in ``slice_series``. Returns the figure in numbers. (Needs the program open with --agent-bridge.)
-- **`op_figure_from`** -- [Figures] A figure composer with these rows as panels (as "Plot as figure"). Returns the figure in numbers. (Needs the program open with --agent-bridge.)
+- **`op_slice_series`** -- [Figures] A page of slices through a map (Slice series figure): one panel per value along ``axis`` (2 = energy), each the planes within ``half_width``, titled with the value asked for; colour map, levels (each panel's ``percentiles``, the span stretched by ``high_factor`` so the strongest intensity is not saturated; ``shared=False`` keeps each panel's own), gamma at creation; the row's Brillouin zone on constant-energy panels, in ``zone_style`` ("solid", "dashed"), ``zone_color`` ("#RRGGBB", or "#AARRGGBB" for a see-through line, e.g. "#B8D62020"), ``zone_width`` (pt) and ``zone_labels`` (False hides high-symmetry point text). Several maps side by side: ``slice_grid``. Returns the figure in numbers (its title names it for the other figure operations). (Needs the program open with --agent-bridge.)
+- **`op_slice_grid`** -- [Figures] One figure of the same slices through several 3-D maps: a column per map (``names``; ``column_titles`` to name them, e.g. "LH", "LV"), a row per value along ``axis`` (2 = energy) -- a polarisation or temperature series of 3-D maps (for 2-D cuts, use ``figure_from``). Each panel is titled "<column>, <value> <unit>"; colour, levels, gamma and the Brillouin zone as in ``slice_series``. Returns the figure in numbers. (Needs the program open with --agent-bridge.)
+- **`op_figure_from`** -- [Figures] A figure composer with these 2-D cut or curve rows as panels, in the exact order given (as "Plot as figure"). Pass row names as arguments or as a list ``names=[...]``; omit for a blank 4-panel figure. Returns the figure in numbers. (Needs the program open with --agent-bridge.)
+- **`op_figure_add_panel`** -- [Figures] Add a panel to an existing figure window (or mix a 3-D map contour with 2-D cuts in one figure): (1) ``name`` is a 2-D cut/curve row; (2) ``name`` is a 3-D map and ``value`` gives the slice position along ``axis`` (2 = energy, with ``half_width`` and saved Brillouin zone); (3) ``name=""`` adds a blank XY plot panel (for scatter/error-bar curves via ``panel_annotate(overlays=...)``). ``position`` inserts at that index (0 = panel (a); None appends); ``span`` (rows, cols) sets how many grid cells the panel takes at the next ``figure_arrange``. Returns the figure in numbers. (Needs the program open with --agent-bridge.)
 - **`op_figures`** -- [Figures] The titles of the open figure windows: the names the other figure operations take. (Needs the program open with --agent-bridge.)
 - **`op_figure_describe`** -- [Figures] A figure in numbers: page size, each panel's frame (mm), title, axis names, colour scale, text sizes. Check a layout with this, not with a picture. (Needs the program open with --agent-bridge.)
-- **`op_figure_style`** -- [Figures] Set the figure's style: width_mm, height_mm, font_pt, gap_x_mm, gap_y_mm, edge_labels_only, inner_tick_numbers, shared_levels, equal_aspect, panel_label_position ... (FigureStyle). Returns the figure in numbers. (Needs the program open with --agent-bridge.)
-- **`op_panel_set`** -- [Figures] Set panel ``index`` of a figure: colormap, flip, levels (lo, hi), gamma, title, x_label, y_label, x_range, y_range, colorbar, span (rows, cols), font_pt ... (figure Panel). Returns the figure in numbers. (Needs the program open with --agent-bridge.)
+- **`op_figure_style`** -- [Figures] Set the figure's style: ``journal`` preset ("nature_1col", "nature_2col", "prb_1col", "prb_2col", "science_1col", "elsevier_1col", "elsevier_2col", "slide") sets width_mm and font_pt in one step; explicit width_mm, height_mm, font_pt, gap_x_mm, gap_y_mm, edge_labels_only, inner_tick_numbers, shared_levels, equal_aspect, panel_label_position ... (FigureStyle) override it. Returns the figure in numbers. (Needs the program open with --agent-bridge.)
+- **`op_panel_set`** -- [Figures] Set attributes on panel ``index`` (an integer, a list of indices such as ``[0, 1, 3, 4]``, or ``"all"``) of figure window ``title``: ``panel_title`` (the heading above the panel -- a single string, or a list of strings matching ``index``; do not confuse with the figure window's ``title``), colormap (e.g. "blue" with flip=True for white background; "RdBu_r" with flip=False or "redwhiteblue" with flip=True for red=positive, blue=negative), flip, levels (lo, hi), gamma, smooth, label, x_label, y_label, x_range, y_range, invert_x, invert_y, colorbar, colorbar_position ("right" or "below"), colorbar_ends ("values", "high-low" or "none"), colorbar_label, colorbar_length, span (rows, cols), font_pt ... (figure Panel). For lines, text notes, arrows or curve overlays, use ``panel_annotate``. Returns the figure in numbers. (Needs the program open with --agent-bridge.)
+- **`op_panel_annotate`** -- [Figures] Add (or replace when ``clear=True``) publication annotations on panel ``index`` (int, list of ints, or ``"all"``): ``lines``: list of dicts ``{"axis": "y"|"x", "value": 0.0, "color": "#d62020", "width_pt": 0.8, "style": "dashed"|"solid", "label": ""}``; ``texts``: list of dicts ``{"x": 0.0, "y": 0.0, "text": "Γ", "color": "#000000", "size_pt": 0, "anchor": "center", "bold": True}``; ``arrows``: list of dicts ``{"x0": 0, "y0": 0, "x1": 1, "y1": 1, "color": "#000000", "width_pt": 0.8, "head_mm": 1.6}``; ``overlays``: list of dicts ``{"xs": [...], "ys": [...], "color": "#1f4fa8", "width_pt": 0.9, "style": "solid", "marker": "o"|"s"|"", "marker_mm": 1.2, "line": True, "y_errors": [...], "x_errors": [...], "name": ""}``. On a blank XY (``stack``) panel, the data extent automatically fits all added overlays. Returns the figure in numbers. (Needs the program open with --agent-bridge.)
 - **`op_panel_picture`** -- [Figures] Fill panel ``index`` with a picture file (a schematic, a 3D BZ picture); it keeps its own shape. ``span`` (rows, cols) lets it take several grid cells at the next arrange. (Needs the program open with --agent-bridge.)
-- **`op_figure_arrange`** -- [Figures] Put the panels on a rows x cols grid (each taking its span), the page height following. Returns the figure in numbers. (Needs the program open with --agent-bridge.)
-- **`op_figure_render`** -- [Figures] Write the figure as a PNG, as it will print (not a screenshot), and return its numbers. Never overwrites ``path``. (Needs the program open with --agent-bridge.)
-- **`op_figure_export`** -- [Figures] Write the figure as PDF, SVG, PNG or TIFF (from the extension). Never overwrites. Returns the files written. (Needs the program open with --agent-bridge.)
-- **`op_figure_save`** -- [Figures] Save the figure as an .afig file to open and edit again, with (``with_data``) the data of each panel in "data for <name>" beside it -- leave that out of anything shared. Never overwrites. The window keeps its title, so the other figure operations still find it by the same name. (Needs the program open with --agent-bridge.)
+- **`op_figure_arrange`** -- [Figures] Put the panels on a rows x cols grid (each taking its span), the page height following. Optional ``width_mm`` sets the page width first. Subsequent ``figure_style`` or ``panel_set`` changes automatically reflow the grid. Returns the figure in numbers. (Needs the program open with --agent-bridge.)
+- **`op_figure_render`** -- [Figures] Write the figure as a PNG, as it will print (not a screenshot), and return its numbers. Creates missing parent folders; never overwrites ``path``. (Needs the program open with --agent-bridge.)
+- **`op_figure_export`** -- [Figures] Write the figure as PDF, SVG, PNG or TIFF (from the extension). Creates missing parent folders; never overwrites. Returns the files written. (Needs the program open with --agent-bridge.)
+- **`op_figure_save`** -- [Figures] Save the figure as an .afig file to open and edit again, with (``with_data``) the data of each panel in "data for <name>" beside it -- leave that out of anything shared. Creates missing parent folders; never overwrites. The window keeps its title, so the other figure operations still find it by the same name. (Needs the program open with --agent-bridge.)
 - **`op_tools`** -- [Tool windows] Every tool-panel button, by action name, with what it acts on -- for the tools that have no operation of their own here (MDC/EDC fits, core levels, detector corrections, tight-binding fit, calculated bands, 3-D views ...). Open one with ``run_tool``. (Needs the program open with --agent-bridge.)
 - **`op_run_tool`** -- [Tool windows] Select ``names`` and open the tool ``action`` (see ``tools()``) on them, on screen. Returns the title of the window it opened. Its controls are then the window's own; prefer an operation here where there is one. (Needs the program open with --agent-bridge.)
 - **`op_windows`** -- [Tool windows] The titles of the program's open windows (viewers, tools, figures), for ``close`` and for knowing what is on screen. (Needs the program open with --agent-bridge.)
@@ -949,6 +1042,7 @@ Qt-free functions, for a computation of your own on `L.data(row).values` / `.axe
 - **`momentum.kzmap`** -- Putting a photon-energy scan onto one Fermi level. `align`, `align_to_levels`, `fit_levels`, `fit_of`, `fit_record`, `levels_from_points`, `levels_from_reference`, `normalise_totals`, `process_kz_map`, `region_edc`, `segment_breaks`
 - **`momentum.rebin`** -- Averaging for a conversion onto a grid coarser than the measurement. `bin_average`, `box_filter`, `box_kernel`, `is_reduction`
 - **`processing.analysis`** -- Two analysis operations, as plain numpy/scipy functions with no Qt anywhere -- the same split as ``tools/momentum/kspace.py``, so both can be tested (and reused. `arbitrary_cut`, `fit_feature`, `fs_correction`, `line_samples`, `offset_per_channel`, `shift_bins`
+- **`processing.antares_angle_calib`** -- Analyzer angular-scale calibration for SOLEIL ANTARES MBS A-1 (and manual angular scale factors for any analyzer). `angle_scale_provenance`, `antares_mbs_angle_scales`, `compression_severity`, `detect_antares_angle_scale`, `inspect_antares_metadata`, `mbs_lens_mode`, `mbs_pass_energy`, `parse_angle_scale_spec`, `parse_pass_energy`, `rescale_angle_axes`
 - **`processing.combine`** -- Datasets measured in pieces, joined back into one. `interp_axis`, `join`, `plan`
 - **`processing.cutops`** -- Arithmetic between two cuts: dichroism, asymmetries, and dividing by a reference. `axis_unit`, `combine`, `looks_like_counts`, `metadata_differences`, `polarisation_warnings`
 - **`processing.dataops`** -- Three bulk operations, as plain numpy functions with no Qt: **truncate**, **self-normalisation** and **compress** (binning -- resampling is deliberately left ou. `axis_index`, `axis_summary`, `compress`, `normalise_presets`, `resolve_bounds`, `same_format`, `self_normalize`, `swap_axes`, `truncate`

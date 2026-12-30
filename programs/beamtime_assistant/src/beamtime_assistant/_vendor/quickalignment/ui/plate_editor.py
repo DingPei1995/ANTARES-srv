@@ -390,29 +390,52 @@ def make_table(columns: list[str]) -> QtWidgets.QTableWidget:
     return table
 
 
-def top_view_question(parent=None):
-    """The question Load from photo asks first: (message box, "Top view" button, "At an angle" button)."""
+def photo_mode_question(parent=None):
+    """The 3-choice question Load from photo asks first:
+    (message box, "Top view" button, "At an angle (3D)" button, "Two chamber photos (measure H)" button)."""
     box = QtWidgets.QMessageBox(parent)
     box.setWindowTitle("Samples from a photo")
     box.setIcon(QtWidgets.QMessageBox.Question)
-    box.setText("<b>Is the plate photo a top view?</b>")
+    box.setText("<b>How were the plate photo(s) taken?</b>")
     box.setInformativeText(
-        "Top view: taken from straight above; the 4 riser corners (or 2 neighbouring ones) register it.\n"
-        "At an angle: the 4 riser corners and at least 2 other plate corners (back plate, tab, chamfer, contact "
-        "block) are marked on the photo and on the plate model; a camera model corrects the perspective.")
-    yes = box.addButton("Top view", QtWidgets.QMessageBox.YesRole)
-    no = box.addButton("At an angle", QtWidgets.QMessageBox.NoRole)
+        "1. Top view: single photo from straight above; auto riser finder or 4 (or 2) riser corners.\n"
+        "2. At an angle (3D): single oblique photo (UHV chamber or phone); 7-DOF zoom-invariant camera "
+        "from 4 riser corners + >= 2 other corners (back plate, riser base, neck junction, or tab) with "
+        "live height parallax correction.\n"
+        "3. Two chamber photos (measure H): near-front Photo 1 + twisted oblique Photo 2 (any zoom); "
+        "epipolar height ruler & two-view triangulation measure unknown sample heights H.")
+    top = box.addButton("Top view", QtWidgets.QMessageBox.YesRole)
+    oblique = box.addButton("At an angle (3D)", QtWidgets.QMessageBox.NoRole)
+    dual = box.addButton("Two chamber photos (measure H)", QtWidgets.QMessageBox.ActionRole)
     box.addButton(QtWidgets.QMessageBox.Cancel)
-    box.setDefaultButton(yes)
-    return box, yes, no
+    box.setDefaultButton(top)
+    return box, top, oblique, dual
+
+
+def ask_photo_mode(parent=None) -> str | None:
+    """Load from photo: returns 'top', 'oblique', 'dual', or None (cancelled)."""
+    box, top, oblique, dual = photo_mode_question(parent)
+    box.exec() if hasattr(box, "exec") else box.exec_()
+    clicked = box.clickedButton()
+    if clicked is top:
+        return "top"
+    if clicked is oblique:
+        return "oblique"
+    if clicked is dual:
+        return "dual"
+    return None
+
+
+def top_view_question(parent=None):
+    """Backwards-compatible 2-button view of photo_mode_question: (box, top button, oblique button)."""
+    box, top, oblique, _dual = photo_mode_question(parent)
+    return box, top, oblique
 
 
 def ask_top_view(parent=None) -> bool | None:
-    """Load from photo: is the plate photo a top view (True) or taken at an angle (False)? None: cancelled."""
-    box, yes, no = top_view_question(parent)
-    box.exec() if hasattr(box, "exec") else box.exec_()
-    clicked = box.clickedButton()
-    return True if clicked is yes else False if clicked is no else None
+    """Backwards-compatible wrapper: True for top view, False for oblique, None if cancelled."""
+    mode = ask_photo_mode(parent)
+    return True if mode == "top" else False if mode == "oblique" else None
 
 
 class PlateEditor(QtWidgets.QWidget):
@@ -743,13 +766,18 @@ class PlateEditor(QtWidgets.QWidget):
         return self.add_sample(Sample(self.layout_model.unique_name(), height=self.height_box.value()))
 
     def samples_from_photo(self) -> None:
+        from .dual_photo_dialog import DualPhotoImportDialog
         from .photo_dialog import PhotoImportDialog
 
-        top_view = ask_top_view(self)
-        if top_view is None:
+        mode = ask_photo_mode(self)
+        if mode is None:
             return
-        dialog = PhotoImportDialog(self.layout_model.plate, self.height_box.value(),
-                                   [s.name for s in self.layout_model.samples], self, top_view=top_view)
+        existing = [s.name for s in self.layout_model.samples]
+        if mode == "dual":
+            dialog = DualPhotoImportDialog(self.layout_model.plate, self.height_box.value(), existing, self)
+        else:
+            dialog = PhotoImportDialog(self.layout_model.plate, self.height_box.value(),
+                                       existing, self, top_view=(mode == "top"))
         if dialog.exec_() if hasattr(dialog, "exec_") else dialog.exec():
             self.import_samples(dialog.samples(), dialog.replace_existing())
 

@@ -46,7 +46,7 @@ FILES = [
     # QuickAlignment's own windows (plate and optic choice, Samples, Stage & Optics, Rotate sample): the
     # workbench opens with them, unchanged
     *[("stage", f"src/quickalignment/ui/{n}.py", f"src/beamtime_assistant/_vendor/quickalignment/ui/{n}.py")
-      for n in ("__init__", "_qt", "calibration_dialog", "device_match", "main_window",
+      for n in ("__init__", "_qt", "calibration_dialog", "device_match", "dual_photo_dialog", "main_window",
                 "focus_pull_box", "photo_cache", "photo_dialog", "photo_widgets", "piezo_box", "plate_choice", "plate_editor", "wafer_presets",
                 "quick_rotation_panel", "riser_finder", "rotation_panel", "stage_panel")],
     # ARPES viewer: the ANTARES reader and what it needs
@@ -70,14 +70,14 @@ SKIP = ("__pycache__", ".pyc", "agent_bridge.json")
 ROOT_FILES = []
 
 # ARPES viewer's modules left out of the experimental version (viewer_app.py): only the tools it does not offer use
-# them (crystal, calculated bands, tight binding, Fermi pocket, ridge detection, cut arithmetic, detector
-# corrections) and the readers of other beamlines (ANTARES files only; cassiopee.py stays, the SES text reader
-# needs it). They are only imported inside the functions that open those tools.
+# them (crystal, calculated bands, tight binding, Fermi pocket, ridge detection, cut arithmetic) and the readers of
+# other beamlines (ANTARES files only; cassiopee.py stays, the SES text reader needs it). Detector corrections
+# (angular scale calibration, keystone, bad regions) ARE bundled for SOLEIL ANTARES L4Ang0d8 calibration.
 VIEWER_LEFT_OUT = tuple(f"{APPS}/arpes_viewer/{p}" for p in (
-    *(f"ui/panels/{n}.py" for n in ("bandfinder", "bands", "bz3d", "crystal", "cutops", "detector", "fsview",
+    *(f"ui/panels/{n}.py" for n in ("bandfinder", "bands", "bz3d", "crystal", "cutops", "fsview",
                                     "pocket", "ridge", "tightbinding")),
     *(f"tools/crystal/{n}.py" for n in ("bandfiles", "bands", "compare", "fermisurface", "planecut", "tightbinding")),
-    "tools/spectra/pocket.py", "tools/processing/ridge.py", "tools/processing/detector.py",
+    "tools/spectra/pocket.py", "tools/processing/ridge.py",
     # ARPES viewer's own MCP server: the AI app talks to the Beamtime Assistant's server only
     "agent/server.py", "agent/__main__.py",
     *(f"loader/beamlines/{n}.py" for n in ("alba", "ape", "bessy", "cassiopee_spin", "diamond", "i09", "maestro",
@@ -246,7 +246,7 @@ def main(argv=None) -> int:
     lines += ["", "Changes made while copying: absolute imports rewritten to `beamtime_assistant._vendor.*`;",
               "stubs for the modules not copied (`arpes_viewer/loader/registry.py`, package `__init__` files);",
               "ARPES viewer's modules that only its tools left out of the experimental version use (VIEWER_LEFT_OUT:",
-              "crystal, bands, tight binding, pocket, ridge, cut arithmetic, detector corrections, other beamlines,",
+              "crystal, bands, tight binding, pocket, ridge, cut arithmetic, other beamlines,",
               "its own MCP server) are not copied.", ""]
     (ROOT / "UPSTREAM.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(f"copied {len(plan(roots))} files; UPSTREAM.md written")

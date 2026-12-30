@@ -135,10 +135,16 @@ class Server:
             return {"content": _content(tool.function(**arguments)),
                     "isError": False}
         except TypeError as exc:
-            # the arguments did not fit: say which ones it takes
+            # the arguments did not fit: say which ones it takes and show a minimal shape
+            req = ", ".join(tool.required) or "none"
+            props = ", ".join(tool.properties) or "nothing"
+            hint = ""
+            if tool.required:
+                skeleton = {k: f"<{tool.properties.get(k, {}).get('type', 'value')}>"
+                            for k in tool.required}
+                hint = f" Minimal JSON: {json.dumps(skeleton)}."
             return {"content": [{"type": "text", "text":
-                                 f"{exc}. {name} takes: "
-                                 f"{', '.join(tool.properties) or 'nothing'}"}],
+                                 f"{exc}. {name} requires: {req}; takes: {props}.{hint}"}],
                     "isError": True}
         except Exception as exc:                           # noqa: BLE001
             detail = "".join(traceback.format_exception_only(type(exc), exc)).strip()

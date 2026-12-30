@@ -264,14 +264,19 @@ same kind open the same way.
 - **Binding energy.** SES's `Energy Scale=Binding` axis (positive below
   E_F) is negated into `E - E_F`, with no work function added. A CIS on a
   kinetic scale is referred by each hv (`E_kin - hv + W`).
-- **`.zip`** is SES's map format. `viewer.ini` lists the regions, and each
-  region has `Spectrum_<name>.bin` (float32, energy fastest, then the slit
-  angle `Thetax`, then the deflector `Thetay`), `Spectrum_<name>.ini` (the
-  axes) and `<name>.ini` (the SES header). A zip with several regions lists
+- **`.zip`** is SES's map and multi-region format. `viewer.ini` lists the
+  regions (whitespace- or semicolon-separated) and each channel's binary
+  file (`Spectrum_<name>.bin` or `<name>_0.bin`, float32, energy fastest,
+  then slit angle `Thetax`, then `Thetay` or photon energy) together with
+  its axis scales (`width_offset`/`width_delta`/etc., supplemented by
+  `Spectrum_<name>.ini` when present) and `<name>.ini` (the SES header).
+  A zip with one 2-D region per photon energy stacks into a `kz_map` (each
+  spectrum referred to E_F by its own hv); any other multi-region zip lists
   one dataset per region. A `.bin` stored uncompressed is read in place,
-  and a compressed one is read into memory.
+  and a compressed one is read into memory only when opened.
 - The energy of a cut, map or spatial scan is the analyser's kinetic
-  energy. Set E_F from the data, as for MAESTRO.
+  energy (or `E - E_F` when `[SES]` sets `Energy Scale=Binding`). Set E_F
+  from the data when kinetic, as for MAESTRO.
 
 ### Elettra APE and ASTRID2 SGM4 (untested)
 
@@ -291,7 +296,8 @@ without files from either beamline; check a real file before relying on it.
 All three write SES files and go through `loader/formats/ses.py`; the
 beamline modules (`loader/beamlines/bessy.py`, `loader/beamlines/solaris.py`)
 only say which files are theirs. Written against the headers in
-`for loader/BESSY` and `for loader/SOLARIS`.
+`for loader/BESSY` and `for loader/SOLARIS`, and URANOS's Igor loaders
+(`Zipped_data_loader.ipf`, `loadDimAndScales_2022.ipf`).
 
 | end station | file | opens as |
 |---|---|---|
@@ -305,13 +311,15 @@ only say which files are theirs. Written against the headers in
 | URANOS | `.ibw` cut | `cut` |
 | | `.ibw` manipulator scan (`Point` = `X:`, `Position` = `Y:`) | `spem_4d`, on the motor readbacks |
 | | `.zip` deflector map (`Thetay`) | `map`, convertible to k |
+| | `.zip` photon-energy scan (3-D CIS/hv cube, multi-region zip, or zipped per-hv `.ibw` folder) | `kz map` |
 | | `.txt` photon-energy scan, one `[Region n]` per hv | `kz map` |
 
 - **Which beamline.** One Square writes `Location=ARPES 1^2`, URANOS
-  `Location=URANOS` (`Solaris` in the text export). One Cube leaves SES's
-  default `Location=Scienta`, so it is recognised by its analyser too
-  (`Instrument=DA30L_8000-11623`). A file that says neither stays with the
-  Bloch reader; choose the right one in the Loader window.
+  `Location=URANOS` (`Solaris` in the text export, or its analyser serials
+  `DA30L-9ES211L`/`VLeed-12609` when `Location` is left as `Scienta`). One
+  Cube leaves SES's default `Location=Scienta`, so it is recognised by its
+  analyser too (`Instrument=DA30L_8000-11623`). A file that says neither
+  stays with the Bloch reader; choose the right one in the Loader window.
 - **Manipulator scans.** The motor a dimension steps is found in the
   run-mode table: the column that repeats `Point`/`Position` (Bloch), the
   one that repeats the wave's own axis (One Square, whose table starts each
@@ -319,12 +327,15 @@ only say which files are theirs. Written against the headers in
   only (URANOS, which numbers its points `1, 2, 3 ...` -- the `X:`/`Y:`
   readbacks then become the axes). Two manipulator dimensions always make a
   spatial scan, even when one of them is an angle.
-- **URANOS photon-energy scans** are one text file with a region per hv.
-  Each region is referred to E_F by its own hv (`E_kin - hv + W`, W
-  assumed 4.5 eV), and resampled onto the range they share when the
+- **URANOS photon-energy scans** can be a `.zip` (a zipped folder of per-hv
+  `.ibw` cuts with optional `*_LOGBOOK.txt` sidecars, a 3-D volume with
+  photon energy / CIS on the depth axis, or a multi-region `viewer.ini` zip
+  with one 2-D region per hv) or one `.txt` file with a `[Region n]` per hv.
+  Each kinetic spectrum is referred to E_F by its own hv (`E_kin - hv + W`,
+  W assumed 4.5 eV), and resampled onto the range they share when the
   referred windows differ. Run **kz map processing** to fit the real Fermi
-  level. A text file with one region, or with all regions at one hv, opens
-  as cuts.
+  level. A file with one region, or with all regions at one hv, opens as
+  cuts (or individual maps when each region is 3-D).
 
 ### CASSIOPEE spin end station (MBS)
 

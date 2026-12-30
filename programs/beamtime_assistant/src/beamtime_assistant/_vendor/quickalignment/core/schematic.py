@@ -214,6 +214,55 @@ def plate_to_axes(model: StageModel, m: MotorPositions) -> Affine2D:
     return Affine2D(np.array([[eu[0], ev[0], o[0]], [eu[1], ev[1], o[1]], [0.0, 0.0, 1.0]]))
 
 
+def _warp_photo_to_axes(photo: PlatePhoto, model: StageModel, m: MotorPositions, riser_bounds: tuple[float, float, float, float],
+                        riser_xy: np.ndarray) -> tuple[np.ndarray, tuple[float, float, float, float]]:
+    """Resample `photo` (in plate mm) directly onto the axis-aligned (ST, SZ) bounding box of the rotated riser.
+
+    Avoids relying on rotated Affine2D + AxesImage + set_clip_path in Matplotlib backends, guaranteeing that the
+    riser photo rotates identically with SRn across all platforms, Matplotlib versions, and Qt backends."""
+    st0, sz0 = float(riser_xy[:, 0].min()), float(riser_xy[:, 1].min())
+    st1, sz1 = float(riser_xy[:, 0].max()), float(riser_xy[:, 1].max())
+    span = max(st1 - st0, sz1 - sz0, 1e-6)
+    k = min(float(photo.px_per_mm), 480.0 / span)
+    cols = max(2, int(round((st1 - st0) * k)))
+    rows = max(2, int(round((sz1 - sz0) * k)))
+    st_grid = st0 + (np.arange(cols, dtype=float) + 0.5) * ((st1 - st0) / cols)
+    sz_grid = sz0 + (np.arange(rows, dtype=float) + 0.5) * ((sz1 - sz0) / rows)
+    ST, SZ = np.meshgrid(st_grid, sz_grid)
+    M_inv = np.linalg.inv(plate_to_axes(model, m).get_matrix())
+    u = M_inv[0, 0] * ST + M_inv[0, 1] * SZ + M_inv[0, 2]
+    v = M_inv[1, 0] * ST + M_inv[1, 1] * SZ + M_inv[1, 2]
+
+    ru0, rv0, ru1, rv1 = riser_bounds
+    in_riser = (u >= ru0) & (u <= ru1) & (v >= rv0) & (v <= rv1)
+    src_rows, src_cols = photo.valid.shape
+    cx = (u - photo.u0) * photo.px_per_mm - 0.5
+    ry = (photo.v1 - v) * photo.px_per_mm - 0.5
+    in_src = (cx >= -0.5) & (cx <= src_cols - 0.5) & (ry >= -0.5) & (ry <= src_rows - 0.5)
+    mask = in_riser & in_src
+
+    cx_c = np.clip(cx, 0.0, max(src_cols - 1, 0))
+    ry_c = np.clip(ry, 0.0, max(src_rows - 1, 0))
+    c0 = np.minimum(cx_c.astype(int), max(src_cols - 2, 0))
+    r0 = np.minimum(ry_c.astype(int), max(src_rows - 2, 0))
+    c1 = np.minimum(c0 + 1, src_cols - 1)
+    r1 = np.minimum(r0 + 1, src_rows - 1)
+    fx = (cx_c - c0)[..., None]
+    fy = (ry_c - r0)[..., None]
+
+    px = photo.pixels.astype(np.float32)
+    rgb = (px[r0, c0] * (1.0 - fx) * (1.0 - fy) + px[r0, c1] * fx * (1.0 - fy)
+           + px[r1, c0] * (1.0 - fx) * fy + px[r1, c1] * fx * fy)
+    val = photo.valid.astype(np.float32)
+    v_interp = (val[r0, c0] * (1.0 - fx[..., 0]) * (1.0 - fy[..., 0]) + val[r0, c1] * fx[..., 0] * (1.0 - fy[..., 0])
+                + val[r1, c0] * (1.0 - fx[..., 0]) * fy[..., 0] + val[r1, c1] * fx[..., 0] * fy[..., 0])
+    alpha = np.where(mask & (v_interp >= 0.5), 255, 0).astype(np.uint8)
+    rgba = np.empty((rows, cols, 4), np.uint8)
+    rgba[..., :3] = np.clip(rgb + 0.5, 0, 255).astype(np.uint8)
+    rgba[..., 3] = alpha
+    return rgba, (st0, st1, sz0, sz1)
+
+
 def _draw_sample_plane(ax, model: StageModel, m: MotorPositions, layout: SampleLayout, result: BeamResult,
                        photo: PlatePhoto | None = None) -> None:
     c = model.config
@@ -234,10 +283,9 @@ def _draw_sample_plane(ax, model: StageModel, m: MotorPositions, layout: SampleL
 
     outline = poly(plate.outline(), fc=C_BASE, ec="k", lw=0.8)
     riser = rect(plate.riser_bounds(), fc=C_RISER, ec="k", lw=0.8)
-    if photo is not None:  # on the riser, under the samples (which are then only outlined)
-        im = ax.imshow(photo.rgba(), extent=photo.extent, origin="upper", interpolation="bilinear", zorder=1.5,
-                       transform=plate_to_axes(model, m) + ax.transData)
-        im.set_clip_path(Polygon(riser, closed=True, transform=ax.transData))
+    if photo is not None:  # pre-warped in (ST, SZ) so SRn rotation is exact on every Matplotlib backend
+        rgba, ext = _warp_photo_to_axes(photo, model, m, plate.riser_bounds(), riser)
+        ax.imshow(rgba, extent=ext, origin="lower", interpolation="bilinear", zorder=1.5)
     extra = [outline]
     if plate.contact_block:
         extra.append(rect(plate.contact_block, fc=C_BLOCK, ec="k", lw=0.8))

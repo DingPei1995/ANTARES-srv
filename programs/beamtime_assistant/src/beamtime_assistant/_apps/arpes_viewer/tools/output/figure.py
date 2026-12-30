@@ -703,11 +703,18 @@ class Figure:
             rows.append(current)
         return [p for row in rows for p in sorted(row, key=lambda p: p.frame[0])]
 
+    @staticmethod
+    def _same_axis_label(a: str, b: str) -> bool:
+        """Whether two axis labels describe the same quantity (ignoring
+        markup, whitespace, case, and ASCII/Unicode minus differences)."""
+        norm = lambda s: " ".join(plain_text(s or "").replace("\u2212", "-").split()).casefold()
+        return norm(a) == norm(b)
+
     def auto_edge_labels(self):
         """On a hand-made page, label only the outer edges (when the style
-        says so): a panel keeps its y numbers unless another panel sits
-        right beside it on the left at the same height, and its x numbers
-        unless one sits right below it."""
+        says so): a panel keeps its y numbers unless another panel with the
+        same y-axis sits right beside it on the left at the same height, and
+        its x numbers unless one with the same x-axis sits right below it."""
         mains = [p for p in self.main_panels() if p.frame is not None]
         for panel in mains:
             if not self.style.edge_labels_only:
@@ -723,11 +730,13 @@ class Figure:
                 overlap_h = min(x + w, ox + ow) - max(x, ox)
                 if (ox + ow <= x + 0.5 and x - (ox + ow) < w
                         and overlap_v > 0.6 * min(h, oh)
-                        and abs(oy - y) < 1.0 and abs(oh - h) < 1.0):
+                        and abs(oy - y) < 1.0 and abs(oh - h) < 1.0
+                        and self._same_axis_label(panel.label_y(), other.label_y())):
                     left = True
                 if (oy >= y + h - 0.5 and oy - (y + h) < h
                         and overlap_h > 0.6 * min(w, ow)
-                        and abs(ox - x) < 1.0 and abs(ow - w) < 1.0):
+                        and abs(ox - x) < 1.0 and abs(ow - w) < 1.0
+                        and self._same_axis_label(panel.label_x(), other.label_x())):
                     below = True
             panel.y_labels = not left
             panel.x_labels = not below
@@ -772,7 +781,14 @@ class Figure:
             return bool(self.panels[index].y_labels)
         if not self.style.edge_labels_only:
             return True
-        return self.cell(index)[1] == 0
+        row, col = self.cell(index)
+        if col == 0:
+            return True
+        left = row * self.cols + (col - 1)
+        if 0 <= left < len(self.panels) and 0 <= index < len(self.panels):
+            return not self._same_axis_label(
+                self.panels[index].label_y(), self.panels[left].label_y())
+        return False
 
     def shows_x_labels(self, index: int) -> bool:
         if self.free:
@@ -783,7 +799,12 @@ class Figure:
         # the bottom-most panel of this column, which is not always the last
         # row when the grid is not full
         below = (row + 1) * self.cols + col
-        return row == self.rows - 1 or below >= len(self.panels)
+        if row == self.rows - 1 or below >= len(self.panels):
+            return True
+        if 0 <= index < len(self.panels):
+            return not self._same_axis_label(
+                self.panels[index].label_x(), self.panels[below].label_x())
+        return False
 
     # -- shared settings --------------------------------------------------
     def common_levels(self):

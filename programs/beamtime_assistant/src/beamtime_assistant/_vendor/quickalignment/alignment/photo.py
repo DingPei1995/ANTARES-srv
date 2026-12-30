@@ -653,40 +653,88 @@ def reference_points_3d(plate: PlateGeometry) -> list[tuple[str, tuple[float, fl
             ("back plate right side, start of the chamfer", (w, -h + plate.chamfer_height, base)),
             ("neck top left (inner corner of the tab shoulder)", (-nw, neck_top, base)),
             ("neck top right (inner corner of the tab shoulder)", (nw, neck_top, base))]
+    # Visible non-tab 3D corners (useful in UHV chambers when the wobble stick hides the top tab)
+    u0, v0, u1, v1 = plate.riser_bounds()
+    out += [("riser base top left", (u0, v1, base)),
+            ("riser base top right", (u1, v1, base)),
+            ("riser base bottom right", (u1, v0, base)),
+            ("riser base bottom left", (u0, v0, base)),
+            ("neck bottom left (plate junction)", (-nw, h, base)),
+            ("neck bottom right (plate junction)", (nw, h, base))]
     return out
 
 
 GUI_POINTS_3D = 8  # the assistant's manual annotation passes the first eight of reference_points_3d to the window
 
 
-
 def project(p: np.ndarray, pts3d) -> np.ndarray:
     """Photo pixels of plate points (u, v, w) with the camera matrix p."""
-    x = np.c_[np.asarray(pts3d, float).reshape(-1, 3), np.ones(len(np.asarray(pts3d).reshape(-1, 3)))] @ p.T
+    pts = np.asarray(pts3d, float).reshape(-1, 3)
+    x = np.c_[pts, np.ones(len(pts))] @ p.T
     return x[:, :2] / x[:, 2:3]
 
 
-def camera_matrix(pts3d, pts2d, refine: bool = True) -> tuple[np.ndarray, float, np.ndarray]:
-    """3 x 4 camera matrix from plate points (u, v, w) and their photo pixels: normalised DLT, then a least-squares
-    refinement of the pixel residuals. Returns (P, rms residual in px, residual per point in px).
+def _rodrigues(rvec: np.ndarray) -> np.ndarray:
+    """3 x 3 proper rotation matrix from a 3-vector (axis * angle in radians)."""
+    theta = float(np.linalg.norm(rvec))
+    if theta < 1e-12:
+        rx, ry, rz = rvec
+        return np.array([[1.0, -rz, ry], [rz, 1.0, -rx], [-ry, rx, 1.0]])
+    kx, ky, kz = rvec / theta
+    K = np.array([[0.0, -kz, ky], [kz, 0.0, -kx], [-ky, kx, 0.0]])
+    return np.eye(3) + np.sin(theta) * K + (1.0 - np.cos(theta)) * (K @ K)
 
-    Needs at least 6 points, not all at the same height (on one plane the camera is not determined: use the
-    four-corner homography)."""
-    X, x = np.asarray(pts3d, float), np.asarray(pts2d, float)
-    if X.ndim != 2 or X.shape[1] != 3 or x.shape != (len(X), 2):
-        raise ValueError("Give (u, v, w) plate points and their (x, y) photo pixels.")
-    if len(X) < 6:
-        raise ValueError(f"The 3D correction needs at least 6 points ({len(X)} given).")
-    if np.ptp(X[:, 2]) < 0.5:
-        raise ValueError("The points must be at different heights (e.g. sample-area corners on the riser and "
-                         "corners of the back plate or of the tab).")
+
+def _rot_to_rvec(R: np.ndarray) -> np.ndarray:
+    """Rodrigues 3-vector from a 3 x 3 proper rotation matrix R."""
+    c = float(np.clip(0.5 * (np.trace(R) - 1.0), -1.0, 1.0))
+    theta = float(np.arccos(c))
+    if theta < 1e-9:
+        return 0.5 * np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
+    if np.pi - theta < 1e-5:
+        # Near 180°: extract axis from symmetric part (R + I) / 2
+        vals, vecs = np.linalg.eigh(0.5 * (R + R.T))
+        axis = vecs[:, np.argmax(vals)]
+        return theta * axis
+    axis = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]]) / (2.0 * np.sin(theta))
+    return theta * axis
+
+
+def _physical_matrix(params: np.ndarray, X_mean: np.ndarray, cx: float, cy: float, mirror: float = 1.0) -> np.ndarray:
+    """Build 3 x 4 camera matrix P from 7-DOF zoom-invariant physical parameters
+    (rx, ry, rz, u0, v0, log_m, rho) with principal point (cx, cy) and centroid X_mean.
+
+    For a centered point Xc = X - X_mean and q = R @ Xc (with R's first row flipped if mirror == -1):
+      x = cx + (m * q_x + (u0 - cx)) / (1 + rho * q_z)
+      y = cy + (m * q_y + (v0 - cy)) / (1 + rho * q_z)
+    Smoothly handles arbitrary zoom m = f / Z0 > 0 and arbitrary working distance Z0 = 1 / rho down to the
+    exact orthographic limit rho = 0 without singularity."""
+    R = _rodrigues(params[:3])
+    if mirror < 0:
+        R = np.diag([-1.0, 1.0, 1.0]) @ R
+    u0, v0 = float(params[3]), float(params[4])
+    m = float(np.exp(np.clip(params[5], -8.0, 12.0)))
+    rho = float(np.clip(params[6], 0.0, 0.2))
+    r1, r2, r3 = R[0], R[1], R[2]
+    p1 = m * r1 + rho * cx * r3
+    p2 = m * r2 + rho * cy * r3
+    p3 = rho * r3
+    P = np.empty((3, 4), float)
+    P[0, :3], P[0, 3] = p1, u0 - float(p1 @ X_mean)
+    P[1, :3], P[1, 3] = p2, v0 - float(p2 @ X_mean)
+    P[2, :3], P[2, 3] = p3, 1.0 - float(p3 @ X_mean)
+    return P
+
+
+def _dlt_camera(X: np.ndarray, x: np.ndarray, refine: bool = True) -> np.ndarray:
+    """Classic 11-DOF normalised DLT camera matrix (used as seed and fallback)."""
     cx, sx = X.mean(axis=0), np.sqrt(((X - X.mean(axis=0)) ** 2).sum(axis=1)).mean() / np.sqrt(3)
     cp, sp = x.mean(axis=0), np.sqrt(((x - x.mean(axis=0)) ** 2).sum(axis=1)).mean() / np.sqrt(2)
     T3 = np.diag([1 / sx] * 3 + [1.0])
     T3[:3, 3] = -cx / sx
     T2 = np.diag([1 / sp, 1 / sp, 1.0])
     T2[:2, 2] = -cp / sp
-    Xn = (np.c_[X, np.ones(len(X))] @ T3.T)
+    Xn = np.c_[X, np.ones(len(X))] @ T3.T
     xn = (np.c_[x, np.ones(len(x))] @ T2.T)[:, :2]
     rows = []
     for (a, b, c, d), (u, v) in zip(Xn, xn):
@@ -711,10 +759,262 @@ def camera_matrix(pts3d, pts2d, refine: bool = True) -> tuple[np.ndarray, float,
         pn = q.reshape(3, 4)
     p = np.linalg.inv(T2) @ pn @ T3
     p /= np.linalg.norm(p[2, :3])
-    if (np.c_[X, np.ones(len(X))] @ p[2]).mean() < 0:  # points in front of the camera: positive depth
+    if (np.c_[X, np.ones(len(X))] @ p[2]).mean() < 0:
+        p = -p
+    return p
+
+
+def _physical_seeds(X: np.ndarray, x: np.ndarray, cx: float, cy: float) -> list[tuple[np.ndarray, float]]:
+    """Multi-start initial guesses (params, mirror) for the 7-DOF physical camera solver."""
+    X_mean = X.mean(axis=0)
+    x_mean = x.mean(axis=0)
+    Xc = X - X_mean
+    xc = x - x_mean
+    # Weak-perspective linear least squares: xc ≈ M @ Xc (2 x 3)
+    M = np.linalg.lstsq(Xc, xc, rcond=None)[0].T  # (2, 3)
+    s1, s2 = float(np.linalg.norm(M[0])), float(np.linalg.norm(M[1]))
+    m_est = max(0.5 * (s1 + s2), 1e-3)
+    seeds: list[tuple[np.ndarray, float]] = []
+
+    def add_rot(R_init: np.ndarray, m_val: float, rho_val: float, mirror: float = 1.0):
+        U, _, Vt = np.linalg.svd(R_init)
+        R_orth = U @ Vt
+        if np.linalg.det(R_orth) < 0:
+            U[:, -1] *= -1
+            R_orth = U @ Vt
+        seeds.append((np.array([*_rot_to_rvec(R_orth), x_mean[0], x_mean[1],
+                                np.log(max(m_val, 1e-3)), np.clip(rho_val, 0.0, 0.15)], float), mirror))
+
+    # Seeds from weak-perspective SVD (both Necker-flip depth signs)
+    if s1 > 1e-9 and s2 > 1e-9:
+        r1 = M[0] / s1
+        r2 = M[1] - float(M[1] @ r1) * r1
+        n2 = float(np.linalg.norm(r2))
+        if n2 > 1e-9:
+            r2 /= n2
+            r3 = np.cross(r1, r2)
+            for rho0 in (0.004, 0.015):
+                add_rot(np.vstack([r1, r2, r3]), m_est, rho0, 1.0)
+                add_rot(np.vstack([-r1, r2, -r3]), m_est, rho0, -1.0)
+            # Necker-flipped tilt around the plate plane (invert z-component of rows 1, 2)
+            r1f = np.array([r1[0], r1[1], -r1[2]])
+            r2f = np.array([r2[0], r2[1], -r2[2]])
+            r1f /= max(np.linalg.norm(r1f), 1e-9)
+            r2f = r2f - float(r2f @ r1f) * r1f
+            if np.linalg.norm(r2f) > 1e-9:
+                r2f /= np.linalg.norm(r2f)
+                add_rot(np.vstack([r1f, r2f, np.cross(r1f, r2f)]), m_est, 0.004, 1.0)
+
+    # Canonical front-facing seed (plate +u right, +v up -> image +x right, +y down, +w toward camera -> -z_cam)
+    add_rot(np.diag([1.0, -1.0, -1.0]), m_est, 0.004, 1.0)
+
+    # RQ decomposition of DLT matrix as an additional seed for wide-angle / strongly tilted phone photos
+    try:
+        P_dlt = _dlt_camera(X, x, refine=False)
+        A = P_dlt[:, :3]
+        # RQ via QR on reversed rows/cols
+        Q_t, R_t = np.linalg.qr(np.flipud(A).T)
+        K = np.fliplr(np.flipud(R_t.T))
+        R_dlt = np.flipud(Q_t.T)
+        # Ensure positive diagonal of K
+        s = np.sign(np.diag(K))
+        s[s == 0] = 1.0
+        K = K * s[None, :]
+        R_dlt = s[:, None] * R_dlt
+        mirror = 1.0
+        if np.linalg.det(R_dlt) < 0:
+            R_dlt = np.diag([-1.0, 1.0, 1.0]) @ R_dlt
+            mirror = -1.0
+        K /= K[2, 2]
+        f_dlt = max(0.5 * (abs(K[0, 0]) + abs(K[1, 1])), 10.0)
+        z_mean = float((np.c_[X_mean[None, :], [1.0]] @ P_dlt[2])[0])
+        if z_mean > 1.0:
+            add_rot(R_dlt, f_dlt / z_mean, 1.0 / z_mean, mirror)
+    except (ValueError, np.linalg.LinAlgError):
+        pass
+
+    return seeds
+
+
+def _lm_physical(X: np.ndarray, x: np.ndarray, p0: np.ndarray, X_mean: np.ndarray,
+                 cx: float, cy: float, mirror: float = 1.0, rho_prior: float = 0.004) -> tuple[np.ndarray, float]:
+    """Damped Levenberg-Marquardt for the 7-DOF physical camera parameters."""
+    p = p0.copy()
+    Xc = X - X_mean
+    # Ultra-weak prior on rho (0.025 px per 100% relative shift from Z0=250 mm): zero bias on well-posed views,
+    # prevents degenerate runaway in near-orthographic / weak-perspective UHV telephoto shots.
+    w_rho = 0.025 / max(rho_prior, 1e-4)
+
+    def residuals(q: np.ndarray) -> np.ndarray:
+        R = _rodrigues(q[:3])
+        if mirror < 0:
+            R = np.diag([-1.0, 1.0, 1.0]) @ R
+        u0, v0 = q[3], q[4]
+        m = np.exp(np.clip(q[5], -8.0, 12.0))
+        rho = np.clip(q[6], 0.0, 0.2)
+        pts = Xc @ R.T
+        denom = 1.0 + rho * pts[:, 2]
+        if np.any(denom <= 0.05):
+            return np.full(2 * len(X) + 1, 1e6)
+        inv = 1.0 / denom
+        px_pred = cx + (m * pts[:, 0] + (u0 - cx)) * inv
+        py_pred = cy + (m * pts[:, 1] + (v0 - cy)) * inv
+        r = np.empty(2 * len(X) + 1, float)
+        r[0:2 * len(X):2] = px_pred - x[:, 0]
+        r[1:2 * len(X):2] = py_pred - x[:, 1]
+        r[-1] = w_rho * (rho - rho_prior)
+        return r
+
+    r = residuals(p)
+    cost = float(r @ r)
+    lam = 1e-3
+    eps = np.array([1e-6, 1e-6, 1e-6, 1e-4, 1e-4, 1e-6, 1e-7])
+    for _ in range(45):
+        J = np.empty((len(r), 7), float)
+        for j in range(7):
+            q = p.copy()
+            q[j] += eps[j]
+            J[:, j] = (residuals(q) - r) / eps[j]
+        jtj = J.T @ J
+        jtr = J.T @ r
+        diag = np.maximum(np.diag(jtj), 1e-12)
+        accepted = False
+        for _ in range(8):
+            try:
+                step = np.linalg.solve(jtj + lam * np.diag(diag), -jtr)
+            except np.linalg.LinAlgError:
+                lam *= 10.0
+                continue
+            cand = p + step
+            cand[5] = float(np.clip(cand[5], -6.0, 11.0))
+            cand[6] = float(np.clip(cand[6], 0.0, 0.2))
+            rc = residuals(cand)
+            cc = float(rc @ rc)
+            if cc < cost:
+                p, r, cost = cand, rc, cc
+                lam = max(lam * 0.3, 1e-12)
+                accepted = True
+                if np.max(np.abs(step)) < 1e-10:
+                    return p, float(r[:-1] @ r[:-1])
+                break
+            lam = min(lam * 5.0, 1e10)
+        if not accepted:
+            break
+    return p, float(r[:-1] @ r[:-1])
+
+
+def camera_matrix(pts3d, pts2d, refine: bool = True, *, image_size: tuple[int, int] | None = None,
+                  physical: bool = True) -> tuple[np.ndarray, float, np.ndarray]:
+    """3 x 4 camera matrix from plate points (u, v, w) and their photo pixels.
+
+    With `physical=True` (default), fits a 7-DOF zoom-invariant physical pinhole camera (zero skew, square pixels,
+    free zoom m = f / Z0, inverse working distance rho = 1 / Z0 >= 0) with principal point at the image centre
+    (`image_size = (width, height)`, or the 2D point centroid if omitted). This eliminates the 4 non-physical DOFs
+    (skew, aspect ratio, principal-point drift) that cause 11-DOF DLT to overfit and amplifies parallax noise in
+    telephoto UHV chamber views and phone photos alike. Set `physical=False` for classic 11-DOF DLT.
+
+    Returns (P, rms residual in px, residual per point in px). Needs at least 6 points, not all at the same height."""
+    X, x = np.asarray(pts3d, float), np.asarray(pts2d, float)
+    if X.ndim != 2 or X.shape[1] != 3 or x.shape != (len(X), 2):
+        raise ValueError("Give (u, v, w) plate points and their (x, y) photo pixels.")
+    if len(X) < 6:
+        raise ValueError(f"The 3D correction needs at least 6 points ({len(X)} given).")
+    if np.ptp(X[:, 2]) < 0.5:
+        raise ValueError("The points must be at different heights (e.g. sample-area corners on the riser and "
+                         "corners of the back plate or of the tab).")
+    # Check 3D rank (non-coplanar layout): singular values of centered 3D points
+    X_mean = X.mean(axis=0)
+    sv3 = np.linalg.svd(X - X_mean, compute_uv=False)
+    if len(sv3) < 3 or sv3[2] < 1e-4 * sv3[0]:
+        raise ValueError("The points do not determine the camera (degenerate layout).")
+
+    if not physical:
+        p = _dlt_camera(X, x, refine=refine)
+        r = np.linalg.norm(project(p, X) - x, axis=1)
+        return p, float(np.sqrt((r ** 2).mean())), r
+
+    cx, cy = (image_size[0] / 2.0, image_size[1] / 2.0) if image_size is not None else tuple(x.mean(axis=0))
+    best_p, best_cost = None, float("inf")
+    for p0, mirror in _physical_seeds(X, x, cx, cy):
+        if refine:
+            q, cost = _lm_physical(X, x, p0, X_mean, cx, cy, mirror=mirror)
+        else:
+            q = p0
+            P_try = _physical_matrix(q, X_mean, cx, cy, mirror=mirror)
+            cost = float(np.sum((project(P_try, X) - x) ** 2))
+        if cost < best_cost:
+            best_cost = cost
+            best_p = _physical_matrix(q, X_mean, cx, cy, mirror=mirror)
+
+    if best_p is None:
+        raise ValueError("The points do not determine the camera (degenerate layout).")
+    p = best_p
+    # Normalize scale cleanly (keep positive depth for centroid; preserve exact projective scale when rho == 0)
+    n3 = float(np.linalg.norm(p[2, :3]))
+    if n3 > 1e-12:
+        p = p / n3
+    else:
+        p = p / max(float(np.linalg.norm(p)), 1e-12)
+    if (np.c_[X, np.ones(len(X))] @ p[2]).mean() < 0:
         p = -p
     r = np.linalg.norm(project(p, X) - x, axis=1)
     return p, float(np.sqrt((r ** 2).mean())), r
+
+
+def camera_diagnostics(p: np.ndarray, pts3d=None, pts2d=None, w_ref: float = 5.0) -> dict:
+    """Physical viewing geometry extracted from a 3 x 4 camera matrix `p`: viewing tilt angle from plate normal
+    (degrees), local image scale at (0, 0, w_ref) in px/mm, lateral parallax shift per mm of height error
+    (mm/mm = tan(tilt)), and (when finite perspective) estimated focal length (px) and distance Z0 (mm)."""
+    h_ref = plane_homography(p, w_ref)
+    # Local pixel Jacobian of (u, v) -> (x, y) at (0, 0, w_ref)
+    o = project(p, [(0.0, 0.0, w_ref)])[0]
+    du = project(p, [(0.1, 0.0, w_ref)])[0] - o
+    dv = project(p, [(0.0, 0.1, w_ref)])[0] - o
+    dw = project(p, [(0.0, 0.0, w_ref + 0.1)])[0] - o
+    J_uv = np.column_stack([du / 0.1, dv / 0.1])  # px / mm
+    px_per_mm = float(np.sqrt(max(abs(np.linalg.det(J_uv)), 0.0)))
+    # Lateral shift on the plate (mm) caused by +1 mm of height error: -(J_uv)^-1 @ (dw / 0.1)
+    try:
+        shift_vec = -np.linalg.solve(J_uv, dw / 0.1)
+        shift_per_mm = float(np.linalg.norm(shift_vec))
+    except np.linalg.LinAlgError:
+        shift_per_mm = float("nan")
+    tilt_deg = float(np.degrees(np.arctan(shift_per_mm))) if np.isfinite(shift_per_mm) else float("nan")
+
+    # Estimate focal length & working distance via RQ decomposition if perspective row is non-zero
+    focal_px: float | None = None
+    distance_mm: float | None = None
+    n3 = float(np.linalg.norm(p[2, :3]))
+    if n3 > 1e-6:
+        try:
+            A = p[:, :3]
+            Q_t, R_t = np.linalg.qr(np.flipud(A).T)
+            K = np.fliplr(np.flipud(R_t.T))
+            s = np.sign(np.diag(K))
+            s[s == 0] = 1.0
+            K = K * s[None, :]
+            if abs(K[2, 2]) > 1e-12:
+                K /= K[2, 2]
+                f_est = 0.5 * (abs(K[0, 0]) + abs(K[1, 1]))
+                if np.isfinite(f_est) and f_est < 1e7:
+                    focal_px = float(f_est)
+                    if px_per_mm > 1e-9:
+                        distance_mm = float(f_est / px_per_mm)
+        except np.linalg.LinAlgError:
+            pass
+
+    out = {
+        "tilt_deg": tilt_deg,
+        "px_per_mm": px_per_mm,
+        "height_shift_per_mm": shift_per_mm,
+        "focal_px": focal_px,
+        "distance_mm": distance_mm,
+        "h_ref": h_ref,
+    }
+    if pts3d is not None and pts2d is not None:
+        res = np.linalg.norm(project(p, pts3d) - np.asarray(pts2d, float), axis=1)
+        out["rms_px"] = float(np.sqrt((res ** 2).mean()))
+    return out
 
 
 def plane_homography(p: np.ndarray, w: float) -> np.ndarray:
@@ -728,3 +1028,135 @@ def check_mirror_3d(p: np.ndarray, w: float) -> None:
     h = plane_homography(p, w)
     corners = np.array([(-1.0, 1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)])
     check_corners([tuple(c) for c in corners], apply_homography(h, corners))
+
+
+# -- two-view (dual in-chamber photo) height measurement & triangulation -----------------------------------------
+
+def triangulate_point(p1: np.ndarray, px1, p2: np.ndarray, px2) -> tuple[np.ndarray, float]:
+    """Triangulate a 3D plate point (u, v, w) seen at `px1` in camera `p1` and `px2` in camera `p2`.
+
+    Uses linear DLT triangulation followed by Gauss-Newton refinement minimizing pixel reprojection error across
+    both cameras. Returns (xyz (3,) in plate mm, rms reprojection error in px)."""
+    u1, v1 = float(px1[0]), float(px1[1])
+    u2, v2 = float(px2[0]), float(px2[1])
+    A = np.vstack([
+        u1 * p1[2] - p1[0],
+        v1 * p1[2] - p1[1],
+        u2 * p2[2] - p2[0],
+        v2 * p2[2] - p2[1],
+    ])
+    _, sv, vt = np.linalg.svd(A)
+    if abs(vt[-1, 3]) < 1e-12 or sv[-2] < 1e-10 * sv[0]:
+        raise ValueError("The two viewing rays are nearly parallel and cannot triangulate height.")
+    X = vt[-1, :3] / vt[-1, 3]
+    obs = np.array([u1, v1, u2, v2], float)
+
+    def res(pt: np.ndarray) -> np.ndarray:
+        q1 = project(p1, [pt])[0]
+        q2 = project(p2, [pt])[0]
+        return np.array([q1[0] - obs[0], q1[1] - obs[1], q2[0] - obs[2], q2[1] - obs[3]])
+
+    for _ in range(8):
+        r = res(X)
+        J = np.column_stack([(res(X + e) - r) / 1e-6 for e in np.eye(3) * 1e-6])
+        try:
+            step = np.linalg.lstsq(J, -r, rcond=None)[0]
+        except np.linalg.LinAlgError:
+            break
+        X = X + step
+        if np.linalg.norm(step) < 1e-9:
+            break
+    r = res(X)
+    rms = float(np.sqrt(0.5 * ((r[0] ** 2 + r[1] ** 2) + (r[2] ** 2 + r[3] ** 2))))
+    return X, rms
+
+
+def epipolar_height_line(p2: np.ndarray, ref, w_base: float, heights,
+                         p1: np.ndarray | None = None) -> np.ndarray:
+    """Pixels on Photo 2 (camera `p2`) traced by a point at heights `heights` (mm above `w_base`).
+
+    - When `p1` is None (Photo 1 is a near-top-view homography): `ref` is plate (u, v) in mm, and the curve traces
+      the vertical line `(u, v, w_base + H)` in Photo 2.
+    - When `p1` is given (Photo 1 is a calibrated 3D view): `ref` is the Photo 1 pixel `(x1, y1)`, and for each
+      height `H` the point `(u(H), v(H), w_base + H)` along Photo 1's viewing ray is projected into Photo 2 — the
+      exact epipolar line parameterized by physical height H (mm)."""
+    hs = np.asarray(heights, float).ravel()
+    pts3d = np.empty((len(hs), 3), float)
+    if p1 is None:
+        u, v = float(ref[0]), float(ref[1])
+        pts3d[:, 0] = u
+        pts3d[:, 1] = v
+        pts3d[:, 2] = w_base + hs
+    else:
+        px1 = [(float(ref[0]), float(ref[1]))]
+        for i, h in enumerate(hs):
+            w = w_base + float(h)
+            uv = apply_homography(np.linalg.inv(plane_homography(p1, w)), px1)[0]
+            pts3d[i] = (uv[0], uv[1], w)
+    return project(p2, pts3d)
+
+
+def solve_sample_from_two_views(h1: np.ndarray, box1_rect: Rect, p2: np.ndarray, top_px2,
+                                w_base: float, p1: np.ndarray | None = None) -> dict:
+    """Measure unknown sample height H (mm above `w_base`) and parallax-corrected plate rectangle from two views.
+
+    - `h1`: Photo 1 plate-at-riser -> pixel homography (3 x 3).
+    - `box1_rect`: `(u0, v0, u1, v1)` drawn on Photo 1 (at the riser-top plane `w_base`).
+    - `p2`: Photo 2 camera matrix (3 x 4, oblique view).
+    - `top_px2`: `(x2, y2)` pixel clicked on the same sample's top surface centre in Photo 2.
+    - `p1`: optional Photo 1 camera matrix (3 x 4) if Photo 1 is itself tilted; when provided, exact two-view
+      triangulation is used and the box corners from Photo 1 are re-projected to `w = w_base + H`.
+
+    Returns dict with `u`, `v`, `length`, `width`, `height`, `rect`, `rms_px`."""
+    u0, v0, u1, v1 = box1_rect
+    uc, vc = 0.5 * (u0 + u1), 0.5 * (v0 + v1)
+    top_px2 = np.asarray(top_px2, float).reshape(2)
+    box1_px = apply_homography(h1, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
+    center_px1 = apply_homography(h1, [(uc, vc)])[0]
+
+    if p1 is not None:
+        xyz, rms = triangulate_point(p1, center_px1, p2, top_px2)
+        h_val = float(xyz[2] - w_base)
+        # Re-project Photo 1 box corners onto the true height plane w = w_base + H
+        h_true = plane_homography(p1, w_base + max(h_val, 0.0))
+        uv_true = apply_homography(np.linalg.inv(h_true), box1_px)
+        nu0, nv0 = float(uv_true[:, 0].min()), float(uv_true[:, 1].min())
+        nu1, nv1 = float(uv_true[:, 0].max()), float(uv_true[:, 1].max())
+        return {
+            "u": float(0.5 * (nu0 + nu1)),
+            "v": float(0.5 * (nv0 + nv1)),
+            "length": float(nu1 - nu0),
+            "width": float(nv1 - nv0),
+            "height": h_val,
+            "rect": (nu0, nv0, nu1, nv1),
+            "rms_px": rms,
+        }
+
+    # Photo 1 is near-top-view (no P1): optimize height H >= -0.5 along vertical line (uc, vc, w_base + H) in P2
+    def err_vec(h_mm: float) -> np.ndarray:
+        return project(p2, [(uc, vc, w_base + h_mm)])[0] - top_px2
+
+    # Coarse grid search over [-0.5, 12.0] mm followed by Gauss-Newton refinement
+    grid = np.linspace(-0.5, 12.0, 251)
+    pts2 = project(p2, np.column_stack([np.full_like(grid, uc), np.full_like(grid, vc), w_base + grid]))
+    h_val = float(grid[int(np.argmin(np.sum((pts2 - top_px2) ** 2, axis=1)))])
+    for _ in range(12):
+        r = err_vec(h_val)
+        j = (err_vec(h_val + 1e-5) - r) / 1e-5
+        denom = float(j @ j)
+        if denom < 1e-12:
+            break
+        step = -float(j @ r) / denom
+        h_val += step
+        if abs(step) < 1e-8:
+            break
+    rms = float(np.linalg.norm(err_vec(h_val)))
+    return {
+        "u": float(uc),
+        "v": float(vc),
+        "length": float(u1 - u0),
+        "width": float(v1 - v0),
+        "height": float(h_val),
+        "rect": (float(u0), float(v0), float(u1), float(v1)),
+        "rms_px": rms,
+    }

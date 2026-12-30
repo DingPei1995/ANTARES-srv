@@ -31,10 +31,9 @@ from ._qt import QtCore, QtGui, QtWidgets, Signal
 from .plate_editor import cosmetic_pen, draw_plate_items
 from ..core.geometry import PlateGeometry, Rect
 from ..alignment.photo import (
-    Rectified, adjacent_pair, apply_homography, camera_matrix, check_corners, check_mirror_3d, edge_handle,
-    homography,
-    plane_homography, plate_view_bounds, rect_corners, rectify, reference_points_3d, side_edges,
-    two_corner_transform,
+    Rectified, adjacent_pair, apply_homography, camera_diagnostics, camera_matrix, check_corners, check_mirror_3d,
+    edge_handle, homography, plane_homography, plate_view_bounds, rect_corners, rectify, reference_points_3d,
+    side_edges, two_corner_transform,
 )
 
 Qt = QtCore.Qt
@@ -299,6 +298,7 @@ class PhotoRegistration(QtWidgets.QWidget):
         self.h: np.ndarray | None = None  # plate -> photo (the plane of the reference points)
         self.camera: np.ndarray | None = None  # 3 x 4 camera matrix (3D correction), None: one plane only
         self.camera_rms = 0.0  # px, residual of the clicked points with the camera model
+        self.camera_diag: dict | None = None  # tilt_deg, px_per_mm, height_shift_per_mm, ...
         self.use_3d = False  # 3D correction: points at several heights (optional, sample area of the plate only)
         self.two_corners: tuple[int, int] | None = None  # two-corner mode: indices of rect_corners (neighbours)
         self.edge_items: list[CornerItem | None] = []  # two-corner mode: the point on each side edge (None: off photo)
@@ -485,7 +485,7 @@ class PhotoRegistration(QtWidgets.QWidget):
 
     def pairs_off_top(self) -> int:
         top = self.plate.total_thickness
-        return sum(1 for p in self.pairs if p.done and abs(p.w - top) > 1e-6)
+        return sum(1 for p in self.pairs if p.done and abs(p.w - top) >= 1.5)
 
     def pair_instruction(self) -> str | None:
         """Photo at an angle, once the four corners are placed: what to do with the point pairs (None: enough)."""
@@ -839,6 +839,7 @@ class PhotoRegistration(QtWidgets.QWidget):
     # -- registration --------------------------------------------------------------
     def _registration_changed(self) -> None:
         self.rectified, self.h, self.camera, self.error = None, None, None, ""
+        self.camera_diag = None
         self.fit_rms, self.fit_residuals = 0.0, None
         self.pair_residuals, self.camera_note = [], ""
         if len(self.corners) < len(self.ref_points):
@@ -872,32 +873,44 @@ class PhotoRegistration(QtWidgets.QWidget):
         self.changed.emit()
 
     def _fit_camera(self, ref, pts) -> None:
-        """Photo at an angle: the camera model from the corners and the finished pairs (when at least
-        MIN_PAIRS_OFF_TOP of them are off the riser top); otherwise the corners' plane only (camera_note says why)."""
+        """Photo at an angle: the 7-DOF zoom-invariant camera model from the corners and the finished pairs
+        (when at least MIN_PAIRS_OFF_TOP of them are >= 1.5 mm off the riser top); otherwise the corners' plane only."""
         if self.pairs_off_top() < MIN_PAIRS_OFF_TOP:
             self.camera_note = (f"3D correction: {self.pairs_off_top()} of {MIN_PAIRS_OFF_TOP} plate corners paired so "
-                                "far; until then the riser top plane only (other heights are not corrected).")
+                                "far (at least 1.5 mm below the riser top, e.g. back plate or riser base); until then "
+                                "the riser top plane only (other heights are not corrected).")
             return
         pairs = self.pair_list()
         xyz = [(u, v, w) for (u, v), w in zip(ref, self.ref_heights)] + [p for _, p, _ in pairs]
         px = list(pts) + [x for _, _, x in pairs]
+        size = (int(self.photo.shape[1]), int(self.photo.shape[0])) if self.photo is not None else None
         try:
-            self.camera, self.camera_rms, res = camera_matrix(xyz, px)
+            self.camera, self.camera_rms, res = camera_matrix(xyz, px, image_size=size)
             check_mirror_3d(self.camera, self.ref_heights[0])
         except ValueError as exc:
             self.camera = None
+            self.camera_diag = None
             self.camera_note = f"3D correction not possible: {exc} Until then the riser top plane only."
             return
         self.pair_residuals = [float(r) for r in res[len(ref):]]
+        self.camera_diag = camera_diagnostics(self.camera, xyz, px, w_ref=self.ref_heights[0])
         self.h = plane_homography(self.camera, self.ref_heights[0])  # the sample-area plane
 
-    def photo_to_plate(self, x: float, y: float) -> tuple[float, float]:
-        u, v = apply_homography(np.linalg.inv(self.h), [(x, y)])[0]
+    def plane_homography_at(self, height: float = 0.0) -> np.ndarray | None:
+        """Plate (u, v) at `height` mm above the riser top -> photo pixels (equals `self.h` when 2D)."""
+        if self.camera is not None:
+            return plane_homography(self.camera, self.ref_heights[0] + float(height))
+        return self.h
+
+    def photo_to_plate(self, x: float, y: float, height: float = 0.0) -> tuple[float, float]:
+        h = self.plane_homography_at(height)
+        u, v = apply_homography(np.linalg.inv(h), [(x, y)])[0]
         return float(u), float(v)
 
     # -- photo overlay: plate model + shapes given by the dialog --------------------
     def set_photo_overlay(self, shapes) -> None:
-        """Shapes drawn on the photo: [(plate points, colour, width), …], besides the plate model."""
+        """Shapes drawn on the photo: [(plate points, colour, width), …] or [(plate points, colour, width, height_mm), …]
+        to draw 3D prisms when the camera model is active."""
         self._overlay_shapes = list(shapes)
         self._redraw_photo_overlay()
 
@@ -907,18 +920,53 @@ class PhotoRegistration(QtWidgets.QWidget):
         self._photo_overlay = []
         if self.h is None:
             return
-        # with the 3D correction the back plate outline is drawn at its own height (its top face)
+        # with the 3D correction the back plate outline is drawn at its own height (its top face, plus faint bottom)
         base = (plane_homography(self.camera, self.plate.base_thickness) if self.camera is not None else self.h)
-        model = [(self.plate.outline(), COLOR_MODEL, 1.5, base)]
-        model += [([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], COLOR_MODEL, 1.5, self.h)
+        model = [(self.plate.outline(), COLOR_MODEL, 1.5, base, Qt.SolidLine)]
+        if self.camera is not None:
+            bottom = plane_homography(self.camera, 0.0)
+            model.append((self.plate.outline(), QtGui.QColor(0, 180, 255, 110), 1.0, bottom, Qt.DashLine))
+        model += [([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], COLOR_MODEL, 1.5, self.h, Qt.SolidLine)
                   for u0, v0, u1, v1 in self.model_rects()]
-        for points, color, width, h in model + [(*s, self.h) for s in self._overlay_shapes]:
+        for points, color, width, h, style in model:
             q = apply_homography(h, points)
             item = self.photo_scene.addPolygon(QtGui.QPolygonF([QtCore.QPointF(x, y) for x, y in q]),
-                                               cosmetic_pen(color, width))
+                                               cosmetic_pen(color, width, style))
             item.setZValue(10)
             item.setAcceptedMouseButtons(Qt.NoButton)
             self._photo_overlay.append(item)
+        for s in self._overlay_shapes:
+            if len(s) == 4:
+                points, color, width, height = s
+            else:
+                points, color, width = s
+                height = 0.0
+            if self.camera is not None and abs(height) > 1e-4:
+                q_base = apply_homography(self.h, points)
+                q_top = apply_homography(self.plane_homography_at(height), points)
+                # Base footprint dashed, top surface solid, vertical edges connecting corners
+                base_item = self.photo_scene.addPolygon(
+                    QtGui.QPolygonF([QtCore.QPointF(x, y) for x, y in q_base]),
+                    cosmetic_pen(color, max(1.0, width * 0.6), Qt.DashLine))
+                top_item = self.photo_scene.addPolygon(
+                    QtGui.QPolygonF([QtCore.QPointF(x, y) for x, y in q_top]),
+                    cosmetic_pen(color, width, Qt.SolidLine))
+                for it in (base_item, top_item):
+                    it.setZValue(10)
+                    it.setAcceptedMouseButtons(Qt.NoButton)
+                    self._photo_overlay.append(it)
+                for (bx, by), (tx, ty) in zip(q_base, q_top):
+                    edge = self.photo_scene.addLine(bx, by, tx, ty, cosmetic_pen(color, max(1.0, width * 0.6)))
+                    edge.setZValue(10)
+                    edge.setAcceptedMouseButtons(Qt.NoButton)
+                    self._photo_overlay.append(edge)
+            else:
+                q = apply_homography(self.h, points)
+                item = self.photo_scene.addPolygon(QtGui.QPolygonF([QtCore.QPointF(x, y) for x, y in q]),
+                                                   cosmetic_pen(color, width))
+                item.setZValue(10)
+                item.setAcceptedMouseButtons(Qt.NoButton)
+                self._photo_overlay.append(item)
 
     # -- cursor read-out -----------------------------------------------------------
     def _idle_cursor_text(self) -> str:

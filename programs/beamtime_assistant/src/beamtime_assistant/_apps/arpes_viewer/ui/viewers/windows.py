@@ -2729,7 +2729,8 @@ class ContourWindow(ViewerWindow):
                      percentiles=(0.0, 100.0), gamma: float = 1.0,
                      zone: bool = True, zone_style: str = "solid",
                      show: bool = True, high_factor: float = 1.0,
-                     zone_color: str = None, zone_width: float = 0.6):
+                     zone_color: str = None, zone_width: float = 0.6,
+                     zone_labels: bool = True):
         """The slice-series figure without the dialog: what scripts and
         agents call, since the dialog is modal and would block them.
 
@@ -2760,7 +2761,8 @@ class ContourWindow(ViewerWindow):
                 percentiles=percentiles, gamma=gamma,
                 zone=self.saved_zone() if zone else None,
                 zone_style=zone_style, high_factor=high_factor,
-                zone_color=zone_color, zone_width=zone_width)
+                zone_color=zone_color, zone_width=zone_width,
+                zone_labels=zone_labels)
         except Exception as exc:
             QMessageBox.warning(self, "Slice figure", f"Could not slice it:\n{exc}")
             return None

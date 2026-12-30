@@ -1014,10 +1014,25 @@ class StagePanel(QtWidgets.QWidget):
         return text, []
 
     # -- plate photo on the riser ----------------------------------------------
+    @staticmethod
+    def _is_near_top_view(cached_photo) -> bool:
+        """True if `cached_photo` is suitable for laying flat on the riser in Stage & Optics:
+        top-view registrations always qualify; 3D oblique registrations only if tilt <= 15 deg."""
+        if not cached_photo.use_3d:
+            return True
+        if cached_photo.camera is None:
+            return False
+        from ..alignment.photo import camera_diagnostics
+        diag = camera_diagnostics(cached_photo.camera)
+        tilt = diag.get("tilt_deg", float("inf"))
+        return bool(np.isfinite(tilt) and tilt <= 15.0)
+
     def photo_choices(self) -> list:
-        """Plate photos registered for the plate in use (this run, or kept with the session opened), newest first."""
+        """Near-top-view plate photos registered for the plate in use (this run, or kept with the session opened),
+        newest first. Oblique-only photos are excluded to avoid distorted overlays."""
         from .photo_cache import PLATE, photo_cache
-        return photo_cache().of_kind(PLATE, self._layout_getter().plate.key, registered=True)
+        return [c for c in photo_cache().of_kind(PLATE, self._layout_getter().plate.key, registered=True)
+                if self._is_near_top_view(c)]
 
     def _session_riser(self):
         """The riser photo inside the session opened, if it is of the plate in use."""
@@ -1025,13 +1040,17 @@ class StagePanel(QtWidgets.QWidget):
         return r if r is not None and r.plate == self._layout_getter().plate.key else None
 
     def refresh_photo_choice(self) -> None:
-        """The tick box is grey when there is no plate photo for the plate in use (registered, or inside the
-        session opened)."""
+        """The tick box is grey (and unchecked) when there is no near-top-view plate photo for the plate in use."""
         photos = self.photo_choices()
         inside = self._session_riser()
-        self.photo_check.setEnabled(bool(photos) or inside is not None)
-        if photos or inside is not None:
-            name = photos[0].label + " (the plate photo registered last)" if photos else \
+        available = bool(photos) or inside is not None
+        self.photo_check.setEnabled(available)
+        if not available and self.photo_check.isChecked():
+            self.photo_check.blockSignals(True)
+            self.photo_check.setChecked(False)
+            self.photo_check.blockSignals(False)
+        if available:
+            name = photos[0].label + " (the near-top-view plate photo registered last)" if photos else \
                 f"{inside.source or 'riser photo'} (kept inside the session file)"
             self.photo_check.setToolTip(
                 "Lay the plate photo on the riser in the sample plane view, resampled with the corners clicked on it,\n"
@@ -1039,8 +1058,8 @@ class StagePanel(QtWidgets.QWidget):
                 f"Photo: {name}.")
         else:
             self.photo_check.setToolTip(
-                "No registered plate photo for this plate: register one in the Samples tab (Load from photo, corners\n"
-                "clicked), or open a session saved with its photos.")
+                "No registered plate photo (top view) for this plate: register a top-view (or near-front) photo\n"
+                "in the Samples tab, or open a session saved with one. Oblique photos are not overlaid on the riser.")
 
     def riser_photo(self):
         """The plate photo resampled on the riser (core.session.RiserPhoto), whether shown or not: from the plate

@@ -43,7 +43,7 @@ from .photo_widgets import STEP_COLORS, PhotoRegistration, TwoCornerChooser, col
 from .plate_editor import COLOR_SAMPLE, cosmetic_pen
 from .wafer_presets import WaferPresetCombo
 from ..core.geometry import Device, PlateGeometry, Sample
-from ..alignment.photo import PX_PER_MM, Detection, overlap, plate_view_bounds
+from ..alignment.photo import PX_PER_MM, Detection, apply_homography, overlap, plate_view_bounds
 
 Qt = QtCore.Qt
 
@@ -201,9 +201,19 @@ class PhotoImportDialog(QtWidgets.QDialog):
         view_row.addWidget(self.find_btn)
         view_row.addWidget(self.discard_btn)
         view_row.addStretch(1)
+        self.legend_3d = QtWidgets.QLabel(
+            "<b>3D lines:</b> <span style='color:#0070c0;'>blue solid</span> = back-plate top (1.1 mm; pair points 5+ here), "
+            "<span style='color:#0099dd;'>blue dashed</span> = bottom (0 mm) &nbsp;|&nbsp; "
+            "<span style='color:#0a7a0a;'>green solid</span> = true sample / top at H, "
+            "<span style='color:#666666;'>dashed</span> = drawn H=0 projection / prism base"
+        )
+        self.legend_3d.setStyleSheet("font-size: 11px; color: #333;")
+        self.legend_3d.setWordWrap(True)
+        self.legend_3d.setVisible(not top_view)
+
         params = QtWidgets.QHBoxLayout()
         params.addWidget(self.draw_btn)
-        params.addStretch(1)
+        params.addWidget(self.legend_3d, 1)
 
         height_row = QtWidgets.QHBoxLayout()
         height_row.addWidget(QtWidgets.QLabel("<b>Samples</b> (all are added)   height H"))
@@ -311,7 +321,7 @@ class PhotoImportDialog(QtWidgets.QDialog):
         if self.source and self.reg.photo is not None:
             photo_cache().remember_registration(self.source, self.plate.key, self.reg.all_positions(),
                                                 self.reg.use_3d, self.reg.h, self.reg.two_corners,
-                                                self.reg.pair_list())
+                                                self.reg.pair_list(), camera=self.reg.camera)
 
     def done(self, result: int) -> None:
         self.remember()  # also on Cancel: the points clicked are not lost
@@ -398,7 +408,8 @@ class PhotoImportDialog(QtWidgets.QDialog):
         if self.auto_corners and len(self.reg.corners) != len(self.reg.ref_points):  # cleared, undone, another photo
             self.auto_corners = False
             self._update_found_buttons()
-        self.devices_panel.set_source(self.reg.photo, self.reg.h)
+        self.devices_panel.set_source(self.reg.photo, self.reg.h, camera=self.reg.camera,
+                                      top_w=self.plate.total_thickness)
         self._rebuild(self.detections, self._row_states())
         self._update_instruction()
 
@@ -412,8 +423,9 @@ class PhotoImportDialog(QtWidgets.QDialog):
         if self.reg.photo is None:
             text = ("Open a photo of the plate taken from straight above (sample side): you will turn it upright and "
                     "draw a box around the riser, and its corners are found." if self.top_view else
-                    "Open a photo of the plate taken at an angle (sample side): the 4 riser corners and at least 2 "
-                    "other plate corners (back plate, tab, chamfer, contact block) must be on it.")
+                    "Open a photo of the plate taken at an angle (UHV chamber or phone, sample side): the 4 riser "
+                    "corners and at least 2 other plate corners >= 1.5 mm below the riser top (back plate, riser "
+                    "base, neck junction, chamfer, or tab) must be on it.")
         elif text is None and error:
             text = error
         elif (text is not None and self.reg.camera_note and self.reg.camera_note not in text
@@ -426,8 +438,13 @@ class PhotoImportDialog(QtWidgets.QDialog):
                     + "click a box to select it, then Merge or Delete.")
             if self.reg.camera is not None:
                 worst = max(self.reg.pair_residuals, default=0.0)
-                text += (f" 3D correction: the points fit the camera model within {self.reg.camera_rms:.1f} px (rms; "
-                         f"worst corner pair {worst:.1f} px).")
+                diag = self.reg.camera_diag or {}
+                tilt = diag.get("tilt_deg", float("nan"))
+                shift = diag.get("height_shift_per_mm", float("nan"))
+                extra = (f", tilt {tilt:.1f}°, parallax {shift:.2f} mm per 1 mm of H — enter H in the table to "
+                         "correct sample positions" if math.isfinite(tilt) and math.isfinite(shift) else "")
+                text += (f" 3D correction (7-DOF physical camera): {self.reg.camera_rms:.1f} px rms "
+                         f"(worst pair {worst:.1f} px{extra}).")
             if self.reg.two_corners is not None:
                 text = self._two_corner_text() + " " + text
             if self.auto_corners:
@@ -472,10 +489,49 @@ class PhotoImportDialog(QtWidgets.QDialog):
             self.add_box(u0, v0, u1, v1)
 
     def _cursor_text(self, u: float, v: float) -> str:
-        for row, d in enumerate(self.detections):
-            if d.u0 <= u <= d.u1 and d.v0 <= v <= d.v1:
+        for row in range(len(self.detections)):
+            u0, v0, u1, v1 = self._corrected_rect(row)
+            if u0 <= u <= u1 and v0 <= v <= v1:
                 return f"in {self._name(row)}"
         return ""
+
+    # -- 3D height parallax correction ---------------------------------------------
+    def _row_height(self, row: int) -> float:
+        item = self.table.item(row, H_COL)
+        if item is not None:
+            try:
+                val = float(item.text())
+                if math.isfinite(val) and 0.0 <= val <= 20.0:
+                    return val
+            except ValueError:
+                pass
+        return float(self.height_box.value())
+
+    def _corrected_rect(self, row: int, height: float | None = None) -> tuple[float, float, float, float]:
+        """True plate rectangle (u0, v0, u1, v1) of row `row`, removing viewing-angle parallax at height H when a
+        3D camera model is active (returns the drawn riser-plane rectangle unchanged for a top view)."""
+        d = self.detections[row]
+        h_mm = self._row_height(row) if height is None else float(height)
+        if self.reg.camera is None or self.reg.h is None or abs(h_mm) < 1e-6:
+            return d.rect
+        corners = [(d.u0, d.v0), (d.u1, d.v0), (d.u1, d.v1), (d.u0, d.v1)]
+        px = apply_homography(self.reg.h, corners)
+        h_top = self.reg.plane_homography_at(h_mm)
+        uv = apply_homography(np.linalg.inv(h_top), px)
+        return float(uv[:, 0].min()), float(uv[:, 1].min()), float(uv[:, 0].max()), float(uv[:, 1].max())
+
+    def _refresh_table_coords(self) -> None:
+        """Update (x, y, L, W) cells in the table from the height-corrected rectangles."""
+        self._filling = True
+        for row in range(len(self.detections)):
+            u0, v0, u1, v1 = self._corrected_rect(row)
+            values = ((1, f"{0.5 * (u0 + u1):.2f}"), (2, f"{0.5 * (v0 + v1):.2f}"),
+                      (3, f"{u1 - u0:.2f}"), (4, f"{v1 - v0:.2f}"))
+            for col, text in values:
+                item = self.table.item(row, col)
+                if item is not None:
+                    item.setText(text)
+        self._filling = False
 
     # -- boxes ---------------------------------------------------------------------
     def _rebuild(self, old_detections: list[Detection], old_states: list) -> None:
@@ -501,20 +557,30 @@ class PhotoImportDialog(QtWidgets.QDialog):
         selected = self._selected_rows()
         shapes = []
         for row, d in enumerate(self.detections):
+            h_mm = self._row_height(row)
+            u0, v0, u1, v1 = self._corrected_rect(row, h_mm)
+            # In 3D mode, show a faint dashed outline where the sample top appeared before height parallax correction
+            if self.reg.camera is not None and abs(h_mm) > 1e-4:
+                raw_item = self.reg.plate_scene.addRect(
+                    QtCore.QRectF(d.u0, -d.v1, d.u1 - d.u0, d.v1 - d.v0),
+                    cosmetic_pen(QtGui.QColor("#777777"), 1.0, Qt.DashLine), QtGui.QBrush(Qt.NoBrush))
+                raw_item.setZValue(8)
+                raw_item.setAcceptedMouseButtons(Qt.NoButton)
+                self._plate_overlay.append(raw_item)
             pen = cosmetic_pen(COLOR_FOUND, 3 if row in selected else 1.8)
-            item = self.reg.plate_scene.addRect(QtCore.QRectF(d.u0, -d.v1, d.u1 - d.u0, d.v1 - d.v0), pen,
+            item = self.reg.plate_scene.addRect(QtCore.QRectF(u0, -v1, u1 - u0, v1 - v0), pen,
                                                 QtGui.QBrush(COLOR_SAMPLE if row in selected else Qt.NoBrush))
             item.setZValue(9)
             item.setAcceptedMouseButtons(Qt.NoButton)
             label = self.reg.plate_scene.addSimpleText(self._name(row))
             label.setFlag(QtWidgets.QGraphicsItem.ItemIgnoresTransformations)
             label.setBrush(QtGui.QBrush(QtGui.QColor("#0a6a0a")))
-            label.setPos(d.u0, -d.v1)
+            label.setPos(u0, -v1)
             label.setZValue(9)
             label.setAcceptedMouseButtons(Qt.NoButton)
             self._plate_overlay += [item, label]
-            shapes.append(([(d.u0, d.v0), (d.u1, d.v0), (d.u1, d.v1), (d.u0, d.v1)], COLOR_FOUND,
-                           3 if row in selected else 2))
+            shapes.append(([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], COLOR_FOUND,
+                           3 if row in selected else 2, h_mm))
         for dev in self.devices_panel.devices:
             dot = self.reg.plate_scene.addEllipse(-4, -4, 8, 8, cosmetic_pen("#e00000", 2))
             dot.setFlag(QtWidgets.QGraphicsItem.ItemIgnoresTransformations)
@@ -529,7 +595,9 @@ class PhotoImportDialog(QtWidgets.QDialog):
         if self.rectified is None:
             self.status.setText("")
         else:
-            self.status.setText(f"{n} sample(s) to add, {len(self.devices_panel.devices)} device(s). Click a box to "
+            extra = (" (3D parallax active: green solid = true x, y at H; dashed = apparent H=0 box)"
+                     if self.reg.camera is not None else "")
+            self.status.setText(f"{n} sample(s) to add, {len(self.devices_panel.devices)} device(s){extra}. Click a box to "
                                 "select it (Ctrl + click: several), then Merge or Delete. Positions can be refined "
                                 "afterwards in the Samples tab.")
 
@@ -582,7 +650,11 @@ class PhotoImportDialog(QtWidgets.QDialog):
 
     def select_at(self, u: float, v: float) -> None:
         """Select the (smallest) box under a click."""
-        hits = [r for r, d in enumerate(self.detections) if d.u0 <= u <= d.u1 and d.v0 <= v <= d.v1]
+        hits = []
+        for r, d in enumerate(self.detections):
+            cu0, cv0, cu1, cv1 = self._corrected_rect(r)
+            if (cu0 <= u <= cu1 and cv0 <= v <= cv1) or (d.u0 <= u <= d.u1 and d.v0 <= v <= d.v1):
+                hits.append(r)
         if not hits:
             self.table.clearSelection()
             return
@@ -627,8 +699,13 @@ class PhotoImportDialog(QtWidgets.QDialog):
         self.table.setRowCount(len(self.detections))
         names = iter(self._default_names(sum(s is None for s in states), {s[0] for s in states if s}))
         for row, d in enumerate(self.detections):
-            (u, v), (length, width) = d.center, d.size
             name, height = states[row] or (next(names), f"{self.height_box.value():.3f}")
+            try:
+                h_mm = float(height)
+            except ValueError:
+                h_mm = self.height_box.value()
+            u0, v0, u1, v1 = self._corrected_rect(row, h_mm)
+            u, v, length, width = 0.5 * (u0 + u1), 0.5 * (v0 + v1), u1 - u0, v1 - v0
             values = [name, f"{u:.2f}", f"{v:.2f}", f"{length:.2f}", f"{width:.2f}", height, ""]
             for col, text in enumerate(values):
                 item = QtWidgets.QTableWidgetItem(text)
@@ -652,6 +729,8 @@ class PhotoImportDialog(QtWidgets.QDialog):
             self._filling = True
             item.setText(f"{value:.3f}" if ok else f"{self.height_box.value():.3f}")
             self._filling = False
+            self._refresh_table_coords()
+            self._update_substrates()
         self._draw_detections()
 
     def _name(self, row: int) -> str:
@@ -663,14 +742,17 @@ class PhotoImportDialog(QtWidgets.QDialog):
         for row in range(self.table.rowCount()):
             self.table.item(row, H_COL).setText(f"{self.height_box.value():.3f}")
         self._filling = False
+        self._refresh_table_coords()
+        self._update_substrates()
+        self._draw_detections()
 
-    # -- result ------------------------------------------------------------------
     # -- devices (step 2) ---------------------------------------------------------
     def _substrates(self) -> list[tuple[str, tuple]]:
-        return [(self._name(row), d.rect) for row, d in enumerate(self.detections)]
+        return [(self._name(row), self._corrected_rect(row)) for row in range(len(self.detections))]
 
     def _update_substrates(self) -> None:
-        self.devices_panel.set_substrates(self._substrates())
+        heights = {self._name(row): self._row_height(row) for row in range(len(self.detections))}
+        self.devices_panel.set_substrates(self._substrates(), heights=heights)
 
     def _devices_of(self, row: int) -> list:
         subs = self._substrates()
@@ -693,10 +775,12 @@ class PhotoImportDialog(QtWidgets.QDialog):
         """The samples with their devices (names may still clash with existing ones: the editor makes them
         unique). Devices not on a sample are left out."""
         out = []
-        for row, d in enumerate(self.detections):
-            (u, v), (length, width) = d.center, d.size
+        for row in range(len(self.detections)):
+            h_mm = self._row_height(row)
+            u0, v0, u1, v1 = self._corrected_rect(row, h_mm)
+            u, v, length, width = 0.5 * (u0 + u1), 0.5 * (v0 + v1), u1 - u0, v1 - v0
             s = Sample(self._name(row), u=round(u, 3), v=round(v, 3), length=round(length, 3),
-                       width=round(width, 3), height=float(self.table.item(row, H_COL).text()))
+                       width=round(width, 3), height=h_mm)
             for p in self._devices_of(row):
                 dev = Device(p.name)
                 dev.set_position(s, round(p.u, 3), round(p.v, 3))

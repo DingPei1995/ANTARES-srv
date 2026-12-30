@@ -35,7 +35,7 @@ from .photo_cache import DEVICE, PLATE, photo_cache
 from .photo_widgets import CornerItem, ZoomView, array_to_qimage, read_photo, step_style
 from .plate_editor import cosmetic_pen
 from ..core.geometry import Device, Rect, Sample
-from ..alignment.photo import apply_homography, line_transform, rectify
+from ..alignment.photo import apply_homography, line_transform, plane_homography, rectify
 
 Qt = QtCore.Qt
 
@@ -84,8 +84,11 @@ class DeviceMatchPanel(QtWidgets.QWidget):
         self.fixed: list[tuple[str, float, float]] = []  # devices already placed: (name, u, v), reference points
         self.taken_names: set[str] = set()  # device names already used on the plate
         self.photo1: np.ndarray | None = None
-        self.h1: np.ndarray | None = None  # plate -> plate photo
+        self.h1: np.ndarray | None = None  # plate -> plate photo (riser plane)
+        self.camera1: np.ndarray | None = None  # optional 3 x 4 camera matrix for height-corrected crops
+        self.top_w: float = 0.0  # height of the riser top above the plate back face (mm)
         self.substrates: list[tuple[str, Rect]] = []
+        self.substrate_heights: dict[str, float] = {}
         self.photo2: np.ndarray | None = None
         self.left_line: list[CornerItem] = []  # ends A, B of the orientation line (plate view)
         self.right_line: list[CornerItem] = []  # ... and on the device photo
@@ -227,16 +230,21 @@ class DeviceMatchPanel(QtWidgets.QWidget):
         self._refresh_crop()
 
     # -- inputs from the plate photo -------------------------------------------------
-    def set_source(self, photo: np.ndarray | None, h: np.ndarray | None) -> None:
-        """The plate photo and its registration (plate -> photo)."""
+    def set_source(self, photo: np.ndarray | None, h: np.ndarray | None,
+                   camera: np.ndarray | None = None, top_w: float = 0.0) -> None:
+        """The plate photo and its registration (plate -> photo; optional 3 x 4 camera for height parallax)."""
         self.photo1, self.h1 = photo, h
+        self.camera1 = None if camera is None else np.array(camera, float)
+        self.top_w = float(top_w)
         self._crop_key = None
         self._refresh_crop()
 
-    def set_substrates(self, substrates: list[tuple[str, Rect]]) -> None:
-        """The samples found / drawn on the plate photo: (name, plate rect)."""
+    def set_substrates(self, substrates: list[tuple[str, Rect]], heights: dict[str, float] | None = None) -> None:
+        """The samples found / drawn on the plate photo: (name, plate rect), and optional {name: height_mm}."""
         current = self.current_substrate()
         self.substrates = list(substrates)
+        if heights is not None:
+            self.substrate_heights = {str(k): float(v) for k, v in heights.items()}
         names = [n for n, _ in self.substrates]
         self.substrate.blockSignals(True)
         self.substrate.clear()
@@ -265,6 +273,12 @@ class DeviceMatchPanel(QtWidgets.QWidget):
         if name in names:
             self.substrate.setCurrentIndex(names.index(name))
 
+    def _crop_homography(self, sub: tuple[str, Rect]) -> np.ndarray | None:
+        if self.camera1 is not None:
+            h_mm = self.substrate_heights.get(sub[0], 0.0)
+            return plane_homography(self.camera1, self.top_w + h_mm)
+        return self.h1
+
     def _refresh_crop(self) -> None:
         sub = self.current_substrate()
         if sub is not None and self.schematic:
@@ -283,9 +297,10 @@ class DeviceMatchPanel(QtWidgets.QWidget):
             self._crop_key = None
         else:
             bounds, px = crop_view(sub[1])
-            key = (bounds, px, id(self.photo1), self.h1.tobytes())
+            h_crop = self._crop_homography(sub)
+            key = (bounds, px, id(self.photo1), h_crop.tobytes())
             if key != self._crop_key:
-                r = rectify(self.photo1, self.h1, bounds, px)
+                r = rectify(self.photo1, h_crop, bounds, px)
                 self.crop_item.setPixmap(QtGui.QPixmap.fromImage(array_to_qimage(r.pixels)))
                 self.crop_item.setScale(1 / px)
                 self.crop_item.setPos(bounds[0], -bounds[3])
@@ -293,7 +308,9 @@ class DeviceMatchPanel(QtWidgets.QWidget):
                                                            bounds[3] - bounds[1]))
                 self.left_view.fit()
                 self._crop_key = key
-            self.left_title.setText(f"<b>Plate photo</b> around {sub[0]} (plate coordinates)")
+            extra = (f", H = {self.substrate_heights.get(sub[0], 0.0):.3f} mm 3D-corrected"
+                     if self.camera1 is not None else "")
+            self.left_title.setText(f"<b>Plate photo</b> around {sub[0]} (plate coordinates{extra})")
         self._draw()
         self.changed.emit()
 
@@ -705,9 +722,10 @@ class DeviceFromPhotoDialog(QtWidgets.QDialog):
         self.sample = sample
         self.panel = DeviceMatchPanel(schematic=True)
         self.panel.taken_names = set(taken_names)
-        self.panel.set_substrates([(sample.name, sample.bounds())])
+        self.panel.set_substrates([(sample.name, sample.bounds())], heights={sample.name: sample.height})
         self.panel.set_fixed([(d.name, *d.position(sample)) for d in sample.devices])
         self.panel.changed.connect(self._update)
+        self._plate_key = plate_key
 
         self.plate_photo = QtWidgets.QComboBox()
         self.plate_photo.addItem("none: the substrate as drawn", None)
@@ -746,10 +764,13 @@ class DeviceFromPhotoDialog(QtWidgets.QDialog):
         self._update()
 
     def _on_plate_photo(self, index: int) -> None:
+        from ..core.geometry import PLATES, STANDARD_PLATE
         c = self.plate_photo.itemData(index)
         rgb = read_photo(str(c.path), self) if c is not None else None
         self.panel.schematic = rgb is None
-        self.panel.set_source(rgb, None if rgb is None else c.h)
+        plate = PLATES.get(self._plate_key or (c.plate if c is not None else None), STANDARD_PLATE)
+        self.panel.set_source(rgb, None if rgb is None else c.h,
+                              camera=None if rgb is None else c.camera, top_w=plate.total_thickness)
 
     def _update(self) -> None:
         self.instruction.setStyleSheet(step_style(self.panel.step()))

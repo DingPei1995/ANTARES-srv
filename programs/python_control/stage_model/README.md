@@ -1,6 +1,6 @@
 # stage_model/ - stage geometry (copy)
 
-Upstream commit: DingPei1995/ANTARES-stage-alignment f68dc41 2026-12-17 Optimize riser corner detection, device matching homography, and GJK collision solver
+Upstream commit: DingPei1995/ANTARES-stage-alignment a159131 2026-12-30 Add ANTARES L4Ang0d8 angular-scale calibration support to BZ angle recommendations
 
 Copy of the core of the ANTARES-stage-alignment project (`src/quickalignment/core/`), used by the stage drawing of
 Main Chamber Positions. Only `DEFAULT_FOLDER` in `calibration.py` was changed. Re-copy when that project changes:

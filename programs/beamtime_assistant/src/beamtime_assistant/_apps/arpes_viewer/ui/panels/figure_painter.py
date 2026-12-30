@@ -906,7 +906,7 @@ class FigurePainter:
     def _draw_colorbar_below(self, painter, panel, box, scale, levels):
         """A lying colour bar under the panel -- under its tick labels and
         axis title when it has them -- centred, ``colorbar_length`` of the
-        panel's width, its ends (or its levels) at either side."""
+        panel's width, its ends (or its levels) kept inside the panel box."""
         style = self.figure.style
         tick_pt = style.tick_pt or style.font_pt
         label_pt = style.label_pt or style.font_pt
@@ -914,19 +914,30 @@ class FigurePainter:
         if panel.data.is_plot() and panel.x_labels:
             below += (1.3 * pt_to_mm(tick_pt) + 1.6 * pt_to_mm(label_pt)) * scale
         fraction = float(np.clip(getattr(panel, "colorbar_length", 1.0) or 1.0, 0.1, 1.0))
-        width = fraction * box.width()
-        strip = QRectF(box.center().x() - width / 2, box.bottom() + below, width,
-                       style.colorbar_mm * scale)
-        painter.drawImage(strip, self._colorbar_column(panel))
-        painter.setPen(self._pen(style.axis_color, style.axis_width_pt, scale))
-        painter.setBrush(Qt.NoBrush)
-        painter.drawRect(strip)
         ends = getattr(panel, "colorbar_ends", "values")
+        max_total = fraction * box.width()
+        gap = 0.6 * pt_to_mm(tick_pt) * scale
         if ends != "none":
             lo, hi = levels
             low, high = (("Low", "High") if ends == "high-low"
                          else (f"{lo:.4g}", f"{hi:.4g}"))
-            gap = 0.6 * pt_to_mm(tick_pt) * scale
+            w_low = self._markup_width(painter, low, tick_pt, scale)
+            w_high = self._markup_width(painter, high, tick_pt, scale)
+            avail = box.width() - w_low - w_high - 2.0 * gap
+            strip_w = max(min(max_total, avail), min(box.width() * 0.25, 4.0 * scale))
+            total_w = w_low + gap + strip_w + gap + w_high
+            strip_x = box.center().x() - total_w / 2.0 + w_low + gap
+            strip = QRectF(strip_x, box.bottom() + below, strip_w,
+                           style.colorbar_mm * scale)
+        else:
+            low = high = ""
+            strip = QRectF(box.center().x() - max_total / 2.0, box.bottom() + below,
+                           max_total, style.colorbar_mm * scale)
+        painter.drawImage(strip, self._colorbar_column(panel))
+        painter.setPen(self._pen(style.axis_color, style.axis_width_pt, scale))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRect(strip)
+        if ends != "none":
             baseline = strip.center().y() + 0.35 * pt_to_mm(tick_pt) * scale
             self._draw_markup(painter, strip.left() - gap, baseline, low, tick_pt,
                               scale, style.axis_color, anchor="right")

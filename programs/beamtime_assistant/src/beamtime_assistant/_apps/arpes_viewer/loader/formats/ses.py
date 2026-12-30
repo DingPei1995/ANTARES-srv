@@ -53,12 +53,14 @@ change in hv.
 
 The ``.zip``
 ------------
-SES's own map format: ``viewer.ini`` lists the regions, and each region has
-``Spectrum_<name>.bin`` (float32, energy fastest, then the slit angle, then
-the deflector), ``Spectrum_<name>.ini`` (the three axes' size, offset,
-step and label) and ``<name>.ini`` (the SES header). A zip with several
-regions lists one dataset per region. A ``.bin`` stored uncompressed is
-read in place; a compressed one is read into memory.
+SES's own map format: ``viewer.ini`` lists the regions (whitespace- or
+semicolon-separated) and each channel's ``width``/``height``/``depth``,
+offsets, deltas, labels and ``.bin`` path; ``Spectrum_<name>.ini`` may
+carry the same axis metadata beside ``<name>.ini`` (the SES header). A zip
+with one 2-D region per photon energy (as URANOS saves hv scans) opens as
+one ``kz_map``; any other multi-region zip lists one dataset per region. A
+``.bin`` stored uncompressed is read in place; a compressed one is read into
+memory.
 
 The ``.txt``
 ------------
@@ -75,6 +77,7 @@ Nothing in here imports Qt.
 from __future__ import annotations
 
 import configparser
+import io
 import os
 import re
 import struct
@@ -83,8 +86,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from arpes_viewer.loader.beamlines.antares import _resample_energy
 from arpes_viewer.loader.formats.nexus_arpes import (Dim, Layout, build_scan,
-                                        list_layout, motor_role, straighten)
+                                        list_layout, motor_role, plan_entries,
+                                        straighten)
 from arpes_viewer.loader.scan import ANGLE_UNIT, ENERGY_UNIT, KIND_LABELS, NxsScan
 from arpes_viewer.loader.registry import Loader
 
@@ -140,52 +145,59 @@ def _cstr(raw: bytes) -> str:
     return raw.split(b"\0", 1)[0].decode("latin-1").strip()
 
 
-def read_ibw(path: str) -> IgorWave:
-    """The header of a version-5 ``.ibw``. Raises ``ValueError`` on
-    anything else."""
-    with open(path, "rb") as f:
-        head = f.read(_BIN_HEADER + _WAVE_HEADER)
-        if len(head) < _BIN_HEADER + _WAVE_HEADER:
-            raise ValueError("too short for an Igor binary wave")
-        for order in "<>":
-            if struct.unpack(order + "h", head[:2])[0] == 5:
-                break
-        else:
-            raise ValueError("not a version-5 Igor binary wave")
-        (_v, _chk, wfm_size, formula_size, note_size, data_eunits_size
-         ) = struct.unpack(order + "hhiiii", head[:20])
-        dim_eunits = struct.unpack(order + "4i", head[20:36])
-        w = head[_BIN_HEADER:]
-        npnts, = struct.unpack(order + "i", w[12:16])
-        type_code, = struct.unpack(order + "h", w[16:18])
-        name = _cstr(w[28:60])
-        n_dim = struct.unpack(order + "4i", w[68:84])
-        sf_a = struct.unpack(order + "4d", w[84:116])
-        sf_b = struct.unpack(order + "4d", w[116:148])
-        data_units = _cstr(w[148:152])
-        dim_units = [_cstr(w[152 + 4 * i:156 + 4 * i]) for i in range(4)]
-        if type_code not in _IGOR_TYPES:
-            raise ValueError(f"unsupported Igor number type {type_code:#x}")
-        dtype = np.dtype(order + _IGOR_TYPES[type_code])
-        ndim = next((i for i, n in enumerate(n_dim) if n == 0), 4)
-        shape = tuple(int(n) for n in n_dim[:ndim]) or (int(npnts),)
-        if int(np.prod(shape)) != npnts:
-            raise ValueError("wave dimensions do not match its point count")
+def _read_ibw_stream(f, *, path: str = "", base_offset: int = 0) -> IgorWave:
+    """Parse a version-5 ``.ibw`` header from an open binary stream starting
+    at ``base_offset``."""
+    f.seek(base_offset)
+    head = f.read(_BIN_HEADER + _WAVE_HEADER)
+    if len(head) < _BIN_HEADER + _WAVE_HEADER:
+        raise ValueError("too short for an Igor binary wave")
+    for order in "<>":
+        if struct.unpack(order + "h", head[:2])[0] == 5:
+            break
+    else:
+        raise ValueError("not a version-5 Igor binary wave")
+    (_v, _chk, wfm_size, formula_size, note_size, data_eunits_size
+     ) = struct.unpack(order + "hhiiii", head[:20])
+    dim_eunits = struct.unpack(order + "4i", head[20:36])
+    w = head[_BIN_HEADER:]
+    npnts, = struct.unpack(order + "i", w[12:16])
+    type_code, = struct.unpack(order + "h", w[16:18])
+    name = _cstr(w[28:60])
+    n_dim = struct.unpack(order + "4i", w[68:84])
+    sf_a = struct.unpack(order + "4d", w[84:116])
+    sf_b = struct.unpack(order + "4d", w[116:148])
+    data_units = _cstr(w[148:152])
+    dim_units = [_cstr(w[152 + 4 * i:156 + 4 * i]) for i in range(4)]
+    if type_code not in _IGOR_TYPES:
+        raise ValueError(f"unsupported Igor number type {type_code:#x}")
+    dtype = np.dtype(order + _IGOR_TYPES[type_code])
+    ndim = next((i for i, n in enumerate(n_dim) if n == 0), 4)
+    shape = tuple(int(n) for n in n_dim[:ndim]) or (int(npnts),)
+    if int(np.prod(shape)) != npnts:
+        raise ValueError("wave dimensions do not match its point count")
 
-        f.seek(_BIN_HEADER + wfm_size + formula_size)
-        note = f.read(max(note_size, 0)).decode("latin-1")
-        extended = f.read(max(data_eunits_size, 0)).decode("latin-1")
-        data_units = extended.strip("\0 ") or data_units
-        units = []
-        for i in range(4):
-            text = f.read(max(dim_eunits[i], 0)).decode("latin-1").strip("\0 ")
-            units.append(text or dim_units[i])
+    f.seek(base_offset + _BIN_HEADER + wfm_size + formula_size)
+    note = f.read(max(note_size, 0)).decode("latin-1")
+    extended = f.read(max(data_eunits_size, 0)).decode("latin-1")
+    data_units = extended.strip("\0 ") or data_units
+    units = []
+    for i in range(4):
+        text = f.read(max(dim_eunits[i], 0)).decode("latin-1").strip("\0 ")
+        units.append(text or dim_units[i])
     return IgorWave(path=path, name=name, shape=shape,
                     start=tuple(sf_b[:len(shape)]),
                     delta=tuple(sf_a[:len(shape)]),
                     units=tuple(units[:len(shape)]), dtype=dtype,
-                    offset=_BIN_HEADER + _WAVE_HEADER, note=note,
-                    data_units=data_units)
+                    offset=base_offset + _BIN_HEADER + _WAVE_HEADER,
+                    note=note, data_units=data_units)
+
+
+def read_ibw(path: str) -> IgorWave:
+    """The header of a version-5 ``.ibw``. Raises ``ValueError`` on
+    anything else."""
+    with open(path, "rb") as f:
+        return _read_ibw_stream(f, path=path, base_offset=0)
 
 
 # --------------------------------------------------------------------------
@@ -325,6 +337,64 @@ def _split_label(label: str) -> tuple:
     return (label or "").strip(), ""
 
 
+_HV_POINT_KEY = re.compile(r"^(?:point|step)\s*(\d+)$", re.IGNORECASE)
+_HV_VALUE_EV = re.compile(
+    r"^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*eV\b", re.IGNORECASE)
+_HV_COL_NAMES = {
+    "photon energy", "photon_energy", "photonenergy", "hv", "hν", "hnu",
+    "excitation energy", "beamline energy", "mono", "monochromator",
+    "pgm", "pgm energy",
+}
+
+
+def _is_hv_label(label: str) -> bool:
+    name, _unit = _split_label(label)
+    folded = name.casefold().strip()
+    if not folded:
+        return False
+    if "photon" in folded or folded in _HV_COL_NAMES:
+        return True
+    return bool(re.fullmatch(r"h[vν](?:[\s_\-(]*ev\)?)?", folded))
+
+
+def _cis_photon_energies(sections: dict, count: int):
+    """Extract per-step photon energies from ``[Run Mode Information]`` when
+    a scan is a CIS / hv series (either ``Point k=<hv> eV`` entries or a
+    photon-energy column in the run-mode table)."""
+    run_lines = sections.get("Run Mode Information")
+    if not run_lines or count <= 1:
+        return None
+    run_keys = _keys(run_lines)
+    is_cis = run_keys.get("Name", "").strip().casefold() == "cis"
+    points = []
+    all_ev = True
+    for key, raw in run_keys.items():
+        match = _HV_POINT_KEY.match(key.strip())
+        if not match:
+            continue
+        idx = int(match.group(1))
+        ev_match = _HV_VALUE_EV.match(raw)
+        if ev_match:
+            points.append((idx, float(ev_match.group(1))))
+        elif is_cis:
+            val = _float(raw)
+            if val is not None:
+                all_ev = False
+                points.append((idx, val))
+    if len(points) == count and (all_ev or is_cis):
+        points.sort(key=lambda item: item[0])
+        vals = np.array([v for _, v in points], dtype=float)
+        if np.all(np.isfinite(vals)) and np.ptp(vals) > 0:
+            return vals
+    table = _run_mode_table(run_lines)
+    for col, vals in table.items():
+        folded = _fold(col)
+        if (folded in _HV_COL_NAMES or "photon" in folded) \
+                and vals.size == count and np.ptp(vals) > 0:
+            return vals.astype(float)
+    return None
+
+
 def _scan_dim(label: str, axis, table: dict, index: int = 0,
               counts: tuple = ()) -> Dim:
     """What a scanned SES dimension is, from its label -- and, for a
@@ -333,7 +403,7 @@ def _scan_dim(label: str, axis, table: dict, index: int = 0,
     first, which is the order the table lists its points in."""
     name, unit = _split_label(label)
     folded = name.casefold()
-    if "photon" in folded or folded in {"hv", "excitation energy"}:
+    if _is_hv_label(label):
         return Dim(name or "Photon energy", unit or "eV", axis,
                    "photon_energy", f"Photon energy ({ENERGY_UNIT})")
     if folded.startswith("theta") or "deflector" in folded:
@@ -355,10 +425,25 @@ def _scan_dim(label: str, axis, table: dict, index: int = 0,
     return Dim(name or "Scan", unit, axis, role, text or "")
 
 
+def _ses_section_keys(sections: dict) -> dict:
+    """The ``[SES]`` keys of a parsed note, falling back to ``[Info 1]`` /
+    ``[Info]`` when a beamline wrote an export-style header."""
+    for name in ("SES", "Info 1", "Info"):
+        keys = _keys(sections.get(name))
+        if keys:
+            return keys
+    for name, lines in sections.items():
+        if re.fullmatch(r"Info\s*\d*", name, re.IGNORECASE):
+            keys = _keys(lines)
+            if keys:
+                return keys
+    return {}
+
+
 def _info(sections: dict) -> dict:
     """The metadata worth showing, from an SES header."""
     info = {}
-    ses = _keys(sections.get("SES"))
+    ses = _ses_section_keys(sections)
     for key, value in ses.items():
         number = _float(value)
         info[f"ses.{key}"] = number if number is not None \
@@ -401,13 +486,29 @@ class _Source:
         return np.array(self._array[key], dtype=np.float32)
 
 
-def _energy(axis: np.ndarray, label: str, array: np.ndarray):
+class _ShapeSource:
+    """Metadata-only stand-in for a zip member during entry listing, so
+    compressed ``.bin`` files are not decompressed just to list a file."""
+
+    def __init__(self, shape: tuple, name: str):
+        self.shape = tuple(int(n) for n in shape)
+        self.ndim = len(self.shape)
+        self.dtype = np.dtype(np.float32)
+        self.name = name
+
+    def __getitem__(self, key):
+        return self
+
+
+def _energy(axis: np.ndarray, label: str, array, energy_scale_hint: str = ""):
     """``(energy, scale, array)``: a binding axis turned into ``E - E_F``,
     ascending, with the array's last axis flipped to match (a view)."""
     name, _unit = _split_label(label)
+    folded = name.casefold()
     axis = np.asarray(axis, dtype=float)
     scale = "kinetic"
-    if "binding" in name.casefold():
+    hint = str(energy_scale_hint or "").casefold()
+    if "binding" in folded or ("kinetic" not in folded and "binding" in hint):
         if axis.size and np.nanmedian(axis) > 0:
             axis = -axis
         scale = "binding"
@@ -419,7 +520,8 @@ def _energy(axis: np.ndarray, label: str, array: np.ndarray):
 
 def _layout(array, name, energy_axis, energy_label, angle_axis, dims,
             info) -> Layout:
-    energy, scale, array = _energy(energy_axis, energy_label, array)
+    energy, scale, array = _energy(
+        energy_axis, energy_label, array, info.get("ses.Energy Scale", ""))
     energies = None
     hv_dims = [d for d in dims if d.role == "photon_energy"]
     if scale == "binding":
@@ -429,7 +531,9 @@ def _layout(array, name, energy_axis, energy_label, angle_axis, dims,
         # axis is the first one moved by the change in hv.
         hv = hv_dims[0].axis
         energies = energy[None, :] + (hv - hv[0])[:, None]
-    return Layout(dataset=_Source(array, name),
+    dataset = array if isinstance(array, _ShapeSource) \
+        else _Source(array, name)
+    return Layout(dataset=dataset,
                   perm=tuple(range(array.ndim)), dims=dims,
                   angle=np.asarray(angle_axis, dtype=float), energy=energy,
                   facility=FACILITY, prefix=PREFIX, energy_scale=scale,
@@ -446,12 +550,15 @@ def is_ses_ibw(path: str) -> bool:
     return "[SES]" in wave.note and len(wave.shape) >= 2
 
 
-def read_layout_ibw(path: str) -> Layout:
-    wave = read_ibw(path)
+def _layout_from_wave(wave: IgorWave, array, *, name: str = None,
+                      extra_info: dict = None) -> Layout:
     if len(wave.shape) < 2:
         raise ValueError("a one-dimensional wave is not a spectrum")
     sections = parse_ses_note(wave.note)
     info = _info(sections)
+    if extra_info:
+        for k, v in extra_info.items():
+            info.setdefault(k, v)
     info["ibw.wave"] = wave.name
     table = _run_mode_table(sections.get("Run Mode Information"))
     # C order: (chunks, layers, columns, rows) -> scanned axes slowest first.
@@ -467,108 +574,565 @@ def read_layout_ibw(path: str) -> Layout:
         # the motors is an angle (One Square steps the polar against Z).
         for dim in manipulator:
             dim.role = "position"
-    return _layout(wave.array(), wave.name, wave.axis(0), wave.units[0],
+    return _layout(array, name or wave.name, wave.axis(0), wave.units[0],
                    wave.axis(1), dims, info)
+
+
+def read_layout_ibw(path: str) -> Layout:
+    wave = read_ibw(path)
+    return _layout_from_wave(wave, wave.array())
 
 
 # --------------------------------------------------------------------------
 # .zip
 # --------------------------------------------------------------------------
-def _ini(text: str) -> configparser.ConfigParser:
-    parser = configparser.ConfigParser(strict=False, interpolation=None)
+def _decode_ini(raw: bytes) -> str:
+    if raw.startswith(b"\xef\xbb\xbf"):
+        raw = raw[3:]
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")
+
+
+def _ini(text) -> configparser.ConfigParser:
+    if isinstance(text, (bytes, bytearray)):
+        text = _decode_ini(bytes(text))
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    parser = configparser.ConfigParser(strict=False, interpolation=None,
+                                       allow_no_value=True, delimiters=("=",))
     parser.optionxform = str
     parser.read_string(text)
     return parser
 
 
+def _split_ini_list(value: str) -> list:
+    """Split a ``region_list`` or ``channel_list`` value: SES separates
+    multiple entries with semicolons (``region_0;region_1``), while other
+    writers use whitespace or commas."""
+    return [tok for tok in re.split(r"[;,\s]+", (value or "").strip()) if tok]
+
+
+def _find_member(names: set, lower_map: dict, target: str,
+                 prefix: str = "") -> str | None:
+    if not target:
+        return None
+    clean = target.strip().strip('"').strip("'").replace("\\", "/")
+    while clean.startswith("./"):
+        clean = clean[2:]
+    if not clean:
+        return None
+    base = os.path.basename(clean)
+    candidates = [prefix + clean, clean] if prefix else [clean]
+    if base and base != clean:
+        candidates.extend([prefix + base, base] if prefix else [base])
+    for cand in candidates:
+        if cand in names:
+            return cand
+    for cand in candidates:
+        found = lower_map.get(cand.casefold())
+        if found is not None:
+            return found
+    return None
+
+
+@dataclass
+class _ZipRegion:
+    title: str
+    region_id: str
+    bin_member: str
+    spectrum_ini: str | None
+    ses_ini: str | None
+    channel_meta: dict
+
+
+def _find_viewer_ini(namelist: list) -> tuple:
+    """``(viewer_member, folder_prefix)`` or ``(None, "")``."""
+    if "viewer.ini" in namelist:
+        return "viewer.ini", ""
+    matches = [n for n in namelist
+               if not n.endswith("/")
+               and os.path.basename(n).casefold() == "viewer.ini"]
+    if not matches:
+        return None, ""
+    matches.sort(key=lambda n: (n.count("/"), n))
+    chosen = matches[0]
+    prefix = chosen[:-len(os.path.basename(chosen))]
+    return chosen, prefix
+
+
 def _zip_regions(z: zipfile.ZipFile) -> list:
-    """``[(region name, bin member, spectrum ini, SES ini)]``."""
-    names = set(z.namelist())
-    regions = []
-    if "viewer.ini" in names:
-        viewer = _ini(z.read("viewer.ini").decode("latin-1"))
-        for region in viewer.get("viewer", "region_list",
-                                 fallback="").split():
-            section = f"viewer.{region}"
-            if not viewer.has_section(section):
-                continue
-            title = viewer.get(section, "name", fallback=region)
-            ses_ini = viewer.get(section, "ini_path", fallback=f"{title}.ini")
-            for channel in viewer.get(section, "channel_list",
-                                      fallback="").split():
-                path = viewer.get(f"{section}.{channel}", "path",
-                                  fallback=f"Spectrum_{title}.bin")
-                if path in names:
-                    regions.append((title, path,
-                                    path[:-4] + ".ini", ses_ini))
-                    break
+    """List of :class:`_ZipRegion` entries in an SES zip."""
+    namelist = z.namelist()
+    names = set(namelist)
+    lower_map = {n.casefold(): n for n in namelist}
+    regions: list[_ZipRegion] = []
+
+    viewer_member, prefix = _find_viewer_ini(namelist)
+    if viewer_member is not None:
+        viewer = _ini(z.read(viewer_member))
+        sec_map = {s.casefold(): s for s in viewer.sections()}
+        viewer_sec = sec_map.get("viewer")
+
+        region_ids = []
+        if viewer_sec is not None:
+            region_ids.extend(_split_ini_list(
+                viewer.get(viewer_sec, "region_list", fallback="")))
+            cur = viewer.get(viewer_sec, "current_region", fallback="").strip()
+            if cur and cur not in region_ids:
+                region_ids.append(cur)
+        # Also discover any [viewer.<region>] / [viewer.<region>.<channel>]
+        # sections directly in file order (as URANOS's Zipped_data_loader does).
+        for sec in viewer.sections():
+            parts = sec.split(".")
+            if len(parts) >= 2 and parts[0].casefold() == "viewer":
+                reg = parts[1]
+                if reg and reg not in region_ids:
+                    region_ids.append(reg)
+
+        for region in region_ids:
+            reg_sec = sec_map.get(f"viewer.{region}".casefold())
+            reg_title = (viewer.get(reg_sec, "name", fallback="").strip()
+                         if reg_sec is not None else "")
+            ini_path = (viewer.get(reg_sec, "ini_path", fallback="").strip()
+                        if reg_sec is not None else "")
+
+            channel_ids = []
+            if reg_sec is not None:
+                channel_ids.extend(_split_ini_list(
+                    viewer.get(reg_sec, "channel_list", fallback="")))
+                cur_ch = viewer.get(reg_sec, "current_channel",
+                                    fallback="").strip()
+                if cur_ch and cur_ch not in channel_ids:
+                    channel_ids.append(cur_ch)
+            for sec in viewer.sections():
+                parts = sec.split(".")
+                if len(parts) == 3 and parts[0].casefold() == "viewer" \
+                        and parts[1].casefold() == region.casefold():
+                    if parts[2] and parts[2] not in channel_ids:
+                        channel_ids.append(parts[2])
+
+            reg_channels = []
+            for channel in channel_ids:
+                ch_sec = sec_map.get(f"viewer.{region}.{channel}".casefold())
+                ch_meta = ({k.strip().casefold(): (v or "").strip()
+                            for k, v in viewer.items(ch_sec)}
+                           if ch_sec is not None else {})
+                ch_name = ch_meta.get("name") or reg_title or region
+                raw_path = ch_meta.get("path", "")
+                bin_member = None
+                for cand in (raw_path, f"Spectrum_{ch_name}.bin",
+                             f"Spectrum_{reg_title}.bin" if reg_title else ""):
+                    bin_member = _find_member(names, lower_map, cand, prefix)
+                    if bin_member is not None:
+                        break
+                if bin_member is None:
+                    continue
+                reg_channels.append((channel, ch_name, bin_member, ch_meta))
+
+            multi_ch = len(reg_channels) > 1
+            for channel, ch_name, bin_member, ch_meta in reg_channels:
+                stem = os.path.splitext(os.path.basename(bin_member))[0]
+                # Resolve ses_ini first when ini_path is stated explicitly, so
+                # a region whose .bin and SES .ini share one stem (e.g.
+                # hv_0.bin + hv_0.ini) never misclassifies the SES header as a
+                # Spectrum_*.ini file.
+                ses_ini = _find_member(names, lower_map, ini_path, prefix)
+                if ses_ini == viewer_member:
+                    ses_ini = None
+
+                spec_ini = None
+                for cand in (
+                    bin_member[:-4] + ".ini"
+                    if bin_member.lower().endswith(".bin") else "",
+                    f"Spectrum_{ch_name}.ini",
+                    f"Spectrum_{reg_title}.ini" if reg_title else "",
+                ):
+                    found = _find_member(names, lower_map, cand, prefix)
+                    if found is not None and found not in (viewer_member,
+                                                           ses_ini):
+                        if ses_ini is None and not os.path.basename(
+                                found).casefold().startswith("spectrum_"):
+                            peek = _decode_ini(z.read(found))
+                            if "[SES]" in peek and "[spectrum]" not in peek.lower():
+                                ses_ini = found
+                                continue
+                        spec_ini = found
+                        break
+
+                if ses_ini is None:
+                    ses_candidates = [f"{reg_title}.ini" if reg_title else "",
+                                      f"{ch_name}.ini"]
+                    if stem.startswith("Spectrum_"):
+                        ses_candidates.append(f"{stem[len('Spectrum_'):]}.ini")
+                    if re.search(r"_\d+$", stem):
+                        ses_candidates.append(
+                            f"{re.sub(r'_\\d+$', '', stem)}.ini")
+                    for cand in ses_candidates:
+                        found = _find_member(names, lower_map, cand, prefix)
+                        if found is not None and found not in (viewer_member,
+                                                               spec_ini):
+                            ses_ini = found
+                            break
+
+                if multi_ch:
+                    title = ch_name if ch_name != reg_title \
+                        else f"{reg_title}_{channel}"
+                else:
+                    title = reg_title or ch_name or region
+                regions.append(_ZipRegion(
+                    title=title, region_id=f"{region}.{channel}",
+                    bin_member=bin_member, spectrum_ini=spec_ini,
+                    ses_ini=ses_ini, channel_meta=ch_meta))
+
     if not regions:
         for member in sorted(names):
-            match = re.fullmatch(r"Spectrum_(.+)\.bin", member)
+            base = os.path.basename(member)
+            folder = member[:-len(base)]
+            match = re.fullmatch(r"Spectrum_(.+)\.bin", base)
             if match:
-                regions.append((match.group(1), member,
-                                f"Spectrum_{match.group(1)}.ini",
-                                f"{match.group(1)}.ini"))
+                name = match.group(1)
+                spec_ini = _find_member(names, lower_map,
+                                        f"Spectrum_{name}.ini", folder)
+                ses_ini = _find_member(names, lower_map, f"{name}.ini", folder)
+                regions.append(_ZipRegion(
+                    title=name, region_id=name, bin_member=member,
+                    spectrum_ini=spec_ini, ses_ini=ses_ini, channel_meta={}))
     return regions
+
+
+def _natural_key(text: str) -> list:
+    return [int(tok) if tok.isdigit() else tok.casefold()
+            for tok in re.split(r"(\d+)", text)]
+
+
+def _zip_ibw_members(z: zipfile.ZipFile) -> list:
+    """Valid ``.ibw`` member names inside a zip, naturally sorted, ignoring
+    macOS metadata entries."""
+    out = []
+    for name in z.namelist():
+        if name.endswith("/"):
+            continue
+        parts = name.split("/")
+        if any(p == "__MACOSX" or p.startswith("._") for p in parts):
+            continue
+        if name.lower().endswith(".ibw"):
+            out.append(name)
+    out.sort(key=_natural_key)
+    return out
+
+
+def _zip_member_data_offset(path: str, item: zipfile.ZipInfo) -> int:
+    with open(path, "rb") as f:
+        f.seek(item.header_offset)
+        local = f.read(30)
+    name_len, extra_len = struct.unpack("<HH", local[26:30])
+    return item.header_offset + 30 + name_len + extra_len
+
+
+def _read_zip_ibw(path: str, z: zipfile.ZipFile, member: str,
+                  *, load_data: bool = True) -> tuple:
+    """``(IgorWave, array_or_shape_source)`` for an ``.ibw`` inside a zip."""
+    item = z.getinfo(member)
+    if item.compress_type == zipfile.ZIP_STORED:
+        data_offset = _zip_member_data_offset(path, item)
+        with open(path, "rb") as f:
+            wave = _read_ibw_stream(f, path=path, base_offset=data_offset)
+        array = (wave.array() if load_data
+                 else _ShapeSource(tuple(reversed(wave.shape)), member))
+        return wave, array
+    raw = z.read(member)
+    wave = _read_ibw_stream(io.BytesIO(raw), path="", base_offset=0)
+    c_shape = tuple(reversed(wave.shape))
+    if load_data:
+        count = int(np.prod(wave.shape))
+        array = np.frombuffer(
+            raw, dtype=wave.dtype, offset=wave.offset, count=count
+        ).reshape(c_shape)
+    else:
+        array = _ShapeSource(c_shape, member)
+    return wave, array
+
+
+def _parse_uranos_logbook(text: str) -> dict:
+    """Extract beamline metadata from a URANOS ``*_LOGBOOK.txt`` sidecar."""
+    out = {}
+    for pattern, key in (
+        (r"Average sample temperature:\s*([-+]?\d+(?:\.\d+)?)",
+         "SampleTemperature_K"),
+        (r"Average cryostat temperature:\s*([-+]?\d+(?:\.\d+)?)",
+         "uranos.cryostat_temperature_K"),
+        (r"Average pressure:\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)",
+         "uranos.pressure_mbar"),
+        (r"Monochromator energy \[eV\]:\s*([-+]?\d+(?:\.\d+)?)",
+         "photon_energy_eV"),
+        (r"Beam current \[mA\]:\s*([-+]?\d+(?:\.\d+)?)",
+         "uranos.beam_current_mA"),
+        (r"Undulator gap:\s*([-+]?\d+(?:\.\d+)?)",
+         "uranos.undulator_gap"),
+        (r"Undulator phase:\s*([-+]?\d+(?:\.\d+)?)",
+         "uranos.undulator_phase"),
+    ):
+        match = re.search(pattern, text)
+        if match:
+            out[key] = float(match.group(1))
+    return out
 
 
 def is_ses_zip(path: str) -> bool:
     if not path.lower().endswith(".zip") or not zipfile.is_zipfile(path):
         return False
     with zipfile.ZipFile(path) as z:
-        return bool(_zip_regions(z))
-
-
-def _member_array(path: str, z: zipfile.ZipFile, member: str, shape):
-    """A ``.bin`` member as float32 of ``shape``: mapped in place when it is
-    stored uncompressed, else read."""
-    item = z.getinfo(member)
-    count = int(np.prod(shape))
-    if item.compress_type == zipfile.ZIP_STORED and item.file_size == 4 * count:
-        with open(path, "rb") as f:
-            f.seek(item.header_offset)
-            local = f.read(30)
-        name_len, extra_len = struct.unpack("<HH", local[26:30])
-        offset = item.header_offset + 30 + name_len + extra_len
-        return np.memmap(path, dtype="<f4", mode="r", offset=offset,
-                         shape=shape)
-    raw = z.read(member)
-    if len(raw) < 4 * count:
-        raise ValueError(f"{member} holds {len(raw)} bytes, "
-                         f"{4 * count} expected")
-    return np.frombuffer(raw, dtype="<f4", count=count).reshape(shape)
-
-
-def read_layouts_zip(path: str) -> dict:
-    """``{region name: Layout}`` for an SES map zip."""
-    layouts = {}
-    with zipfile.ZipFile(path) as z:
-        names = set(z.namelist())
-        for title, member, spectrum_ini, ses_ini in _zip_regions(z):
-            if spectrum_ini not in names:
+        if _zip_regions(z):
+            return True
+        for member in _zip_ibw_members(z):
+            try:
+                wave, _ = _read_zip_ibw(path, z, member, load_data=False)
+            except Exception:
                 continue
-            spec = _ini(z.read(spectrum_ini).decode("latin-1"))
-            section = "spectrum" if spec.has_section("spectrum") \
-                else spec.sections()[0]
-            get = lambda key, default=None: spec.get(section, key,  # noqa: E731
-                                                      fallback=default)
-            sizes = [int(get(k, 1)) for k in ("width", "height", "depth")]
-            axes = [float(get(f"{k}offset", 0)) + float(get(f"{k}delta", 1))
-                    * np.arange(n) for k, n in zip(("width", "height",
-                                                    "depth"), sizes)]
-            labels = [get(f"{k}label", "") for k in ("width", "height",
-                                                     "depth")]
-            sections = parse_ses_note(z.read(ses_ini).decode("latin-1")) \
-                if ses_ini in names else {}
+            if "[SES]" in wave.note and len(wave.shape) >= 2:
+                return True
+    return False
+
+
+def _member_array(path: str, z: zipfile.ZipFile, member: str, shape,
+                  dtype: str = "<f4"):
+    """A ``.bin`` member as float32/float64 of ``shape``: mapped in place
+    when it is stored uncompressed, else read."""
+    item = z.getinfo(member)
+    dt = np.dtype(dtype)
+    count = int(np.prod(shape))
+    expected_bytes = dt.itemsize * count
+    if item.compress_type == zipfile.ZIP_STORED \
+            and item.file_size == expected_bytes:
+        offset = _zip_member_data_offset(path, item)
+        return np.memmap(path, dtype=dt, mode="r", offset=offset, shape=shape)
+    raw = z.read(member)
+    if len(raw) < expected_bytes:
+        raise ValueError(f"{member} holds {len(raw)} bytes, "
+                         f"{expected_bytes} expected")
+    return np.frombuffer(raw, dtype=dt, count=count).reshape(shape)
+
+
+def _zip_axis_param(meta: dict, axis: str, param: str, default):
+    for key in (f"{axis}{param}", f"{axis}_{param}"):
+        val = meta.get(key)
+        if val is not None and str(val).strip() != "":
+            return val
+    return default
+
+
+def _zip_region_meta(z: zipfile.ZipFile, region: _ZipRegion) -> dict:
+    """Merge ``[viewer.<region>.<channel>]`` with ``Spectrum_<name>.ini``
+    when present: ``Spectrum_<name>.ini`` takes precedence where non-empty,
+    while ``viewer.ini`` supplies everything when no spectrum ini exists."""
+    meta = dict(region.channel_meta)
+    if region.spectrum_ini is not None:
+        spec = _ini(z.read(region.spectrum_ini))
+        sec_map = {s.casefold(): s for s in spec.sections()}
+        sec = sec_map.get("spectrum") or (spec.sections()[0]
+                                          if spec.sections() else None)
+        if sec is not None:
+            for key, val in spec.items(sec):
+                text = (val or "").strip()
+                if text != "":
+                    meta[key.strip().casefold()] = text
+    return meta
+
+
+def read_layouts_zip(path: str, *, load_data: bool = True,
+                     only: str = None, progress=None) -> dict:
+    """``{region name: Layout}`` for an SES map, multi-region zip, or
+    zipped collection of SES ``.ibw`` files.
+
+    Pass ``load_data=False`` to read only the headers and shapes (for entry
+    listing without decompressing ``.bin`` members), or ``only=<key>`` to
+    read one region's data.
+    """
+    layouts = {}
+    seen_keys = set()
+    with zipfile.ZipFile(path) as z:
+        regions = _zip_regions(z)
+        for idx, region in enumerate(regions):
+            meta = _zip_region_meta(z, region)
+            if "width" not in meta or "height" not in meta:
+                continue
+            key = region.title
+            if key in seen_keys:
+                key = f"{region.title} ({region.region_id})"
+                n = 2
+                while key in seen_keys:
+                    key = f"{region.title} ({n})"
+                    n += 1
+            seen_keys.add(key)
+            if only is not None and key != only:
+                continue
+            if progress is not None and load_data:
+                progress(idx, len(regions), f"Reading {region.title}")
+
+            width = int(float(meta["width"]))
+            height = int(float(meta["height"]))
+            depth = int(float(meta.get("depth", 1) or 1)) or 1
+            sizes = [width, height, depth]
+            axes = [
+                float(_zip_axis_param(meta, k, "offset", 0))
+                + float(_zip_axis_param(meta, k, "delta", 1)) * np.arange(n)
+                for k, n in zip(("width", "height", "depth"), sizes)
+            ]
+            labels = [
+                str(_zip_axis_param(meta, k, "label", ""))
+                for k in ("width", "height", "depth")
+            ]
+            bpp = int(float(meta.get("byteperpoint", 4) or 4))
+            dtype = "<f8" if bpp == 8 else "<f4"
+
+            sections = (parse_ses_note(_decode_ini(z.read(region.ses_ini)))
+                        if region.ses_ini is not None else {})
             info = _info(sections)
-            info.setdefault("title", title)
-            info["zip.region"] = title
-            array = _member_array(path, z, member,
-                                  (sizes[2], sizes[1], sizes[0]))
-            dims = [_scan_dim(labels[2], axes[2], {})]
-            layouts[title] = _layout(array, member, axes[0], labels[0],
-                                     axes[1], dims, info)
+            info.setdefault("title", region.title)
+            info["zip.region"] = key
+
+            shape = (sizes[2], sizes[1], sizes[0])
+            array = (_member_array(path, z, region.bin_member, shape, dtype)
+                     if load_data else _ShapeSource(shape, region.bin_member))
+
+            run_lines = sections.get("Run Mode Information")
+            run_keys = _keys(run_lines)
+            cis_hv = (_cis_photon_energies(sections, sizes[2])
+                      if sizes[2] > 1 else None)
+            if cis_hv is not None:
+                dims = [Dim("Photon energy", "eV", cis_hv, "photon_energy",
+                            f"Photon energy ({ENERGY_UNIT})")]
+            elif sizes[2] > 1 \
+                    and run_keys.get("Name", "").strip().casefold() == "cis":
+                dims = [Dim("Photon energy", "eV", axes[2], "photon_energy",
+                            f"Photon energy ({ENERGY_UNIT})")]
+            else:
+                table = _run_mode_table(run_lines)
+                dims = [_scan_dim(labels[2], axes[2], table, 0, (sizes[2],))]
+            layouts[key] = _layout(array, region.bin_member, axes[0],
+                                   labels[0], axes[1], dims, info)
+
+        if not layouts:
+            ibw_members = _zip_ibw_members(z)
+            namelist = z.namelist()
+            names = set(namelist)
+            lower_map = {n.casefold(): n for n in namelist}
+            for idx, member in enumerate(ibw_members):
+                stem = os.path.splitext(os.path.basename(member))[0]
+                key = stem
+                if key in seen_keys:
+                    n = 2
+                    while f"{stem} ({n})" in seen_keys:
+                        n += 1
+                    key = f"{stem} ({n})"
+                seen_keys.add(key)
+                if only is not None and key != only:
+                    continue
+                if progress is not None and load_data:
+                    progress(idx, len(ibw_members),
+                             f"Reading {os.path.basename(member)}")
+                try:
+                    wave, array = _read_zip_ibw(
+                        path, z, member, load_data=load_data)
+                except Exception:
+                    continue
+                if "[SES]" not in wave.note or len(wave.shape) < 2:
+                    continue
+                extra = {"zip.region": key}
+                log_member = _find_member(
+                    names, lower_map, f"{member[:-4]}_LOGBOOK.txt")
+                if log_member is not None:
+                    extra.update(_parse_uranos_logbook(
+                        _decode_ini(z.read(log_member))))
+                layouts[key] = _layout_from_wave(
+                    wave, array, name=member, extra_info=extra)
     return layouts
+
+
+def _is_zip_photon_energy_scan(layouts: dict) -> bool:
+    """Multi-region / multi-ibw zip whose entries are 2-D cuts each taken at
+    its own photon energy (as URANOS saves hv scans)."""
+    if len(layouts) <= 1:
+        return False
+    items = list(layouts.values())
+    if not all(plan_entries(layout)[0] == "cut" for layout in items):
+        return False
+    if len({layout.angle.size for layout in items}) != 1:
+        return False
+    hv = np.array([_float(layout.info.get("photon_energy_eV")) or np.nan
+                   for layout in items], dtype=float)
+    return bool(np.all(np.isfinite(hv))
+                and np.unique(np.round(hv, 4)).size == hv.size)
+
+
+def _cut_frame(layout: Layout, count: int) -> np.ndarray:
+    """Extract a 2-D ``(angle, energy)`` slice from either a 2-D ``.ibw``
+    layout or a 3-D ``depth == 1`` zip region layout."""
+    arr = np.asarray(layout.dataset[...], dtype=np.float32)
+    while arr.ndim > 2:
+        arr = arr[0]
+    return arr[:, :count]
+
+
+def _combine_zip_hv_scan(path: str, layouts: dict) -> Layout:
+    """Stack a multi-region or multi-``.ibw`` zip's 2-D cuts into one
+    ``kz_map`` layout."""
+    items = list(layouts.values())
+    hv = np.array([float(layout.info["photon_energy_eV"]) for layout in items],
+                  dtype=float)
+    angle = np.asarray(items[0].angle, dtype=float)
+    count = min(layout.energy.size for layout in items)
+    info = dict(items[0].info)
+    info.pop("zip.region", None)
+    if info.get("ses.Sample"):
+        info["title"] = info["ses.Sample"]
+    info["ses.regions"] = len(items)
+    if any(layout.energy.size != count for layout in items):
+        info["energy_trimmed"] = (
+            f"regions cut to the {count} energy points they all have")
+
+    all_binding = all(layout.energy_scale == "binding" for layout in items)
+    if all_binding:
+        axes = [np.asarray(layout.energy[:count], dtype=float)
+                for layout in items]
+        first = axes[0]
+        step = abs(first[1] - first[0]) if first.size > 1 else 1.0
+        if all(np.max(np.abs(ax - first)) < 0.01 * step for ax in axes):
+            cube = np.stack([_cut_frame(layout, count) for layout in items])
+            energy = first
+        else:
+            low = max(float(ax.min()) for ax in axes)
+            high = min(float(ax.max()) for ax in axes)
+            if high <= low:
+                raise ValueError(
+                    "the binding-energy windows of this photon-energy scan "
+                    "do not overlap")
+            energy = low + step * np.arange(
+                int(np.floor((high - low) / step + 1e-9)) + 1)
+            cube = np.empty((len(items), angle.size, energy.size),
+                            dtype=np.float32)
+            for idx, (layout, ax) in enumerate(zip(items, axes)):
+                frame = _cut_frame(layout, count)
+                cube[idx] = _resample_energy(frame, ax, energy)
+            info["energy_resampled"] = (
+                f"spectra resampled onto their common range, "
+                f"{energy[0]:.4g} to {energy[-1]:.4g} eV")
+        energies = None
+        scale = "binding"
+    else:
+        cube = np.stack([_cut_frame(layout, count) for layout in items])
+        energies = np.stack([np.asarray(layout.energy[:count], dtype=float)
+                             for layout in items])
+        energy = energies[0]
+        scale = "kinetic"
+
+    dims = [Dim("Photon energy", "eV", hv, "photon_energy",
+                f"Photon energy ({ENERGY_UNIT})")]
+    return Layout(dataset=_Source(cube, os.path.basename(path)),
+                  perm=(0, 1, 2), dims=dims, angle=angle, energy=energy,
+                  facility=FACILITY, prefix=PREFIX, energy_scale=scale,
+                  energies=energies, info=info)
 
 
 def ses_header(path: str) -> dict:
@@ -578,14 +1142,36 @@ def ses_header(path: str) -> dict:
     if lower.endswith(".txt"):
         return text_header(path)
     if lower.endswith(".ibw"):
-        note = read_ibw(path).note
-    else:
-        with zipfile.ZipFile(path) as z:
-            names = set(z.namelist())
-            note = next((z.read(ini).decode("latin-1")
-                         for _t, _m, _s, ini in _zip_regions(z)
-                         if ini in names), "")
-    return _keys(parse_ses_note(note).get("SES"))
+        return _ses_section_keys(parse_ses_note(read_ibw(path).note))
+    with zipfile.ZipFile(path) as z:
+        seen = set()
+        for region in _zip_regions(z):
+            if region.ses_ini and region.ses_ini not in seen:
+                seen.add(region.ses_ini)
+                keys = _ses_section_keys(
+                    parse_ses_note(_decode_ini(z.read(region.ses_ini))))
+                if keys:
+                    return keys
+        # Fallback: scan any remaining .ini member other than viewer/spectrum.
+        for member in sorted(z.namelist()):
+            base = os.path.basename(member).casefold()
+            if member in seen or not base.endswith(".ini") \
+                    or base == "viewer.ini" or base.startswith("spectrum_"):
+                continue
+            keys = _ses_section_keys(
+                parse_ses_note(_decode_ini(z.read(member))))
+            if keys:
+                return keys
+        # Zipped collection of SES .ibw files (e.g. URANOS hv-scan archive).
+        for member in _zip_ibw_members(z):
+            try:
+                wave, _ = _read_zip_ibw(path, z, member, load_data=False)
+            except Exception:
+                continue
+            keys = _ses_section_keys(parse_ses_note(wave.note))
+            if keys:
+                return keys
+    return {}
 
 
 def ses_location(path: str) -> str:
@@ -730,20 +1316,26 @@ class SESLoader(Loader):
             if lower.endswith(".txt"):
                 return self._list_text(path, base)
             if lower.endswith(".zip"):
-                layouts = read_layouts_zip(path)
-                try:
-                    rows = []
-                    for region, layout in layouts.items():
-                        name = base if len(layouts) == 1 else f"{base} {region}"
-                        for row in list_layout(layout, name,
-                                               layout.info.get("title"),
-                                               layout.info.get("start_time")):
-                            row["entry"] = f"region {region}"
-                            rows.append(row)
-                    return rows
-                finally:
-                    for layout in layouts.values():
-                        self._close_memmap(layout)
+                layouts = read_layouts_zip(path, load_data=False)
+                if _is_zip_photon_energy_scan(layouts):
+                    items = list(layouts.values())
+                    hv = np.array([float(l.info["photon_energy_eV"])
+                                   for l in items], dtype=float)
+                    return [{"entry": "hv scan",
+                             "kind": KIND_LABELS["kz_map"],
+                             "name": f"{base} {hv.min():g}-{hv.max():g}eV",
+                             "title": (items[0].info.get("ses.Sample")
+                                       or items[0].info.get("title")),
+                             "start_time": items[0].info.get("start_time")}]
+                rows = []
+                for region, layout in layouts.items():
+                    name = base if len(layouts) == 1 else f"{base} {region}"
+                    for row in list_layout(layout, name,
+                                           layout.info.get("title"),
+                                           layout.info.get("start_time")):
+                        row["entry"] = f"region {region}"
+                        rows.append(row)
+                return rows
             layout = read_layout_ibw(path)
             try:
                 return list_layout(layout, base, layout.info.get("title"),
@@ -758,17 +1350,29 @@ class SESLoader(Loader):
         if lower.endswith(".txt"):
             return self._load_text(path, entry)
         if lower.endswith(".zip"):
-            layouts = read_layouts_zip(path)
-            if not layouts:
+            meta = read_layouts_zip(path, load_data=False)
+            if not meta:
                 raise ValueError(f"no SES region in {path}")
             if entry and entry.startswith("region "):
                 region = entry[len("region "):]
-                if region not in layouts:
+                if region not in meta:
                     raise KeyError(f"no dataset {entry!r} in {path}")
+                layouts = read_layouts_zip(path, load_data=True, only=region)
                 layout = layouts[region]
-            else:
-                layout = next(iter(layouts.values()))
-            return build_scan(self._own(layout), None)
+                return build_scan(self._own(layout), None)
+            if entry in (None, "", "hv scan") \
+                    and _is_zip_photon_energy_scan(meta):
+                layouts = read_layouts_zip(
+                    path, load_data=True, progress=progress)
+                try:
+                    combined = _combine_zip_hv_scan(path, layouts)
+                finally:
+                    for layout in layouts.values():
+                        self._close_memmap(layout)
+                return build_scan(self._own(combined), None)
+            first_key = next(iter(meta))
+            layouts = read_layouts_zip(path, load_data=True, only=first_key)
+            return build_scan(self._own(layouts[first_key]), None)
         layout = self._own(read_layout_ibw(path))
         try:
             return build_scan(layout, entry)

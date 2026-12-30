@@ -363,12 +363,37 @@ class AgentBridge(QTcpServer):
 
     def op_api(self, operation: str, args: dict = None):
         """Call one documented operation, ``L.<operation>(**args)``."""
+        import inspect
         from arpes_viewer.ui.common.live import _plain, operations
-        names = {name for _group, name, _m in operations()}
-        if operation not in names:
+        by_name = {name: method for _group, name, method in operations()}
+        if operation not in by_name:
             raise ValueError(f"no operation {operation!r}; see viewer_api_help")
         args = dict(args or {})
-        positional = args.pop("_args", [])
+        positional = list(args.pop("_args", []))
+        sig = inspect.signature(by_name[operation])
+        params = list(sig.parameters.values())[1:]
+        var_pos = next((p for p in params if p.kind == p.VAR_POSITIONAL), None)
+        var_kw = next((p for p in params if p.kind == p.VAR_KEYWORD), None)
+        if var_kw is not None and isinstance(args.get(var_kw.name), dict):
+            nested = dict(args.pop(var_kw.name))
+            if operation == "panel_set" and "title" in nested and "panel_title" not in args:
+                nested["panel_title"] = nested.pop("title")
+            nested.update(args)
+            args = nested
+        if var_pos is not None and var_pos.name in args and not positional:
+            extra = args.pop(var_pos.name)
+            extra_list = (list(extra) if isinstance(extra, (list, tuple))
+                          else ([] if extra is None else [extra]))
+            for p in params:
+                if p is var_pos:
+                    break
+                if p.name in args:
+                    positional.append(args.pop(p.name))
+                elif p.default is not p.empty:
+                    positional.append(p.default)
+                else:
+                    raise TypeError(f"{operation}() missing required argument {p.name!r}")
+            positional.extend(extra_list)
         with modal_guard():
             result = getattr(self.live(), operation)(*positional, **args)
         if hasattr(result, "values") and hasattr(result, "axes"):

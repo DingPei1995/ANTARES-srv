@@ -779,6 +779,7 @@ class FigureWindow(QMainWindow):
         for rect in rects:
             panel = figure.panels[rect["index"]]
             index = rect["index"]
+            (x0, x1), (y0, y1) = figure.panel_ranges(panel)
             panels.append({
                 "index": index, "letter": panel.label, "role": panel.role,
                 "kind": panel.data.kind, "name": panel.data.name,
@@ -786,13 +787,19 @@ class FigureWindow(QMainWindow):
                 "span": list(getattr(panel, "span", (1, 1))),
                 "title": panel.title, "x_label": panel.label_x(),
                 "y_label": panel.label_y(),
+                "x_range": [round(float(x0), 4), round(float(x1), 4)],
+                "y_range": [round(float(y0), 4), round(float(y1), 4)],
                 "x_names_shown": bool(figure.shows_x_labels(index)),
                 "y_names_shown": bool(figure.shows_y_labels(index)),
                 "colormap": panel.colormap, "flip": bool(panel.flip),
                 "levels": [float(v) for v in figure.panel_levels(panel)],
-                "gamma": float(panel.gamma),
+                "gamma": float(panel.gamma), "smooth": bool(panel.smooth),
+                "colorbar": bool(panel.colorbar),
+                "colorbar_position": panel.colorbar_position,
+                "colorbar_ends": panel.colorbar_ends,
                 "font_pt": float(panel.font_pt or style.font_pt),
-                "overlays": len(panel.overlays), "texts": len(panel.texts)})
+                "overlays": len(panel.overlays), "lines": len(panel.lines),
+                "arrows": len(panel.arrows), "texts": len(panel.texts)})
         return {"title": self.windowTitle(),
                 "page_mm": [round(width, 2), round(height, 2)],
                 "font_pt": style.font_pt,
@@ -801,6 +808,7 @@ class FigureWindow(QMainWindow):
                 "dpi": style.dpi, "laid_out_by_hand": figure.free,
                 "edge_labels_only": style.edge_labels_only,
                 "inner_tick_numbers": getattr(style, "inner_tick_numbers", False),
+                "shared_levels": bool(style.shared_levels),
                 "panels": panels}
 
     def render(self, path: str, dpi: int = None) -> dict:

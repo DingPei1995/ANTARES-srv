@@ -342,12 +342,23 @@ class Live:
                     skipped.append(os.path.relpath(candidate, path))
         return (found, skipped) if report else found
 
+    @staticmethod
+    def _flatten_names(names) -> list:
+        """Accept either ``("a", "b")`` or ``(["a", "b"],)``."""
+        out = []
+        for item in names:
+            if isinstance(item, (list, tuple)):
+                out.extend(item)
+            elif item is not None:
+                out.append(item)
+        return out
+
     @operation("The list")
     def select(self, *names) -> list:
         """Select these rows (and only these), as a click would; what the
         tool windows act on. Returns the names selected."""
         widget = self.A.ui.FilePathListWidget
-        keys = [self._key(n) for n in names]
+        keys = [self._key(n) for n in self._flatten_names(names)]
         widget.clearSelection()
         chosen = []
         for i in range(widget.count()):
@@ -378,8 +389,9 @@ class Live:
             raise ValueError("The experiment log is not set up yet: ask the "
                              "person to open Log format... once.")
         written = 0
-        if names:
-            keys = [self._key(n) for n in names]
+        flat = self._flatten_names(names)
+        if flat:
+            keys = [self._key(n) for n in flat]
             written += record_datasets(keys, A._log_load, quiet=True)
         if files:
             if isinstance(files, str):
@@ -419,7 +431,7 @@ class Live:
         """Take rows off the list (and drop their auto-saved copies). The
         files they were read from are not touched. Only when the person has
         asked for it."""
-        keys = [self._key(n) for n in names]
+        keys = [self._key(n) for n in self._flatten_names(names)]
         removed = [self._name(k) for k in keys]
         self.A._remove_keys(keys)
         return removed
@@ -622,8 +634,14 @@ class Live:
             raise ValueError(f"{exc}{hint}; fermi_edge_search(name) lists the "
                              f"candidate edges") from None
         self._record_edge(name, out, energy_window)
+        energy, edc = self._edc(workspace, ident, ranges)
+        span = float(energy.max() - energy.min()) if energy.size else 0.0
+        if energy_window is None and span > 0.6:
+            out["warning"] = (
+                f"energy_window was not set on a wide ({span:.2f} eV) energy "
+                f"axis; verify E_F or run fermi_edge_search first"
+            )
         if picture:
-            energy, edc = self._edc(workspace, ident, ranges)
             out["picture"] = self._edc_picture(
                 picture, energy, edc, energy_window, out["values"],
                 f"{self._name(self._key(name))}: E_F = {out['values']['ef']:.4f} eV")
@@ -665,6 +683,7 @@ class Live:
         path = native(path)
         if os.path.exists(path):
             raise FileExistsError(f"{path} exists; give a new name")
+        Live._ensure_parent(path)
         width, height, m = 760, 460, 54
         image = QImage(width, height, QImage.Format_RGB32)
         image.fill(QColor("white"))
@@ -974,11 +993,11 @@ class Live:
                 new_name: str = "", labels=None, kind=None, info=None) -> str:
         """A new row from ``values`` on ``axes`` made from row ``name``;
         ``info`` adds to the metadata."""
-        from arpes_viewer.loader.scan import NxsScan
+        from arpes_viewer.loader.scan import NxsScan, axis_slots
         from arpes_viewer.tools.processing.process import Step, record_step
         source = self._scan(name)
         kind = kind or source.kind
-        slots = source.axis_slots("array")
+        slots = axis_slots(kind, "array")
         scan = NxsScan(kind=kind, labels=dict(labels or source.labels),
                        info=record_step(dict(source.info or {}),
                                         Step(step, _plain(parameters),
@@ -1189,47 +1208,238 @@ class Live:
         return _plain(out)
 
     @operation("Processing")
+    def fit_peaks(self, name: str, along, centres, ranges=None,
+                  fit_range=None, width: float = 0.08,
+                  shape: str = "lorentzian", background: str = "linear",
+                  resolution: float = 0.0, fermi: bool = False,
+                  ef: float = 0.0, temperature: float = 30.0,
+                  weighting: str = "none") -> dict:
+        """Fit one or more peaks on a single 1-D MDC or EDC (extracted along
+        ``along``, averaged over ``ranges`` of the other axes, optionally
+        cropped to ``fit_range`` (lo, hi)). ``centres`` is a list of starting
+        peak positions (e.g. ``[-0.85, -0.64]``); ``width`` is the initial
+        FWHM (one number, or one per peak); ``shape`` is "lorentzian",
+        "gaussian" or "voigt"; ``background`` is "linear", "constant", "none"
+        or "shirley"; ``weighting`` is "none" (unweighted) or "poisson". Uses
+        the program's fit engine (``peaks.fit_line``). Returns each peak's
+        centre, centre_error, width, width_error, height and area, plus
+        ``delta`` and ``delta_error`` (|c2 - c1| and quadrature error) when
+        two peaks are fitted."""
+        from arpes_viewer.tools.spectra import peaks
+        workspace, (ident,) = self._workspace(name)
+        idx = workspace.axis_index(ident, along)
+        y, (x,) = workspace._window(ident, (idx,), ranges)
+        x = np.asarray(x, dtype=float)
+        y = np.asarray(y, dtype=float)
+        order = np.argsort(x)
+        x, y = x[order], y[order]
+        if fit_range is not None:
+            lo, hi = float(min(fit_range)), float(max(fit_range))
+            keep = (x >= lo) & (x <= hi)
+            x, y = x[keep], y[keep]
+        if isinstance(centres, (int, float, np.number)):
+            centres = [float(centres)]
+        centres = [float(c) for c in centres]
+        if not centres:
+            raise ValueError("give at least one starting peak centre in centres")
+        if isinstance(width, (list, tuple)):
+            widths = [float(w) for w in width]
+            if len(widths) != len(centres):
+                raise ValueError("width list must match length of centres")
+        else:
+            widths = [float(width)] * len(centres)
+        bands = [
+            peaks.Band(f"peak_{i + 1}", [peaks.Seed(0.0, c, w)], shape=str(shape))
+            for i, (c, w) in enumerate(zip(centres, widths))
+        ]
+        w_mode = "none" if str(weighting).lower() in ("none", "unweighted") else str(weighting)
+        settings = peaks.FitSettings(
+            background=str(background), resolution=float(resolution),
+            weighting=w_mode, fermi=bool(fermi),
+            ef=float(ef), temperature=float(temperature))
+        fit = peaks.fit_line(x, y, bands, settings, position=0.0)
+        fitted = []
+        for i, bname in enumerate(fit.names):
+            fitted.append({
+                "name": bname,
+                "centre": float(fit.centres[i]),
+                "centre_error": float(fit.centre_errors[i]),
+                "width": float(fit.widths[i]),
+                "width_error": float(fit.width_errors[i]),
+                "height": float(fit.heights[i]),
+                "area": float(fit.areas[i]),
+            })
+        out = {
+            "axis": workspace.axes(ident)[idx][1],
+            "fit_range": [float(x.min()), float(x.max())] if x.size else [],
+            "peaks": fitted,
+            "chi2": float(fit.chi2),
+            "r_squared": float(fit.r_squared),
+            "success": bool(fit.success),
+            "message": str(fit.message),
+        }
+        if len(fitted) == 2:
+            out["delta"] = float(abs(fitted[1]["centre"] - fitted[0]["centre"]))
+            out["delta_error"] = float(np.hypot(
+                fitted[0]["centre_error"], fitted[1]["centre_error"]))
+        return _plain(out)
+
+    @operation("Processing")
+    @_keeps_selection
+    def extract_cut(self, name: str, axis=0, value: float = None,
+                    half_width: float = 0.0, points=None,
+                    new_name: str = "") -> str:
+        """Extract a 2-D cut from a 3-D map (angle map, k-map or kz map) and
+        add it to the list. Two modes: (1) pass ``value`` (and optional
+        ``half_width``) along ``axis`` (0 = deflector/kx/hv -> slit cut,
+        1 = slit/ky -> deflector cut) to take a real constant-axis slice;
+        (2) pass ``points`` (a list of 2..6 ``[x, y]`` waypoints in the map's
+        first two axes) to take an arbitrary cut along a high-symmetry path.
+        Returns the new cut row's name."""
+        from arpes_viewer.tools.processing.analysis import arbitrary_cut
+        data = self.data(name)
+        cube = np.asarray(data.values, dtype=float)
+        if cube.ndim != 3:
+            raise ValueError(f"{name!r} is a {data.kind} ({cube.ndim}-D): "
+                             f"extract_cut needs a 3-D map")
+        if points is not None:
+            pts = [(float(p[0]), float(p[1])) for p in points]
+            dist, e_axis, values, joints = arbitrary_cut(
+                data.axes[0], data.axes[1], data.axes[2], cube, pts)
+            x_label = ("k // (Å⁻¹)" if data.kind in ("k_map", "kz_map_k")
+                       else "Path distance")
+            labels = {"x": x_label, "y": data.labels[2]}
+            info = {"arbitrary_cut.points": pts,
+                    "arbitrary_cut.joints": joints.tolist()}
+            tag = new_name or f"{self._name(self._key(name))} [cut]"
+            return self._derive(name, values, [dist, e_axis], "extract_cut",
+                                {"points": pts}, tag, labels=labels,
+                                kind="cut", info=info)
+        if value is None:
+            raise ValueError("give either value=<position along axis> or "
+                             "points=[[x0, y0], [x1, y1], ...]")
+        workspace, (ident,) = self._workspace(name)
+        ax_idx = workspace.axis_index(ident, axis)
+        if ax_idx == 2:
+            raise ValueError("axis 2 is energy (a constant-energy contour, not "
+                             "a dispersion cut); use axis 0 or 1")
+        slicing = np.asarray(data.axes[ax_idx], dtype=float)
+        diff = np.abs(slicing - float(value))
+        centre = int(np.argmin(diff))
+        indices = (np.flatnonzero(diff <= float(half_width) + 1e-12)
+                   if float(half_width) > 0 else np.array([centre]))
+        if indices.size == 0:
+            indices = np.array([centre])
+        block = np.take(cube, indices, axis=ax_idx)
+        frame = (np.take(block, 0, axis=ax_idx) if block.shape[ax_idx] == 1
+                 else np.nanmean(block, axis=ax_idx))
+        other_k = 1 if ax_idx == 0 else 0
+        labels = {"x": data.labels[other_k], "y": data.labels[2]}
+        info = {"extract_cut.axis": data.labels[ax_idx],
+                "extract_cut.value": float(value),
+                "extract_cut.actual": float(slicing[centre]),
+                "extract_cut.half_width": float(half_width)}
+        if ax_idx == 0 and data.kind == "map":
+            info["deflector_angle"] = float(slicing[centre])
+        tag = new_name or f"{self._name(self._key(name))} [cut {float(value):.4g}]"
+        return self._derive(name, frame, [data.axes[other_k], data.axes[2]],
+                            "extract_cut",
+                            {"axis": int(ax_idx), "value": float(value),
+                             "half_width": float(half_width)},
+                            tag, labels=labels, kind="cut", info=info)
+
+    @operation("Processing")
     @_keeps_selection
     def detector_correction(self, name: str, keystone=None, regions=None,
                             find_bad: bool = False, method: str = "smooth (harmonic)",
                             conserve: bool = True, threshold: float = 0.3,
-                            new_name: str = "") -> dict:
-        """Detector corrections (tool panel, Detector corrections), on the
-        detector's own pixels -- a cut, or every (slit, energy) slice of a
-        map or kz map: ``keystone``, four (angle, energy) corners of the
-        trapezoidal image, made a rectangle (``conserve`` keeps each line's
-        counts); ``regions``, rectangles [x0, x1, y0, y1] (angle, energy) of
-        dead or bad pixels, patched from their surroundings by ``method``
-        ("linear along x", "linear along y", "smooth (harmonic)"); or
-        ``find_bad`` to find them (pixels off their neighbourhood's median
-        by more than ``threshold``). Before a de-grid's neighbours, a k
-        conversion or a Fermi-surface correction. Returns the new row and
-        the regions patched."""
+                            new_name: str = "", angle_scale=None) -> dict:
+        """Detector corrections (tool panel, Detector corrections) on a cut,
+        map or kz map (after de-gridding if needed, before Fermi-surface
+        correction or k conversion):
+
+        - ``angle_scale``: analyzer angular scale calibration on the angle
+          axes (no intensity resampling) -- ``"auto"`` (SOLEIL ANTARES MBS A-1
+          ``L4Ang0d8`` ``Ek/Ep`` model from ``MBS.*`` metadata), ``(s_slit,
+          s_defl)``, a single float ``s_slit``, or a dict; tags ``[angle]``.
+        - ``keystone``: four ``(angle, energy)`` corners of a trapezoidal
+          image stretched to a rectangle (``conserve`` keeps each line's
+          counts); tags ``[keystone]``.
+        - ``regions``: rectangles ``[x0, x1, y0, y1]`` of dead or bad pixels
+          patched from surroundings by ``method`` (``"linear along x"``,
+          ``"linear along y"``, ``"smooth (harmonic)"``); or ``find_bad=True``
+          (pixels off their neighbourhood's median by more than
+          ``threshold``); tags ``[badpx]``.
+
+        Returns the new row, regions patched, keystone dict, and
+        ``angle_scale`` dict."""
         from arpes_viewer.tools.processing import detector
+        from arpes_viewer.tools.runtime.naming import tagged
         data = self.data(name)
         why = detector.not_on_detector(data.info)
         if why:
             raise ValueError(f"{name!r} is no longer on the detector's pixels: {why}")
         frames = detector.detector_frames(data.kind)
         x_axis, y_axis = data.axes[frames[0]], data.axes[frames[1]]
-        values = np.asarray(data.values, dtype=float)
+        energy_axis = data.axes[-1]
+        energy_label = data.labels[-1] if data.labels else ""
+        scale = detector.parse_angle_scale_spec(
+            angle_scale, data.info, energy_axis, energy_label=energy_label
+        )
         found = [detector.Region(*r) for r in (regions or [])]
+        values = None
         if find_bad:
+            values = np.asarray(data.values, dtype=float)
             mean = values if values.ndim == 2 else np.nanmean(values, axis=0)
             found += detector.find_bad_regions(mean, x_axis, y_axis,
                                                threshold=float(threshold))
         shape = detector.Keystone.from_corners(keystone) if keystone is not None else None
-        if shape is None and not found:
-            raise ValueError("nothing to correct: give keystone corners, "
-                             "regions, or find_bad=True")
-        corrected = detector.apply_to(values, data.axes, data.kind, keystone=shape,
-                                      regions=found, method=method, conserve=conserve)
+        if shape is None and not found and scale is None:
+            raise ValueError("nothing to correct: give angle_scale, keystone "
+                             "corners, regions, or find_bad=True")
+
+        if shape is not None or found:
+            if values is None:
+                values = np.asarray(data.values, dtype=float)
+            corrected = detector.apply_to(
+                values, data.axes, data.kind, keystone=shape,
+                regions=found, method=method, conserve=conserve
+            )
+        else:
+            # Angle-scale only: zero-copy on pixel intensities
+            corrected = np.asarray(data.values)
+
+        out_axes = tuple(data.axes)
+        extra_info = {}
+        axis0_role = str((data.info or {}).get("axis0.role", "angle") or "angle")
+        if scale is not None:
+            out_axes = detector.rescale_angle_axes(
+                out_axes, data.kind, scale, axis0_role=axis0_role, info=data.info
+            )
+            extra_info.update(
+                detector.angle_scale_provenance(
+                    scale, data.axes, data.kind, axis0_role=axis0_role
+                )
+            )
+
+        active = [k for k, on in (
+            ("angle", scale is not None),
+            ("keystone", shape is not None),
+            ("badpx", bool(found)),
+        ) if on]
+        tag = active[0] if len(active) == 1 else "det"
+        target_name = new_name or tagged(self._name(self._key(name)), tag)
         boxes = [[r.x0, r.x1, r.y0, r.y1] for r in found]
-        row = self._derive(name, corrected, data.axes, "detector",
-                           {"keystone": shape.as_dict() if shape else None,
-                            "regions": boxes, "method": method}, new_name)
+        row = self._derive(
+            name, corrected, out_axes, "detector",
+            {"keystone": shape.as_dict() if shape else None,
+             "regions": boxes, "method": method,
+             "angle_scale": scale.as_dict() if scale else None},
+            target_name, info=extra_info,
+        )
         return _plain({"row": row, "regions": boxes,
-                       "keystone": shape.as_dict() if shape else None})
+                       "keystone": shape.as_dict() if shape else None,
+                       "angle_scale": scale.as_dict() if scale else None})
 
     def _core_level_edc(self, name, fermi_level=None, photon_energy=None,
                         work_function=None):
@@ -1604,6 +1814,120 @@ class Live:
         if not new_name:
             record["name"] = self._chain_name(name, ef, normalise_axes, "k")
         return self._list_scan(record["scan"], record["name"])
+
+    @staticmethod
+    def _metadata_temperature(info: dict, default: float = 30.0) -> float:
+        """Read a sample temperature (K) from dataset metadata, or ``default``."""
+        import re
+        if not isinstance(info, dict):
+            return float(default)
+        for key, value in info.items():
+            kl = str(key).lower()
+            if "temp" in kl and "sensor" not in kl and "unit" not in kl:
+                try:
+                    t = float(value)
+                    if 0.1 <= t <= 1500.0:
+                        return t
+                except (TypeError, ValueError):
+                    m = re.search(r"([0-9]+(?:\.[0-9]+)?)", str(value))
+                    if m:
+                        t = float(m.group(1))
+                        if 0.1 <= t <= 1500.0:
+                            return t
+        return float(default)
+
+    @operation("Momentum")
+    @_keeps_selection
+    def batch_process_cuts(self, names, energy_window=None,
+                           temperature=None, gamma_slit_deg: float = 0.0,
+                           deflector_deg: float = 0.0,
+                           gamma_deflector_deg: float = None,
+                           azimuth_deg: float = 0.0,
+                           normalise_axes=(0, 1), geometry: str = "polar",
+                           n_k: int = None, picture_dir: str = "") -> dict:
+        """Process a batch of 2-D cut rows in one step: for each row in
+        ``names``, find the Fermi window (when ``energy_window`` is None),
+        fit the Fermi edge on raw data, and run ``cut_to_k`` with E - E_F
+        shift and ``normalise_axes`` (default ``(0, 1)``; pass None to skip
+        normalisation). ``temperature`` is a single number (K), a dict
+        ``{row_name: K}``, or None to read each row's metadata temperature
+        (default 30 K). ``picture_dir`` writes one Fermi-fit PNG per row.
+        Returns ``rows`` (the new k-space row names in order), per-row fit
+        results, ``ef_spread_meV``, and any ``warnings``."""
+        import re
+        flat = self._flatten_names(names)
+        if not flat:
+            raise ValueError("give at least one cut row name in names")
+        if picture_dir:
+            os.makedirs(native(picture_dir), exist_ok=True)
+        results = []
+        new_rows = []
+        efs = []
+        warnings = []
+        for raw_name in flat:
+            row_name = self._name(self._key(raw_name))
+            info = self._scan(row_name).info or {}
+            if isinstance(temperature, dict):
+                t_val = float(temperature.get(row_name, temperature.get(
+                    raw_name, self._metadata_temperature(info))))
+            elif temperature is not None:
+                t_val = float(temperature)
+            else:
+                t_val = self._metadata_temperature(info)
+            win = energy_window
+            if win is None:
+                search = self.fermi_edge_search(row_name, temperature=t_val,
+                                                fit=False)
+                cands = search.get("candidates") or []
+                if cands:
+                    win = cands[0]["window"]
+            pic = ""
+            if picture_dir:
+                safe = re.sub(r"[^A-Za-z0-9._-]+", "_", row_name).strip("_")
+                pic = os.path.join(native(picture_dir), f"fermi_{safe}.png")
+                if os.path.exists(pic):
+                    stem, ext = os.path.splitext(pic)
+                    n = 2
+                    while os.path.exists(f"{stem}_{n}{ext}"):
+                        n += 1
+                    pic = f"{stem}_{n}{ext}"
+            fit = self.fermi_edge(row_name, energy_window=win,
+                                  temperature=t_val, picture=pic)
+            ef = float(fit["values"]["ef"])
+            efs.append(ef)
+            if fit.get("warning"):
+                warnings.append(f"{row_name}: {fit['warning']}")
+            converted = self.cut_to_k(
+                row_name, gamma_slit_deg=gamma_slit_deg,
+                deflector_deg=deflector_deg,
+                gamma_deflector_deg=gamma_deflector_deg,
+                azimuth_deg=azimuth_deg, n_k=n_k, ef=ef,
+                normalise_axes=normalise_axes, geometry=geometry)
+            new_rows.append(converted)
+            entry = {
+                "source": row_name,
+                "row": converted,
+                "ef": round(ef, 5),
+                "ef_error": round(float(fit["errors"].get("ef", float("nan"))), 5),
+                "resolution": round(float(fit["values"].get("resolution", float("nan"))), 4),
+                "temperature": t_val,
+                "energy_window": list(win) if win is not None else None,
+            }
+            if pic:
+                entry["picture"] = fit.get("picture", pic)
+            results.append(entry)
+        spread_mev = (max(efs) - min(efs)) * 1000.0 if len(efs) > 1 else 0.0
+        if spread_mev > 5.0:
+            warnings.append(
+                f"E_F spread across cuts is {spread_mev:.1f} meV (> 5 meV); "
+                f"check photon energy, pass energy or fit windows"
+            )
+        return _plain({
+            "rows": new_rows,
+            "results": results,
+            "ef_spread_meV": round(spread_mev, 2),
+            "warnings": warnings,
+        })
 
     @operation("Momentum")
     @_keeps_selection
@@ -2310,7 +2634,8 @@ class Live:
                      percentiles=(0.0, 100.0), gamma: float = 1.0,
                      zone: bool = True, zone_style: str = "solid",
                      title: str = "", high_factor: float = 1.0,
-                     zone_color: str = None, zone_width: float = 0.6) -> dict:
+                     zone_color: str = None, zone_width: float = 0.6,
+                     zone_labels: bool = True) -> dict:
         """A page of slices through a map (Slice series figure): one panel
         per value along ``axis`` (2 = energy), each the planes within
         ``half_width``, titled with the value asked for; colour map, levels
@@ -2319,9 +2644,10 @@ class Live:
         each panel's own), gamma at creation; the row's Brillouin zone on
         constant-energy panels, in ``zone_style`` ("solid", "dashed"),
         ``zone_color`` ("#RRGGBB", or "#AARRGGBB" for a see-through line,
-        e.g. "#B8D62020") and ``zone_width`` (pt). Several maps side by
-        side: ``slice_grid``. Returns the figure in numbers (its title names
-        it for the other figure operations)."""
+        e.g. "#B8D62020"), ``zone_width`` (pt) and ``zone_labels`` (False
+        hides high-symmetry point text). Several maps side by side:
+        ``slice_grid``. Returns the figure in numbers (its title names it
+        for the other figure operations)."""
         self.select(name)
         window = self.A.open_slice_series(
             values=list(values), axis=int(axis), half_width=float(half_width),
@@ -2329,7 +2655,7 @@ class Live:
             colormap=colormap, flip=flip, percentiles=tuple(percentiles),
             gamma=float(gamma), zone=bool(zone), zone_style=zone_style,
             high_factor=float(high_factor), zone_color=zone_color,
-            zone_width=float(zone_width))
+            zone_width=float(zone_width), zone_labels=bool(zone_labels))
         return self._figure_made(window, title)
 
     @operation("Figures")
@@ -2339,14 +2665,15 @@ class Live:
                    percentiles=(0.0, 100.0), high_factor: float = 1.0,
                    gamma: float = 1.0, shared: bool = False, zone: bool = True,
                    zone_style: str = "solid", zone_color: str = None,
-                   zone_width: float = 0.6, width_mm: float = 0.0,
-                   title: str = "Slice grid") -> dict:
-        """One figure of the same slices through several maps: a column per
-        map (``names``; ``column_titles`` to name them, e.g. "LH", "LV"), a
-        row per value along ``axis`` (2 = energy) -- a polarisation or
-        temperature series. Each panel is titled "<column>, <value> <unit>";
-        colour, levels, gamma and the Brillouin zone as in
-        ``slice_series``. Returns the figure in numbers."""
+                   zone_width: float = 0.6, zone_labels: bool = True,
+                   width_mm: float = 0.0, title: str = "Slice grid") -> dict:
+        """One figure of the same slices through several 3-D maps: a column
+        per map (``names``; ``column_titles`` to name them, e.g. "LH", "LV"),
+        a row per value along ``axis`` (2 = energy) -- a polarisation or
+        temperature series of 3-D maps (for 2-D cuts, use ``figure_from``).
+        Each panel is titled "<column>, <value> <unit>"; colour, levels,
+        gamma and the Brillouin zone as in ``slice_series``. Returns the
+        figure in numbers."""
         from arpes_viewer.ui.panels.figure import FigureWindow, slice_panels
         from arpes_viewer.ui.viewers.windows import keep_alive
         if isinstance(names, str):
@@ -2357,9 +2684,15 @@ class Live:
         columns = []
         for name in names:
             key = self._key(name)
+            kind = (self.A.loaded_items.get(key) or {}).get("kind", "")
+            if kind not in ("map", "k_map", "kz_map", "kz_map_k", "Map", "k-map", "kz map", "kz map (k)"):
+                scan_kind = self._scan(name).kind
+                if scan_kind not in ("map", "k_map", "kz_map", "kz_map_k"):
+                    raise ValueError(f"{name!r} is a {scan_kind}, not a 3-D map; "
+                                     f"use figure_from(...) for 2-D cuts")
             contour = self.A.map_contour(key)
             if contour is None:
-                raise ValueError(f"{name!r} could not be opened")
+                raise ValueError(f"{name!r} could not be opened as a 3-D map")
             made_for_it = not contour.isVisible()
             try:
                 slice_axes, labels = contour.slice_axes()
@@ -2370,7 +2703,8 @@ class Live:
                     percentiles=tuple(percentiles), gamma=float(gamma),
                     zone=contour.saved_zone() if zone else None,
                     zone_style=zone_style, high_factor=float(high_factor),
-                    zone_color=zone_color, zone_width=float(zone_width))
+                    zone_color=zone_color, zone_width=float(zone_width),
+                    zone_labels=bool(zone_labels))
             finally:
                 if made_for_it and not contour.cut_windows:
                     contour.close()
@@ -2396,11 +2730,114 @@ class Live:
     @operation("Figures")
     @_keeps_selection
     def figure_from(self, *names, title: str = "") -> dict:
-        """A figure composer with these rows as panels (as "Plot as
-        figure"). Returns the figure in numbers."""
-        self.select(*names)
-        window = self.A.plot_selected_as_figure()
+        """A figure composer with these 2-D cut or curve rows as panels, in
+        the exact order given (as "Plot as figure"). Pass row names as
+        arguments or as a list ``names=[...]``; omit for a blank 4-panel
+        figure. Returns the figure in numbers."""
+        from arpes_viewer.ui.panels.figure_tools import panel_from_dataset
+        flat = self._flatten_names(names)
+        if not flat:
+            window = self.A.figure_window([])
+            return self._figure_made(window, title)
+        panels = []
+        for item in flat:
+            key = self._key(item)
+            data = self.A.load_dataset(key)
+            try:
+                if data.kind in ("map", "k_map", "kz_map", "kz_map_k"):
+                    raise ValueError(
+                        f"{self._name(key)!r} is a 3-D {data.kind}: use "
+                        f"slice_series(...) or figure_add_panel(..., value=...) "
+                        f"to place a slice of a map in a figure")
+                panels.append(panel_from_dataset(data, self._name(key)))
+            finally:
+                data.close()
+        window = self.A.figure_window(panels)
         return self._figure_made(window, title)
+
+    @operation("Figures")
+    @_keeps_selection
+    def figure_add_panel(self, title: str = "", name: str = "", axis: int = 2,
+                         value: float = None, half_width: float = 0.0,
+                         colormap: str = None, flip: bool = None,
+                         percentiles=(0.0, 100.0), gamma: float = 1.0,
+                         zone: bool = True, zone_style: str = "dashed",
+                         zone_color: str = None, zone_width: float = 0.6,
+                         zone_labels: bool = True, span=None,
+                         position: int = None, panel_title: str = "") -> dict:
+        """Add a panel to an existing figure window (or mix a 3-D map contour
+        with 2-D cuts in one figure): (1) ``name`` is a 2-D cut/curve row;
+        (2) ``name`` is a 3-D map and ``value`` gives the slice position along
+        ``axis`` (2 = energy, with ``half_width`` and saved Brillouin zone);
+        (3) ``name=""`` adds a blank XY plot panel (for scatter/error-bar
+        curves via ``panel_annotate(overlays=...)``). ``position`` inserts at
+        that index (0 = panel (a); None appends); ``span`` (rows, cols) sets
+        how many grid cells the panel takes at the next ``figure_arrange``.
+        Returns the figure in numbers."""
+        from arpes_viewer.tools.output import figure as nf
+        from arpes_viewer.ui.panels.figure_tools import (panel_from_dataset,
+                                                         slice_panels)
+        window = self._figure(title)
+        if not name:
+            panel = nf.Panel(data=nf.PanelData(
+                array=np.full((2, 2), np.nan), x=np.array([0.0, 1.0]),
+                y=np.array([0.0, 1.0]), name=panel_title or "Plot",
+                kind="stack"))
+            if panel_title:
+                panel.title = str(panel_title)
+        else:
+            key = self._key(name)
+            data = self.A.load_dataset(key)
+            try:
+                if data.kind in ("map", "k_map", "kz_map", "kz_map_k"):
+                    if value is None:
+                        raise ValueError(f"{name!r} is a 3-D {data.kind}: give "
+                                         f"value=<position along axis> to slice it")
+                    contour = self.A.map_contour(key)
+                    if contour is None:
+                        raise ValueError(f"{name!r} could not be opened")
+                    made_for_it = not contour.isVisible()
+                    try:
+                        slice_axes, labels = contour.slice_axes()
+                        panels = slice_panels(
+                            contour.full_cube(), slice_axes, labels,
+                            axis=int(axis), values=[float(value)],
+                            half_width=float(half_width),
+                            colormap=colormap or contour.colormap,
+                            flip=(contour.flip if flip is None else bool(flip)),
+                            percentiles=tuple(percentiles), gamma=float(gamma),
+                            zone=contour.saved_zone() if zone else None,
+                            zone_style=zone_style, zone_color=zone_color,
+                            zone_width=float(zone_width),
+                            zone_labels=bool(zone_labels))
+                    finally:
+                        if made_for_it and not contour.cut_windows:
+                            contour.close()
+                    panel = panels[0]
+                else:
+                    panel = panel_from_dataset(
+                        data, self._name(key),
+                        colormap=colormap or "gray",
+                        flip=bool(flip) if flip is not None else False)
+                    panel.gamma = float(gamma)
+            finally:
+                data.close()
+            if panel_title:
+                panel.title = str(panel_title)
+        if span is not None:
+            panel.span = tuple(int(v) for v in span)
+        if position is None:
+            window.figure.panels.append(panel)
+        else:
+            idx = max(0, min(int(position), len(window.figure.panels)))
+            window.figure.panels.insert(idx, panel)
+        for p in window.figure.panels:
+            p.frame = None
+        window._arranged_grid = None
+        window.figure.fit_grid()
+        window.figure.letter_panels()
+        window.refresh()
+        return window.describe()
 
     @operation("Figures")
     def figures(self) -> list:
@@ -2418,36 +2855,213 @@ class Live:
         with a picture."""
         return self._figure(title).describe()
 
+    @staticmethod
+    def _reflow_if_arranged(window, fill_height: bool = False):
+        grid = getattr(window, "_arranged_grid", None)
+        if grid is not None:
+            window.figure.arrange_grid(int(grid[0]), int(grid[1]),
+                                       fill_height=fill_height)
+
+    @staticmethod
+    def _journal_preset(journal: str):
+        """Resolve a journal preset name (e.g. 'nature_2col', 'prb_1col',
+        'slide', or a label from JOURNAL_PRESETS) to ``(width_mm, font_pt)``."""
+        from arpes_viewer.tools.output.figure import JOURNAL_PRESETS
+        aliases = {
+            "nature_1col": 0, "nature1": 0, "nature_single": 0,
+            "nature_2col": 1, "nature2": 1, "nature_double": 1,
+            "prb_1col": 2, "aps_1col": 2, "prl_1col": 2,
+            "prb_2col": 3, "aps_2col": 3, "prl_2col": 3,
+            "science_1col": 4, "science1": 4,
+            "elsevier_1col": 5, "elsevier1": 5,
+            "elsevier_2col": 6, "elsevier2": 6,
+            "slide": 7, "talk": 7,
+        }
+        key = journal.strip().lower().replace("-", "_").replace(" ", "_")
+        if key in aliases:
+            _label, w, pt = JOURNAL_PRESETS[aliases[key]]
+            return float(w), float(pt)
+        needle = journal.strip().lower()
+        for label, w, pt in JOURNAL_PRESETS:
+            if needle in label.lower():
+                return float(w), float(pt)
+        names = sorted(("nature_1col", "nature_2col", "prb_1col", "prb_2col",
+                        "science_1col", "elsevier_1col", "elsevier_2col", "slide"))
+        raise ValueError(f"unknown journal preset {journal!r}; try one of {names}")
+
     @operation("Figures")
-    def figure_style(self, title: str = "", **style) -> dict:
-        """Set the figure's style: width_mm, height_mm, font_pt, gap_x_mm,
+    def figure_style(self, title: str = "", journal: str = "", **style) -> dict:
+        """Set the figure's style: ``journal`` preset ("nature_1col",
+        "nature_2col", "prb_1col", "prb_2col", "science_1col",
+        "elsevier_1col", "elsevier_2col", "slide") sets width_mm and font_pt
+        in one step; explicit width_mm, height_mm, font_pt, gap_x_mm,
         gap_y_mm, edge_labels_only, inner_tick_numbers, shared_levels,
-        equal_aspect, panel_label_position ... (FigureStyle). Returns the
-        figure in numbers."""
+        equal_aspect, panel_label_position ... (FigureStyle) override it.
+        Returns the figure in numbers."""
         window = self._figure(title)
+        if journal:
+            w_mm, pt = self._journal_preset(journal)
+            style = {"width_mm": w_mm, "font_pt": pt, **style}
         known = set(vars(window.figure.style))
         unknown = set(style) - known
         if unknown:
             raise ValueError(f"no style {sorted(unknown)}; known: {sorted(known)}")
         for key, value in style.items():
             setattr(window.figure.style, key, value)
+        layout_keys = {"width_mm", "height_mm", "font_pt", "label_pt",
+                       "tick_pt", "panel_label_pt", "gap_x_mm", "gap_y_mm",
+                       "margin_left_mm", "margin_right_mm", "margin_top_mm",
+                       "margin_bottom_mm", "colorbar_mm", "colorbar_gap_mm",
+                       "edge_labels_only", "inner_tick_numbers",
+                       "panel_aspect", "equal_aspect"}
+        if set(style) & layout_keys:
+            self._reflow_if_arranged(
+                window, fill_height="height_mm" in style and float(style["height_mm"] or 0) > 0)
+        window.refresh()
+        return window.describe()
+
+    @staticmethod
+    def _panel_indices(window, index) -> list:
+        """Resolve ``index`` (int, list of ints, or 'all') to panel indices."""
+        count = len(window.figure.panels)
+        if isinstance(index, str) and index.strip().lower() == "all":
+            return list(range(count))
+        if isinstance(index, (list, tuple)):
+            return [int(i) for i in index]
+        return [int(index)]
+
+    @operation("Figures")
+    def panel_set(self, title: str = "", index=0, panel_title=None,
+                  **attributes) -> dict:
+        """Set attributes on panel ``index`` (an integer, a list of indices
+        such as ``[0, 1, 3, 4]``, or ``"all"``) of figure window ``title``:
+        ``panel_title`` (the heading above the panel -- a single string, or a
+        list of strings matching ``index``; do not confuse with the figure
+        window's ``title``), colormap (e.g. "blue" with flip=True for white
+        background; "RdBu_r" with flip=False or "redwhiteblue" with flip=True
+        for red=positive, blue=negative), flip, levels (lo, hi), gamma,
+        smooth, label, x_label, y_label, x_range, y_range, invert_x,
+        invert_y, colorbar, colorbar_position ("right" or "below"),
+        colorbar_ends ("values", "high-low" or "none"), colorbar_label,
+        colorbar_length, span (rows, cols), font_pt ... (figure Panel). For
+        lines, text notes, arrows or curve overlays, use ``panel_annotate``.
+        Returns the figure in numbers."""
+        window = self._figure(title)
+        targets = [window.figure.panels[i] for i in self._panel_indices(window, index)]
+        if not targets:
+            raise ValueError("no panel matched index")
+        per_panel_titles = None
+        if panel_title is not None:
+            if isinstance(panel_title, (list, tuple)):
+                if len(panel_title) != len(targets):
+                    raise ValueError(
+                        f"panel_title list has {len(panel_title)} item(s) but "
+                        f"index selected {len(targets)} panel(s)")
+                per_panel_titles = [str(t) for t in panel_title]
+            else:
+                attributes["title"] = str(panel_title)
+        per_panel_labels = None
+        if isinstance(attributes.get("label"), (list, tuple)):
+            raw_labels = attributes.pop("label")
+            if len(raw_labels) != len(targets):
+                raise ValueError(
+                    f"label list has {len(raw_labels)} item(s) but "
+                    f"index selected {len(targets)} panel(s)")
+            per_panel_labels = [str(l) for l in raw_labels]
+        known = set(vars(targets[0]))
+        unknown = set(attributes) - known
+        if unknown:
+            raise ValueError(f"no panel attribute {sorted(unknown)}; "
+                             f"known: {sorted(known)}")
+        for idx_p, panel in enumerate(targets):
+            for key, value in attributes.items():
+                setattr(panel, key, tuple(value) if isinstance(value, list) else value)
+            if per_panel_titles is not None:
+                panel.title = per_panel_titles[idx_p]
+            if per_panel_labels is not None:
+                panel.label = per_panel_labels[idx_p]
+        layout_attrs = {"title", "colorbar", "colorbar_position",
+                        "colorbar_ends", "colorbar_label", "x_label",
+                        "y_label", "span", "font_pt"}
+        if (per_panel_titles is not None) or (set(attributes) & layout_attrs):
+            self._reflow_if_arranged(window)
         window.refresh()
         return window.describe()
 
     @operation("Figures")
-    def panel_set(self, title: str = "", index: int = 0, **attributes) -> dict:
-        """Set panel ``index`` of a figure: colormap, flip, levels (lo, hi),
-        gamma, title, x_label, y_label, x_range, y_range, colorbar, span
-        (rows, cols), font_pt ... (figure Panel). Returns the figure in
-        numbers."""
+    def panel_annotate(self, title: str = "", index=0, lines=None, texts=None,
+                       arrows=None, overlays=None, clear: bool = False) -> dict:
+        """Add (or replace when ``clear=True``) publication annotations on
+        panel ``index`` (int, list of ints, or ``"all"``):
+        ``lines``: list of dicts ``{"axis": "y"|"x", "value": 0.0, "color": "#d62020", "width_pt": 0.8, "style": "dashed"|"solid", "label": ""}``;
+        ``texts``: list of dicts ``{"x": 0.0, "y": 0.0, "text": "Γ", "color": "#000000", "size_pt": 0, "anchor": "center", "bold": True}``;
+        ``arrows``: list of dicts ``{"x0": 0, "y0": 0, "x1": 1, "y1": 1, "color": "#000000", "width_pt": 0.8, "head_mm": 1.6}``;
+        ``overlays``: list of dicts ``{"xs": [...], "ys": [...], "color": "#1f4fa8", "width_pt": 0.9, "style": "solid", "marker": "o"|"s"|"", "marker_mm": 1.2, "line": True, "y_errors": [...], "x_errors": [...], "name": ""}``.
+        On a blank XY (``stack``) panel, the data extent automatically fits
+        all added overlays. Returns the figure in numbers."""
+        from arpes_viewer.tools.output import figure as nf
         window = self._figure(title)
-        panel = window.figure.panels[int(index)]
-        known = set(vars(panel))
-        unknown = set(attributes) - known
-        if unknown:
-            raise ValueError(f"no panel attribute {sorted(unknown)}")
-        for key, value in attributes.items():
-            setattr(panel, key, tuple(value) if isinstance(value, list) else value)
+        targets = [window.figure.panels[i] for i in self._panel_indices(window, index)]
+        if not targets:
+            raise ValueError("no panel matched index")
+
+        def _build(cls, items):
+            allowed = set(cls.__dataclass_fields__)
+            built = []
+            for item in items:
+                if isinstance(item, cls):
+                    built.append(item)
+                    continue
+                if not isinstance(item, dict):
+                    raise ValueError(f"each {cls.__name__} entry must be a dict")
+                bad = set(item) - allowed
+                if bad:
+                    raise ValueError(f"unknown {cls.__name__} key(s) {sorted(bad)}; "
+                                     f"allowed: {sorted(allowed)}")
+                built.append(cls(**item))
+            return built
+
+        for panel in targets:
+            if clear:
+                if lines is not None or (lines is None and texts is None
+                                         and arrows is None and overlays is None):
+                    panel.lines.clear()
+                if texts is not None or (lines is None and texts is None
+                                         and arrows is None and overlays is None):
+                    panel.texts.clear()
+                if arrows is not None or (lines is None and texts is None
+                                          and arrows is None and overlays is None):
+                    panel.arrows.clear()
+                if overlays is not None or (lines is None and texts is None
+                                            and arrows is None and overlays is None):
+                    panel.overlays.clear()
+            if lines:
+                panel.lines.extend(_build(nf.Line, lines))
+            if texts:
+                panel.texts.extend(_build(nf.TextNote, texts))
+            if arrows:
+                panel.arrows.extend(_build(nf.Arrow, arrows))
+            if overlays:
+                panel.overlays.extend(_build(nf.Overlay, overlays))
+                if panel.data.kind == "stack" and panel.overlays:
+                    xs_all, ys_all = [], []
+                    for ov in panel.overlays:
+                        xs = np.asarray(ov.xs, dtype=float)
+                        ys = np.asarray(ov.ys, dtype=float)
+                        if xs.size:
+                            xe = np.asarray(ov.x_errors, dtype=float) if ov.x_errors else np.zeros_like(xs)
+                            xs_all.extend([xs - xe, xs + xe])
+                        if ys.size:
+                            ye = np.asarray(ov.y_errors, dtype=float) if ov.y_errors else np.zeros_like(ys)
+                            ys_all.extend([ys - ye, ys + ye])
+                    if xs_all and ys_all:
+                        xa = np.concatenate(xs_all)
+                        ya = np.concatenate(ys_all)
+                        x0, x1 = float(np.nanmin(xa)), float(np.nanmax(xa))
+                        y0, y1 = float(np.nanmin(ya)), float(np.nanmax(ya))
+                        dx = 0.08 * (x1 - x0) if x1 > x0 else 0.5
+                        panel.data.x = np.array([x0 - dx, x1 + dx])
+                        panel.data.y = np.array([y0, y1 if y1 > y0 else y0 + 1.0])
         window.refresh()
         return window.describe()
 
@@ -2465,22 +3079,36 @@ class Live:
         return window.describe()
 
     @operation("Figures")
-    def figure_arrange(self, title: str = "", rows: int = 1, cols: int = 1) -> dict:
+    def figure_arrange(self, title: str = "", rows: int = 1, cols: int = 1,
+                       width_mm: float = 0.0) -> dict:
         """Put the panels on a rows x cols grid (each taking its span), the
-        page height following. Returns the figure in numbers."""
+        page height following. Optional ``width_mm`` sets the page width first.
+        Subsequent ``figure_style`` or ``panel_set`` changes automatically
+        reflow the grid. Returns the figure in numbers."""
         window = self._figure(title)
+        if width_mm and float(width_mm) > 0:
+            window.figure.style.width_mm = float(width_mm)
         window.figure.freeze()
         window.figure.arrange_grid(int(rows), int(cols))
+        window._arranged_grid = (int(rows), int(cols))
         window.refresh()
         return window.describe()
+
+    @staticmethod
+    def _ensure_parent(path: str):
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
 
     @operation("Figures")
     def figure_render(self, title: str = "", path: str = "", dpi: int = 0) -> dict:
         """Write the figure as a PNG, as it will print (not a screenshot),
-        and return its numbers. Never overwrites ``path``."""
+        and return its numbers. Creates missing parent folders; never
+        overwrites ``path``."""
         path = native(path)
         if os.path.exists(path):
             raise FileExistsError(f"{path} exists; give a new name")
+        self._ensure_parent(path)
         out = self._figure(title).render(path, dpi=int(dpi) or None)
         out["png"] = native(out.get("png"))
         return out
@@ -2488,10 +3116,12 @@ class Live:
     @operation("Figures")
     def figure_export(self, title: str = "", path: str = "") -> list:
         """Write the figure as PDF, SVG, PNG or TIFF (from the extension).
-        Never overwrites. Returns the files written."""
+        Creates missing parent folders; never overwrites. Returns the files
+        written."""
         path = native(path)
         if os.path.exists(path):
             raise FileExistsError(f"{path} exists; give a new name")
+        self._ensure_parent(path)
         fmt = os.path.splitext(path)[1].lstrip(".").lower()
         fmt = {"tiff": "tif"}.get(fmt, fmt)
         return [native(p) for p in self._figure(title).write(path, fmt)]
@@ -2501,12 +3131,13 @@ class Live:
                     with_data: bool = True) -> str:
         """Save the figure as an .afig file to open and edit again, with
         (``with_data``) the data of each panel in "data for <name>" beside
-        it -- leave that out of anything shared. Never overwrites. The window
-        keeps its title, so the other figure operations still find it by
-        the same name."""
+        it -- leave that out of anything shared. Creates missing parent
+        folders; never overwrites. The window keeps its title, so the other
+        figure operations still find it by the same name."""
         path = native(path)
         if os.path.exists(path):
             raise FileExistsError(f"{path} exists; give a new name")
+        self._ensure_parent(path)
         window = self._figure(title)
         kept = window.windowTitle()
         try:
@@ -2534,8 +3165,9 @@ class Live:
         controls are then the window's own; prefer an operation here where
         there is one."""
         from PyQt5.QtWidgets import QApplication
-        if names:
-            self.select(*names)
+        flat = self._flatten_names(names)
+        if flat:
+            self.select(*flat)
         before = set(QApplication.topLevelWidgets())
         self.A.run_list_action(action)
         QApplication.processEvents()

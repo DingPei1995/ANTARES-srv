@@ -161,6 +161,7 @@ Say: "FlakeA is 42 um off: I correct and move onto it." and make that call.
    "fermi",
    "fscorr",
    "degrid",
+   "detcorr",
    "kcut",
    "corelevel",
    "edcfit",

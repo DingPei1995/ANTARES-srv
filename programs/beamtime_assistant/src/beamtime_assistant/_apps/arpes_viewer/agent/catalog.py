@@ -95,12 +95,50 @@ def _operations():
     return operations()
 
 
+def quick_reference() -> str:
+    """Compact cheat sheet (~3 KB) of the routine ARPES workflow and most-used
+    operations, designed for small/local models with tight context budgets."""
+    return (
+        "ARPES viewer — Quick Reference (routine workflow)\n"
+        "=================================================\n"
+        "1. Load & inspect:\n"
+        "   add_files(paths='<folder>') -> rows(compact=True) -> describe(name='<row>')\n"
+        "2. Fermi level (ALWAYS fit raw data before normalising; pick a tight window):\n"
+        "   fermi_edge_search(name='<row>', temperature=15)\n"
+        "   fermi_edge(name='<row>', energy_window=[lo, hi], temperature=15, picture='<out>/ef.png')\n"
+        "3. Momentum conversion (chain ef + normalise_axes in ONE call so list stays tidy):\n"
+        "   map_to_k(name='<map>', ef=74.34, normalise_axes=[1, 2], gamma_deflector_deg=15, gamma_slit_deg=0.8, n_kx=100)\n"
+        "   cut_to_k(name='<cut>', ef=74.34, deflector_deg=22, gamma_deflector_deg=15, gamma_slit_deg=0.8, normalise_axes=[0, 1])\n"
+        "   batch_process_cuts(names=['Cut1','Cut2'], energy_window=[lo, hi], deflector_deg=22, gamma_deflector_deg=15, gamma_slit_deg=0.8)\n"
+        "4. Analysis:\n"
+        "   cut_arithmetic(name_a='LH_k', name_b='LV_k', operation='asymmetry', normalise='total')\n"
+        "   extract_cut(name='<map>', axis=0, value=22.0)  # or points=[[x0,y0],[x1,y1]]\n"
+        "   fit_peaks(name='<cut>', along='k', centres=[-0.3, 0.3], ranges={'energy': [-0.11, -0.09]}, width=0.15)\n"
+        "   bz_overlay(name='<kmap>', space_group=194, a=5.0, c=10.0, hkl=[0,0,1], azimuth_deg=30)\n"
+        "5. Publication figures (Reflows automatically after figure_arrange):\n"
+        "   Iso-energy grid: slice_series(name='<kmap>', values=[0,-0.1,-0.2,-0.3], half_width=0.02, cols=4, colormap='blue', flip=True, zone=True, zone_style='dashed', zone_color='#000000', zone_labels=False, title='Fig1')\n"
+        "   Cuts / mixed:    figure_from(names=['LH_k','LV_k','LD'], title='Fig2')\n"
+        "                    figure_add_panel(title='Fig2', name='<kmap>', axis=2, value=-0.1, zone_color='#000000', span=[2,1], position=0)\n"
+        "                    figure_arrange(title='Fig2', rows=2, cols=4, width_mm=180)\n"
+        "                    figure_style(title='Fig2', journal='nature_2col', font_pt=8)\n"
+        "                    panel_set(title='Fig2', index=[1,2], colormap='blue', flip=True, panel_title=['LH','LV'], colorbar=True, colorbar_position='below', colorbar_ends='high-low')\n"
+        "                    panel_set(title='Fig2', index=3, colormap='RdBu_r', flip=False, levels=[-0.5,0.5], panel_title='LD', colorbar=True, colorbar_position='below', colorbar_ends='high-low')\n"
+        "                    panel_annotate(title='Fig2', index=0, lines=[{'axis':'x','value':0.52,'color':'#d62020','style':'solid'}])\n"
+        "   Export:          figure_render(title='Fig2', path='<out>/Fig2.png', dpi=300)\n"
+        "                    figure_export(title='Fig2', path='<out>/Fig2.pdf')\n"
+        "Colormaps: 'blue' + flip=True -> white bg, deep blue bands; 'RdBu_r' + flip=False -> red=positive, blue=negative.\n"
+    )
+
+
 def live_reference(topic: str = "") -> str:
-    """The live operations as text: all of them one line each, one group
-    (``topic`` a group's name) or one operation in full."""
+    """The live operations as text: all of them one line each, ``"quick"``
+    for the compact small-model cheat sheet, one group (``topic`` a group's
+    name) or one operation in full."""
     from arpes_viewer.ui.common.live import GROUPS
     found = _operations()
     topic = (topic or "").strip()
+    if topic.lower() == "quick":
+        return quick_reference()
     if topic:
         for _group, name, method in found:
             if name == topic:
@@ -250,10 +288,11 @@ Results are plain dicts, lists and strings. An error says what was wrong
 | Fermi level, E - E_F | `L.fermi_edge_search(row)` (the candidate edges on that row's axis), `L.fermi_edge(row, window, picture=path)`, `L.shift_energy(row, ef)`; kz map: `L.kz_align_fermi(...)` |
 | Clean up | `L.crop`, `L.bin`, `L.normalise` (after the Fermi fit), `L.smooth`, `L.background` |
 | Second derivative, curvature, minimum gradient, symmetrise | `L.derivative`, `L.curvature`, `L.minimum_gradient`, `L.symmetrise` |
-| Dichroism, difference, ratio of two cuts | `L.cut_arithmetic(a, b, operation="asymmetry", normalise="total")` |
+| Dichroism, difference, ratio of two cuts; cut from a map | `L.cut_arithmetic(a, b, operation="asymmetry", normalise="total")`, `L.extract_cut(map, axis=0, value=...)` |
+| Single MDC/EDC peak fit | `L.fit_peaks(row, along="k", centres=[-0.8, -0.6], ranges={"energy": [-0.11, -0.09]})` |
 | To momentum | `L.cut_to_k`, `L.map_to_k` (both take `ef=` and `normalise_axes=`: one call, one row), `L.kz_to_k` (V0 from `gamma_hv`) |
 | The Brillouin zone | `L.brillouin_zone`, `L.bz_overlay(row, ...)`, `L.bz3d_picture(path, ..., labels="G, L")` |
-| A figure | `L.slice_series(row, values=...)`, several maps side by side: `L.slice_grid(rows, values=...)`; `L.figure_from(rows)`, `L.panel_set`, `L.panel_picture`, `L.figure_arrange`, `L.figure_describe`, `L.figure_render`, `L.figure_export`, `L.figure_save` |
+| A figure | `L.slice_series(row, values=...)`, several maps side by side: `L.slice_grid(rows, values=...)`; `L.figure_from(rows)`, `L.figure_add_panel`, `L.panel_set`, `L.panel_annotate`, `L.panel_picture`, `L.figure_arrange`, `L.figure_describe`, `L.figure_render`, `L.figure_export`, `L.figure_save` |
 | MDC/EDC fits, core levels, tight-binding, calculated bands, 3-D views ... | `L.tools()`, `L.run_tool(action, row)` (section 2) |
 | Anything else | `L.data(row)` + the program's functions (section 4) + `L.add(...)` |
 

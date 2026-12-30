@@ -31,6 +31,7 @@ deflector, or remounting the sample.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import re
 
 import numpy as np
 
@@ -50,6 +51,118 @@ HV_STEP = 5.0  # eV, photon energies tried when the wanted one does not work (bo
 ZONE_PLATE_HV = 95.0  # eV, the only photon energy of the zone plate
 WORK_FUNCTION = 4.5  # eV
 K0_PER_SQRT_EV = 0.5123167  # A^-1 per sqrt(eV), free-electron final state
+
+ANGLE_CALIB_VERSION = "ANTARES_MBS_L4Ang0d8_v1"
+CALIBRATED_LENS_MODES = {
+    "l4ang0d8": {
+        "display_name": "L4Ang0d8",
+        "version": ANGLE_CALIB_VERSION,
+        "R0_s": 0.4557,
+        "p_s": 1.4531,
+        "a_d": 0.7820,
+        "r_d": 0.1692,
+        "valid_R": (0.40, 1.50),
+        "eval_R_bounds": (0.20, 20.0),
+    },
+}
+_PE_RE = re.compile(r"(\d+(?:\.\d+)?)")
+
+
+@dataclass(frozen=True)
+class AnalyzerAngleScale:
+    """Analyzer angular-scale compression factors ``S = angle_meas / angle_true``.
+
+    True emission angles are ``(theta_meas / s_defl, phi_meas / s_slit)`` where
+    ``theta`` is the deflector angle and ``phi`` is the angle along the slit.
+    """
+
+    s_defl: float = 1.0
+    s_slit: float = 1.0
+    r_ek_ep: float | None = None
+    extrapolated: bool = False
+    lens_mode: str = ""
+    version: str = ""
+    pass_energy_eV: float | None = None
+    ek_ref_eV: float | None = None
+
+    def __post_init__(self):
+        if self.s_defl <= 0 or not np.isfinite(self.s_defl):
+            raise ValueError(f"s_defl must be positive and finite, got {self.s_defl!r}.")
+        if self.s_slit <= 0 or not np.isfinite(self.s_slit):
+            raise ValueError(f"s_slit must be positive and finite, got {self.s_slit!r}.")
+
+    def to_true(self, theta: float, phi: float) -> tuple[float, float]:
+        return (float(theta) / self.s_defl, float(phi) / self.s_slit)
+
+    def to_measured(self, theta: float, phi: float) -> tuple[float, float]:
+        return (float(theta) * self.s_defl, float(phi) * self.s_slit)
+
+
+def parse_pass_energy(raw) -> float | None:
+    """Parse pass energy (eV) from strings like ``'PE200'`` or numbers."""
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float, np.number)):
+        val = float(raw)
+        return val if (np.isfinite(val) and val > 0) else None
+    m = _PE_RE.search(str(raw))
+    if not m:
+        return None
+    val = float(m.group(1))
+    return val if (np.isfinite(val) and val > 0) else None
+
+
+def mbs_angle_scales(lens_mode: str, pass_energy_eV: float | str, ek_eV: float, *,
+                     cap_high_r: bool = True) -> AnalyzerAngleScale:
+    """SOLEIL ANTARES MBS A-1 angular scale compression model (matches ARPES viewer v1.5.1)."""
+    mode = str(lens_mode or "").strip()
+    key = mode.lower()
+    if key not in CALIBRATED_LENS_MODES:
+        supported = ", ".join(v["display_name"] for v in CALIBRATED_LENS_MODES.values())
+        raise ValueError(
+            f"No calibrated Ek/Ep angular-scale model for lens mode {mode!r} yet "
+            f"(calibrated: {supported}); pass explicit angle_scales=[s_defl, s_slit] to test."
+        )
+    pe = parse_pass_energy(pass_energy_eV)
+    ek = float(ek_eV)
+    if pe is None or not (np.isfinite(ek) and ek > 0):
+        raise ValueError(f"pass_energy ({pass_energy_eV!r}) and ek_eV ({ek!r}) must be positive.")
+    p = CALIBRATED_LENS_MODES[key]
+    r_val = ek / pe
+    r_eval = float(np.clip(r_val, *p["eval_R_bounds"]))
+    s_slit = float(1.0 / np.sqrt(1.0 + (p["R0_s"] / r_eval) ** p["p_s"]))
+    s_defl_raw = float(p["a_d"] * np.sqrt(r_eval + p["r_d"]))
+    s_defl = min(1.0, s_defl_raw) if cap_high_r else s_defl_raw
+    v_lo, v_hi = p["valid_R"]
+    return AnalyzerAngleScale(
+        s_defl=s_defl,
+        s_slit=s_slit,
+        r_ek_ep=r_val,
+        extrapolated=not (v_lo <= r_val <= v_hi),
+        lens_mode=p["display_name"],
+        version=p["version"],
+        pass_energy_eV=pe,
+        ek_ref_eV=ek,
+    )
+
+
+def resolve_angle_scale(lens_mode: str | None = None, pass_energy: float | str | None = None,
+                        ek_eV: float | None = None,
+                        angle_scales: tuple[float, float] | list[float] | None = None) -> AnalyzerAngleScale | None:
+    """Resolve optional analyzer angular-scale calibration from either explicit ``(s_defl, s_slit)``
+    or ANTARES ``lens_mode`` + ``pass_energy`` + ``ek_eV``. Returns ``None`` if neither is given."""
+    if angle_scales is not None:
+        if len(angle_scales) != 2:
+            raise ValueError("angle_scales must be [s_defl, s_slit] (two positive numbers).")
+        return AnalyzerAngleScale(s_defl=float(angle_scales[0]), s_slit=float(angle_scales[1]), version="manual")
+    if lens_mode is not None or pass_energy is not None:
+        if not lens_mode or pass_energy is None:
+            raise ValueError("Give both lens_mode (e.g. 'L4Ang0d8') and pass_energy (e.g. 200 or 'PE200').")
+        if ek_eV is None:
+            raise ValueError("Reference kinetic energy ek_eV is needed for angular-scale calibration.")
+        return mbs_angle_scales(lens_mode, pass_energy, ek_eV)
+    return None
+
 
 MATERIALS = {  # in-plane lattice constant a (A)
     "Graphene": 2.46,
@@ -94,7 +207,9 @@ class HexTarget:
 
     measured: the stage at which the map was measured (only SRn, SRz matter).
     gamma, ref: (theta, phi) of Gamma and of the reference point (ref_label K
-      or M) on the map, at photon energy hv_map.
+      or M) on the map, at photon energy hv_map. If read from a raw (uncalibrated)
+      SOLEIL ANTARES L4Ang0d8 map, pass lens_mode='L4Ang0d8' and pass_energy
+      (and optional center_ke for Fixed mode) or manual angle_scales=(s_defl, s_slit).
     feature: one of FEATURES; line: index into LINES[kind].
     """
 
@@ -108,14 +223,22 @@ class HexTarget:
     line: int = 0
     binding: float = 0.0
     work_function: float = WORK_FUNCTION
+    lens_mode: str | None = None
+    pass_energy: float | str | None = None
+    center_ke: float | None = None
+    angle_scales: tuple[float, float] | None = None
 
 
 class SampleFrame:
     """Surface normal n and in-plane axes e1 (towards the reference point), e2 = n x e1, in the plate frame."""
 
     def __init__(self, model: StageModel, geo: AnalyzerGeometry, t: HexTarget):
-        self.n = emission_in_plate(model, geo, t.measured, *t.gamma)
-        d = emission_in_plate(model, geo, t.measured, *t.ref)
+        ek_ref = t.center_ke if t.center_ke is not None else (t.hv_map - t.work_function + t.binding)
+        self.angle_scale = resolve_angle_scale(t.lens_mode, t.pass_energy, ek_ref, t.angle_scales)
+        self.gamma_true = self.angle_scale.to_true(*t.gamma) if self.angle_scale else tuple(map(float, t.gamma))
+        self.ref_true = self.angle_scale.to_true(*t.ref) if self.angle_scale else tuple(map(float, t.ref))
+        self.n = emission_in_plate(model, geo, t.measured, *self.gamma_true)
+        d = emission_in_plate(model, geo, t.measured, *self.ref_true)
         inplane = d - (d @ self.n) * self.n
         if np.linalg.norm(inplane) < 1e-6:
             raise ValueError(f"The {t.ref_label} point and Γ are at the same angles.")
@@ -412,14 +535,23 @@ def advise(model: StageModel, geo: AnalyzerGeometry, t: HexTarget, hv: float, op
                 msgs += [m for m in alt.messages if m.startswith("Not reachable")]
         elif not hv_ok and cands:
             msgs.append(_remount_text(cands[0]))
+    if frame.angle_scale is not None and frame.angle_scale.extrapolated:
+        msgs.append(f"R = Ek/Ep = {frame.angle_scale.r_ek_ep:.3f} is outside the experimentally anchored range "
+                    "[0.40, 1.50] for L4Ang0d8; double-check against a crystal reference.")
     if frame.tilt > 3.0:
         msgs.append(f"Γ is {frame.tilt:.1f}° from the plate normal: the sample is mounted tilted (no tilt axis to "
                     "correct it; the solutions above include it).")
     ratio = frame.ref_k / frame.ref_k_expected
     if abs(ratio - 1) > 0.1:
+        hint = (
+            " or raw ANTARES L4Ang0d8 map angles without angular-scale correction "
+            "(pass lens_mode='L4Ang0d8' and pass_energy, or calibrate in ARPES viewer first)"
+            if (frame.angle_scale is None and ratio < 0.90)
+            else ""
+        )
         msgs.append(f"Check the input: Γ–{t.ref_label} on the map is {frame.ref_k:.3f} Å⁻¹, the lattice gives "
-                    f"{frame.ref_k_expected:.3f} Å⁻¹ ({(ratio - 1) * 100:+.0f}%: lattice constant, point or "
-                    "photon energy wrong?).")
+                    f"{frame.ref_k_expected:.3f} Å⁻¹ ({(ratio - 1) * 100:+.0f}%: lattice constant, point, "
+                    f"photon energy wrong{hint}?).")
     return Advice(hv, frame, cands, hv_ok, msgs, alternative)
 
 
@@ -571,6 +703,7 @@ class PointFrame:
     tilt: float  # deg, surface normal from the plate normal
     measured_angle: float  # deg, point from the normal on the map
     expected_angle: float  # deg, from the lattice at the map's photon energy
+    angle_scale: AnalyzerAngleScale | None = None
 
 
 @dataclass
@@ -584,19 +717,25 @@ class PointMove:
 
 def point_frame(model: StageModel, geo: AnalyzerGeometry, measured: MotorPositions, ref: tuple[float, float],
                 ref_k: float, hv_map: float, gamma: tuple[float, float] | None = None, binding: float = 0.0,
-                work_function: float = WORK_FUNCTION) -> PointFrame:
+                work_function: float = WORK_FUNCTION, lens_mode: str | None = None,
+                pass_energy: float | str | None = None, center_ke: float | None = None,
+                angle_scales: tuple[float, float] | None = None) -> PointFrame:
     """The sample frame from the point read on a map. Without Gamma the surface normal is the plate normal tilted
     towards the point by just enough to put the point at its lattice angle from Gamma (the smallest tilt that agrees
     with the map; a tilt across that direction cannot be seen with one point). The plate normal includes a plate
     tilted in the holder (StageConfig.plate_tilt_u / _v)."""
-    d = emission_in_plate(model, geo, measured, *ref)
+    ek_ref = center_ke if center_ke is not None else (hv_map - work_function + binding)
+    scale = resolve_angle_scale(lens_mode, pass_energy, ek_ref, angle_scales)
+    ref_true = scale.to_true(*ref) if scale else tuple(map(float, ref))
+    gamma_true = (scale.to_true(*gamma) if scale else tuple(map(float, gamma))) if gamma is not None else None
+    d = emission_in_plate(model, geo, measured, *ref_true)
     s = ref_k / k0(hv_map, binding, work_function)
     if s >= 1:
         raise ValueError("The point is outside the photoemission horizon at the map's photon energy.")
     expected = float(np.degrees(np.arcsin(s)))
     z = plate_normal(model.config)
-    if gamma is not None:
-        n = emission_in_plate(model, geo, measured, *gamma)
+    if gamma_true is not None:
+        n = emission_in_plate(model, geo, measured, *gamma_true)
         given = True
     else:
         perp = d - (d @ z) * z
@@ -612,7 +751,7 @@ def point_frame(model: StageModel, geo: AnalyzerGeometry, measured: MotorPositio
     e1 = inplane / np.linalg.norm(inplane)
     measured_angle = float(np.degrees(np.arccos(np.clip(d @ n, -1, 1))))
     tilt_deg = float(np.degrees(np.arccos(np.clip(n @ z, -1, 1))))
-    return PointFrame(n, e1, given, tilt_deg, measured_angle, expected)
+    return PointFrame(n, e1, given, tilt_deg, measured_angle, expected, scale)
 
 
 def _newton(f, x0, tol=1e-9, steps=40, h=1e-4):
@@ -685,6 +824,8 @@ def move_point(model: StageModel, geo: AnalyzerGeometry, measured: MotorPosition
 
 
 __all__ = [
+    "ANGLE_CALIB_VERSION", "AnalyzerAngleScale", "CALIBRATED_LENS_MODES",
+    "mbs_angle_scales", "parse_pass_energy", "resolve_angle_scale",
     "PointFrame", "PointMove", "move_point", "point_frame",
     "Advice", "Candidate", "DEFLECTOR_GAP", "DEFLECTOR_MAX", "DEFLECTOR_OK", "FEATURES", "HV_RANGE", "HexTarget",
     "LINES", "MATERIALS", "SLIT_OK", "SRN_RANGE", "SRZ_RANGE", "SampleFrame", "WORK_FUNCTION", "ZONE_PLATE_HV",

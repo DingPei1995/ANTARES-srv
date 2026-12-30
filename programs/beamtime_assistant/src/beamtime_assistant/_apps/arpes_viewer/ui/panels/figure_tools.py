@@ -1507,7 +1507,7 @@ def slice_panels(cube, axes, labels, *, axis: int, values, half_width: float = 0
                  nominal_titles: bool = True, percentiles=(0.0, 100.0),
                  gamma: float = 1.0, zone=None, zone_style="solid",
                  high_factor: float = 1.0, zone_color: str = None,
-                 zone_width: float = 0.6):
+                 zone_width: float = 0.6, zone_labels: bool = True):
     """Cut a cube into panels along one axis.
 
     ``cube`` is ``(x, y, z)``; slicing along one axis leaves the other two
@@ -1583,10 +1583,12 @@ def slice_panels(cube, axes, labels, *, axis: int, values, half_width: float = 0
                         color=zone_color or layer.get("color", "#39c2ff"),
                         width_pt=float(zone_width), style=zone_style,
                         name="Brillouin zone"))
-            for text, x, y in zone.get("labels") or []:
-                panel.texts.append(nf.TextNote(
-                    x=float(x), y=float(y), text=str(text),
-                    color=zone.get("label_color", "#ffd166")))
+            if zone_labels:
+                label_color = zone_color or zone.get("label_color") or "#ffd166"
+                for text, x, y in zone.get("labels") or []:
+                    panel.texts.append(nf.TextNote(
+                        x=float(x), y=float(y), text=str(text),
+                        color=label_color))
         panels.append(panel)
     return panels
 
